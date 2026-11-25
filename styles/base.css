@@ -12,6 +12,8 @@
   color-scheme: dark;
   font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
   --font-heading: "League Spartan", "Arial Black", Arial, sans-serif;
+  /* OpenMTM2's game font (Russo One): the in-game text (render/bitmap-text.js OMTM2_FONT) and the menus' big buttons. */
+  --font-game: "Russo One", "Trebuchet MS", Arial, sans-serif;
 }
 
 /* League Spartan (SIL OFL 1.1, assets/fonts/OFL.txt): one variable file per script, for the screen headers. */
@@ -24,6 +26,12 @@
   font-family: "League Spartan"; font-style: normal; font-weight: 100 900; font-display: swap;
   src: url("../assets/fonts/league-spartan-latin.woff2") format("woff2");
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Russo One (SIL OFL 1.1, assets/fonts/russo-one-OFL.txt): OpenMTM2's in-game font (render/bitmap-text.js OMTM2_FONT). */
+@font-face {
+  font-family: "Russo One"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("../assets/fonts/russo-one.ttf") format("truetype");
 }
 
 * { box-sizing: border-box; }
@@ -72,6 +80,7 @@ button.danger:hover:not(:disabled) { background: #3a1713; border-color: #ff735e;
 .error { color: var(--danger); }
 
 .watermark { position: fixed; right: 8px; bottom: calc(6px + var(--watermark-lift, 0px)); z-index: 9999; opacity: 0.7; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 18px Arial, sans-serif; color: #fff; text-shadow: 1px 1px 0 #000; }
+.free-pack-update { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10000; padding: 8px 16px; border-radius: var(--radius); background: rgba(10, 14, 24, 0.88); color: #fff; font-weight: 700; }
 .watermark canvas { display: block; image-rendering: pixelated; }
 /* Racing on a touchscreen: a long press on a pedal must not select text or open the callout menu (iOS). */
 body:has(.touch-controls:not([hidden])) { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

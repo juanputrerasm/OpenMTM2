@@ -15,6 +15,7 @@ import { podPathTitle } from "../vendor/openphotex/pod/paths.js";
 import * as mtm2Sim from "../vendor/openphotex/sim/mtm2/index.js";
 import { decodeMtm2Heights, decodeMtm2HeightPng, decodeMtm2V6Heights, mtm2EngineHeightsFt, mtm2V6HeightsFt } from "../vendor/openphotex/mtm/heights.js";
 import { readTxvInfo, readTxvV6 } from "../vendor/openphotex/mtm/txv.js";
+import { readAmbience } from "../game/ambience.js";
 import { parseWtr, wtrHeightRange } from "../vendor/openphotex/mtm/wtr.js";
 import { checkMtm2VegBounds, parseMtm2Veg, isMtm2Veg } from "../vendor/openphotex/mtm/veg.js";
 import { checkMtm2GridSize, decodeClrGrid, mtm2GroundBoxDepth } from "../vendor/openphotex/terrain/ground-boxes.js";
@@ -285,6 +286,8 @@ export async function loadLevel(vfs, sitPath, sitBytes = null, { waterfalls = tr
      * .TXV that disagrees with the height file.
      */
     fineFt, terrainMode, terrainWarning, txv,
+    /** The track's own sky, haze and light from its .TXV (game/ambience.js; track format version 6 "Ambience"), or null. */
+    ambience: txvBytes ? safely(() => readAmbience(txvBytes), "ambience") : null,
     /**
      * The world: `cells` a side (N, 256 but on a track format version 6 track) and `worldFt` (32 N). `v6` the version 6
      * keys (OpenPhotex `readTxvV6`: step, base, warnings) of a `.SI3` track, else null.

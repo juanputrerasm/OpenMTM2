@@ -14,7 +14,7 @@ import { createStrings, msg } from "../game/strings.js";
 
 const KEY = "openmtm2.settings";
 /** The settings' format, stored with them and with an export (Options, Data). */
-export const SETTINGS_VERSION = 16;
+export const SETTINGS_VERSION = 17;
 
 /**
  * The physics a race can run under, as Options (Game) and the console's `physics` list them. A model is one more entry
@@ -141,7 +141,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   openMapZoom: 2,             // the OpenMTM2 map's zoom, kept for the next races (the Map zoom keys; render/open-map.js OPEN_MAP_ZOOMS)
   names: 0,                   // the Names key's mode, kept for the next races: 0 off, 1 trucks, 2 drivers, 3 both (game/names.js)
   nameTransparency: 0.5,      // how see-through the names over the trucks and on the map are, 0 to 0.9 (render/name-tag-style.js; the port's)
-  systemFont: false,          // every in-game text in OpenMTM2's own font instead of the game's bitmap fonts (render/bitmap-text.js useSystemFont)
+  systemFont: true,           // every in-game text in OpenMTM2's own font (Russo One) instead of an installed game's bitmap fonts (render/bitmap-text.js useSystemFont)
   soloChat: true,             // a single-player race's chat box: the log of the commentary and the race's messages (game/chat.js soloChatOn)
   captionBar: false,          // MTM2 caption bar: the race's messages in the game's caption bar, and no chat box alone (Advanced, MTM2)
   shiftInAuto: true,          // the automatic box takes the shift keys and LB / RB too, holding the gear to the redline (OpenPhotex autoOverride; the port's)
@@ -338,6 +338,8 @@ export function migrateSettings(stored) {
   if (!(stored.version >= 15)) stored.cp4ShadowShells = true;
   // Version 16 draws Community Patch 4 beta 0.53's waterfalls, on for every save before it (the engine's default).
   if (!(stored.version >= 16)) stored.cp4Waterfalls = true;
+  // Version 17 draws the in-game text in OpenMTM2's own font (Russo One) over any installed game's bitmap fonts.
+  if (!(stored.version >= 17)) stored.systemFont = true;
   stored.version = SETTINGS_VERSION;
   delete stored.showHiddenTrucks;
   // "MTM1 no terrain overlap" became "Terrain overlap", for every track.
@@ -413,7 +415,7 @@ export function applyMtm1Classic(settings) {
     backdrops: true, dustAmount: 0, dustEffects: false, sparkAmount: 0, sparks: false,
     physics: "mtm1", graphics: "off", look: "enhanced", hdWeather: false, cameraClearance: true,
     cameraSystem: "mtm1", aiBehaviour: "mtm1", shiftInAuto: false, mapCheckpoint: false, mapTransparency: 0, captionBar: true,
-    mapStyle: "classic", nameTransparency: 0,
+    mapStyle: "classic", nameTransparency: 0, systemFont: false,
   });
   return settings;
 }
@@ -434,7 +436,7 @@ export function applyMtm2Classic(settings) {
     dustAmount: 1, dustEffects: true, sparkAmount: 0, sparks: false,
     waterReflections: true, truckReflections: true, backdrops: true, graphics: "off", cameraClearance: true,
     cameraSystem: "mtm2", aiBehaviour: "mtm2", shiftInAuto: false, mapCheckpoint: false, commentaryTruckNames: true,
-    mapTransparency: 0, captionBar: true, mapStyle: "classic", nameTransparency: 0,
+    mapTransparency: 0, captionBar: true, mapStyle: "classic", nameTransparency: 0, systemFont: false,
   });
   return settings;
 }
@@ -451,7 +453,7 @@ export function applyOpenMtm2(settings) {
     ...GRAPHICS_FLAGS.max, glossyPaint: true, graphics: "max", look: "enhanced",
     terrainDetail: true, hdWeather: true, reflections: true, cameraClearance: true, groundBoxGrain: false,
     cameraSystem: "omtm2", aiBehaviour: "omtm2", shiftInAuto: true, mapCheckpoint: true, commentaryTruckNames: false,
-    mapTransparency: 0.5, captionBar: false, soloChat: true, mapStyle: "openmtm2", nameTransparency: 0.5,
+    mapTransparency: 0.5, captionBar: false, soloChat: true, mapStyle: "openmtm2", nameTransparency: 0.5, systemFont: true,
   });
   return settings;
 }

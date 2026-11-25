@@ -8,12 +8,15 @@
 
 **A clean-room, open-source implementation of Monster Truck Madness 2 for the web.**
 
-OpenMTM2 recreates the original game in a modern browser using your own Monster Truck Madness 2
-installation, or Microsoft's free MTM2 trial without one. It supports game data from **Beta 10**,
+OpenMTM2 recreates the original game in a modern browser. It plays with no game installed at all,
+on its own free pack of seven community tracks and eight trucks, and it reads your own Monster Truck Madness 2
+installation or Microsoft's free MTM2 trial on top of that. It supports game data from **Beta 10**,
 retail **2.00.41**, the official patched **2.00.42**, and community patches through **Community
-Patch 3**. Everything runs locally and nothing is uploaded. The only game files in this repository
-are the unmodified trial and its license (`assets/trial/`), which the license allows to be passed on
-free of charge.
+Patch 3**. Everything runs locally and nothing is uploaded. The free pack (`assets/free/`) is
+community tracks and trucks used with their authors' leave and credited, repainted and cleaned of
+retail and third-party files, plus CC0 photos and recordings (`content/README.md`); the only game files in this repository are the
+unmodified trial and its license (`assets/trial/`), which the license allows to be passed on free of
+charge.
 
 > **More than Monster Truck Madness 2.** OpenMTM2 also plays the tracks **and vehicles** of
 > **CART Precision Racing** and **4x4 Evolution 1 and 2**, plus Monster Truck Madness 1. Add those
@@ -103,7 +106,8 @@ the meshes too.
 
 - A modern Chrome, Edge, Firefox or Safari with JavaScript modules, Web Workers, WebGL and Origin
   Private File System support
-- Your own Monster Truck Madness 2 installation, as described above
+- Nothing else to play the free pack; your own Monster Truck Madness 2 installation, the trial, or
+  another game's folder for more
 - An HTTP or HTTPS origin; the application does not run directly from `file://`
 - WebXR and a compatible browser only when using VR
 
@@ -113,6 +117,9 @@ the meshes too.
 
 1. Open [OpenMTM2 on GitHub Pages](https://juanputrerasm.github.io/OpenMTM2/).
 2. Pick a language and the graphics (Enhanced or Standard), then get the game's files:
+   - **Play now:** OpenMTM2's own free pack, about 57 MB, with no game needed;
+   - **Play now with another game's folder:** the free pack with a 4x4 Evolution, CART Precision
+     Racing or MTM folder on top (the folder containing its `POD.INI`);
    - **Choose MTM2 folder:** the folder containing `POD.INI`;
    - **Choose ISO or ZIP file:** a disc image or a zip made from your own copy;
    - **Play the free trial:** Microsoft's 1998 trial (Farm Road 29 and four trucks), installed with
@@ -121,6 +128,10 @@ the meshes too.
 
 The archives are copied once to the browser's private storage and remain there until you use
 **Change base install** or **Clear browser game data** in Options. They never leave your device.
+
+More tracks and trucks: download them from [mtm2.com](https://mtm2.com/~tracks/tracks.php) (a free
+account is needed) and drop the ZIP files on any menu, or add them in Options, **POD manager**. Your
+own archives always answer before the free pack's.
 
 ### Run locally
 
@@ -400,3 +411,10 @@ Third-party assets retain their own licenses:
 - `assets/fonts/league-spartan-*.woff2` is
   [League Spartan](https://github.com/theleagueof/league-spartan) by The League Spartan Project
   Authors, licensed under the [SIL Open Font License 1.1](assets/fonts/OFL.txt).
+- `assets/fonts/russo-one.ttf`, the in-game font, is [Russo One](https://github.com/google/fonts/tree/main/ofl/russoone)
+  by Jovanny Lemonad, licensed under the [SIL Open Font License 1.1](assets/fonts/russo-one-OFL.txt).
+- The free pack (`assets/free/`) credits its community authors and CC BY works in
+  [docs/STANDALONE_ASSETS.md](docs/STANDALONE_ASSETS.md), "Free pack". Among them: the music by Kevin MacLeod
+  ([incompetech.com](https://incompetech.com); titles in `content/music/src/SOURCES.json`), licensed under [Creative Commons: By Attribution 4.0](http://creativecommons.org/licenses/by/4.0/); the lap bell
+  "Boxing Bell 1" by Benboncan and the damaged landings "HEAVY_SMASH_002" by JoelAudio (Freesound, CC BY 4.0); the loading-screen photo "Razin Kane Monster Truck" by William
+  Andrus (CC BY 2.0); Fila's HD weather art and 3D cockpit, used with his permission.

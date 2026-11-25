@@ -94,9 +94,8 @@ these archive names:
 
 `MONSTER.EXE` is optional and is read only for its version string. OpenMTM2 does not execute it.
 
-A standalone build should not create replacement archives merely to satisfy these names. The better
-boundary is an app-owned content manifest or a built-in VFS mount, followed by removal of the current
-required-POD check. POD can remain a supported add-on format without being the bootstrap format.
+This check now applies only without the free pack: with the pack in the browser, there is always a base
+(`baseMissing` in `src/install/required-pods.js`, and "Free pack" below).
 
 Source: `src/install/required-pods.js`, `src/install/inspect-source.js`, `src/worker/install-store.js`.
 
@@ -126,7 +125,9 @@ OpenMTM2 loads these names from `UI.POD` when the classic skin is active:
 - Screen backgrounds: `UI/START.BMP`, `UI/DRIVER.BMP`, `UI/RACES.BMP`, `UI/GARAGE.BMP`,
   `UI/RESULTS.BMP`, `UI/HALLFAME.BMP`, `UI/BLANK.BMP`
 - Winner overlays: `UI/RESWIN1.BMP`, `UI/RESWIN2.BMP`
-- Finishing-place icons: `UI/RESULT1.BMP` through `UI/RESULT8.BMP`
+- Finishing-place icons: `UI/RESULT1.BMP` through `UI/RESULT8.BMP` (also asked for in the modern skin)
+- Multiplayer: `UI/NETWORK.BMP`, `UI/READYBTN.BMP`, `UI/NREDYBTN.BMP`
+- The About roll: `ABOUT`, `ABOUT480`, `CREDLIST` and `UI/LEGAL.TXT` (also asked for in the modern skin)
 
 Each standalone track may add two manifest-driven menu images from its SIT header:
 
@@ -150,6 +151,11 @@ The in-race HUD, replay, fly-by captions, watermark and VR boards read these ori
 
 The code treats each sheet as a mask and does not read its `.ACT` file. Replacements must keep the
 expected sheet dimensions and marker-row encoding unless `src/worker/bitmap-font.js` is changed.
+
+When the mounted archives hold no sheet (the free pack ships none), the same text is drawn in OpenMTM2's
+own font, Russo One (`assets/fonts/russo-one.ttf`, SIL OFL 1.1), as vector text at the retail sheets' line
+pitch (21, 21 and 31 sheet pixels), so it stays sharp at any size. The **OpenMTM2 font in-game** option
+draws it in place of a retail sheet too.
 
 The speedometer and tachometer also read `MODELS/NEEDLE.BIN`. The model is converted into flat shapes;
 it has no texture dependency.
@@ -353,7 +359,7 @@ These names do more than locate bytes. The code assigns special behavior when it
 
 | Name | Behavior | Standalone choice |
 |---|---|---|
-| `TPARK.SIT` | Preferred track for the Monster Demo; otherwise the first Circuit is used | Rename in code or rely on the existing fallback |
+| `TPARK.SIT` | None any more: the Monster Demo picks a random Circuit or Rally (`src/game/demo-pick.js`) | Nothing to do |
 | `ROCKQRY.SIT` | The only track accepted by the Hockey extension | Replace the identity check or create an original hockey track with an explicit capability flag |
 | `HPUCK.BIN` | Hockey puck object on Breakneck Ridge | Replace the model and `HPUCK.{RAW,ACT}` or make the track declare its puck |
 | `HPOST3.BIN` | Hockey goal-frame object | Replace the model and `HPOST3.{RAW,ACT}` or make the track declare its goal frames |
@@ -428,6 +434,7 @@ retail install dependency, subject to their existing licenses and attribution:
 
 - `assets/start-background.webp`, CC BY-SA 2.0 as documented in the README
 - `assets/fonts/league-spartan-*.woff2`, SIL Open Font License 1.1
+- `assets/fonts/russo-one.ttf`, SIL Open Font License 1.1 (`assets/fonts/russo-one-OFL.txt`)
 - `assets/weatherArt/CCLOUDS.PNG`, `CLOUDY2.PNG`, `DUSKSKY.PNG`, `NITESKY.PNG`, community-created art
   with provenance documented in `assets/weatherArt/README.md`
 - Procedural terrain relief, water, snow, puddles, particles, shadows, lights and other visuals
@@ -436,10 +443,125 @@ retail install dependency, subject to their existing licenses and attribution:
 The weather-art files still need a clear redistribution license statement, not only provenance,
 before treating them as cleared for a standalone release.
 
+## Free pack
+
+The free pack is OpenMTM2's own content: a set of PODs that answers the fixed names above, plus a few tracks and eight
+trucks, so the game runs with no MTM2 installed. It keeps the retail virtual paths, so the engine reads it exactly as
+it reads the game.
+
+**Where it lives.**
+- Sources and the provenance ledger: `content/` (`content/README.md`, `content/PROVENANCE.json`).
+- Generators and the audit: `tools/content/`.
+- Built archives and their description: `assets/free/` (`pack.json`: `{ format: 1, version, files: [{ name, size,
+  sha1 }] }`).
+
+**How the game uses it** (`src/worker/free-pack-store.js`).
+- Setup's **Play now** downloads the archives `pack.json` lists into OPFS (`free/`), checks each one's SHA-1, and
+  writes `free/manifest.json` last. A newer version downloads only the archives whose hash changed.
+- `pack.json` is fetched by a plain path, not by `new URL(..., import.meta.url)`, so the offline copy of the app does
+  not download the pack again at every start.
+- **Play now with another game's folder** picks a folder with a POD.INI first (4x4 Evolution, CPR, or more of MTM),
+  then installs the pack and adds that folder on top, so an Evo player needs nothing else.
+- The pack is mounted before every other archive and stays first whatever the POD manager's order says
+  (`src/worker/addon-store.js` `mountAll`): OpenMTM2's own content answers first, file by file, so an installed game
+  never replaces it. A retail install, the trial or any added POD fills in what the pack lacks (their own tracks and
+  trucks, the classic skin's art). Its archives cannot be removed or moved in the POD manager.
+- With the pack there is always a base, so the six-archive check above does not apply (`baseMissing`). Without an
+  install, `exeVersion` is null and the skin is the modern one.
+- Files dropped on any menu (`.pod`, `.epd`, `.zip`, `.lte`), such as a download from mtm2.com, open the POD manager
+  and are added (`src/ui/pod-manager.js` `installPodDrop`). The manager links mtm2.com's track and truck pages, whose
+  downloads need a free account and so cannot be fetched by the app.
+
+**What it holds** (built by `node tools/content/build.mjs`; `content/README.md` lists the generators). The pack is
+meant to look and sound like MTM2, so it starts from community content used with its authors' leave (content/
+permissions/) and credited, and replaces only what could not ship:
+- `OTRUCKS2.POD`: eight of Cale's HD Truck Pack 2.1 trucks (bodies, chassis, tires and wheels as he made them),
+  repainted by `content/trucks/repaints.json`: every truck name, sponsor, maker's badge and mascot painted out
+  (`tools/content/lib/repaint.mjs` `inpaint`) and no name lettered on, each truck in a colour scheme of its own
+  (`recolor`), some with a painted graphic (`applyGraphic`, drawn through the body's own mapping, so a pattern runs on
+  across the texture's seams): Thrash Hammer (woodland camouflage), Iron Verdict (rusted primer over riveted plates, rust
+  running from the rivets), Cold Sweat (navy with icy cyan veins), Scorcher (violet, flames, chrome rims), Neon Outlaw
+  (black and gold, lightning bolts), Riptide (blue, breaking waves along the sides, black shocks), Sundowner (red with
+  1980s stripes wrapping from the hood down the sides, a black nose and rockers) and Night Shift (white, a blood-red
+  front breaking into splatter toward the back). Every changed file is renamed, so Cale's own pack mounted above does not mix with them; Scorcher's rim
+  textures (`CC-W2`, `CC-W3`) keep their names, recoloured (`retint`). With them the truck parts (`gen/truckparts.mjs`:
+  axle, driveshaft, light sprites and cones, shocks).
+- Seven community tracks, one POD each, as their authors shipped them: Zo0NeTTe EURO (ZooN), Cliffside and Wake Up!
+  (Winterkill), Gollypop (Oops), JDAK's Jaunt (JDAK, with Malibu350's textures), Lakebed Extreme (VJ) and La Julia.
+  `content/tracks/tracks.json` says what changed: retail backdrops painted again from CC0 panoramas through the track's
+  own backdrop model (one sector of the panorama, as wide as the model repeats its pictures round the ring, made
+  seamless; each texel at its true bearing and height from the eye; the sky cut away by a fill from the top of the
+  panorama), third-party photo textures (cgtextures, SpeedTree, N.I.C.E. 2, 4x4 Evolution, MTM1, TRI's pines)
+  re-skinned with CC0 photo detail (`reskin`: the author's layout and colours, a CC0 photo's grain), third-party music
+  and sounds dropped, start grids filled with the pack's trucks, the music pointed at the pack's song slots.
+- `OSTARTUP.POD` (what retail keeps in `STARTUP.POD` and `UI.POD`): the Driver Check-in garage (`gen/garage.mjs`: a dark
+  workshop lit by its hanging lamps, the light baked into its textures, with CC0 Poly Haven props taken in by
+  `tools/content/import-models.mjs`: barrels, tyre stacks, a tool chest and cart, a drill press, racks, a compressor, a
+  welding cart; posters of the pack's trucks), and every other fixed name above that the modern skin needs,
+  plus what the community content takes from retail by name, made again: the props the tracks place
+  (`gen/trackprops.mjs`: checkpoint banners, barriers, signs, rocks, tropical bushes drawn as photographic cut-outs of
+  CC0 Poly Haven plant models (`tools/content/render-plants.mjs`), a boxcar, start lights), the shared models, effects
+  and skies (Fila's HD weather art, also the trucks' reflection), the loading screens (a photograph of a monster truck
+  in mid-jump, "Razin Kane Monster Truck" by William Andrus, CC BY 2.0, Wikimedia Commons, with its trademarks and
+  the arena's advertising painted out, `gen/screens.mjs`) and the Free Pack Cup tournament. There are no race font
+  sheets: the game draws its text in Russo One.
+- `OCOCKPIT.POD`: the 2D cockpit (a layout of its own, its art named `OCKPANEL`, `OCKWHL<key>`, `OCKSHF<key>`,
+  `OCKLIGHT`, `OCKMIRR`, drawn from CC0 materials) and Fila's 3D cockpit from Community Patch 4
+  (`DATA\_DEFAULT_CP.CPT`, `MODELS\_DEFAULT_CP*.BIN`, `ART\CPD_*.PNG`, used with his permission, `gen/cockpit3d.mjs`),
+  which every pack truck gets (their Instrument Cluster is `powerbig`).
+- `OSOUND.POD`: every sound, cut from CC0 or public-domain recordings (`content/sounds/src/SOURCES.json`), except the
+  lap bell (`CHECK2`, three strikes 0.2 s apart as the original's): "Boxing Bell 1" by Benboncan
+  (https://freesound.org/people/Benboncan/sounds/66952/), CC BY 4.0, and the damaged truck's landings (`SUSPEN1`,
+  `SUSPEN3`): "HEAVY_SMASH_002" by JoelAudio (https://freesound.org/people/JoelAudio/sounds/135452/), CC BY 4.0. The
+  landings are crash sounds. Also the tracks' ambient tables.
+- `OMUSIC.POD`: placeholder music, picked in `content/music/music.json` from `content/music/src` (`gen/music.mjs`):
+  the menu's `SOUND\SPLASH.MP3` ("Summon the Rawk"), the pack tracks' songs `SOUND\OMSONG1` to `OMSONG4`, and the
+  stand-ins for MTM2's own songs that community tracks name: when no mounted archive has `FARM`, `BREAK`, `ROCKX`,
+  `SURF`, `VOODOO`, `GRAVEX`, `SCRAP` or `AZTEC`, the game plays `OMFARM`, `OMBREAK`, `OMSONG1` (ROCKX), `OMSURF`,
+  `OMVOODOO`, `OMGRAVEX`, `OMSCRAP` or `OMAZTEC` (`src/worker/sound-file.js` `SONG_STAND_INS`). Every song is by Kevin
+  MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0
+  (http://creativecommons.org/licenses/by/4.0/), except "Unholy Surge" by vitalezzz (OpenGameArt, CC0); the titles
+  are in `content/music/src/SOURCES.json`.
+
+**Two fixed names the pack does not hold.**
+- `ART\METALCR2.ACT`: the shared palette stays the one OpenPhotex bundles, so community trucks and tracks drawn in
+  it keep their colours. The pack's own art carries its own palettes and needs it nowhere.
+- `FOG\VGA.LTE` is held: the cockpit's art shares one palette and this is its shade table, row r taking each colour
+  to brightness (r + 1) / 16, so Dusk and Night darken the cab (`src/worker/cockpit-art.js`). The inventory above lacked
+  it.
+
+**The audit** (`tools/content/audit.mjs`). Three checks, all required before a built pack is committed:
+- **hash**: no entry may have the same bytes as a file of the local MTM2 install. Run on a community POD, it lists
+  the entries to replace. Trivial files (one repeated byte, or under 8 bytes) are not counted: an empty ground-box
+  grid or the 78-byte `ZERO.RAW` matches retail by necessity.
+- **closure**: the game's own loaders run against the pack alone (catalogue, every track and truck, cockpit, loading
+  screens, effects, shared models, plus the fixed files and sounds of `tools/content/fixed-names.mjs`). Every name
+  they ask for must be found, except the optional ones (classic skin art, fallback resolutions, CP3 maps, MTM1 modes).
+- **ledger**: every entry has a source and a license in `content/PROVENANCE.json`.
+
+`tests/free-pack.test.mjs` runs closure and ledger on the built pack in the default suite; hash runs with
+`OPENMTM2_STOCK=1`.
+
+**Community content: what was found and what was done.** Every community POD checked holds files with the same
+bytes as retail (stock trees, signs, backdrops, palettes, truck parts), so none ships whole.
+`tools/content/import-community.mjs` takes a POD in without them, and draws again (on a palette of its own) any texture
+of the author's whose palette alone is a retail one; the pack answers the retail names left behind.
+
+| POD | Retail files left behind (against true retail) | Third-party content and what was done |
+|---|---|---|
+| Zo0NeTTe EURO | checkpoint banner art, the Aztec backdrop; 2 palettes redrawn | none stated |
+| Cliffside | a retail backdrop picture; 5 palettes redrawn | cgtextures terrain, SpeedTree and vterrain foliage, Evo and MTM1 textures re-skinned; Evo bells and the MP3 dropped |
+| Gollypop | Crazy '98's striped blocks, start lights, two rock textures, the banner; 5 palettes redrawn | Jean-Michel Jarre music dropped |
+| JDAK's Jaunt | the checkpoint banner art | Malibu350's textures, kept (permission) |
+| Lakebed Extreme | the Baja backdrop, a chevron sign, arrow boards, a boxcar, a plate, a checkpoint flag; 11 palettes redrawn | none stated |
+| Wake Up! | the Alaska backdrop, the tower texture, the course map | N.I.C.E. 2 building textures and TRI's pines re-skinned |
+| La Julia | tropical bushes (photographic cut-outs), rocks, a backhoe (now a container of the same size), the banner; 2 palettes redrawn | unknown (no readme) |
+| HD Truck Pack 2.1 | the axle, driveshaft, shock, axle bar and light art (the pack's own stand in) | real monster trucks' names and liveries: repainted |
+
 ## Recommended replacement order
 
-1. **Remove the install gate.** Add an app-owned mount and content manifest, then stop requiring the
-   six retail POD names.
+1. **Remove the install gate.** Done: the free pack is an app-owned mount with its own manifest, and the six retail
+   POD names are required only without it ("Free pack" above).
 2. **Remove embedded original bytes.** Replace the vendored MTM2 palette upstream in OpenPhotex and
    re-author replacement indexed art against the new palette.
 3. **Make one closed playable slice.** Ship one original track, one or more original trucks, their

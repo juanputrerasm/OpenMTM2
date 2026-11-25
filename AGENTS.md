@@ -18,6 +18,15 @@ browser and reads the player's own install. `docs/PLAN.md` holds the current sta
   (`MtM2trial.zip`, never unpacked or changed) with its license (`EULA.txt`), which allows
   passing on true and complete copies with the license, free of charge
   (docs/STANDALONE_ASSETS.md, "The trial"). Nothing taken out of it may be committed.
+- The other exception is the free pack: community content used with its authors' leave, with retail and third-party
+  files replaced by CC0 or the project's own, that lets the game run with no install
+  (docs/STANDALONE_ASSETS.md, "Free pack"). Its sources live in `content/`, its generators in
+  `tools/content/`, the built archives in `assets/free/`. Every file in it has a row in
+  `content/PROVENANCE.json` (source and license), none may come from retail MTM2, the trial or another
+  commercial game, and `node tools/content/audit.mjs` must pass before a built pack is committed.
+  `node tools/content/build.mjs` rebuilds it (it needs `ffmpeg`).
+  Community content needs its author's permission on file (`content/permissions/`) and real trademarks
+  (truck names, sponsors, makers' logos) are replaced.
 
 ## Code
 

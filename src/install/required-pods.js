@@ -1,7 +1,9 @@
 /*
-  The archives OpenMTM2 cannot run without: the menus' art and fonts (UI, STARTUP), the music and the sounds, the
-  cockpit and MTM2's trucks with the blimp and the helicopter (TRUCK2). An install without any of them is refused, and
-  the POD manager does not take them out; every other archive is optional, POD.INI's included.
+  The archives OpenMTM2 cannot run without, when there is no free pack: the menus' art and fonts (UI, STARTUP), the
+  music and the sounds, the cockpit and MTM2's trucks with the blimp and the helicopter (TRUCK2). An install without
+  any of them is refused, and the POD manager does not take them out; every other archive is optional, POD.INI's
+  included. The free pack (docs/STANDALONE_ASSETS.md, "Free pack") holds a free file for each fixed name, so with it
+  mounted no archive is required (`baseMissing`).
 
   The MTM2 trial (docs/STANDALONE_ASSETS.md, "The trial") has each of them under its own name: MUSICX, SOUNDX, TRUCK2X
   and UIX, with STARTUP and COCKPIT as in the full game. A trial archive counts as the one it stands for.
@@ -33,6 +35,16 @@ export const isTrialPodSet = (paths) => [...paths].some((path) => podFileName(pa
 export function missingRequiredPods(paths) {
   const have = new Set([...paths].map(podRole));
   return REQUIRED_PODS.filter((name) => !have.has(name));
+}
+
+/**
+ * What the base lacks to run: nothing when the free pack is there (worker/free-pack-store.js), which answers every
+ * fixed name the game reads; else the required archives the install's manifest does not have.
+ * @param {{ manifest: { archives: { name: string }[] } | null, freePack: object | null }} status
+ */
+export function baseMissing({ manifest, freePack }) {
+  if (freePack) return [];
+  return manifest ? missingRequiredPods(manifest.archives.map((a) => a.name)) : [...REQUIRED_PODS];
 }
 
 /** What the player is told when an install lacks some of them: the tag and its figures, `[tag, ...args]`. */

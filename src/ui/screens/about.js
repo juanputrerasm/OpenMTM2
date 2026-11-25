@@ -1,34 +1,28 @@
 /*
   About OpenMTM2, on the original About screen's layout (MONSTER_EXE_ANALYSIS.md 1, "About screen"): OpenMTM2's version
-  and the installed game's build at the top right, the text box with OpenMTM2's line and the original game's credit
-  lines, and the credits box rolling OpenMTM2's credits, then the game's own CREDLIST.BMP. When the roll is over the
-  screen leaves by itself, as Continue does.
+  at the top, the text box with OpenMTM2's lines, and the credits box rolling OpenMTM2's credits (app/credits.js).
+  OpenMTM2 is a game of its own: the screen is always on the modern stage, and another game's About art, legal text
+  and credits strip are not shown whatever archives are mounted. When the roll is over the screen leaves by itself,
+  as Continue does.
 */
 import { el } from "../dom.js";
-import { frame, uiImageUrl } from "../frame.js";
+import { frame } from "../frame.js";
 import { msg } from "../../game/strings.js";
 import { VERSION } from "../../app/version.js";
 import { openmtm2Credits } from "../../app/credits.js";
-import { ABOUT_HEADINGS, CREDITS_BOX, aboutText, creditsDone, creditsOffset } from "../../game/about.js";
+import { CREDITS_BOX, aboutText, creditsDone, creditsOffset } from "../../game/about.js";
 
-/** The credits strip's look: white bold headings centred, gold names from the left (as CREDLIST.BMP draws them). */
+/** The roll's look: white bold headings centred, gold names from the left, gold sentences centred. */
 const FONT = "Arial, Helvetica, sans-serif";
 const LINE = { title: 30, heading: 22, name: 19, text: 18, gap: 14 };
 const STRIP_WIDTH = 237;
 
 export default async function mount(container, context) {
   const { t } = context;
-  // The retail UI.POD has ABOUT.BMP; Community Patch 3's has ABOUT480.BMP in its place.
-  const backdrop = (await uiImageUrl(context.assets, "ABOUT")) ? "ABOUT" : (await uiImageUrl(context.assets, "ABOUT480")) ? "ABOUT480" : "ABOUT";
-  const [legalRaw, stripUrl] = await Promise.all([
-    context.assets.call("uiText", { name: "LEGAL" }).catch(() => null),
-    uiImageUrl(context.assets, "CREDLIST"),
-  ]);
-  const strip = stripUrl ? await loadImage(stripUrl) : null;
-  const about = aboutText(t, { openmtm2Version: VERSION, exeVersion: context.exeVersion, legalRaw });
+  const about = aboutText(t, { openmtm2Version: VERSION });
 
   const ui = await frame(container, context, {
-    title: msg("About"), backdrop, bar: "about",
+    title: msg("About"), bar: "about",
     regions: { aboutInfo: [400, 10, 200, 72], aboutText: [10, 205, 355, 260], aboutCredits: [CREDITS_BOX.x, CREDITS_BOX.y, STRIP_WIDTH, CREDITS_BOX.height] },
     modernRegions: { aboutInfo: [24, 64, 340, 72], aboutText: [24, 144, 340, 246] },
   });
@@ -43,16 +37,15 @@ export default async function mount(container, context) {
   const ctx = canvas.getContext("2d");
   const fontOf = (kind) => (kind === "title" ? `bold 24px ${FONT}` : kind === "heading" ? `bold 15px ${FONT}` : kind === "text" ? `14px ${FONT}` : `15px ${FONT}`);
 
-  // The roll: OpenMTM2's credits drawn here (a sentence wrapped to the box), a heading, then the game's strip, one column.
+  // The roll: OpenMTM2's credits (a sentence wrapped to the box), one column.
   const credits = openmtm2Credits(t);
-  if (strip) credits.push({ text: "", kind: "gap" }, { text: "", kind: "gap" }, { text: t(ABOUT_HEADINGS.gameCredits), kind: "heading" }, { text: "", kind: "gap" });
   const lines = credits.flatMap((line) => {
     if (line.kind !== "text") return [line];
     ctx.font = fontOf("text");
     return wrap(ctx, line.text, canvas.width - 8).map((text) => ({ text, kind: "text" }));
   });
   const textHeight = CREDITS_BOX.height + lines.reduce((sum, line) => sum + LINE[line.kind], 0);
-  const rollHeight = textHeight + (strip?.naturalHeight ?? 0);
+  const rollHeight = textHeight;
 
   const draw = (offset) => {
     ctx.fillStyle = "#000";
@@ -72,7 +65,6 @@ export default async function mount(container, context) {
       }
       y += h;
     }
-    if (strip && y < canvas.height) ctx.drawImage(strip, 0, Math.round(y));
   };
 
   let frameId = 0, gone = false;
@@ -100,13 +92,4 @@ function wrap(ctx, text, width) {
   }
   if (line) out.push(line);
   return out;
-}
-
-function loadImage(url) {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = url;
-  });
 }

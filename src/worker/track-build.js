@@ -11,6 +11,7 @@ import { TREE_FACE_INDICES } from "../game/drag-tree-face.js";
 import { msg } from "../game/strings.js";
 import { rumbleGrid } from "../game/race-setup.js";
 import { loadHdSky, loadWeatherArt } from "./weather-art.js";
+import { ambientSky } from "../game/ambience.js";
 import { weatherSkyStem } from "../game/weather.js";
 import { BOX_FOG, BOX_LIGHT, BOX_MOVING } from "../vendor/openphotex/mtm/sit.js";
 import { buildLakeSheets, buildShadowShells, buildVegetation, vegetationWalls } from "./cp4-world.js";
@@ -536,8 +537,13 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     const m = mtm2Sim.eulerToMatrix(box.theta, box.phi, box.psi, new Array(9));
     // CPR's trees (type 3) are flat cards that face the camera, as JSTrackViewer draws them.
     const billboard = box.type === 8 || box.type === 9 || (cpr && box.type === CPR_TREE_TYPE);
+    // A camera-facing model turns to the camera about its upright, which takes the place of its heading (psi); its
+    // pitch and roll (theta, phi) stay. Zo0NeTTe EURO's ZOONTREE02 is a card drawn on its side, stood up by a quarter
+    // roll. The tilt is in the scene's frame, without the move.
+    const tilt = billboard && (Math.abs(box.theta) > 1e-4 || Math.abs(box.phi) > 1e-4)
+      ? toSceneMatrix(mtm2Sim.eulerToMatrix(box.theta, box.phi, 0, new Array(9)), [0, 0, 0]) : null;
     objects.push({
-      model: name, type: box.type, sitIndex, matrix: toSceneMatrix(m, box.positionFt), billboard,
+      model: name, type: box.type, sitIndex, matrix: toSceneMatrix(m, box.positionFt), billboard, ...(tilt ? { tilt } : {}),
       // A top-crush car's cab: its frames are intact and flattened, shown by how far it is crushed, not played in time.
       ...(box.crushRole === "cab" ? { crushCar: box.crushGroup } : {}),
       // A box nothing meets (type 6 or 7, MTM2_PHYSICS.md 14.15) never moves: drawn by chunks around the camera, as 4x4
@@ -866,6 +872,8 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     title: level.title,
     /** The level's music file in MUSIC.POD (the LVL names it), e.g. "farm.wav"; null when it names none. */
     musicName: level.lvl.musicName ?? null,
+    /** The track's own sky, haze and light (game/ambience.js), or null: the weather scene applies its haze and light in Clear weather. */
+    ambience: level.ambience ?? null,
     trackName: sit.trackName,
     // The atlas with its layout (worker/terrain-mesh.js `buildTerrainAtlas`): a tile of `tileSide` texels a slot, `padding` around each.
     terrain: {
@@ -1061,6 +1069,11 @@ export async function buildSky(vfs, sitPath, weather, mtm1 = MTM1_DEFAULTS, { hd
  * weights are not traced; a plain average here).
  */
 export async function loadSky(vfs, level, weather = 0, mtm1 = MTM1_DEFAULTS, { hdWeather = false, weatherArt = loadWeatherArt } = {}) {
+  // The track's own sky (game/ambience.js: its .TXV's gradient and picture), in Clear weather; the other weathers keep theirs.
+  if (weather === 0 && level.ambience?.sky) {
+    const image = level.ambience.skyImage ? await loadArtTexture(vfs, level.ambience.skyImage.replace(/^.*[\\/]/, ""), null, { hdOnly: true }) : null;
+    return ambientSky(level.ambience, image);
+  }
   // "MTM1 sky", in the weathers that bring no sky of their own (Rain, Dusk and Night do): an MTM1 track's own, and
   // EARTHSKY on any other track (or an MTM1 track whose sky is not of that kind), where an archive has its files.
   if (mtm1?.sky === true && !weatherSkyStem(weather, null)) {

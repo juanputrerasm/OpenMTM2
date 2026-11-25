@@ -7,10 +7,23 @@
   optional but the ones OpenMTM2 needs (install/required-pods.js); one of the base install's that is
   removed stays copied, and Reload POD.INI mounts it again. A change takes effect when the dialog closes:
   the screen underneath reads the fresh catalogue, with no page reload.
+
+  The free pack's archives (worker/free-pack-store.js) are listed first and stay first: OpenMTM2's own content
+  answers before any other archive. Files dropped on the menus (`installPodDrop`) open the manager and are added at once; mtm2.com's
+  track and truck pages, where the community's downloads are (behind a free login), are linked from the footer.
 */
 import { el } from "./dom.js";
 import { isZipName, podsInZip } from "../shared/zip.js";
 import { refreshAfterPodChange } from "./pod-refresh.js";
+
+/** The community's download pages (a free account is needed to download). */
+export const COMMUNITY_PAGES = Object.freeze({
+  tracks: "https://mtm2.com/~tracks/tracks.php",
+  trucks: "https://mtm2.com/~trucks/trucks.php",
+});
+
+/** File names the manager takes. */
+const ADDABLE = /\.(pod|epd|zip|lte)$/i;
 
 const megabytes = (bytes) => (bytes == null ? "" : `${(bytes / 1048576).toFixed(1)} MB`);
 
@@ -26,7 +39,31 @@ function pickPodFiles() {
   });
 }
 
-export async function openPodManager(context) {
+/**
+ * Files dropped anywhere on the menus go to the POD manager (`.pod`, `.epd`, `.zip`, `.lte`): a player who downloaded
+ * a track from mtm2.com drags the zip in. `active()` says whether drops are taken now (not in a race, not on Setup,
+ * which has its own). Returns a function that removes the handlers.
+ */
+export function installPodDrop(context, { target = document, active = () => true } = {}) {
+  const addable = (event) => [...(event.dataTransfer?.items ?? [])].some((item) => item.kind === "file");
+  const over = (event) => {
+    if (!active() || !addable(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "copy";
+  };
+  const drop = (event) => {
+    if (!active() || !addable(event)) return;
+    event.preventDefault();
+    const files = [...(event.dataTransfer?.files ?? [])].filter((file) => ADDABLE.test(file.name));
+    if (files.length) openPodManager(context, { files });
+  };
+  target.addEventListener("dragover", over);
+  target.addEventListener("drop", drop);
+  return () => { target.removeEventListener("dragover", over); target.removeEventListener("drop", drop); };
+}
+
+/** `files`, when given, are added as the manager opens (a drop on the menus). */
+export async function openPodManager(context, { files: dropped = null } = {}) {
   const { t } = context;
   let pods = [];
   let changed = false;
@@ -44,6 +81,8 @@ export async function openPodManager(context) {
           el("th", { class: "num" }, t("Files")), el("th", { class: "num" }, t("Tracks")), el("th", { class: "num" }, t("Trucks")),
           el("th", { class: "num" }, t("Size")), el("th", {}))),
         body)),
+      el("p", { class: "muted" }, withLinks(t("More tracks and trucks: <<1>> and <<2>> at mtm2.com (free account). Drop the downloaded ZIP files here or on the menus."),
+        [t("tracks"), COMMUNITY_PAGES.tracks], [t("trucks"), COMMUNITY_PAGES.trucks])),
       el("div", { class: "options-footer" }, status, addButton,
         el("button", { class: "primary", onclick: () => dialog.close() }, t("Close")))));
 
@@ -82,8 +121,9 @@ export async function openPodManager(context) {
       el("td", {}, pod.format.toUpperCase()), el("td", { class: "num" }, String(pod.entries)), el("td", { class: "num" }, String(pod.tracks)),
       el("td", { class: "num" }, String(pod.trucks ?? 0)), el("td", { class: "num" }, megabytes(pod.size)),
       el("td", { class: "pod-actions" },
-        el("button", { title: t("Mount earlier"), disabled: i === 0, onclick: () => move(i, -1) }, t("Up")),
-        el("button", { title: t("Mount later"), disabled: i === pods.length - 1, onclick: () => move(i, 1) }, t("Down")),
+        // The free pack's archives stay first (worker/free-pack-store.js freePackFirst): they and the one after them do not move up.
+        el("button", { title: t("Mount earlier"), disabled: pod.free || i === 0 || pods[i - 1].free, onclick: () => move(i, -1) }, t("Up")),
+        el("button", { title: t("Mount later"), disabled: pod.free || i === pods.length - 1, onclick: () => move(i, 1) }, t("Down")),
         pod.removable && el("button", {
           class: "danger", title: pod.install ? t("Unmount it: it stays copied, and Reload POD.INI (Options, Data) mounts it again") : t("Delete it from this browser"),
           onclick: () => run(t("Removing <<1>>...", pod.name), async () => {
@@ -91,7 +131,8 @@ export async function openPodManager(context) {
             return pod.install ? t("<<1>> removed until Reload POD.INI.", pod.name) : t("<<1>> removed.", pod.name);
           }),
         }, t("Remove")),
-        pod.install && !pod.removable && el("span", { class: "muted", title: t("OpenMTM2 needs this archive to run") }, t("Required"))))));
+        pod.install && !pod.removable && el("span", { class: "muted", title: t("OpenMTM2 needs this archive to run") }, t("Required")),
+        pod.free && el("span", { class: "muted", title: t("OpenMTM2's own content: it answers before every other archive") }, t("Free pack"))))));
   }
 
   /** The picked files with each ZIP opened: every POD it holds is added in its place (shared/zip.js). */
@@ -112,7 +153,10 @@ export async function openPodManager(context) {
 
   async function add() {
     const picked = await pickPodFiles();
-    if (!picked) return;
+    if (picked) await addFiles(picked);
+  }
+
+  async function addFiles(picked) {
     status.textContent = picked.some((file) => isZipName(file.name)) ? t("Opening the ZIP files...") : status.textContent;
     const { files, problems } = await expandZips(picked);
     if (!files.length) { status.textContent = problems.join(" ") || t("Nothing to add."); return; }
@@ -137,7 +181,25 @@ export async function openPodManager(context) {
     // that fails falls back to a reload, which is what the manager did before.
     if (changed) refreshAfterPodChange(context).catch(() => window.location.reload());
   }, { once: true });
+  // Files dropped on the open manager are added as picked ones are.
+  dialog.addEventListener("dragover", (event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; });
+  dialog.addEventListener("drop", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const files = [...(event.dataTransfer?.files ?? [])].filter((file) => ADDABLE.test(file.name));
+    if (files.length && !busy) addFiles(files);
+  });
   document.body.append(dialog);
+  if (dropped?.length) queueMicrotask(() => addFiles(dropped));
   dialog.showModal();
   await refresh();
+}
+
+/** `text` with `<<1>>`, `<<2>>`... made links, from `[label, href]` pairs. */
+function withLinks(text, ...links) {
+  return String(text).split(/(<<\d+>>)/).map((part) => {
+    const m = /^<<(\d+)>>$/.exec(part);
+    const link = m && links[Number(m[1]) - 1];
+    return link ? el("a", { href: link[1], target: "_blank", rel: "noopener" }, link[0]) : part;
+  });
 }

@@ -17,10 +17,11 @@ import { WorkerClient } from "../shared/worker-client.js";
 import { mountWatermark } from "../ui/watermark.js";
 import { startGamepadNav } from "../ui/gamepad-nav.js";
 import { startInstallTip } from "../ui/display-mode.js";
-import { missingRequiredPods } from "../install/required-pods.js";
+import { baseMissing, missingRequiredPods } from "../install/required-pods.js";
 import { startErrorReporting } from "../ui/error-dialog.js";
 import { reportError } from "../shared/error-report.js";
 import { useSystemFont } from "../render/bitmap-text.js";
+import { updateFreePack } from "./free-pack-update.js";
 
 const screens = {
   install: () => import("../ui/screens/install.js"),
@@ -99,7 +100,12 @@ async function boot() {
   // The headset, where the browser has one (docs/VR.md). Between races it shows the race setup.
   context.xr = createXr(context);
   context.xr.setLobby(() => lobbyMenu(context));
-  const { installed, manifest } = await context.assets.call("installStatus");
+  const { installed, manifest, freePack: keptPack = null } = await context.assets.call("installStatus");
+  // The free pack (docs/STANDALONE_ASSETS.md, "Free pack"), OpenMTM2's own content, mounted before any install; a newer
+  // one the app serves is downloaded first (app/free-pack-update.js).
+  if (keptPack) await loadStrings(context);
+  const freePack = keptPack ? await updateFreePack(context, keptPack) : null;
+  context.freePack = freePack;
   // MONSTER.EXE's version, read when the folder was picked: only the retail builds get the classic menus.
   // An install made before the version was recorded (no `exeVersion` key at all) is taken as the retail build it was made for.
   context.exeVersion = manifest && !("exeVersion" in manifest) ? "2.00.42" : manifest?.exeVersion ?? null;
@@ -108,7 +114,7 @@ async function boot() {
     await loadStrings(context);
     // The game's start videos (MSLogo, TRI, Open: EXTRAS.INI [Video] StartScene), when the install has them and Options
     // keeps them on; a key or a click skips one, Escape the rest (game/videos.js, ui/video-player.js).
-    if (context.settings.introVideos !== false && !missingRequiredPods(manifest.archives.map((a) => a.name)).length) {
+    if (manifest && context.settings.introVideos !== false && !missingRequiredPods(manifest.archives.map((a) => a.name)).length) {
       const { lists, files } = await context.assets.call("videoLists").catch(() => ({ lists: {}, files: [] }));
       const have = new Set(files);
       const intro = (lists.StartScene ?? []).filter((path) => have.has(path));
@@ -122,10 +128,17 @@ async function boot() {
   context.offline = createOffline(context);
   context.offlineNote = offlineNote(context);
   // An install without the archives OpenMTM2 needs (install/required-pods.js) cannot run: the folder is picked again.
-  const requiredMissing = installed ? missingRequiredPods(manifest.archives.map((a) => a.name)) : [];
+  // With the free pack mounted there is always a base, whatever the install lacks.
+  const requiredMissing = installed ? baseMissing({ manifest, freePack }) : [];
   // An invite link (`?room=CODE&server=address`, app/net.js `inviteLink`) goes straight to that room.
   const invite = installed && !requiredMissing.length ? takeInvite() : null;
   await router.go(invite ? "rooms" : installed && !requiredMissing.length ? "start" : "install", invite ? { invite } : requiredMissing.length ? { requiredMissing } : {});
+  // A track or truck downloaded from mtm2.com, dropped on any menu, goes to the POD manager (ui/pod-manager.js). Not
+  // during a race or a replay, and not on Setup, which takes a dropped file as the game's own.
+  const NO_DROP = new Set(["install", "race", "replay", "unsupported", "dev-track", "dev-drive"]);
+  import("../ui/pod-manager.js").then(({ installPodDrop }) => installPodDrop(context, {
+    active: () => !NO_DROP.has(router.stack.at(-1)?.name) && !document.querySelector("dialog[open]"),
+  })).catch(() => {});
   context.offline.start();
   showInstallTip();
 }

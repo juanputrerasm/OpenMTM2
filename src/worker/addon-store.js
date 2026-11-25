@@ -25,6 +25,7 @@ import { podPathTitle } from "../vendor/openphotex/pod/paths.js";
 import { copyFile, installMounts, reapplyPodIni, unmountInstallArchive } from "./install-store.js";
 import { indexPodFile, readPodEntryBytes } from "./pod-index.js";
 import { createVfs, gameFamily } from "./vfs.js";
+import { freeMounts, freePackFirst } from "./free-pack-store.js";
 
 export const ADDON_DIR = "addons";
 const MANIFEST = `${ADDON_DIR}/manifest.json`;
@@ -240,9 +241,13 @@ export function orderMounts(mounts, order) {
     (rank.get(a.mount.key) ?? Infinity) - (rank.get(b.mount.key) ?? Infinity) || a.i - b.i).map(({ mount }) => mount);
 }
 
-/** Every archive mounted: the install's in POD.INI order, then the added ones, rearranged by the stored order. */
-export async function mountAll(installManifest) {
-  const [addons, mounts] = await Promise.all([readAddons(), installMounts(installManifest)]);
+/**
+ * Every archive mounted: the install's in POD.INI order, then the added ones, rearranged by the stored order, then the
+ * free pack's (worker/free-pack-store.js), which go first whatever the order says. Either the install or the pack may
+ * be absent (null), not both.
+ */
+export async function mountAll(installManifest, freeManifest = null) {
+  const [addons, mounts, free] = await Promise.all([readAddons(), installManifest ? installMounts(installManifest) : [], freeMounts(freeManifest)]);
   let learned = false;
   // Each added archive is opened at once; they keep their stored order.
   const added = await Promise.all(addons.archives.map(async (a) => {
@@ -267,9 +272,9 @@ export async function mountAll(installManifest) {
       };
     } catch { return null; /* an archive that no longer opens is left out */ }
   }));
-  mounts.push(...added.filter(Boolean));
+  mounts.push(...added.filter(Boolean), ...free);
   if (learned) await writeAddons(addons).catch(() => {});
-  return createVfs(orderMounts(mounts, addons.order));
+  return createVfs(freePackFirst(orderMounts(mounts, addons.order)));
 }
 
 /** The mounted archives for the POD manager, in mount order. */
@@ -277,6 +282,6 @@ export function describeMounts(vfs) {
   return vfs.allMounts.map((m) => ({
     key: m.key, name: m.name, game: m.game ?? null, source: m.source ?? "", format: m.archive.format ?? "",
     entries: m.archive.entries.length, tracks: m.archive.entries.filter((e) => isTrackScript(e) || isLiteName(e.normalizedName)).length,
-    trucks: m.archive.entries.filter(isVehicle).length, size: m.size ?? null, removable: !!m.removable, install: !!m.install,
+    trucks: m.archive.entries.filter(isVehicle).length, size: m.size ?? null, removable: !!m.removable, install: !!m.install, free: !!m.free,
   }));
 }

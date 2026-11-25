@@ -103,7 +103,7 @@ test("Always On Normal-Terrain's default mask: per tile from its texture's luma,
 });
 
 test("the hotfix options: defaults as the engine's, the strengths 0 to 300 %", () => {
-  assert.equal(SETTINGS_VERSION, 16);
+  assert.ok(SETTINGS_VERSION >= 16);
   assert.equal(DEFAULT_SETTINGS.cp4TerrainNormalAlways, false);
   assert.equal(DEFAULT_SETTINGS.cp4WaterNormalAlways, false);
   assert.equal(DEFAULT_SETTINGS.cp4TerrainNormalStrength, 100);

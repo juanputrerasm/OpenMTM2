@@ -246,17 +246,19 @@ test("Computer trucks drive as Same as physics: MTM1, MTM2, EVO for either Evolu
 test("the map is half see-through by default and with the OpenMTM2 preset, solid with the classic ones; the classics use the caption bar", async () => {
   const { DEFAULT_SETTINGS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2 } = await import("../src/app/settings.js");
   assert.equal(DEFAULT_SETTINGS.mapTransparency, 0.5);
-  assert.equal(DEFAULT_SETTINGS.systemFont, false);
+  assert.equal(DEFAULT_SETTINGS.systemFont, true, "OpenMTM2's own font (Russo One) in-game");
   assert.equal(DEFAULT_SETTINGS.captionBar, false);
   assert.equal(DEFAULT_SETTINGS.soloChat, true);
   const mtm2 = applyMtm2Classic({ ...DEFAULT_SETTINGS });
   assert.equal(mtm2.mapTransparency, 0);
   assert.equal(mtm2.captionBar, true);
+  assert.equal(mtm2.systemFont, false, "the classic presets draw with the game's bitmap fonts");
   assert.equal(applyMtm1Classic({ ...DEFAULT_SETTINGS }).mapTransparency, 0);
   const omtm2 = applyOpenMtm2({ ...mtm2 });
   assert.equal(omtm2.mapTransparency, 0.5);
   assert.equal(omtm2.captionBar, false);
   assert.equal(omtm2.soloChat, true);
+  assert.equal(omtm2.systemFont, true);
 });
 
 test("the OpenMTM2 map and names at 50% are the default and the OpenMTM2 preset's; the classic presets keep MTM2's map and solid names", async () => {

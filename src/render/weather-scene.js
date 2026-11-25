@@ -25,6 +25,7 @@ import { DEFAULT_POOL, placeHeadlightPools } from "../game/truck-lights.js";
 import { atmosphere, fadesToBackdrop } from "./atmosphere.js";
 import { joinSheets } from "../game/sheets.js";
 import { createBillboards } from "./billboards.js";
+import { ambientFog } from "../game/ambience.js";
 
 const SUN_BASE = 2.2, AMBIENT_BASE = 0.9;
 /** A headlight's pool: about the irradiance of a clear day's sun on the ground it meets. */
@@ -139,18 +140,32 @@ export function createWeatherScene(env) {
     return light;
   });
 
+  // The track's own ambience (game/ambience.js, the .TXV's keys): its light tint on every light, its haze in Clear weather.
+  const ambience = world.userData.ambience ?? null;
+  const tint = ambience?.lightTint ? new THREE.Color(ambience.lightTint[0], ambience.lightTint[1], ambience.lightTint[2]) : null;
+  const baseSun = sun.color.clone(), baseAmbient = ambient.color.clone();
+
   const lightLevel = () => WEATHER_LOOK[current].light;
   function applyLight(extra = 0) {
     const w = WEATHER_LOOK[current];
     flashLevel = extra;
     const k = Math.min(3, w.light + extra);
-    if (lightRig) env.onSun?.(sun.intensity, lightRig.apply(extra).shadow);
-    else {
+    if (lightRig) {
+      const shadow = lightRig.apply(extra).shadow;
+      if (tint) { sun.color.multiply(tint); lightRig.hemisphere.color.multiply(tint); lightRig.hemisphere.groundColor.multiply(tint); }
+      env.onSun?.(sun.intensity, shadow);
+    } else {
       sun.intensity = SUN_BASE * k * w.sun;
       ambient.intensity = AMBIENT_BASE * k;
+      sun.color.copy(baseSun);
+      ambient.color.copy(baseAmbient);
+      if (tint) { sun.color.multiply(tint); ambient.color.multiply(tint); }
       env.onSun?.(sun.intensity, 1);
     }
-    for (const unlit of lit.keys()) unlit.color.setScalar(Math.min(1, k));
+    for (const unlit of lit.keys()) {
+      unlit.color.setScalar(Math.min(1, k));
+      if (tint) unlit.color.multiply(tint);
+    }
   }
 
   let underwater = false;
@@ -174,6 +189,12 @@ export function createWeatherScene(env) {
     } else if (w.fogEndFt) {
       scene.fog = new THREE.Fog(color, Math.min(w.fogStartFt ?? 0, drawDistance * 0.5), Math.min(w.fogEndFt, drawDistance));
       scene.background = color;
+    } else if (current === 0 && ambientFog(ambience, Math.min(7000, drawDistance * 0.97))) {
+      // The track's own haze (its .TXV's fogColor, fogStartFt, fogEndFt), over the same clear-day range.
+      const haze = ambientFog(ambience, Math.min(7000, drawDistance * 0.97));
+      const hazeColor = new THREE.Color().setRGB(haze.color[0] / 255, haze.color[1] / 255, haze.color[2] / 255, THREE.SRGBColorSpace);
+      scene.fog = new THREE.Fog(hazeColor, haze.startFt, haze.endFt);
+      scene.background = hazeColor;
     } else {
       // The haze starts close and thickens slowly to the edge of what is drawn, so the far ground fades in and does not appear all at once.
       scene.fog = new THREE.Fog(skyAverage, Math.min(1200, drawDistance * 0.15), Math.min(7000, drawDistance * 0.97));

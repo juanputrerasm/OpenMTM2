@@ -91,6 +91,9 @@ export function createGoldMode(env) {
   const zKeys = () => state.zMode || !!env.zCameras?.();
   let typed = "", shots = 0, frameS = 1 / 60;
   const down = new Set();
+  // Shift as every key event reports it (`shiftKey`): a Shift whose own keydown never arrived (pressed before the page had
+  // the focus, or remapped by the system) still makes slew mode fast, since the arrows' events and repeats carry it.
+  let shiftKey = false;
 
   const command = async (name, value) => sim.call("command", value === undefined ? { name } : { name, value });
   /**
@@ -119,6 +122,7 @@ export function createGoldMode(env) {
 
   function onKeyDown(e) {
     down.add(e.code);
+    shiftKey = !!e.shiftKey;
     // A held zoom key's repeats are the hold's (`stepHold`), not more steps.
     if (e.repeat) return holdWay !== 0 && (isZoomOut(e.code) || isZoomIn(e.code));
     if (!e.ctrlKey && !e.altKey) {
@@ -181,6 +185,7 @@ export function createGoldMode(env) {
   }
   const onKeyUp = (e) => {
     down.delete(e.code);
+    shiftKey = !!e.shiftKey;
     if ((holdWay < 0 && isZoomOut(e.code)) || (holdWay > 0 && isZoomIn(e.code)) || e.code.startsWith("Shift")) holdWay = 0;
   };
   /** The hold's zoom, per frame: a key held past ZOOM_HOLD_S, or the D-pad, zooms on smoothly. */
@@ -209,7 +214,7 @@ export function createGoldMode(env) {
     return {
       forward: axis(["ArrowUp"], ["ArrowDown"]), right: axis(["ArrowRight"], ["ArrowLeft"]), up: axis(["KeyQ"], ["KeyA"]),
       yaw: axis(["PageDown"], ["End"]), roll: axis(["PageUp"], ["Home"]), pitch: axis(["F8"], ["F5"]),
-      fast: down.has("ShiftLeft") || down.has("ShiftRight"),
+      fast: shiftKey || down.has("ShiftLeft") || down.has("ShiftRight"),
     };
   }
 

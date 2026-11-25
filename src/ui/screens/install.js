@@ -1,7 +1,9 @@
 /*
   Setup, the first screen of a new player: the language, the graphics, and where the game's files come from.
 
-  The files come one of three ways, each copied once into the browser's private storage:
+  The files come one of four ways, each copied once into the browser's private storage:
+  - OpenMTM2's own free pack (worker/free-pack-store.js, docs/STANDALONE_ASSETS.md "Free pack"), when the app serves
+    one: "Play now", with no game needed. Another game's folder (4x4 Evolution, CPR) can be added on top at once;
   - the player's Monster Truck Madness 2 folder (the one holding POD.INI);
   - a file: a disc image (.ISO) or a zip the player made from their own copy, or the trial's zip or installer
     (install/media/media-source.js);
@@ -13,7 +15,7 @@
 */
 import { el } from "../dom.js";
 import { pickInstallFolder } from "../../install/picker.js";
-import { inspectSource } from "../../install/inspect-source.js";
+import { inspectGameFolder, inspectSource } from "../../install/inspect-source.js";
 import { requiredPodsMessage } from "../../install/required-pods.js";
 import { hasServedGame, installEntry, mayServeGame, urlSource } from "../../install/url-source.js";
 import { openMedia } from "../../install/media/media-source.js";
@@ -27,6 +29,22 @@ import {
 const MB = 1024 * 1024;
 const ISSUES = "https://github.com/juanputrerasm/OpenMTM2/issues";
 const FILE_TYPES = ".zip,.iso,.exe,.cab";
+/** The free pack's description, beside the app (worker/free-pack-store.js). */
+const FREE_PACK = "assets/free/pack.json";
+
+/** The free pack the app serves, `{ url, size }`, or null when it serves none. */
+async function servedFreePack() {
+  const url = new URL(FREE_PACK, document.baseURI).href;
+  try {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) return null;
+    const pack = await response.json();
+    const size = (pack?.files ?? []).reduce((sum, f) => sum + (Number(f.size) || 0), 0);
+    return size > 0 ? { url, size } : null;
+  } catch {
+    return null;
+  }
+}
 
 export default async function mount(container, context, { requiredMissing = [] } = {}) {
   const settings = context.settings;
@@ -41,6 +59,7 @@ export default async function mount(container, context, { requiredMissing = [] }
   let busy = false;
   let abort = null;
   let served = false;
+  let freePack = null;
   let lastStatus = null;
   const servedUrl = new URL("game/", document.baseURI).href;
 
@@ -59,6 +78,10 @@ export default async function mount(container, context, { requiredMissing = [] }
   (mayServeGame(location.hostname) ? hasServedGame(servedUrl) : Promise.resolve(false)).then((yes) => {
     served = yes;
     if (yes && !busy) render();
+  });
+  servedFreePack().then((pack) => {
+    freePack = pack;
+    if (pack && !busy) render();
   });
 
   /** The whole screen, in the language in force. Called again when the language changes. */
@@ -98,10 +121,19 @@ export default async function mount(container, context, { requiredMissing = [] }
         ),
         el("p", { class: "muted setup-hint" }, t("Enhanced uses every visual improvement. Standard keeps the game's own look and runs on any computer. Both can be fine-tuned later in Options.")),
 
+        freePack ? [
+          el("h2", { class: "setup-heading" }, t("Just play")),
+          el("div", { class: "screen-actions" },
+            el("button", { class: "primary", onclick: () => run(() => fromFreePack()) }, t("Play now (<<1>> MB)", Math.max(1, Math.round(freePack.size / MB)))),
+            el("button", { onclick: () => { if (!pickerAllowed()) return; run(fromFreePackAndFolder); } }, t("Play now with another game's folder")),
+          ),
+          el("p", { class: "muted setup-note" }, t("OpenMTM2's own free tracks, trucks and sounds: no game needed. Add more tracks and trucks later from mtm2.com, or a 4x4 Evolution or MTM2 folder, in Options.")),
+        ] : null,
+
         el("h2", { class: "setup-heading" }, t("Have the game?")),
         el("div", { class: "screen-actions" },
-          served ? el("button", { class: "primary", onclick: () => run(() => install(urlSource(servedUrl))) }, t("Install from this server")) : null,
-          el("button", { class: served ? "" : "primary", onclick: () => { if (!pickerAllowed()) return; run(fromFolder); } }, t("Choose MTM2 folder")),
+          served ? el("button", { class: freePack ? "" : "primary", onclick: () => run(() => install(urlSource(servedUrl))) }, t("Install from this server")) : null,
+          el("button", { class: served || freePack ? "" : "primary", onclick: () => { if (!pickerAllowed()) return; run(fromFolder); } }, t("Choose MTM2 folder")),
           el("button", { onclick: () => { if (pickerAllowed()) fileInput.click(); } }, t("Choose ISO or ZIP file")),
           fileInput,
         ),
@@ -109,7 +141,7 @@ export default async function mount(container, context, { requiredMissing = [] }
 
         el("h2", { class: "setup-heading" }, t("Don't have it?")),
         el("div", { class: "screen-actions" },
-          el("button", { class: "primary", onclick: () => run(fromTrial) }, t("Play the free trial (18 MB)")),
+          el("button", { class: freePack ? "" : "primary", onclick: () => run(fromTrial) }, t("Play the free trial (18 MB)")),
         ),
         el("p", { class: "muted setup-note" }, t("Downloads Microsoft's free 1998 trial (Includes the track 'Farm Road 29' and four trucks) into this browser. It is provided as-is under its original license, which is shown before it installs.")),
 
@@ -174,6 +206,52 @@ export default async function mount(container, context, { requiredMissing = [] }
     });
     abort = null;
     await fromFile(zip, "MtM2trial.zip");
+  }
+
+  /**
+   * "Play now": the free pack downloaded into the browser, then the menus. `then`, when given, runs once it is in
+   * (another game's folder added on top) before the menus open.
+   */
+  async function fromFreePack(then = null) {
+    const estimate = await navigator.storage.estimate?.().catch(() => null);
+    const room = estimate ? estimate.quota - estimate.usage : Infinity;
+    if (room < freePack.size * 1.1) {
+      show(t("The browser offers <<1>> MB of storage, not enough for the game's <<2>> MB.", (room / MB).toFixed(0), (freePack.size / MB).toFixed(0)), "error");
+      return;
+    }
+    await navigator.storage.persist?.().catch(() => false);
+    showProgress(0, t("Connecting…"), false);
+    const started = performance.now();
+    const off = context.assets.on("install-progress", ({ copied, total }) => {
+      showProgress(total ? copied / total : 1, downloadLabel(copied, total || freePack.size, t("OpenMTM2"), started), false);
+    });
+    try {
+      context.freePack = await context.assets.call("installFreePack", { url: freePack.url });
+      if (then) await then();
+    } finally {
+      off();
+    }
+    saveSettings(settings);
+    await loadStrings(context);
+    startMenuAudio(context);
+    await context.router.go("start", {}, { replace: true });
+    context.offlineNote?.check();
+  }
+
+  /** The free pack with another game's folder on top (worker/addon-store.js `addGameFolder`): the folder is picked first, while the click still counts. */
+  async function fromFreePackAndFolder() {
+    const source = await pickInstallFolder();
+    if (!source) return;
+    show(t("Checking <<1>>…", source.name || t("the folder")));
+    const found = await inspectGameFolder(source);
+    if (!found.ok) {
+      show(t(found.message, ...(found.messageArgs ?? [])), "error");
+      return;
+    }
+    await fromFreePack(async () => {
+      showProgress(0, t("Copying…"), false);
+      await context.assets.call("addGameFolder", { label: found.label, files: found.files });
+    });
   }
 
   function unpacking(phase, done, total) {

@@ -972,7 +972,9 @@ export function enableSunShadows({ renderer, scene, camera, world, sun, trucks =
   const tile = world.getObjectByName("tile");
   world.traverse((o) => {
     if (!o.isMesh || o.name === "sky") return;
-    o.receiveShadow = true;
+    // A camera-facing card (type 8 and 9: trees) takes no shadow. Its own shadow is cast by a copy held square to the
+    // sun, which crosses the card down its middle and would darken the half of it behind (JDAK's Jaunt, La Julia).
+    o.receiveShadow = !(o.userData.facing || o.parent?.userData.billboard);
     // The ground is one sheet with nothing under it, and is drawn into the shadow map from behind (three.js's way with a
     // one-sided surface): the slopes turned from the sun cast, and a slope in the sun never shades itself.
     if (natural && o.name === "terrain") o.castShadow = true;

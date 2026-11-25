@@ -4,6 +4,30 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
+## v0.8.0
+
+OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its own content (docs/STANDALONE_ASSETS.md,
+"Free pack"), and another game's archives add to it without taking its place.
+
+- **The free pack** (`assets/free/`, built from `content/` by `tools/content/build.mjs`, audited by
+  `tools/content/audit.mjs`): OSTARTUP, OCOCKPIT, OSOUND, OMUSIC and OTRUCKS2 plus seven community tracks, one POD
+  each. Eight of Cale's HD trucks repainted with schemes of their own, the community tracks with their retail and
+  third-party files made again, Fila's HD weather art and Community Patch 4 3D cockpit (with his permission), CC0
+  recordings for every sound, placeholder music by Kevin MacLeod (CC BY 4.0), loading screens from a CC BY photo.
+- **Play now** installs the pack; a newer pack the app serves is downloaded at start, the archives that changed only
+  (`app/free-pack-update.js`).
+- **The pack answers first** (`worker/free-pack-store.js` `freePackFirst`): a retail install, the trial or an added
+  POD fills in what it lacks and never replaces it. The POD manager keeps its archives at the top.
+- **MTM2's own songs** (FARM, BREAK, ROCKX, SURF, VOODOO, GRAVEX, SCRAP, AZTEC), which community tracks name, play
+  OpenMTM2's stand-ins when no mounted archive has them (`worker/sound-file.js` `SONG_STAND_INS`).
+- **Russo One** is OpenMTM2's in-game font, drawn sharp at any size: the default (settings version 17), for every
+  text when the archives hold no bitmap font, the menus' bar buttons and the title screen's header. The classic
+  presets keep the game's bitmap fonts.
+- **About** shows OpenMTM2 alone: its version, its text and its credits, everyone whose work its content is made from.
+- **The track list** has the POD manager at its foot.
+- **The Driver Check-in garage**: a dark workshop lit by its lamps, with CC0 props and posters of the pack's trucks.
+- Camera-facing trees keep the tilt their level gives them and no longer take shadows.
+
 ## v0.7.4
 
 Community Patch 4 beta 0.53: its waterfalls and its roofed arenas lit as outdoors (the new monster.exe and its
@@ -29,6 +53,17 @@ volumes as the renderer DLL draws them), hotfix 4 (17: the track lights' glow an
   as before. On a world of other than 256 cells the drawn ground, the snow cover's depth, the ground, cover, puddle
   and fog floor maps are left out. A version 6 track is not offered in the game's saved race (game/saved-race.js),
   whose list the game itself keeps. Tests: tests/track-format-v6.test.mjs.
+- **GOLD slew mode's Shift** (ui/gold-mode.js `slewInput`): fast also when the key events say Shift is held
+  (`shiftKey`), not only when Shift's own keydown was seen, so a Shift pressed before the page had the focus, or
+  remapped by the system, still moves the truck four times faster.
+- **A track's own ambience** (the open specification's 9.6, track format version 6, revised 2026-11-19; game/ambience.js,
+  worker/level-load.js, worker/track-build.js `loadSky`, render/weather-scene.js): `.TXV` keys any track may carry,
+  read by OpenPhotex's `readTxvAmbience`. In Clear weather the sky is the track's own, its gradient from
+  `skyBottomColor` at the horizon to `skyTopColor` at `skyHorizon` of the way up with `skyImage` round the horizon
+  over it, made as a sky texture for the game's dome (so the Natural light rig takes its tones from it), and the haze
+  is `fogColor` with `fogStartFt` to `fogEndFt` laid over the clear-day range (a converted game's short view keeps
+  its proportions without fog at the bumper). `lightTint`, scaled to a mean of 1, colours the sun, the sky's light and
+  the unlit terrain in every weather. The first tracks to carry them are the Motorhead conversions.
 - **Deathmatch spawns on the drivable surface**: the spawn spots, the filled start grid of every party mode and a
   respawn were set over the bare terrain, so a truck started inside or under what it should stand on (a track made for
   CP4's streets and decks, a level's ground boxes, CPR's road, 4x4 Evolution's rocks and decks). They now stand on the

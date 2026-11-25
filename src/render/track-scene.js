@@ -815,6 +815,15 @@ function facingDepthMaterial(material) {
   return facingDepthMaterials.get(material);
 }
 
+/**
+ * A camera-facing model's parts with its pitch and roll (`tilt`, a scene-frame matrix without the move) built into
+ * them: the turn to the camera is about the upright, and comes after them (track-build.js keeps the tilt).
+ */
+function tiltedParts(parts, tilt) {
+  const m = new THREE.Matrix4().fromArray(tilt);
+  return parts.map((part) => ({ ...part, geometry: part.geometry.clone().applyMatrix4(m) }));
+}
+
 const _placement = new THREE.Matrix4();
 /** An object's matrix in one copy of the world; a camera-facing one keeps only its place. */
 function placement(elements, [dx, dz], facing) {
@@ -900,9 +909,11 @@ export function placeObjects(library, objects, copies = [[0, 0]], { rounded = fa
   // Where each SIT box is drawn, for moving it later: its meshes' name and its place among their instances.
   const slots = {};
   for (const object of objects) {
-    const parts = library.get(object.model);
+    let parts = library.get(object.model);
     if (!parts || object.moving || parts.some((part) => part.frameCount > 1)) continue;
-    const key = object.billboard ? `${object.model}|facing` : object.model;
+    const tilt = object.billboard && object.tilt ? object.tilt.map((v) => v.toFixed(4)).join(",") : "";
+    const key = object.billboard ? `${object.model}|facing${tilt ? `|${tilt}` : ""}` : object.model;
+    if (tilt && !byKey.has(key)) parts = tiltedParts(parts, object.tilt);
     if (!byKey.has(key)) byKey.set(key, { parts, model: object.model, facing: !!object.billboard, matrices: [] });
     const entry = byKey.get(key);
     if (object.sitIndex !== undefined) slots[object.sitIndex] = [key, entry.matrices.length];
@@ -1122,8 +1133,9 @@ export function placeAnimatedObjects(library, objects) {
   group.name = "animated";
   const m = new THREE.Matrix4();
   for (const object of objects) {
-    const parts = library.get(object.model);
+    let parts = library.get(object.model);
     if (!parts || !(object.moving || parts.some((part) => part.frameCount > 1))) continue;
+    if (object.billboard && object.tilt) parts = tiltedParts(parts, object.tilt);
     const placed = new THREE.Group();
     placed.name = "placedObject";
     placed.userData.sitIndex = object.sitIndex;
@@ -2055,6 +2067,8 @@ export function createTrackWorld(build, look, { backdrops: showBackdrops = false
   // The world's size: 8192 ft, or a track format version 6 world's (docs/EXTENSIONS.md), for every copy and wrap below.
   const worldFt = worldFtOf(build);
   world.userData.worldFt = worldFt;
+  // The track's own haze and light (game/ambience.js), for the weather scene (render/weather-scene.js).
+  world.userData.ambience = build.ambience ?? null;
   // The world wraps at 8192 ft (`worldFt`), so its eight neighbouring copies are drawn too, kept around the camera (`centreCopies`);
   // a stadium stands alone, and so does a level whose edges do not meet (`noWrap`).
   const copies = build.stadium || build.noWrap ? WORLD_COPIES.slice(0, 1) : WORLD_COPIES;

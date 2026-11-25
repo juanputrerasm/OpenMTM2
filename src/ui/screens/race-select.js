@@ -302,6 +302,10 @@ export default async function mount(container, context) {
     selectedLabel.title = selectedLabel.textContent;
   };
   const listHead = el("div", { class: "race-track-head" }, filter);
+  // The POD manager at the foot of the list, for more tracks (ui/pod-manager.js; it lists the screen again on close).
+  const listFoot = el("div", { class: "race-track-foot" },
+    el("button", { type: "button", class: "race-pod-manager", "data-menu-sound": "STARTOFF", title: t("Add, order or remove tracks and trucks"),
+      onclick: async () => { remember(); (await import("../pod-manager.js")).openPodManager(context); } }, t("POD manager")));
   filter.addEventListener("input", () => { context.trackFilter = filter.value; show(); });
   // Typing in the box is not driving the menus.
   filter.addEventListener("keydown", (event) => event.stopPropagation());
@@ -404,7 +408,7 @@ export default async function mount(container, context) {
   updateGoButton();
   if (ui.classic) {
     if (ui.art) { opponentsButton.textContent = ""; opponentsButton.title = t("Computer Opponents"); }
-    ui.regions.list.append(listHead, table);
+    ui.regions.list.append(listHead, table, listFoot);
     ui.regions.lengthLabel.append(lengthLabel);
     ui.regions.length.append(laps);
     ui.regions.opponents.append(opponentsButton);
@@ -418,7 +422,7 @@ export default async function mount(container, context) {
       table.prepend(el("thead", {}, el("tr", {}, el("th", {}, context.t("Track Name")), el("th", {}, context.t("Track Type")))));
     }
   } else {
-    ui.regions.list.append(selectedLabel, listHead, table,
+    ui.regions.list.append(selectedLabel, listHead, table, listFoot,
       el("div", { class: "form-row" },
         el("label", {}, lengthLabel, " ", laps), el("label", {}, modeLabel, " ", modeSelect), modeOptionsButton, el("label", {}, `${t("Weather")} `, weather), opponentsButton),
       el("div", { class: "track-preview-modern" }, preview, info, previewFoot),

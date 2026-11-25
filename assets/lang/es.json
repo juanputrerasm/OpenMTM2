@@ -1828,6 +1828,10 @@
   "text": "Administrador de PODs"
  },
  {
+  "tag": "Add, order or remove tracks and trucks",
+  "text": "Agregar, ordenar o quitar pistas y camiones"
+ },
+ {
   "tag": "Settings",
   "text": "Configuración"
  },
@@ -7702,5 +7706,77 @@
  {
   "tag": "Community Patch 4's normalStrength: how strongly Community Patch 3 normal maps bump models and trucks. CP4 uses 220% (120% before beta 0.53 hotfix 4); OpenMTM2 keeps 100%. From the next race",
   "text": "El normalStrength de Community Patch 4: cuánto relieve dan los mapas de normales de Community Patch 3 a los modelos y camiones. CP4 usa 220% (120% antes del hotfix 4 de la beta 0.53); OpenMTM2 mantiene 100%. Desde la próxima carrera"
+ },
+ {
+  "tag": "More tracks and trucks: <<1>> and <<2>> at mtm2.com (free account). Drop the downloaded ZIP files here or on the menus.",
+  "text": "Más pistas y camiones: <<1>> y <<2>> en mtm2.com (cuenta gratuita). Suelta aquí o en los menús los archivos ZIP descargados."
+ },
+ {
+  "tag": "tracks",
+  "text": "pistas"
+ },
+ {
+  "tag": "trucks",
+  "text": "camiones"
+ },
+ {
+  "tag": "OpenMTM2's own content: it answers before every other archive",
+  "text": "Contenido propio de OpenMTM2: tiene prioridad sobre cualquier otro archivo"
+ },
+ {
+  "tag": "Free pack",
+  "text": "Paquete gratuito"
+ },
+ {
+  "tag": "Just play",
+  "text": "Solo jugar"
+ },
+ {
+  "tag": "Play now (<<1>> MB)",
+  "text": "Jugar ahora (<<1>> MB)"
+ },
+ {
+  "tag": "Play now with another game's folder",
+  "text": "Jugar ahora con la carpeta de otro juego"
+ },
+ {
+  "tag": "OpenMTM2's own free tracks, trucks and sounds: no game needed. Add more tracks and trucks later from mtm2.com, or a 4x4 Evolution or MTM2 folder, in Options.",
+  "text": "Pistas, camiones y sonidos gratuitos de OpenMTM2: no hace falta el juego. Más adelante puedes añadir pistas y camiones de mtm2.com, o una carpeta de 4x4 Evolution o MTM2, en Opciones."
+ },
+ {
+  "tag": "Updating OpenMTM2's content…",
+  "text": "Actualizando el contenido de OpenMTM2…"
+ },
+ {
+  "tag": "Updating OpenMTM2's content… <<1>>%",
+  "text": "Actualizando el contenido de OpenMTM2… <<1>>%"
+ },
+ {
+  "tag": "A free, open-source monster truck racing game that runs in your browser. Apache License 2.0.",
+  "text": "Un juego de carreras de monster trucks libre y de código abierto que funciona en tu navegador. Licencia Apache 2.0."
+ },
+ {
+  "tag": "Its trucks, tracks, art, sounds and music are made by the people in the credits, used with their permission or under the licenses named there.",
+  "text": "Sus camiones, pistas, arte, sonidos y música son obra de las personas de los créditos, usados con su permiso o bajo las licencias allí indicadas."
+ },
+ {
+  "tag": "A free monster truck racing game",
+  "text": "Un juego libre de carreras de monster trucks"
+ },
+ {
+  "tag": "Skies and 3D cockpit",
+  "text": "Cielos y cabina 3D"
+ },
+ {
+  "tag": "Sounds",
+  "text": "Sonidos"
+ },
+ {
+  "tag": "Pictures",
+  "text": "Imágenes"
+ },
+ {
+  "tag": "Fonts",
+  "text": "Fuentes"
  }
 ]

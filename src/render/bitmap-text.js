@@ -7,8 +7,15 @@ import { fontSpacing } from "../worker/bitmap-font.js";
 
 const loaded = new Map();
 
-/** OpenMTM2's own font (its menus'), for "OpenMTM2 font in-game" (Options, Advanced, OMTM2). */
-export const OMTM2_FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+/**
+ * OpenMTM2's own in-game font, Russo One (styles/base.css), for "OpenMTM2 font in-game" (Options, Advanced, OMTM2) and
+ * for every in-game text when the installed archives hold no bitmap font (the free pack ships none).
+ */
+export const OMTM2_FONT = '"Russo One", "Trebuchet MS", "Segoe UI", system-ui, sans-serif';
+/** The retail sheets' line pitch, for a stem the archives lack (MTM2's STARTUP.POD: 21, 21 and 31 sheet pixels). */
+const STOCK_LINE_HEIGHT = Object.freeze({ FNT1_480: 21, FNTO_480: 21, FNT2_480: 31 });
+/** Russo One loaded before the first text is measured, so a board is not laid out in the fallback font. */
+const fontReady = () => (typeof document !== "undefined" && document.fonts?.load ? document.fonts.load('16px "Russo One"').catch(() => null) : null);
 /** Its letters' size against the bitmap font's line pitch, which it keeps so every layout stays as it is. */
 const SYSTEM_FONT_SIZE = 0.86;
 let systemFont = false;
@@ -52,12 +59,13 @@ export function loadFont(assets, stem) {
       for (let i = 0; i < data.mask.length; i++) { rgba.fill(255, i * 4, i * 4 + 3); rgba[i * 4 + 3] = data.mask[i]; }
       sheet.getContext("2d").putImageData(new ImageData(rgba, data.width, data.height), 0, 0);
       return { glyphs, lineHeight: data.lineHeight, sheet, tinted: new Map() };
-    }).catch(() => null).then((font) => {
-      // OpenMTM2's own font in its place, as tall; even without the sheet (an install lacking it).
-      if (systemFont) return systemFontFor(font?.lineHeight ?? 14);
+    }).catch(() => null).then(async (font) => {
+      // OpenMTM2's own font in its place, as tall: chosen, or the archives have no sheet (the free pack).
+      if (font && !systemFont) return font;
       // Not cached when missing: the archives may not be mounted yet (the first start), so a later call asks again.
       if (!font) loaded.delete(stem);
-      return font;
+      await fontReady();
+      return systemFontFor(font?.lineHeight ?? STOCK_LINE_HEIGHT[stem] ?? 21);
     }));
   }
   return loaded.get(stem);

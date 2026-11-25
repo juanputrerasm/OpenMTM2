@@ -11,6 +11,17 @@
 */
 import { audioSampleRate, detectAudioFormat } from "../vendor/openphotex/audio/probe.js";
 
+/**
+ * MTM2's own songs, which many community tracks name as their music, and OpenMTM2's stand-in for each (a song in the
+ * free pack's OMUSIC.POD, tools/content/gen/music.mjs). When none of the mounted archives has the song (not podded on
+ * its own, not in the track's POD), the stand-in plays. ROCKX shares the pack's first race song.
+ */
+export const SONG_STAND_INS = Object.freeze({
+  FARM: "OMFARM", BREAK: "OMBREAK", ROCKX: "OMSONG1", SURF: "OMSURF", VOODOO: "OMVOODOO", GRAVEX: "OMGRAVEX", SCRAP: "OMSCRAP", AZTEC: "OMAZTEC",
+});
+export const CLASSIC_SONGS = Object.freeze(Object.keys(SONG_STAND_INS));
+export const songStandIn = (stem) => SONG_STAND_INS[String(stem).toUpperCase()] ?? null;
+
 /** The order replacements are looked for in: OGG loops without gaps, MP3 next, the game's WAV last. */
 export const SOUND_EXTENSIONS = Object.freeze(["OGG", "MP3", "WAV"]);
 

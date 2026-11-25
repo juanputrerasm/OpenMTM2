@@ -734,6 +734,14 @@ files are read by OpenPhotex 1.7.3 (`readTxvV6`, `decodeMtm2V6Heights`, `checkMt
 
 What OpenMTM2 supports:
 
+- **Ambience** (the specification's 9.6; any track, not only a `.SI3`): the `.TXV`'s `skyTopColor`,
+  `skyBottomColor`, `skyHorizon`, `skyImage`, `fogColor`, `fogStartFt`, `fogEndFt` and `lightTint`. Clear weather
+  draws the track's sky (game/ambience.js `ambientSky`: a 256 x 256 sky texture, the gradient by elevation with the
+  picture scaled to its width on the horizon, its top quarter fading into the gradient) and its haze
+  (`ambientFog`: the colour, the start's share of the end laid over `min(7000, 0.97 x draw distance)`); the tint
+  (scaled to a mean of 1 by OpenPhotex) multiplies the sun, the ambient or Natural light's sky and ground light, and
+  the unlit terrain in every weather (render/weather-scene.js `applyLight`).
+
 - **Listing.** Every `WORLD\<stem>.SI3` in the mounted archives is a track (worker/catalog.js), with
   `formatVersion: 6` in its catalog entry. A `.SIT` or `.SI2` of the same stem is a different track, listed beside it
   (the specification's 5.1); the two are told apart by their file (`CRAZY4X.SI3`, `CRAZY4X.SIT`). A name typed at the

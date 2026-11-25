@@ -1308,7 +1308,10 @@ Night as bright as by day. They are as dim as the weather's own light now
 With "Rich particles" they take the scene's lights themselves ("Particles" below).
 
 **Scenery that faces the camera.** A tree is a flat card turned to the camera, and lit as a
-card it brightened and darkened as the camera went round it. It is lit as the round thing it
+card it brightened and darkened as the camera went round it. The turn takes the place of the
+card's heading only: its pitch and roll from the SIT stay (Zo0NeTTe EURO stands a tree drawn on
+its side up with a quarter roll). It casts a shadow, from a copy held square to the sun, but
+takes none: that copy crosses the card down its middle and would darken the half behind it. It is lit as the round thing it
 pictures: its face leans up, toward the camera and outward from its middle, so it has a sunny
 side and a crown lit from above. A cut-out picture's see-through texels are given the colour
 of the picture beside them (three texels out, `src/game/cutouts.js`), which rids every leaf of the dark line the

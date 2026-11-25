@@ -7,6 +7,7 @@
   once this module graph has loaded.
 */
 import { VIDEOS_DIR, copyInstall, readManifest, removeInstall, replaceVideos, syncInstall } from "./install-store.js";
+import { installFreePack, readFreeManifest, removeFreePack } from "./free-pack-store.js";
 import { readFile } from "../shared/opfs.js";
 import { parseVideoLists } from "../game/videos.js";
 import { addGameFolder, addPods, describeMounts, mountAll, reloadPodIni, removeAddons, removePod, setMountOrder } from "./addon-store.js";
@@ -14,7 +15,7 @@ import { buildCatalog } from "./catalog.js";
 import { buildJukeboxList } from "./jukebox-list.js";
 import { buildSky, buildTrackRender, transferablesOf } from "./track-build.js";
 import { lenientKlp } from "../game/sound-model.js";
-import { SOUND_EXTENSIONS, findSound, namedExtension, soundStem } from "./sound-file.js";
+import { SOUND_EXTENSIONS, findSound, namedExtension, songStandIn, soundStem } from "./sound-file.js";
 import { buildTruckPreview } from "./preview-build.js";
 import { readTrackPicture } from "./track-picture.js";
 import { loadingScreen } from "./screen-art.js";
@@ -76,9 +77,10 @@ async function settle(pending, forget) {
 }
 
 function mounted() {
-  vfs ??= readManifest().then((manifest) => {
-    if (!manifest) throw new Error("No game install yet.");
-    return mountAll(manifest);
+  // The base is an MTM2 install, the free pack (worker/free-pack-store.js), or both: the pack then fills in under it.
+  vfs ??= Promise.all([readManifest(), readFreeManifest()]).then(([manifest, free]) => {
+    if (!manifest && !free) throw new Error("No game install yet.");
+    return mountAll(manifest, free);
   });
   return settle(vfs, (p) => { if (vfs === p) vfs = null; });
 }
@@ -87,9 +89,33 @@ function mounted() {
 const scoped = (vfs, scope) => (scope ? vfs.scoped(scope) : vfs);
 
 const handlers = {
+  /** `manifest` is the MTM2 install's, `freePack` the free pack's; either may be null, and with both null nothing is installed. */
   async installStatus() {
-    const manifest = await readManifest();
-    return { installed: Boolean(manifest), manifest };
+    const [manifest, freePack] = await Promise.all([readManifest(), readFreeManifest()]);
+    return { installed: Boolean(manifest || freePack), manifest, freePack };
+  },
+
+  /**
+   * "Play now": the free pack described by `url` (the app's `assets/free/pack.json`) downloaded into OPFS, or brought
+   * up to its version. Returns the pack's manifest.
+   */
+  async installFreePack({ url }) {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) throw new Error(`${url} answered ${response.status}.`);
+    const pack = await response.json();
+    vfs = null;
+    catalog = null;
+    trackChecksums.clear();
+    return installFreePack(pack, new URL(".", response.url || url).href,
+      (progress) => self.postMessage({ event: "install-progress", payload: progress }));
+  },
+
+  async removeFreePack() {
+    vfs = null;
+    catalog = null;
+    trackChecksums.clear();
+    await removeFreePack();
+    return true;
   },
 
   async install(request) {
@@ -155,7 +181,7 @@ const handlers = {
     vfs = null;
     catalog = null;
     trackChecksums.clear();
-    await Promise.all([removeInstall(), removeAddons(), removeUserData()]);
+    await Promise.all([removeInstall(), removeFreePack(), removeAddons(), removeUserData()]);
     return true;
   },
 
@@ -397,16 +423,23 @@ const handlers = {
 
   /**
    * A sound by name (sound-file.js): `SOUND\\<name>.OGG`, `.MP3` or `.WAV`, with its `.KLP` loop points:
-   * `{ name, bytes, format, sourceRate, klp }`, or null. `only: "WAV"` skips the replacements.
+   * `{ name, bytes, format, sourceRate, klp }`, or null. `only: "WAV"` skips the replacements. A classic MTM2 song no
+   * archive has plays OpenMTM2's stand-in (sound-file.js `songStandIn`).
    */
   async sound({ name, only = null }) {
     if (!/^[A-Za-z0-9_.-]+$/.test(String(name))) throw new Error(`Bad sound name "${name}"`);
     if (only !== null && !SOUND_EXTENSIONS.includes(only)) throw new Error(`Bad sound format "${only}"`);
     const stem = soundStem(name);
     const vfs = await mounted();
-    const found = await findSound(vfs, stem, { only, prefer: namedExtension(name) });
+    let found = await findSound(vfs, stem, { only, prefer: namedExtension(name) });
+    // A classic song no archive has: OpenMTM2's own stand-in (sound-file.js songStandIn).
+    let from = stem;
+    if (!found && songStandIn(stem) && only !== "WAV") {
+      from = songStandIn(stem);
+      found = await findSound(vfs, from, { only });
+    }
     if (!found) return null;
-    const klp = await vfs.read(`SOUND\\${stem}.KLP`);
+    const klp = await vfs.read(`SOUND\\${from}.KLP`);
     const copy = ownBytes(found.bytes).buffer;
     return withTransfer({ name: stem, bytes: copy, format: found.format, sourceRate: found.sourceRate, klp: klp ? parseKlp(klp) ?? lenientKlp(klp) : null }, [copy]);
   },
