@@ -1521,6 +1521,38 @@ terrain (a sky track) is read as the terrain under it: every straight's target s
 the arcs' line collapses toward their centres and the cross-track error is read many times too
 large.
 
+**14.22a Joins the arc rule cannot drive.** This is OpenMTM2's own rule, not the game's
+(`src/game/course-repair.js`). It applies under the OMTM2 computer drivers only; the MTM2, MTM1
+and EVO behaviours keep the game's arcs. The game's fillet (section 12, `0x487c60`) touches both
+lines at the *longer* leg's distance from where they cross. On a course traced as many short
+straights close together (a converted track's road), two of its joins cannot be driven:
+
+- **A loop the wrong way round.** Two nearly parallel straights offset sideways (an S-bend)
+  cross behind the first one's end or past the next one's start. The fillet then turns the other
+  way: on Carmageddon II's Piste Off, a 10 degree bend becomes a 170 degree loop of 41 ft radius.
+  The test is an arc whose span differs from its straights' turn by more than 5 degrees.
+- **An end line the truck never meets.** A straight is left within its `decPoint` of the line at
+  the foot of the next arc's centre (14.23). When the tangent lies further back than a short
+  straight is long, that line falls behind where the truck comes onto the straight (the previous
+  arc's exit, or the straight's start), by up to 70 ft on 40 to 60 ft straights. The truck then
+  drives away from the line for ever. The test is the end line lying more than `decPoint` behind
+  the entry.
+
+Repairs keep the number and order of segments, because the segment index is sent online as
+`cnumber` and kept in replays. For a straight whose end line is unreachable, both joins at it
+become fillets of equal legs, each using at most half of each straight beside it. They are built
+by the game's own `buildArc`, which gives the bank, speed and `decPoint`. A join one arc cannot
+make (the loop, or a fillet that still fails) becomes a straight from the first straight's end to
+the next one's start. Its corners take the speed of the game's touching-straights rule (the 30 ft
+default). No stock course 1 or 2 has either fault (`tests/course-repair.test.mjs`), so every stock
+course is left exactly as the game builds it.
+
+The mesh fall rule (`sim-worker.js` `fellOffCourse`: 15 ft under for 3 s, then the helicopter) is
+also OpenMTM2's own. It measures against the drivable surface at the course line (the ground
+above), not the straight's own height. A converted course's straight is a chord over the ground it
+crosses: Bob Slay's first straight runs 40 to 50 ft over the road on a hill, so every truck was
+lifted back 3 s after the start.
+
 **Segment to line** (`0x481a70`, `0x483070`). The autopilot steers along a line `S -> E`:
 
 - a **straight**: `S` its start, `E` its end;

@@ -69,6 +69,19 @@ kept out of CP4 rooms. OpenPhotex 1.7.5 and server protocol 0.4.3 vendored.
 - **OpenPhotex 1.7.5** vendored (`.CPX` race rules, `MTM2 Series 1.0`, `MTM2GHOST 1`, the engine's `.TXV` reading,
   passes counted by a truck's owner) and **server protocol 0.4.3** (version 0x3404, packets 0x2a and 0x2b,
   `room-race/1`).
+- **Computer trucks finish converted courses** (MTM2_PHYSICS.md 14.22a; game/course-repair.js,
+  tests/course-repair.test.mjs; the OMTM2 drivers only). Where short straights sit close together, the game's arc
+  rule builds joins that cannot be driven: a loop the wrong way round at an S-bend, or a straight whose end line lies
+  behind where it is entered, so the truck never moves on. These joins are rebuilt with the segment count kept. No
+  stock course changes.
+- **The mesh fall rule reads the road, not the straight** (worker/sim-worker.js `fellOffCourse`): a computer truck
+  counts as fallen when it is 15 ft under the drivable surface at the course line. A converted course's straight over
+  a hill runs tens of feet above the road, so every truck had been lifted back 3 s after the start.
+- **Computer trucks climb steep mesh roads without swerving** (game/mesh-ground.js `meshObstacles`,
+  tests/mesh-ground.test.mjs). The look for drops cast down from 4 ft over the last sample, every 16 ft, so a road
+  climbing more than about 14 degrees started the ray under the road and read as a drop. The truck steered away from
+  it, left and right, before every climb (the wheels twitching on Carmageddon II's mountain). A sample found nothing:
+  it is looked for again from as high as the steepest drivable face (`wallUp`) rises in one sample.
 
 ## v0.7.4
 

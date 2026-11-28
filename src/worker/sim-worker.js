@@ -31,6 +31,7 @@ import { createEvoDriver, evoAiLine, evoDriveStep } from "../game/evo-driver.js"
 import { AVOID, boxObstacles, groundBoxWalls } from "../game/obstacle-avoid.js";
 import { createMeshGround, meshObstacles } from "../game/mesh-ground.js";
 import { createCourseGround } from "../game/course-ground.js";
+import { repairCourse } from "../game/course-repair.js";
 import { replyError, sendWorkerFaults } from "../shared/worker-faults.js";
 import { aiSpeedFactor } from "../game/ai-speed.js";
 import { LOADING_BAR } from "../game/loading-bar.js";
@@ -642,14 +643,18 @@ export function createSession(init) {
   // A course the game cannot build (two straights in line give an arc of no finite size, as on F.S.R., a Summit
   // Rumble track) is no course: a mode that drives there without the Summit's rules (Tag) must not aim the autopilot or
   // the helicopter at it, which spreads the arc's NaNs into the truck's controls and wheels.
-  const course = usableCourse(S.buildCourse(init.course ?? [], apGround, {
-    sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75,
-  }));
+  // Under the OMTM2 computer drivers, the joins the game's arc rule cannot drive (a loop the wrong way round, an end line
+  // behind where a short straight is entered) are rebuilt (game/course-repair.js, OpenMTM2's rule, MTM2_PHYSICS.md
+  // 14.22a); the other behaviours keep the game's arcs. Stock courses have none and stay as built.
+  const courseOptions = { sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75 };
+  const raceBuilt = (straights) => {
+    const built = S.buildCourse(straights, apGround, courseOptions);
+    return aiBehaviour === "omtm2" ? repairCourse(built, apGround, courseOptions).course : built;
+  };
+  const course = usableCourse(raceBuilt(init.course ?? []));
   // The SIT's other courses (game/course-route.js): a computer racer cut off from its own by an unmovable obstacle
   // takes one that passes within reach, to where it meets the one it races.
-  const routes = (init.routeCourses ?? []).map((c) => usableCourse(S.buildCourse(c, apGround, {
-    sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75,
-  }))).filter((c) => c.length);
+  const routes = (init.routeCourses ?? []).map((c) => usableCourse(raceBuilt(c))).filter((c) => c.length);
   // The computer trucks steer by the game's frame time, not the simulation's step (OpenPhotex AUTOPILOT_FRAME_DT, 1/30 s):
   // `opponentFps` (Options, Advanced) is the frame rate they drive as if the game ran at.
   const opponentFps = Number(init.opponentFps);
@@ -2171,7 +2176,7 @@ export function createSession(init) {
 
   /**
    * A computer racer that has dropped off the meshes it races on (a deck's edge, a bridge into the river): more than
-   * FALL_FT under the course line beside it for FALL_S, it is lifted back to its segment, as there is seldom a way
+   * FALL_FT under the drivable surface at the course line beside it for FALL_S, it is lifted back to its segment, as there is seldom a way
    * back up from a river bed or the street under a freeway. The fall teaches the segment's pace as a spin does
    * (game/cpu-pace.js). Meshes only; not the game's. Returns whether the helicopter took it.
    */
@@ -2188,9 +2193,12 @@ export function createSession(init) {
       if (!(l2 > 1e-9)) continue;
       const u = Math.min(1, Math.max(0, ((s.pos[0] - seg.start[0]) * dx + (s.pos[2] - seg.start[2]) * dz) / l2));
       const d = Math.hypot(seg.start[0] + dx * u - s.pos[0], seg.start[2] + dz * u - s.pos[2]);
-      if (!best || d < best.d) best = { d, y: seg.start[1] + (seg.end[1] - seg.start[1]) * u };
+      if (!best || d < best.d) best = { d, x: seg.start[0] + dx * u, z: seg.start[2] + dz * u };
     }
-    if (!best || !(s.pos[1] < best.y - FALL_FT)) { t.fallenFor = 0; return false; }
+    // The drivable surface under the course line there (game/course-ground.js), not the straight's own height: a
+    // converted course's straight is a chord over the ground it crosses (over a hill it runs tens of feet above the
+    // road), so measured against it every truck on the road would have fallen.
+    if (!best || !(s.pos[1] < apGround(best.x, best.z) - FALL_FT)) { t.fallenFor = 0; return false; }
     if (!t.fallenFor && t.cpuPace) cpuPaceObserve(t.cpuPace, { segment: s.ap.segment, spin: true });
     t.fallenFor = (t.fallenFor ?? 0) + STEP;
     if (t.fallenFor < FALL_S) return false;

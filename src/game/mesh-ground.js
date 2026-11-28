@@ -184,6 +184,9 @@ export function meshCoverTest(mesh, terrainHeight) {
   };
 }
 
+/** How far the steepest drivable face (its up component wallUp) rises over one sample, feet. */
+const steepRise = (T) => (T.sampleFt * Math.sqrt(Math.max(0, 1 - T.wallUp * T.wallUp))) / T.wallUp;
+
 /**
  * The walls and drops down a truck's way as obstacles (`{ pos, radius }`, for game/obstacle-avoid.js): along three
  * lanes (its middle and either side, `side` feet out), a wall ray at wheel height and the drivable surface every
@@ -202,7 +205,15 @@ export function meshObstacles(mesh, pos, feet, heading, lookFt, side, out = [], 
     let last = feet;
     for (let d = T.sampleFt; d <= until; d += T.sampleFt) {
       const x = x0 + sin * d, z = z0 + cos * d;
-      const h = mesh.surfaceBelow(x, last + T.climbFt, z, T.climbFt + T.probeFt, boxesNear);
+      let h = mesh.surfaceBelow(x, last + T.climbFt, z, T.climbFt + T.probeFt, boxesNear);
+      // A climb steeper than climbFt a sample (a mountain road) starts the ray under the road, which then reads as a
+      // drop. Not found: looked for again from as high as a drivable slope rises in one sample (a face steeper than
+      // wallUp is a wall), so a steep road is followed and a real edge is still a drop.
+      if (h === null || h < last - T.dropFt) {
+        const top = last + T.climbFt + steepRise(T);
+        const again = mesh.surfaceBelow(x, top, z, top - last + T.probeFt, boxesNear);
+        if (again !== null && again >= last - T.dropFt) h = again;
+      }
       if (h === null || h < last - T.dropFt) { out.push({ pos: [x, last, z], radius: T.dropRadiusFt }); break; }
       last = h;
     }
