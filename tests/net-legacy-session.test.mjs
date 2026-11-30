@@ -182,6 +182,30 @@ test("the host leaving: the next one takes over and cancels the lobby", () => {
   assert.equal(network.members().length, 2);
 });
 
+test("the host leaving mid-race: the race goes on and the new host is told to take over (CP4 Q11)", async () => {
+  const { sessions, flush } = lobby(["Host", "Ann", "Ben"], { profile: PROFILES.cp4 });
+  const [host, ann, ben] = sessions;
+  await host.setTrack({ sit: "TPARK.SIT", name: "Farm Road 29" });
+  flush();
+  await tick();
+  flush();
+  ann.setReady(true);
+  ben.setReady(true);
+  flush();
+  host.start();
+  flush();
+  const link = ann.raceLink();
+  const heard = [];
+  link.on("becameHost", () => heard.push("becameHost"));
+  link.on("event", (e) => { if (e.kind === "gone") heard.push(`gone ${e.vehicle}`); });
+  host.leave();
+  flush();
+  assert.equal(ann.state().isHost, true);
+  assert.equal(link.isHost(), true);
+  assert.ok(heard.some((h) => h.startsWith("gone")) && heard.at(-1) === "becameHost", heard.join(", "));
+  assert.ok(ann.raceLink(), "still racing");
+});
+
 test("a kick closes the kicked player's session", () => {
   const { sessions, flush } = lobby(["Host", "Ann"]);
   const [host, ann] = sessions;
@@ -454,6 +478,49 @@ test("CP4: every truck number on the wire is the host's 0x87 slot less one (the 
   s.flush();
   const of = (kind) => got.find((e) => e.kind === kind)?.vehicle;
   assert.deepEqual(["state", "split", "damage", "lights", "horn"].map(of), [2, 2, 2, 2, 2]);
+});
+
+test("CP4's 0x17 is by truck index: index 0 is the truck in slot 1 (reply_to_kmaster_online_rooms_6.md)", () => {
+  const s = cpHost("cp4");
+  const link = cpStart(s, "cp4", { raceId: 0x3001 });
+  const got = [];
+  link.on("event", (e) => got.push(e));
+  const list = Array.from({ length: 9 }, () => [0, 0, 0]);
+  list[0] = [10, 1, 20];
+  list[1] = [30, 1, 40];
+  s.hostT.send(null, encodePacket("positions", { positions: list }, s.hostT.self, "cp4"), { reliable: true });
+  s.flush();
+  const pos = got.find((e) => e.kind === "positions").positions;
+  assert.deepEqual([pos[1], pos[2]], [[10, 1, 20], [30, 1, 40]], "vehicle 1 (slot 1) is index 0");
+});
+
+test("as a CP4 host, our 0x17 by vehicle number goes out by truck index", async () => {
+  const network = createLoopbackNetwork();
+  const transports = ["Host", "Ann"].map((n) => network.join(n));
+  const heard = [];
+  transports[1].on("message", (from, bytes) => heard.push(decodePacket(bytes, PROFILES.cp4)));
+  const [host, ann] = transports.map((transport, i) => createLegacySession({
+    transport, me: { name: ["Host", "Ann"][i], truck: "BIGFOOT.TRK", skill: 1 }, hasTrack: () => true, trackCrc: async () => 0x1234, profile: PROFILES.cp4,
+  }));
+  network.flush();
+  await host.setTrack({ sit: "TPARK.SIT", name: "Farm Road 29" });
+  network.flush();
+  await tick();
+  network.flush();
+  ann.setReady(true);
+  network.flush();
+  let link = null;
+  host.on("start", () => { link = host.raceLink(); });
+  host.start();
+  network.flush();
+  const byVehicle = Array.from({ length: 9 }, () => [0, 0, 0]);
+  byVehicle[1] = [10, 1, 20];
+  byVehicle[2] = [30, 1, 40];
+  link.sendPositions(byVehicle);
+  network.flush();
+  const sent = heard.find((p) => p.kind === "positions").positions;
+  assert.deepEqual([sent[0], sent[1], sent[2]], [[10, 1, 20], [30, 1, 40], [0, 0, 0]]);
+  host.leave(); ann.leave();
 });
 
 test("retail and CP3 keep the 1-based slot in 0x02 and 0x0b", () => {

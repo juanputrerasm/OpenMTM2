@@ -7768,10 +7768,6 @@
   "text": "Vuelta: <<1>>"
  },
  {
-  "tag": "<<1>> disconnected: the race is over.",
-  "text": "<<1>> se desconectó: la carrera ha terminado."
- },
- {
   "tag": "<<1>> loses on penalties.",
   "text": "<<1>> pierde por penalizaciones."
  },

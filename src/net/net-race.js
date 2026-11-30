@@ -35,8 +35,13 @@ export const WHEEL_WEAR_HZ = 1;
  *   mode?: { toWire(state, vehicleOf), fromWire(data, localOf, count), ownToWire?(state, vehicleOf), ownFromWire?(data, localOf, count) } }} options
  *   `entrants` in local order (index 0 the local player); `owned` trucks are simulated here and sent (the player's, and
  *   the computer trucks' on the host). `mode`: an extension race in a room (game/extensions/race-loader.js).
+ *   `departed: "host"` (a CP4 room, reply_to_kmaster_online_rooms_5.md Q11): a player who left keeps the slot and the
+ *   race goes on; only the host drives the truck (the autopilot) and sends its state, never its passes, progress or
+ *   penalties, so its laps stay where they were; every other machine plays the host's states back. A machine that
+ *   becomes host mid-race (`becameHost`) takes over every departed truck, the old host's included. `isHost()` says
+ *   whether this machine is the host now. Without it every machine hands a departed truck to its own autopilot.
  */
-export function createNetRace({ entrants, rateHz, mode = null, clock = () => performance.now() }) {
+export function createNetRace({ entrants, rateHz, mode = null, clock = () => performance.now(), departed = null, isHost = () => false }) {
   const localOf = new Map(entrants.map((e, i) => [e.vehicle, i]));
   const vehicleOf = entrants.map((e) => e.vehicle);
   const owned = entrants.map((e) => !!e.owned);
@@ -52,6 +57,10 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
   const sentNext = entrants.map(() => null);
   const lastPass = entrants.map(() => 0);
   const gone = new Set();
+  // The departed trucks this machine drives and sends (CP4 rooms: the host's).
+  const hostDrives = departed === "host";
+  const driven = new Set();
+  const takeOver = (i) => { if (driven.has(i)) return; driven.add(i); command("handOver", i); };
   let nextMode = -Infinity, modeMark = null, nextOwn = -Infinity, ownMark = null;
   // Wheels damage: what was last sent per truck, and when the wear may go next.
   const sentWheels = entrants.map(() => null), nextWear = entrants.map(() => -Infinity);
@@ -64,10 +73,12 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
     if (e.vehicle !== undefined && (local === undefined || owned[local])) return false;
     switch (e.kind) {
       case "state":
-        if (gone.has(local)) return false;
+        // CP4 rooms: a departed truck's states now come from the host, until this machine drives it.
+        if (gone.has(local) && (!hostDrives || driven.has(local))) return false;
         command("remote", [{ ...e, truck: local, at: e.at ?? clock() }]);
         return true;
       case "progress":
+        if (hostDrives && gone.has(local)) return false;
         command("progress", { truck: local, segments: e.segments, total: e.total });
         return true;
       case "collision": {
@@ -77,6 +88,7 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
         return true;
       }
       case "split":
+        if (hostDrives && gone.has(local)) return false;
         command("split", { truck: local, next: e.next, split: e.split });
         return true;
       case "positions": {
@@ -92,7 +104,8 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
       case "gone":
         if (gone.has(local)) return false;
         gone.add(local);
-        command("handOver", local);
+        if (!hostDrives) command("handOver", local);
+        else if (isHost()) takeOver(local);
         shown.push({ kind: "gone", truck: local });
         return true;
       case "mode": {
@@ -141,7 +154,7 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
       nextSend = Math.max(now, nextSend + interval);
       seq++;
       for (const s of reply.net) {
-        if (!owned[s.truck] || gone.has(s.truck)) continue;
+        if (!driven.has(s.truck) && (!owned[s.truck] || gone.has(s.truck))) continue;
         out.push({ ...s, kind: "state", vehicle: vehicleOf[s.truck], seq, truck: undefined });
       }
     }
@@ -204,7 +217,8 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
       if (owned[p.truck] && !gone.has(p.truck)) out.push({ kind: "progress", vehicle: vehicleOf[p.truck], segments: p.segments, total: p.total });
     }
     for (const h of reply?.netHits ?? []) {
-      if (owned[h.source] && !owned[h.target]) out.push({ kind: "collision", vehicle: vehicleOf[h.source], target: vehicleOf[h.target], linear: h.linear, angular: h.angular });
+      // A departed truck is nobody's: no hit is sent on it (CP4 drops one naming it).
+      if (owned[h.source] && !owned[h.target] && !gone.has(h.target)) out.push({ kind: "collision", vehicle: vehicleOf[h.source], target: vehicleOf[h.target], linear: h.linear, angular: h.angular });
     }
     return out;
   }
@@ -228,6 +242,8 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
     vehicleOf: (local) => vehicleOf[local] ?? null,
     owned: (local) => !!owned[local],
     isGone: (local) => gone.has(local),
+    /** CP4 rooms: this machine became the host mid-race and drives every departed truck from now on. */
+    becameHost() { if (hostDrives) for (const i of gone) takeOver(i); },
     /** This machine now decides the extension's state (the room's owner left), or no longer does. */
     authority: (on) => command("modeAuthority", !!on),
     /** Our own truck's horn, YeeHaw or headlights, to send at once. */

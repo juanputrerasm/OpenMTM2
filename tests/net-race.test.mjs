@@ -126,3 +126,40 @@ test("a CP4 room: states stamped on arrival, progress and hits to the worker, ou
   // Every reply's states go (the worker sends one a tick).
   assert.equal(net.collect({ net: [{ truck: 0, pos: [0, 0, 0] }] }, 1).length, 1);
 });
+
+test("a CP4 room: a departed truck keeps playing the host's states on a joiner; nothing of its progress is taken", () => {
+  const net = createNetRace({ entrants, rateHz: Infinity, departed: "host", isHost: () => false });
+  net.receive({ kind: "gone", vehicle: 1 });
+  assert.deepEqual(net.effects(), [{ kind: "gone", truck: 1 }]);
+  assert.equal(net.receive({ kind: "state", vehicle: 1, pos: [0, 0, 0], sender: 5 }), true, "the host's 0x02 for it");
+  assert.equal(net.receive({ kind: "progress", vehicle: 1, segments: 4, total: 9 }), false);
+  assert.equal(net.receive({ kind: "split", vehicle: 1, next: 2, split: 9 }), false);
+  assert.deepEqual(net.commands().map((c) => c.name), ["remote"], "no hand-over: the host drives it");
+  // No hit is sent on a truck nobody owns.
+  const out = net.collect({ net: [], netHits: [{ target: 1, source: 0, linear: [4, 0, 0], angular: [0, 0, 0] }] }, 0);
+  assert.equal(out.filter((e) => e.kind === "collision").length, 0);
+});
+
+test("a CP4 room: the host drives a departed truck and sends its state only; a new host takes over every departed one", () => {
+  let host = true;
+  const net = createNetRace({ entrants, rateHz: Infinity, departed: "host", isHost: () => host });
+  net.receive({ kind: "gone", vehicle: 1 });
+  assert.deepEqual(net.commands(), [{ name: "handOver", value: 1 }]);
+  assert.equal(net.receive({ kind: "state", vehicle: 1, pos: [0, 0, 0] }), false, "ours to drive now");
+  const out = net.collect({
+    net: [{ truck: 0, pos: [0, 0, 0] }, { truck: 1, pos: [5, 0, 0] }],
+    netProgress: [{ truck: 1, segments: 3, total: 0 }],
+    race: { started: true, clock: 10, trucks: [{ laps: 0, checkpoint: 0 }, { laps: 0, checkpoint: 1 }, {}] },
+  }, 0);
+  assert.deepEqual(out.filter((e) => e.kind === "state").map((e) => e.vehicle), [2, 1], "its 0x02 goes with ours");
+  assert.equal(out.filter((e) => e.kind !== "state").some((e) => e.vehicle === 1), false, "never its 0x0b or 0x26");
+  // Another machine: the host (vehicle 3) leaves, then this machine becomes host.
+  host = false;
+  const joiner = createNetRace({ entrants, rateHz: Infinity, departed: "host", isHost: () => host });
+  joiner.receive({ kind: "gone", vehicle: 1 });
+  joiner.receive({ kind: "gone", vehicle: 3 });
+  assert.deepEqual(joiner.commands(), []);
+  host = true;
+  joiner.becameHost();
+  assert.deepEqual(joiner.commands(), [{ name: "handOver", value: 1 }, { name: "handOver", value: 2 }]);
+});

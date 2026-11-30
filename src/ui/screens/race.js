@@ -967,7 +967,13 @@ async function mountRace(container, context, params, owned = []) {
       ownToWire: (state, vehicleOf) => extensionNetOwnToWire(gameMode, state, vehicleOf),
       ownFromWire: (data, localOf, count) => extensionNetOwnFromWire(gameMode, data, localOf, count),
     } : null;
-    netRace = createNetRace({ entrants: entrants.map((e) => ({ vehicle: e.vehicle, owned: !e.remote })), rateHz: net.rateHz, mode: modeWire });
+    // A CP4 room: a departed player's truck is the host's to drive, and a new host takes them over (net-race.js).
+    const cp4Room = net.policy === "cp4";
+    netRace = createNetRace({
+      entrants: entrants.map((e) => ({ vehicle: e.vehicle, owned: !e.remote })), rateHz: net.rateHz, mode: modeWire,
+      departed: cp4Room ? "host" : null, isHost: () => net.link.isHost?.() ?? !!net.host,
+    });
+    if (cp4Room) cleanups.push(net.link.on("becameHost", () => netRace.becameHost()));
     netDecides = !!modeWire && net.host;
     cleanups.push(net.link.on("event", (e) => netRace.receive(e)));
     cleanups.push(net.link.on("waiting", ({ left }) => {
@@ -2191,12 +2197,9 @@ async function mountRace(container, context, params, owned = []) {
       else if (fx.kind === "damage") drawn[fx.truck].dents(() => crash.adopt(fx.truck, fx.code, { dent: (zone, level) => drawn[fx.truck].dent(zone, level), repair: () => drawn[fx.truck].repair() }));
       else if (fx.kind === "gone") {
         netChat?.left(entrants[fx.truck].name);
-        // Community Patch 4 2.0.52.4 (CP4_ENGINE_UPDATES.md 10): with a Community Patch room, a racer leaving mid-race
-        // ends the race with a message; OpenMTM2's own rooms hand the truck to the autopilot instead.
-        if (classicNet && !finishing && !entrants[fx.truck].computer) {
-          flash(t("<<1>> disconnected: the race is over.", entrants[fx.truck].name), performance.now(), 4);
-          netHostEnded = true;
-        }
+        // A racer leaving mid-race does not end the race (CP4's developers, reply_to_kmaster_online_rooms_5.md Q11:
+        // only a machine that loses its own session ends its race). The truck drives on and is not waited for.
+        raceEnd.leave(fx.truck);
       }
     }
   };

@@ -201,14 +201,35 @@ budget, and is fed in over 0.12 s. Each truck's progress comes from its own mach
 go out as CP4 sends them, a remote truck's passes are not counted here, and a remote drag lane is judged by its owner.
 CP4 hosts run no computer trucks online (18.4), and OpenMTM2 adds none in a CP4 room.
 
+**CP4's developers' answers** (reply_to_kmaster_online_rooms_5.md, from their source; OpenMTM2 follows their fixed
+build, not 0.54):
+
+- **0x26 at a lap's close** goes twice: the pass's (the total without the lap), then one right after the lap closes
+  with it (CP4 24f00f80). The receiver sets the total, so the second corrects the first.
+- **Drag codes:** 2 while staged and through the 0.5 s tree, 3 once the lane has gone green (no lane offset online),
+  4 at the launch beam, 5 at the finish; 95 re-run, 96 timeout, 97 lane, wall or reversing, 98 not staged, 99 red
+  light. A re-run (95) is set only by the wronged truck's owner and sent in 0x26 (bc41d126).
+- **0x27's angular impulse** is pitch, yaw, roll in the target's body frame, divided by the pitch, yaw and roll
+  inertias (b80d71f1; 0.54 paired x, y, z with the inertias in their stored order). The latency is the lobby's round
+  trip.
+- **0x2b** naming this machine's own truck is ignored; totals start at 0 each race and count only on a `.CPX` track.
+- **0x0b** is dropped unless its checkpoint is below 100 and the truck's lap below 20 (1e7a2579).
+- **A player who leaves mid-race** does not end the race; only a machine that loses its own session ends its race. The
+  truck keeps its slot; the host alone drives it (the autopilot) and sends its 0x02, nobody sends its 0x0b, 0x26 or
+  0x2b, so its laps stay where they were, and no hit is sent on it. The finish wait and the results barrier do not
+  wait for it. When the host leaves, the room's new owner becomes host mid-race (0x88) and drives every departed truck,
+  the old host's included (`net-race.js` `departed: "host"`, `becameHost`).
+
 **Truck numbers in a CP4 room** (CP4's developers, reply_to_kmaster_online_rooms_4.md, after the first mixed race of
 2026-11-29): the host's 0x87 slots are the only truth, and the server's `starting` order is never used (OpenMTM2's
 classic session never reads it). On the wire every truck is its **0-based index, the 0x87 slot less one**, the same on
 every machine: 0x02's vehicle byte, 0x0b, 0x1d, 0x1e, 0x1f, 0x20, 0x26, 0x27 and 0x2b. OpenMTM2 keeps the 1-based
-slot as its vehicle number and converts at the wire (`toWire` / `fromWire` in `legacy-session.js`). v0.7.5 sent the
+slot as its vehicle number and converts at the wire (`toWire` / `fromWire` in `legacy-session.js`). The first v0.7.5 build sent the
 slot itself in 0x02 and 0x0b, so a CP4 host in slot 2 filed OpenMTM2's truck 0 under its own truck 1, and OpenMTM2
-took the host's truck 1 for its own and dropped it. The horn and YeeHaw keep -1 in the lobby. 0x17's indexing in CP4
-is still to be confirmed.
+took the host's truck 1 for its own and dropped it. The horn and YeeHaw keep -1 in the lobby. CP4's developers confirmed the
+same index in 0x0b, 0x1d, 0x1e, 0x1f and 0x20 (`v->number`, set to the vehicle-list index), and that 0x17 is by it
+too: entry 0 is the truck in slot 1, entries from the truck count on are zero (reply_to_kmaster_online_rooms_6.md);
+OpenMTM2 shifts its 0x17 at the wire as well.
 
 Not done: the server's `start` / `finish` for a room CP4 owns are sent by CP4 itself; when OpenMTM2 owns one it
 sends neither (the room stays in its lobby state during the race). Questions for the CP4 developers:
@@ -227,8 +248,11 @@ between OpenMTM2 machines:
 - **Packet 0x0b's** truck field is taken as the vehicle number.
 - **The numbering itself:** CP4 numbers trucks from 0 (the slot less one) in 0x02, 0x0b and the other per-truck
   packets, and its truck field +0x1ed4 is retail's +0x1770 "vehicle number" moved by the tail shift (CP4_EXE_ANALYSIS.md
-  10.1). So retail may number from 0 as well, which would put the retail and CP3 profiles off by one. Check it in the
-  play test below before changing them; only the CP4 profile converts today.
+  10.1). CP4's developers say the numbering code is unchanged from their 1998 source import (`vehicleList[i].number
+  = i`, sent as is in 0x02, 0x0b and the rest, 0x17 by the same index) and that CP3 kept it, so retail and CP3 most
+  likely number from 0 too, which puts our retail and CP3 profiles off by one (reply_to_kmaster_online_rooms_6.md).
+  They have the source, not a capture: confirm it on a retail recording before changing those profiles; only the CP4
+  profile converts today.
 - **Computer opponents** in a classic game are not offered yet: 0x81 and 0x82 turned out to be the host's list of every player (`MONSTER_EXE_ANALYSIS.md` 14.2), and how the game announces computer players is not known.
 
 The play test, one Windows computer (or virtual machine) with DirectPlay switched on and the game,

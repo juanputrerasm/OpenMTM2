@@ -113,7 +113,7 @@ test("cp4: progress (0x26) is set, never added; only the owner counts a pass", {
   assert.equal(session.command("progress", { truck: 0, segments: 99, total: 1 }), false, "never for our own truck");
 });
 
-test("cp4: our truck's progress goes at each pass with the total before the lap it closed", { skip: skipWithoutStock("POD.INI") }, async () => {
+test("cp4: our truck's progress goes at each pass with the total before the lap it closed, then again with it", { skip: skipWithoutStock("POD.INI") }, async () => {
   const session = await cp4Trucks({ race: true });
   const me = session.race.trucks[0];
   let sim = 0, wall = 5;
@@ -123,7 +123,8 @@ test("cp4: our truck's progress goes at each pass with the total before the lap 
   // A pass that closes lap 1 (as the race rules leave the row).
   Object.assign(me, { passCount: 6, laps: 1, lapTimes: [40.5], raceTime: 40.5 });
   const r = tick();
-  assert.deepEqual(r.netProgress, [{ truck: 0, segments: 6, total: 0 }], "lap 1's own time is left out");
+  // CP4 24f00f80 (reply_to_kmaster_online_rooms_5.md Q2): the pass's 0x26, then one after the lap closes.
+  assert.deepEqual(r.netProgress, [{ truck: 0, segments: 6, total: 0 }, { truck: 0, segments: 6, total: 40.5 }], "lap 1's own time left out, then in");
   assert.equal(tick().netProgress, null, "once");
   Object.assign(me, { passCount: 7 });
   assert.deepEqual(tick().netProgress, [{ truck: 0, segments: 7, total: 40.5 }]);

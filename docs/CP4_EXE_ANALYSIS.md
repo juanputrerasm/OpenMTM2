@@ -2995,7 +2995,8 @@ last send time is then set. Mass is the four weights' sum / 32.174.
    8 ft is rejected (nothing applied, nothing charged), 3 to 8 ft scaled by (8 - gap) / 5, and capped at
    min(60, max(15, 1.25 x closing)) ft/s. Then always held to 22 ft/s.
 6. Angular, with the check: w = scale x angular / inertia per axis (+0x2944, +0x2948, +0x294c, 5000, 5000 and 7500 by
-   default); the pitch and roll part (w_x, w_z) held to 1 rad/s in length, yaw w_y to +-2 rad/s. A **budget** per
+   default; CP4's developers confirmed this pairing as a bug and fixed it in b80d71f1: x (pitch) / +0x2948, y (yaw) /
+   +0x294c, z (roll) / +0x2944, which OpenMTM2 follows, reply_to_kmaster_online_rooms_5.md Q7); the pitch and roll part (w_x, w_z) held to 1 rad/s in length, yaw w_y to +-2 rad/s. A **budget** per
    target: used = max(0, used - 25 x seconds since), available 30 - used; cost 4 x |pitch and roll w| + |dv|; over it
    everything is scaled to fit; with none left the hit is dropped. Check off: the budget on |dv| alone, w per axis
    held to +-3.5 rad/s.

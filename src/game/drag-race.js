@@ -250,10 +250,12 @@ export function dragTick(drag, trucks, dt) {
 /**
  * Two trucks touched. A truck already disqualified that runs into a clean one before it has
  * finished spoils that truck's pass: the clean truck is out with a re-run to come (code 95).
+ * Online only the wronged truck's owner judges it and sends it in 0x26 (CP4 bc41d126,
+ * reply_to_kmaster_online_rooms_5.md Q4); a remote lane takes it from its owner's 0x26.
  */
 export function dragCollision(drag, a, b) {
   for (const [guilty, wronged] of [[drag.lanes[a], drag.lanes[b]], [drag.lanes[b], drag.lanes[a]]]) {
-    if (guilty?.dq && wronged && !settled(wronged)) wronged.rerun = true;
+    if (guilty?.dq && wronged && !wronged.remote && !settled(wronged)) wronged.rerun = true;
   }
 }
 

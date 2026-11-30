@@ -34,8 +34,11 @@ export function createRaceEnd({ summit = false, spectator = false, humans = [] }
   const racing = (t) => !!t && !t.finished && !t.outOfRace;
   let playerAt = null, allAt = null, target = 0, firstAt = null;
   const finished = new Set();
+  const waitFor = new Set(humans);
   return {
     get target() { return target; },
+    /** A human who left the race: not waited for any more (CP4, reply_to_kmaster_online_rooms_5.md Q11). */
+    leave(i) { waitFor.delete(i); },
     update(race) {
       const trucks = race?.trucks ?? [];
       const me = trucks[0];
@@ -61,7 +64,7 @@ export function createRaceEnd({ summit = false, spectator = false, humans = [] }
         if (racing.length) target = racing[0].i;
       }
       if (allAt === null && trucks.every((t) => t.finished)) allAt = race.clock;
-      const humansDone = !humans.some((i) => racing(trucks[i]));
+      const humansDone = ![...waitFor].some((i) => racing(trucks[i]));
       const done = (allAt !== null && race.clock - allAt >= END_COOLDOWN_SECONDS) || (humansDone && race.clock - playerAt >= WAIT_LIMIT_SECONDS);
       return { done, playerFinished: true, justFinished, target, waitingForHumans: !humansDone };
     },

@@ -13,6 +13,11 @@ read", please correct us if your source says otherwise.
 We aim for interoperability in the room server's CP4 rooms only. We will not pursue direct connect, and we may drop
 OpenMTM2's classic peer-to-peer play in a later version.
 
+**Status (2026-11-30):** answered by CP4's developers in reply_to_kmaster_online_rooms_4.md (truck numbering) and
+reply_to_kmaster_online_rooms_5.md (all the rest, from their source). What OpenMTM2 took from them is in
+`docs/MULTIPLAYER.md`, "Truck numbers in a CP4 room" and "CP4's developers' answers". The questions below are kept as
+sent.
+
 ## 1. What OpenMTM2 now does in a CP4 room
 
 | Area | What we read in 0.54 | What OpenMTM2 does |

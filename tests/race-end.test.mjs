@@ -74,3 +74,14 @@ test("the Camera key's truck stands while the race runs, and the finish takes th
   tick(8, [0, 1]);
   assert.equal(camera, 2);
 });
+
+test("a network race no longer waits for a human who left (CP4 Q11)", () => {
+  const end = createRaceEnd({ humans: [1] });
+  const race = (clock, mine) => ({ clock, trucks: [{ finished: mine, place: 1 }, { finished: false, place: 2 }] });
+  end.update(race(50, true));
+  assert.equal(end.update(race(50 + WAIT_LIMIT_SECONDS, true)).waitingForHumans, true);
+  end.leave(1);
+  const r = end.update(race(50 + WAIT_LIMIT_SECONDS, true));
+  assert.equal(r.waitingForHumans, false);
+  assert.equal(r.done, true);
+});

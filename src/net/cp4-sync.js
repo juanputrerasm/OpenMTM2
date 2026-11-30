@@ -311,7 +311,7 @@ export function hitHistory({ ours, attacker, span: attackerSpan, now, drawnTime,
 /**
  * What a received hit becomes: `dv` (body ft/s) and `w` (body rad/s, x y z), after the hit check's scaling and caps
  * and the target's budget (`budget` `{ used, at }`, changed in place). `linear` and `angular` the packet's impulses,
- * `mass` slugs, `inertia` [x, y, z]; `history` from `hitHistory` (null: none to judge by), `check` NetHitCheck.
+ * `mass` slugs, `inertia` the truck's [roll, pitch, yaw]; `history` from `hitHistory` (null: none to judge by), `check` NetHitCheck.
  * Returns null when the hit is rejected or the budget is spent.
  */
 export function judgeHit({ linear, angular, mass, inertia, history, check = true, budget, now }) {
@@ -325,13 +325,17 @@ export function judgeHit({ linear, angular, mass, inertia, history, check = true
     dv = limit(dv.map((x) => x * scale), Math.min(CAP_MAX, Math.max(CAP_MIN, CAP_CLOSING * history.closing)));
   }
   dv = limit(dv, CLAMP_DV);
+  // The packet's x, y, z moments are pitch, yaw and roll; `inertia` is [roll, pitch, yaw] (the truck's own step's
+  // pairing). Beta 0.54 divided x, y, z by inertia[0], [1], [2], giving yaw 1.5 times and roll two thirds of the step's;
+  // CP4 fixed it (b80d71f1, reply_to_kmaster_online_rooms_5.md Q7) and asks for the corrected pairing.
+  const per = [inertia[1], inertia[2], inertia[0]];
   let w;
   if (check) {
-    w = angular.map((x, k) => (scale * x) / inertia[k]);
+    w = angular.map((x, k) => (scale * x) / per[k]);
     const tilt = Math.hypot(w[0], w[2]);
     if (tilt > TILT_MAX) { w[0] *= TILT_MAX / tilt; w[2] *= TILT_MAX / tilt; }
     w[1] = Math.max(-YAW_MAX, Math.min(YAW_MAX, w[1]));
-  } else w = angular.map((x, k) => Math.max(-ANGLE_MAX_OFF, Math.min(ANGLE_MAX_OFF, x / inertia[k])));
+  } else w = angular.map((x, k) => Math.max(-ANGLE_MAX_OFF, Math.min(ANGLE_MAX_OFF, x / per[k])));
   budget.used = Math.max(0, budget.used - BUDGET_DRAIN * Math.max(0, now - (budget.at ?? now)));
   budget.at = now;
   const avail = BUDGET - budget.used;

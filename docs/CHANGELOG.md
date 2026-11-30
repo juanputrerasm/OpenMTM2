@@ -4,14 +4,6 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
-## Next (not released yet)
-
-- **CP4 rooms: truck numbers as CP4 numbers them** (docs/MULTIPLAYER.md "Truck numbers in a CP4 room", from the first
-  mixed race of 2026-11-29 and CP4's developers' reply_to_kmaster_online_rooms_4.md): on the wire every truck is the
-  host's 0x87 slot less one, in 0x02's vehicle byte, 0x0b, 0x1d, 0x1e, 0x1f and 0x20 as already in 0x26, 0x27 and
-  0x2b. v0.7.5 sent the slot itself in 0x02 and 0x0b, so a CP4 host never drew OpenMTM2's truck nor counted its
-  finish, and OpenMTM2 dropped the host's truck as its own. Retail and CP3 unchanged.
-
 ## v0.7.5
 
 Community Patch 4 2.0.52.4 (its developer's notes) and beta 0.54 (its executable read for the network): CP4's new
@@ -90,6 +82,19 @@ kept out of CP4 rooms. OpenPhotex 1.7.5 and server protocol 0.4.3 vendored.
   climbing more than about 14 degrees started the ray under the road and read as a drop. The truck steered away from
   it, left and right, before every climb (the wheels twitching on Carmageddon II's mountain). A sample found nothing:
   it is looked for again from as high as the steepest drivable face (`wallUp`) rises in one sample.
+- **Silent update (2026-11-30), CP4 rooms after the first mixed race:**
+  - **CP4 rooms: truck numbers as CP4 numbers them** (docs/MULTIPLAYER.md "Truck numbers in a CP4 room", from the first
+    mixed race of 2026-11-29 and CP4's developers' reply_to_kmaster_online_rooms_4.md): on the wire every truck is the
+    host's 0x87 slot less one, in 0x02's vehicle byte, 0x0b, 0x1d, 0x1e, 0x1f and 0x20 as already in 0x26, 0x27 and
+    0x2b. The first v0.7.5 build sent the slot itself in 0x02 and 0x0b, so a CP4 host never drew OpenMTM2's truck nor counted its
+    finish, and OpenMTM2 dropped the host's truck as its own. Retail and CP3 unchanged.
+  - **CP4 rooms follow CP4's fixed build** (its developers' answers, reply_to_kmaster_online_rooms_5.md; MULTIPLAYER.md
+    "CP4's developers' answers"): a racer leaving mid-race no longer ends the race (the host drives the truck and sends
+    its states, its laps stay, the finish wait and results skip it, a new host takes the departed trucks over); a second
+    0x26 after a lap closes; drag code 3 only once the lane is green, the re-run (95) the owner's and sent; 0x27's
+    rotation divided by the pitch, yaw and roll inertias (yaw no longer 1.5 times, roll no longer two thirds); a 0x2b for
+    our own truck ignored; 0x0b's checkpoint and lap bounds; 0x17's start positions by truck index (entry 0 the truck
+    in slot 1; reply_to_kmaster_online_rooms_6.md).
 
 ## v0.7.4
 

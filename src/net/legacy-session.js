@@ -174,8 +174,10 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       const was = hostId;
       hostId = id;
       if (id === self && was !== self) {
-        // A new host (0x88), and in the lobby the game is cancelled (0x0e 9) and the list opened again.
+        // A new host (0x88), and in the lobby the game is cancelled (0x0e 9) and the list opened again. Mid-race the
+        // race goes on and the new host drives the departed trucks (CP4, reply_to_kmaster_online_rooms_5.md Q11).
         send(null, "host", { dpid: self });
+        if (race) race.becameHost();
         if (!race) {
           send(null, "exit", { code: EXIT_CANCELLED });
           for (const p of players.values()) p.ready = false;
@@ -587,8 +589,13 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       },
       /** The CP4 race's id (from its 0x14), or null. */
       raceId,
-      /** The host's start positions, by vehicle number (0x17, index 0 unused). */
-      sendPositions(positions) { if (isHost()) send(null, "positions", { positions }); },
+      /** The host's start positions, by vehicle number (0x17; index 0 unused, on CP4's wire truck index 0 is slot 1). */
+      // CP4 indexes 0x17 by the 0-based truck index (index 0 the truck in slot 1, the rest zero; CP4's developers,
+      // reply_to_kmaster_online_rooms_6.md); ours are by vehicle number, index 0 unused.
+      sendPositions(positions) {
+        if (!isHost()) return;
+        send(null, "positions", { positions: cp4() ? [...positions.slice(1), [0, 0, 0]].slice(0, 9) : positions });
+      },
       /** One net-race.js event from this machine, as the game's packet. */
       outgoing(e) {
         switch (e.kind) {
@@ -610,7 +617,7 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       packet(from, p) {
         switch (p.kind) {
           case "barrier": { const q = players.get(from); if (q) q.barrier = p.code; break; }
-          case "positions": link.emit("event", { kind: "positions", positions: p.positions }); break;
+          case "positions": link.emit("event", { kind: "positions", positions: cp4() ? [[0, 0, 0], ...p.positions] : p.positions }); break;
           case "go": link.emit("event", { kind: "go" }); break;
           case "state": {
             // The packet's own pose is the newest; its sender's tick and older poses go with it (a CP4 room's playback,
@@ -645,6 +652,10 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       incoming(e) { link.emit("event", e); },
       leaver(p) { const v = vehicleOfDpid(p.dpid); if (v) link.emit("event", { kind: "gone", vehicle: v }); },
       hostEnded(code) { link.emit("hostEnded", { code }); },
+      /** This machine became the host mid-race. */
+      becameHost() { link.emit("becameHost"); },
+      /** Whether this machine is the host now. */
+      isHost: () => isHost(),
       /**
        * The results barrier: send ours (0x18) until every machine sent its own, up to 30 s. `mine`: `{ lapsLed, laps,
        * total, best }`. Resolves to the results by vehicle number.

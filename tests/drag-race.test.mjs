@@ -204,6 +204,14 @@ test("a disqualified truck that hits the clean one spoils its pass: a re-run (95
   assert.equal(clean.lanes[0].rerun || clean.lanes[1].rerun, false);
 });
 
+test("online a re-run is the wronged truck's owner's to call: a remote lane waits for its owner's 0x26 (CP4 Q4)", () => {
+  const { drag } = staged();
+  hold(drag, [2144.5, 2147.5], DT);
+  drag.lanes[1].remote = true;
+  dragCollision(drag, 1, 0);
+  assert.equal(drag.lanes[1].rerun, false);
+});
+
 test("one truck alone: the empty lane is left out, and the pass goes green", () => {
   const { drag } = green([true, false]);
   assert.equal(dragLamps(drag, 1), 0);

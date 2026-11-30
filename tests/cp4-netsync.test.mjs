@@ -138,6 +138,9 @@ test("the budget: 30 ft/s, drained 25 a second, pitch and roll cost 4 times; spe
   assert.equal(judgeHit({ ...hit, budget: b, now: 0 }), null);
   assert.ok(judgeHit({ ...hit, budget: b, now: 1 }), "drained after a second");
   // Yaw is held to 2 rad/s, pitch and roll together to 1.
+  // The moments are pitch, yaw, roll; the inertias [roll, pitch, yaw]: x / pitch, y / yaw, z / roll (CP4 b80d71f1).
+  const paired = judgeHit({ linear: [0, 0, 0], angular: [300, 450, 200], mass: 100, inertia: [4000, 6000, 9000], history: null, check: true, budget: { used: 0, at: null }, now: 0 });
+  assert.deepEqual(paired.w, [300 / 6000, 450 / 9000, 200 / 4000]);
   const spin = judgeHit({ linear: [0, 0, 0], angular: [0, 7500 * 9, 0], mass: 100, inertia: [5000, 5000, 7500], history: null, check: true, budget: { used: 0, at: null }, now: 0 });
   assert.equal(spin.w[1], 2);
 });

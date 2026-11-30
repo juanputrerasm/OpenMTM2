@@ -1693,9 +1693,11 @@ export function createSession(init) {
   }
   /**
    * 0x26 out (18.1): for each truck this machine owns, what CP4 sends, when it changes. A race: at each pass, the
-   * passes (to 90) and the total of the laps closed before it. A drag lane: 1 prestaged, 2 staged, 3 the tree has run,
-   * 4 and on the beams after the start, the disqualification's code (95, the re-run, is each machine's own), and at the
-   * finish the elapsed time. Never in a Summit Rumble.
+   * passes (to 90) and the total of the laps closed before it, and on a pass that closes a lap a second 0x26 right after
+   * with that lap in the total (CP4 24f00f80, reply_to_kmaster_online_rooms_5.md Q2). A drag lane: 1 prestaged, 2 staged
+   * (through the 0.5 s tree), 3 its lane has gone green, 4 and on the beams after the start, the disqualification's
+   * code (95, the re-run, only for a truck this machine owns: Q4), and at the finish the elapsed time. Never in a Summit
+   * Rumble.
    */
   function progressOut() {
     if (!race || race.summit || !S.raceStarted(race) && !drag) return null;
@@ -1707,9 +1709,10 @@ export function createSession(init) {
       if (drag) {
         const l = drag.lanes[t.lane];
         if (!l || l.empty) return;
-        const code = l.dq ? DQ_CODE[l.dq] ?? OUT.LANE : null;
+        const code = l.dq ? DQ_CODE[l.dq] ?? OUT.LANE : l.rerun ? OUT.RERUN : null;
+        // Code 3 once the lane has gone green (the tree's 0.5 s run out; no lane offset online), not while it runs.
         const segments = code ?? (l.state >= STAGED.LAUNCHED ? 4 + l.next + (l.et !== null ? 1 : 0)
-          : l.state >= STAGED.STAGED && (drag.phase === "tree" || drag.phase === "go") ? 3 : l.state);
+          : l.state >= STAGED.STAGED && drag.phase === "go" ? 3 : l.state);
         now = { segments, total: l.et ?? 0 };
       } else {
         const last = sentProgress[i];
@@ -1720,6 +1723,8 @@ export function createSession(init) {
         now = { segments: Math.min(90, rt.passCount), total: closed ? rt.raceTime - (rt.lapTimes[rt.lapTimes.length - 1] ?? 0) : rt.raceTime, passCount: rt.passCount, laps: rt.laps };
         sentProgress[i] = now;
         out.push({ truck: i, segments: now.segments, total: now.total });
+        // Then the lap closes, and the total with it goes out at once (the receiver sets it, so it corrects the first).
+        if (closed) out.push({ truck: i, segments: now.segments, total: rt.raceTime });
         return;
       }
       const last = sentProgress[i];
@@ -1779,6 +1784,8 @@ export function createSession(init) {
     const rt = race?.trucks[truck];
     if (!rt || rt.finished || rt.outOfRace || !trucks[truck]?.remote || race.summit) return false;
     const n = race.checkpoints.length;
+    // CP4's bounds (1e7a2579, reply_to_kmaster_online_rooms_5.md): a checkpoint below 100 and the truck's lap below 20.
+    if (!(next >= 0 && next < 100) || rt.laps >= 20) return false;
     if (!n || ((rt.checkpoint + 1) % n) !== ((next % n) + n) % n) return false;
     rt.splits.push(Number.isFinite(split) ? split : 0);
     rt.checkpoint++;
@@ -1912,7 +1919,12 @@ export function createSession(init) {
   function command(name, value) {
     if (name === "savedRace") return savedRace();
     // A Parallel race's penalty total for a truck another machine owns (packet 0x2b): set, never added.
-    if (name === "penalty") { penalties?.set(value.truck, value.totalMs); return penalties ? penalties.totals[value.truck] : null; }
+    // One naming a truck this machine owns is ignored (reply_to_kmaster_online_rooms_5.md Q8).
+    if (name === "penalty") {
+      if (!penalties || !trucks[value.truck]?.remote) return null;
+      penalties.set(value.truck, value.totalMs);
+      return penalties.totals[value.truck];
+    }
     if (name === "restoreRace") return restoreRace(value);
     const net = netCommand(name, value);
     if (net !== undefined) return net;
