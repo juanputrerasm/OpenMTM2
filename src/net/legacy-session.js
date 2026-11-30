@@ -90,6 +90,14 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
   const penalties = new Map();
   /** Whether the session speaks CP4 2.0.52.4's layouts (packets 0x2a and 0x2b). */
   const cp4 = () => sendProfile() === PROFILES.cp4;
+  /**
+   * A truck's number on the wire. CP4 numbers every truck by its 0-based index, the host's 0x87 slot less one, the same
+   * on every machine: 0x02's vehicle byte, 0x0b, 0x1d, 0x1e, 0x1f, 0x20 and 0x26, 0x27, 0x2b (CP4's developers,
+   * reply_to_kmaster_online_rooms_4.md; CP4_EXE_ANALYSIS.md 18.1). OpenMTM2's vehicle numbers are the 1-based slots.
+   * Retail and CP3 keep the slot as it is.
+   */
+  const toWire = (vehicle) => (cp4() ? vehicle - 1 : vehicle);
+  const fromWire = (n) => (cp4() ? n + 1 : n);
   let pingTurn = 0, lastPing = 0;
   let race = null;
   let closed = false;
@@ -268,7 +276,7 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
         events.emit("sound", { kind: "ridicule", n: p.n, from, name: who.name });
         break;
       case "horn": case "yeehaw":
-        if (race && p.truck >= 0) race.incoming({ kind: p.kind, vehicle: p.truck });
+        if (race && p.truck >= 0) race.incoming({ kind: p.kind, vehicle: fromWire(p.truck) });
         else events.emit("sound", { kind: p.kind, from });
         break;
       case "ping":
@@ -584,12 +592,12 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       /** One net-race.js event from this machine, as the game's packet. */
       outgoing(e) {
         switch (e.kind) {
-          case "state": send(null, "state", { ...outgoingState(e), vehicle: e.vehicle }); break;
-          case "split": send(null, "split", { truck: e.vehicle, next: e.next, split: e.split }); break;
-          case "damage": send(null, "damage", { vehicle: e.vehicle, code: e.code }); break;
-          case "lights": send(null, "lights", { vehicle: e.vehicle, lamps: e.lamps }); break;
-          case "horn": send(null, "horn", { truck: e.vehicle }); break;
-          case "yeehaw": send(null, "yeehaw", { truck: e.vehicle }); break;
+          case "state": send(null, "state", { ...outgoingState(e), vehicle: toWire(e.vehicle) }); break;
+          case "split": send(null, "split", { truck: toWire(e.vehicle), next: e.next, split: e.split }); break;
+          case "damage": send(null, "damage", { vehicle: toWire(e.vehicle), code: e.code }); break;
+          case "lights": send(null, "lights", { vehicle: toWire(e.vehicle), lamps: e.lamps }); break;
+          case "horn": send(null, "horn", { truck: toWire(e.vehicle) }); break;
+          case "yeehaw": send(null, "yeehaw", { truck: toWire(e.vehicle) }); break;
           case "go": send(null, "go", { zero: 0 }); break;
           case "gone": send(null, "gone"); break;
           // CP4 (CP4_EXE_ANALYSIS.md 18.1, 18.3): trucks by their 0-based index, the vehicle number less one.
@@ -608,7 +616,7 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
             // The packet's own pose is the newest; its sender's tick and older poses go with it (a CP4 room's playback,
             // net/cp4-sync.js), and who sent it, whose clock the tick is.
             const s = stateFromPacket(p, profileOf(from));
-            link.emit("event", { kind: "state", ...s, sender: from });
+            link.emit("event", { kind: "state", ...s, vehicle: fromWire(s.vehicle), sender: from });
             break;
           }
           // CP3 and CP4: the owner's progress (0x26) and a hit on one of our trucks (0x27), trucks by 0-based index;
@@ -623,9 +631,9 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
             loadedFrom.add(from);
             if (isHost() && released === raceId) send(from, "raceRelease", { raceId });
             break;
-          case "split": link.emit("event", { kind: "split", vehicle: p.truck, next: p.next, split: p.split }); break;
-          case "damage": link.emit("event", { kind: "damage", vehicle: p.vehicle, code: p.code }); break;
-          case "lights": link.emit("event", { kind: "lights", vehicle: p.vehicle, lamps: p.lamps }); break;
+          case "split": link.emit("event", { kind: "split", vehicle: fromWire(p.truck), next: p.next, split: p.split }); break;
+          case "damage": link.emit("event", { kind: "damage", vehicle: fromWire(p.vehicle), code: p.code }); break;
+          case "lights": link.emit("event", { kind: "lights", vehicle: fromWire(p.vehicle), lamps: p.lamps }); break;
           case "gone": { const v = vehicleOfDpid(from); if (v) link.emit("event", { kind: "gone", vehicle: v }); break; }
           case "result":
             results.set(from, p);

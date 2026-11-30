@@ -413,3 +413,61 @@ test("CP4 beta 0.54 (CP4_EXE_ANALYSIS.md 18): 0x26, 0x27 and 0x2b number trucks 
   assert.equal(state.poses.length, 1);
   assert.equal(state.sender, s.hostT.self);
 });
+
+test("CP4: every truck number on the wire is the host's 0x87 slot less one (the first mixed race, host in slot 2)", () => {
+  // As raced on 2026-11-29 (reply_to_kmaster_online_rooms_4.md): the CP4 host put itself in slot 2 and OpenMTM2 in
+  // slot 1, so OpenMTM2 is truck 0 and the host truck 1 on every machine.
+  const s = cpHost("cp4");
+  s.hostT.send(null, encodePacket("slot", { dpid: s.ann.state().self, slot: 1 }, s.hostT.self, "cp4"));
+  s.hostT.send(null, encodePacket("slot", { dpid: s.hostT.self, slot: 2 }, s.hostT.self, "cp4"));
+  s.hostT.send(null, encodePacket("start", { sit: "TPARK.SIT", laps: 3, weather: 0, raceId: 0x2001 }, s.hostT.self, "cp4"), { reliable: true });
+  s.flush();
+  const link = s.ann.raceLink();
+  assert.deepEqual(link.entrants.map((e) => [e.vehicle, e.local]), [[1, true], [2, false]]);
+  const got = [];
+  link.on("event", (e) => got.push(e));
+
+  // Ours out: vehicle 1 is truck 0 in every per-truck packet.
+  link.outgoing({ kind: "state", ...cpState, vehicle: 1, tick: 30 });
+  link.outgoing({ kind: "split", vehicle: 1, next: 3, split: 12.5 });
+  link.outgoing({ kind: "damage", vehicle: 1, code: 5 });
+  link.outgoing({ kind: "lights", vehicle: 1, lamps: 2 });
+  link.outgoing({ kind: "horn", vehicle: 1 });
+  link.outgoing({ kind: "yeehaw", vehicle: 1 });
+  link.outgoing({ kind: "progress", vehicle: 1, segments: 3, total: 0 });
+  s.flush();
+  const sent = (type) => s.heard.find((p) => p.type === type);
+  assert.equal(sent(0x02).vehicle, 0, "0x02's vehicle byte: truck 0, not the host's 1");
+  assert.equal(sent(0x0b).truck, 0);
+  assert.equal(sent(0x20).vehicle, 0);
+  assert.equal(sent(0x1f).vehicle, 0);
+  assert.equal(sent(0x1d).truck, 0);
+  assert.equal(sent(0x1e).truck, 0);
+  assert.equal(sent(0x26).truck, 0);
+
+  // Theirs in: the host's truck 1 is vehicle 2, never ours.
+  s.hostT.send(null, encodePacket("state", stateFields({ ...cpState, vehicle: 1, tick: 31 }, "cp4"), s.hostT.self, "cp4"));
+  s.hostT.send(null, encodePacket("split", { truck: 1, next: 2, split: 11 }, s.hostT.self, "cp4"), { reliable: true });
+  s.hostT.send(null, encodePacket("damage", { vehicle: 1, code: 3 }, s.hostT.self, "cp4"), { reliable: true });
+  s.hostT.send(null, encodePacket("lights", { vehicle: 1, lamps: 0 }, s.hostT.self, "cp4"), { reliable: true });
+  s.hostT.send(null, encodePacket("horn", { truck: 1 }, s.hostT.self, "cp4"), { reliable: true });
+  s.flush();
+  const of = (kind) => got.find((e) => e.kind === kind)?.vehicle;
+  assert.deepEqual(["state", "split", "damage", "lights", "horn"].map(of), [2, 2, 2, 2, 2]);
+});
+
+test("retail and CP3 keep the 1-based slot in 0x02 and 0x0b", () => {
+  for (const profile of ["retail", "cp3"]) {
+    const s = cpHost(profile);
+    const link = cpStart(s, profile);
+    const got = [];
+    link.on("event", (e) => got.push(e));
+    link.outgoing({ kind: "state", ...cpState, vehicle: 2 });
+    link.outgoing({ kind: "split", vehicle: 2, next: 1, split: 9 });
+    s.hostT.send(null, encodePacket("split", { truck: 1, next: 1, split: 8 }, s.hostT.self, profile), { reliable: true });
+    s.flush();
+    assert.equal(s.heard.find((p) => p.type === 0x02).vehicle, 2, profile);
+    assert.equal(s.heard.find((p) => p.type === 0x0b).truck, 2, profile);
+    assert.equal(got.find((e) => e.kind === "split").vehicle, 1, profile);
+  }
+});

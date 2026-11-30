@@ -201,6 +201,15 @@ budget, and is fed in over 0.12 s. Each truck's progress comes from its own mach
 go out as CP4 sends them, a remote truck's passes are not counted here, and a remote drag lane is judged by its owner.
 CP4 hosts run no computer trucks online (18.4), and OpenMTM2 adds none in a CP4 room.
 
+**Truck numbers in a CP4 room** (CP4's developers, reply_to_kmaster_online_rooms_4.md, after the first mixed race of
+2026-11-29): the host's 0x87 slots are the only truth, and the server's `starting` order is never used (OpenMTM2's
+classic session never reads it). On the wire every truck is its **0-based index, the 0x87 slot less one**, the same on
+every machine: 0x02's vehicle byte, 0x0b, 0x1d, 0x1e, 0x1f, 0x20, 0x26, 0x27 and 0x2b. OpenMTM2 keeps the 1-based
+slot as its vehicle number and converts at the wire (`toWire` / `fromWire` in `legacy-session.js`). v0.7.5 sent the
+slot itself in 0x02 and 0x0b, so a CP4 host in slot 2 filed OpenMTM2's truck 0 under its own truck 1, and OpenMTM2
+took the host's truck 1 for its own and dropped it. The horn and YeeHaw keep -1 in the lobby. 0x17's indexing in CP4
+is still to be confirmed.
+
 Not done: the server's `start` / `finish` for a room CP4 owns are sent by CP4 itself; when OpenMTM2 owns one it
 sends neither (the room stays in its lobby state during the race). Questions for the CP4 developers:
 `docs/CP4_INTEROP_QUESTIONS.md`.
@@ -216,6 +225,10 @@ between OpenMTM2 machines:
 - **The truck name** in packets 0x03 and 0x0f: the TRK file name (`BIGFOOT.TRK`) is assumed.
 - **Vehicle numbers** are the 1-based slots, and packet 0x17 is indexed by them (index 0 unused).
 - **Packet 0x0b's** truck field is taken as the vehicle number.
+- **The numbering itself:** CP4 numbers trucks from 0 (the slot less one) in 0x02, 0x0b and the other per-truck
+  packets, and its truck field +0x1ed4 is retail's +0x1770 "vehicle number" moved by the tail shift (CP4_EXE_ANALYSIS.md
+  10.1). So retail may number from 0 as well, which would put the retail and CP3 profiles off by one. Check it in the
+  play test below before changing them; only the CP4 profile converts today.
 - **Computer opponents** in a classic game are not offered yet: 0x81 and 0x82 turned out to be the host's list of every player (`MONSTER_EXE_ANALYSIS.md` 14.2), and how the game announces computer players is not known.
 
 The play test, one Windows computer (or virtual machine) with DirectPlay switched on and the game,

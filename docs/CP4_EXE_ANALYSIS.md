@@ -533,7 +533,7 @@ All other packets keep their retail sizes.
 
 | Offset | Field |
 |---|---|
-| +0x00..+0x3C | retail order, but the angles at +0x24/+0x28/+0x2C (truck +0x101c) are **f32 radians**; throttle +0x34 and rear brake +0x35 u8 (x255); vehicle number +0x38 (truck +0x1ed4, receiver drops > 9); Summit score +0x39 (race type 4 only) |
+| +0x00..+0x3C | retail order, but the angles at +0x24/+0x28/+0x2C (truck +0x101c) are **f32 radians**; throttle +0x34 and rear brake +0x35 u8 (x255); truck index +0x38 (truck +0x1ed4: the 0-based index, the host's 0x87 slot less one, CONFIRMED by CP4's developers in reply_to_kmaster_online_rooms_4.md; receiver drops > 9); Summit score +0x39 (race type 4 only) |
 | +0x3D | u32 sender tick (25 Hz, 0xa3d/65536 s; counter `DAT_14572fd9c`) |
 | +0x41 | u8 redundant pose count 0..2 |
 | +0x42 | u8[2] ages in ticks |
@@ -2834,7 +2834,7 @@ T below is one tick, 0xa3d/65536 s (0.0399933 s, 25 a second).
 
 `{ +0x0C i32 truck, +0x10 u32 the truck's +0x8fc, +0x14 f32 its total time +0x28a4 }`, 24 bytes, reliable (send
 mode 0; only 0x02 goes unreliable). The truck is the 0-based truck index, the 0x02 vehicle byte's numbering, so the
-vehicle number less one (INFERRED from the results rows). One builder, `14026ec70` (hotfix 4 `14023f9a0`); a machine
+vehicle number less one (INFERRED from the results rows; CONFIRMED by CP4's developers, reply_to_kmaster_online_rooms_4.md: the 0x87 slot less one on every machine, in 0x02, 0x26, 0x27 and 0x2b). One builder, `14026ec70` (hotfix 4 `14023f9a0`); a machine
 sends only for the trucks it owns: its player's, and on the host every truck whose human flag is 0 (the computer
 trucks).
 

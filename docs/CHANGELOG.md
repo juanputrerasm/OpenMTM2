@@ -4,6 +4,14 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
+## Next (not released yet)
+
+- **CP4 rooms: truck numbers as CP4 numbers them** (docs/MULTIPLAYER.md "Truck numbers in a CP4 room", from the first
+  mixed race of 2026-11-29 and CP4's developers' reply_to_kmaster_online_rooms_4.md): on the wire every truck is the
+  host's 0x87 slot less one, in 0x02's vehicle byte, 0x0b, 0x1d, 0x1e, 0x1f and 0x20 as already in 0x26, 0x27 and
+  0x2b. v0.7.5 sent the slot itself in 0x02 and 0x0b, so a CP4 host never drew OpenMTM2's truck nor counted its
+  finish, and OpenMTM2 dropped the host's truck as its own. Retail and CP3 unchanged.
+
 ## v0.7.5
 
 Community Patch 4 2.0.52.4 (its developer's notes) and beta 0.54 (its executable read for the network): CP4's new
