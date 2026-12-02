@@ -22,6 +22,7 @@ addresses (`FUN_...` or bare hex) and globals are for this exact build. World co
 | Beta 0.53 build (sections 12 to 14) | `monster.exe`, 13,263,360 bytes, MD5 `2d80e10e5282f22a3e0e27e9d899d259`, still "Version 2.0.52.2"; renderer `trid3d11.dll` 1,728,000 bytes, MD5 `ec27cca6329136786f034a6bb30a8240` |
 | Beta 0.53 hotfix 3 build (sections 15 and 16) | `monster.exe`, 13,360,128 bytes, MD5 `824016242dec6b0ff3af464c71a7f976`, built Nov 15 2026, still "Version 2.0.52.2"; renderer `trid3d11.dll` 1,853,440 bytes, MD5 `8f355a861c661952f58b795029a7bdf3`; supersedes hotfix 2 (not analysed separately) |
 | Beta 0.54 build (section 18) | `monster.exe`, 14,976,000 bytes, MD5 `d863d8143aff145b549693919c07595d`, built Nov 24 2026, "Version 2.0.52.4", join version 0x3404; renderers `trid3d11.dll` 1,972,736 bytes and `trivk.dll` 3,270,144 bytes; with `MTM2_LevelCacher.exe` |
+| Beta 0.54 hotfix 2 build (section 19) | `monster.exe`, 15,322,624 bytes, MD5 `1f7a1ecc8481b0aa71e967bdd079e8ae`, built Nov 29 2026, from `Beta0.54_hotfix2.zip` as downloaded 2026-12-01; renderers `trid3d11.dll` 1,991,168 bytes and `trivk.dll` 3,462,656 bytes |
 
 ---
 
@@ -673,7 +674,8 @@ Changes from retail:
 - **`[Game] aiGrip`** default **130**, clamped 100..200: the tire factor (+0x8c) times aiGrip/100 for a
   computer truck (or the player in demo mode), outside drag races and only offline (`netPlay` 0).
 - Drag races: `gDragGripMul` 1.5 multiplies a computer truck's grip limit (+0x90), and
-  `gDragSteerGainMul` 1.5 its autopilot steering slew. 1.0 otherwise.
+  `gDragSteerGainMul` 1.5 its autopilot steering slew. 1.0 otherwise. **Since beta 0.54 only under the classic drag
+  AI** (section 19): an offline drag on a classic world runs the new drag AI at 1.0.
 - `tire_cf` (the grip constant K) is 1.75, or **3.0** for a computer truck on Professional with the
   "Sonic Trucks" option (`sonicTruckFlag`, also a tournament `SONIC=` key). Retail used 2.0 and a
   per-track Sonic flag; CP3 already used 1.75 / 3.0.
@@ -909,6 +911,8 @@ none of the stock or community models the BIN walk was checked on. Options: "CP4
 substeps offline" (`simSubstepOffline`); every other key is held at the default of 11.1. Not ported: the tree
 collisions of section 3 (trunks stay boxes until CP4's trunk test is traced), the autopilot run once per tick when the
 tick is split (it runs every substep with the tick as its frame time), and the diagnostics keys.
+Animated (keyframed) models collide by their moving triangles since beta 0.54 hotfix 2: section 20, and 20.9 for
+OpenMTM2.
 
 ---
 
@@ -3068,3 +3072,185 @@ rooms and classic sessions keep their rules.
 - **0x2b**: its truck is the 0-based index too (0.7.4 had sent the vehicle number).
 - Tests: tests/cp4-netsync.test.mjs, tests/net-remote-truck.test.mjs, tests/net-race.test.mjs,
   tests/net-legacy-session.test.mjs, tests/drag-race.test.mjs.
+
+## 19. Beta 0.54 and hotfix 2: the drag AI's grip (CONFIRMED)
+
+Fila's forum post of 2026-11-25 (forum.mtm2.com t=7573) says 0.54's drag AI "uses the same grip system as the
+player" instead of the old extra grip. Both 0.54 builds read here (the race setup: Nov 24 `1401e9790`, hotfix 2 of
+Nov 29 `1401f4130`) do the same:
+
+- At a race's setup, in a drag (`raceModeFlag` 1), the function that reads the new drag AI's `[Debug]` switches
+  (0.54 `14028fc50`, hotfix 2 `1402aeb90`: `dragAiClassic` 0, `dragEnvelope` 1, `dragSlide` 0, `dragCrest` 0,
+  `dragLanding` 1; hotfix 2 adds `dragRot`, `dragRotRmax`, `dragRotTurn`, `dragSlideCandFix`, `dragSlideBends`,
+  `dragSlideLine`) returns 1, the new drag AI, when `dragAiClassic` is 0, `netPlay` is 0 and no version 6 world is
+  set up (the flag the `.SI3` world setup `140283500` / hotfix 2 `1402a1b20` sets). Otherwise 0, the classic drag AI.
+- With the new drag AI `gDragGripMul` and `gDragSteerGainMul` are 1.0; with the classic one in a drag both are 1.5
+  (constants 0x3fc00000 at 0.54 `140922200`, hotfix 2 `14096d290`). The grip limit (+0x90) multiply is unchanged.
+- So a computer drag truck grips as the player does offline on a `.SIT`/`.SI2` world, and 1.5 times harder online
+  or on a `.SI3` world.
+
+OpenMTM2: OpenPhotex `stepTruck` applies `dragCpuGrip` only with `online` or `v6World` (race.js passes
+`build.formatV6`). The steering slew multiplier is not modelled (OpenMTM2's computer trucks drive its own drivers).
+The new drag AI's driving itself (envelope, landing, rotation) is not copied. Test: OpenPhotex
+test/sim-cp4-rules.test.ts.
+
+## 20. Beta 0.54 hotfix 2: keyframed collision shapes
+
+Fila's forum post of 2026-11-30 says hotfix 2 makes 3D animated objects "collide based on their shape" (the T-Rex
+in Crazy 98, the mech feet in the PYR Pack). **He provided no source code**; this section is our own decompile of the
+hotfix 2 `monster.exe` (the build row at the top), diffed against beta 0.54 of Nov 24, which has none of it. Section
+11's routines moved; they are matched by structure: ray query `1401e7ee0` (0.52 `140183a30`), cylinder `1401e2b40`
+(`140181750`), gate `1401e8280` (`140183d00`), hull points `1405545e0`, tire support `140566b90` (`1403813d0`), walls
+`14058f040` (`1403a6330`), the frame `1405754c0` (`14038e600`), bottoming `1405892d0`, the contact solvers `1405844e0`
+(1 to 4 contacts `140583f80`, `140586060`, `140584d30`, `140582020`), their recovery `14054d6c0` and friction
+`1405837b0`, the impulse cap `140573770`.
+
+### 20.1 Keys (CONFIRMED, reader `1401e3ce0`)
+
+| [Collision] key | Default | Global | Use |
+|---|---|---|---|
+| kfShapes | 1 | `140c8a5c8` | 0 = no keyframed shapes: an animated model keeps the static shape of its base model (11.2) |
+| kfSurfaceVel | 1 | `140c8a5cc` | 20.5 |
+| kfEntrySide | 1 | `140c8a5d0` | 20.6 |
+| kfSelfCheck | 0 | `140e15074` | writes `kfcheck.txt` (`14059de30`): each model's 64 poses compared with the renderer's; diagnostics only |
+| sweepDiag | 0 | `1418b9154` | (11.1) now also logs every keyframed hit as `kfhit` (`1401ea8b0`, `1401e91c0`); diagnostics only |
+
+### 20.2 Which models (CONFIRMED, `collKfRegisterLevel` `14059dae0`, builder `1401e6e30`)
+
+- At level load, before the static shapes (`1401e8600`), every box with a model and a type other than 14 (fog) whose
+  model is a keyframe record (an ANIMATED_BIN control file, record type 0x20; CP4's own 0x41 too) gets one keyframed
+  shape per model name, shared by every box of that model.
+- Refused: a model that is also a Top-Crush car's body or cab model ("is also a Top-Crush model - no keyframed
+  collision entry"); a record without 1..64 frames (an 0x20 record is cut to 16 frames, `140055fa0`); a frame model
+  missing; a base model that is not a version 2 model whose first vertex list has the frames' vertex count; a
+  timePerFrame <= 0 or frames x timePerFrame >= 2^31; `buildShapes` 0 or `kfShapes` 0. A refused model keeps its
+  static shape. At most 0x800 shapes of either kind ("collision-shape cache is full").
+- Topology: the base model's triangle soup (11.2's facet walk). Only the first vertex list animates (as the renderer,
+  `keyFrameInterp`); a triangle using a vertex beyond it stays where the base model has it.
+- Bounds: per vertex and axis, the range over the key frames, widened on each side by max(0.25 ft, 0.25 x the range)
+  (`140991a90` = 0.25); a triangle's swept box is the union of its corners' (a static triangle's: its own, +-0.25 ft).
+  The shape's bounds (11.2's pair early-out) are the union of the swept boxes, and the grid is built over the swept
+  boxes (`1401ce910`), so one grid serves every pose. The swept boxes cover the frames, not the spline's overshoot
+  between them (INFERRED from the arithmetic; nothing widens further).
+- The k-DOP is not built: the gate (`1401e8280`) lets a keyframed shape through whatever its hull, so a flat animated
+  plate collides by its triangles. It still needs the grid (an overflow keeps the classic box).
+- Not an `.SRF` surface ("keyframed model - moving shape, not a static surface", `140353740`).
+- Parts (`1401de8f0`, `1401dd540`): triangles that share a corner position exactly (frame 0) are one part, numbered
+  in order of their first triangle. A part is closed when its edges pair up, after exact duplicates and coincident
+  double-sided pairs are set aside, or when its open edges form loops, which are capped for the inside test (the
+  capping walk `1401def70` is CONFIRMED in structure, its exact acceptance rules UNKNOWN).
+
+### 20.3 The pose (CONFIRMED, `1401e4f80`, weights `140056690`)
+
+- The clock (`14131fe78`, 16.16 s): 0 at level load and at a restart; +0xa3d (one 40 ms tick) per race tick, before
+  that tick's physics (`1402051e0` at `14020535c`), only while the race runs (a race in progress `145e01588`, its
+  clock started `15e63829c` > 0, and not a demo playback `145e00f48`: meanings INFERRED). So the models stand at frame
+  0 through the countdown and stop in a pause.
+- Once per tick (`14059da90`): for each shape, counter = clock mod (frames x timePerFrame); i = counter / timePerFrame
+  (at most 0x7fff), t = the fraction in 16 bits / 65536; the four frames i - 1, i, i + 1, i + 2, wrapped around the
+  list; the 16.16 weights are the Catmull-Rom cubic's, (int)(w x 65536) each in single precision:
+  w0 = t^2 - 0.5 t^3 - 0.5 t, w1 = 1.5 t^3 - 2.5 t^2 + 1, w2 = 2 t^2 - 1.5 t^3 + 0.5 t, w3 = 0.5 t^3 - 0.5 t^2. Each
+  vertex is the sum of (frame vertex x weight) >> 16 in model units, then feet as 11.2. This is the renderer's own
+  blend (`1400560b0`, `Keyframe.cpp`), which `kfSelfCheck` compares vertex for vertex.
+- Before posing, the current triangles become the previous ones. When the clock did not move on by exactly one tick
+  (the level's first pose, a restart), the previous triangles are set to the current ones after posing (`1401e4ef0`),
+  so a jump has no surface velocity.
+- The renderer draws the same spline on clock - 0xa3d + the tick's remainder (`14131fe7c`), the poses between the last
+  two ticks, as the trucks are drawn (10.2); outside a race it runs on the frame clock `1412d5a84`.
+- Every query of section 11 (ray, cylinder, the phantom corners) reads the current triangles: the truck meets the
+  model where it is this tick. The ray and the cylinder also return the surface velocity at the hit (20.5).
+
+### 20.4 Queries added (CONFIRMED)
+
+- **Point velocity** (`1401e14e0`): the hit's barycentric coordinates on the current triangle (a degenerate one,
+  Gram determinant <= 1e-12, gives 0), the same point on the previous triangle; velocity = (now - before) / 0.04 s
+  (`1409a9dac`), box frame, ft/s, times the box's model scale.
+- **Swept segment** (`collShapeSweep`, `1401e5360`, pair `1401ec100`): a point moving from p0 (against the previous
+  triangles) to p1 (against the current ones; both current when the shape did not move since). Per triangle whose
+  swept box meets the segment's box (and the part, when one is asked): the signed distances d0 of p0 to the previous
+  plane and d1 of p1 to the current plane must change sign; at s = d0 / (d0 - d1) the triangle and the point are
+  interpolated and the point must be inside (barycentric >= -1e-4). The side is +1 when d0 > 0 (the point came from
+  the face's front), else -1. The smallest s wins.
+- **Inside a part** (`1401e6050`, parity `1401e0b90`): three rays of 1e5 ft along (1, 2, 3), (-3, 1, 2) and
+  (2, -3, 1) / sqrt 14, against the part's triangles and caps; hits closer than 1e-4 ft to the last kept one, or
+  nearly parallel ones 0.05 ft apart along the normal at most (|cos| >= 0.999 and gap x |n . ray| <= 0.05), or two
+  hits on triangles of one shared edge, count once; inside when at least
+  two of the three counts are odd. The previous or the current triangles are used as asked.
+- **Entry plane** (`1401e5df0`): n = side x the triangle's unit normal (now); foot = p - n ((p - a) . n); depth =
+  (foot - p) . n, positive when p is behind the face it came in by. **Part thickness** (`1401e64b0`): max - min of
+  the part's corners projected on n, which caps the depth (`1405727f0`).
+
+### 20.5 kfSurfaceVel: the moving surface (CONFIRMED)
+
+- A contact on a keyframed box carries the surface's world velocity (`140572530`): the box's rotation times the
+  point velocity (20.4), plus for types 10 and 13 the moving object's velocity (`1405a8b10`), plus, when the box moves
+  and no demo plays, its velocity and rotation at the point. Other boxes carry none (0, as retail).
+- Where it is kept: per contact slot 1..16 with its truck (`15e637880`, `15e68a390`), written by the hull points and
+  the walls when they store a contact and cleared when another contact takes the slot; per tire (`14058d830`,
+  `15e68a4f0`) by the support when it stores the wheel's support.
+- Where it is read, always as the truck's velocity less the surface's:
+  - the contact solvers' impulse cap (11.7): the closing speed against the mean surface velocity of the contacts in
+    use (`140581ed0`; none when that mean is exactly zero);
+  - the rotational recovery per contact (`14054d6c0`): both the speed that sets retail's 0.75 min(v / 3, 1) factor and
+    the point velocity it scales;
+  - the friction per contact (`1405837b0`): the sliding velocity;
+  - the bottoming (`1405892d0`, `1405891d0`): a supported tire's closing speed along its ground normal;
+  - the walls' `wallDampRefFtPerSec` (default off) and, on a pushable keyframed prop, the hull point's and the wall's
+    impulse (the box's point velocity gains the surface's).
+- So a truck standing on a moving surface rides with it instead of being braked against it, and a surface coming at
+  the truck pushes it by the push-out and gives the recovery and friction the closing speed.
+
+### 20.6 kfEntrySide: the side the truck came in by (CONFIRMED unless marked)
+
+Off for a pushable prop (`15e638324` == 1, mass below the truck's: 11.6) and for a box without a keyframed shape.
+
+- **Trackers** (`1405728f0`, 340 slots by truck, point and box): the truck's reference point (slot 0, refreshed
+  with hull point 1), each hull point 1..12 and each tire's hub. Each frame (`15e68ab38`, one per physics step) a
+  tracker (`1401e56d0`) that is not inside a part sweeps (20.4) from its last point to its point now, if it was updated
+  the frame before: a crossing into a closed part it was not inside before (previous triangles) and is inside now
+  (current), with a positive entry depth, records the triangle, side and part. A tracker inside a part keeps them
+  while it stays inside and behind that plane; otherwise it forgets them.
+- **One plane per part** (`140572db0`, `1401e5c70`): of all the trackers of that truck and box inside that part, the
+  (triangle, side) whose worst depth over all of them is smallest (ties: the lower triangle) is the part's entry
+  plane this frame.
+- **Hull points** (`1405545e0`): a ray hit on the part, or a miss while the point is inside it, becomes a contact on
+  the entry plane: its normal, the foot, depth = min(plane depth, part thickness), none when not positive. A point
+  whose own tracker is not inside uses slot 0's when the hit is on that tracker's part.
+- **Tire support** (`140566b90`): a spoke, cylinder or hold hit on the hub's part whose face points against the
+  entry normal is not support.
+- **Walls** (`14058f040`): a tenth candidate, the entry plane under the hub when the hub is behind it; a ray hit on
+  the part that faces against the entry normal or has the hub behind it is moved onto the entry plane.
+- Meaning: a fast truck or a fast part (a foot coming down) can put a probe through a thin face in one step; the
+  ray from last step then starts inside and finds the far face, pushing the truck through. The tracker keeps the
+  face it came in by, so the push is back out of that face (INFERRED purpose; the mechanism is CONFIRMED).
+
+### 20.7 Network, replays (INFERRED)
+
+Nothing of it goes over the network: each machine poses the models on its own race clock, which every machine
+starts at the green flag, so the poses agree as the race times do. A demo playback does not move the clock.
+
+### 20.8 UNKNOWN
+
+The exact cap rules for open parts (20.2), the parity's coplanar merge, the meaning of the clock's run conditions,
+whether the 0x41 record has another source than CP4's own files.
+
+### 20.9 In OpenMTM2
+
+Under the CommPatch4 physics with CP4 collisions (not "Classic boxes"), OpenMTM2 takes 20.2 to 20.6 through
+OpenPhotex `sim/cp4/kf-shape.ts` (the shape, the pose, the queries, the trackers) and `truck-tri.ts` (the contacts);
+OpenPhotex's MTM2 contact solver (`contacts.ts`), post-step bottoming and pushable push take the surface velocities
+(`contactVel`, `supportVel` on the truck state), and every other contact clears its slot's. The track build gives
+each animated collision model's per-frame soups (worker/models.js `keyframedCollisionSoup`, the first 16 frames, not
+for a top-crush car's models), the session (worker/sim-worker.js) builds one shape per model and poses it once a tick
+on its race clock (0 until the green flag and after a saved race's load), and its reply's `keyframeClock` (the clock
+less a tick plus the time past the last tick) is what render/track-scene.js plays every animated model on, on CP4's
+spline and frames, so what is drawn is what is met. Without keyframed shapes the renderer keeps its own clock.
+
+Simplifications, flagged: the open-part caps close any part whose open edges form simple loops (a fan per loop); the
+parity does not merge hits across a shared edge; the blend is done in feet with CP4's integer weights (CP4 rounds each
+term in model units, under 1/65536 of a unit); a moving keyframed box's velocity is its world velocity (the type
+10/13 path velocity is that); the trackers keep their points in the box frame; slot 0's point is the hull rays'
+reference point now (the truck's position lifted as 11.7's reference, INFERRED); the walls' entry-face contact is not
+dropped by `wallSkipDrivable` (INFERRED from the flag CP4 sets on it). As in CP4 the tire forces are not relative to
+a moving support: a deck that slides under a truck holds it up, it does not carry it. The OpenMTM2 physics and the
+classic physics are unchanged: their animated boxes keep frame 0's shape or their classic boxes.

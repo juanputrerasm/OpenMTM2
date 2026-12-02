@@ -1,4 +1,5 @@
 import { truckRadius } from "../truck/recovery.js";
+import { setContactVel, setSupportVel } from "../truck/state.js";
 const toWorld = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 const toBody = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -75,6 +76,7 @@ function edgeAsGround(E0, E1, s, p, i, t, ctx) {
         return;
     const Pw = add(s.pos, toWorld(s.matrix, P));
     t.penetration = pen;
+    setSupportVel(s, i, null);
     t.onGround = true;
     const n = ctx.groundNormal(Pw[0], Pw[2]);
     t.normal[0] = n[0];
@@ -224,6 +226,7 @@ function edgeAgainstHull(E0, E1, o, s, es) {
             return;
         s.contactPoints.set(C, j * 3);
         s.depths[j] = depth;
+        setContactVel(s, j, null);
         s.normals.set(n, j * 3);
     };
     if (u[1] !== 0) {

@@ -8,7 +8,7 @@ as it stood when it was written, and the plan's open items list is the one kept 
 
 Community Patch 4 2.0.52.4 (its developer's notes) and beta 0.54 (its executable read for the network): CP4's new
 race rules, Parallel Race, Time Attack, tournament series and caps; CP4 rooms with CP4's own netcode; online modes
-kept out of CP4 rooms. OpenPhotex 1.7.5 and server protocol 0.4.3 vendored.
+kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
 
 - **Community Patch 4 2.0.52.4** (docs/CP4_ENGINE_UPDATES.md, from its developer's notes of 2026-11-24; he provided
   no source code):
@@ -82,6 +82,17 @@ kept out of CP4 rooms. OpenPhotex 1.7.5 and server protocol 0.4.3 vendored.
   climbing more than about 14 degrees started the ray under the road and read as a drop. The truck steered away from
   it, left and right, before every climb (the wheels twitching on Carmageddon II's mountain). A sample found nothing:
   it is looked for again from as high as the steepest drivable face (`wallUp`) rises in one sample.
+- **Silent update (2026-12-01), CP4 beta 0.54 hotfix 2 physics** (OpenPhotex 1.7.6):
+  - **CP4 drag grip** (docs/CP4_EXE_ANALYSIS.md 19, from beta 0.54 and its hotfix 2): under the CP4 physics a computer
+    drag truck no longer grips 1.5 times harder offline on a `.SIT`/`.SI2` world, as CP4's new drag AI drives with the
+    player's grip. Online and on a `.SI3` world it still does (CP4's classic drag AI). 
+  - **CP4 keyframed collision** (docs/CP4_EXE_ANALYSIS.md 20, from beta 0.54 hotfix 2; its developer provided no source
+    code): under the CP4 physics with CP4 collisions an animated model (the T-Rex of Crazy 98, the PYR Pack's mech
+    feet) collides by its triangles where its frames put them, posed once a tick on the race clock and drawn on that
+    same clock, standing at frame 0 until the green flag. A contact on it carries the moving surface's velocity (the
+    hull solver's recovery, friction and impulse cap, the bottoming), and a truck that went into one of its closed parts
+    is pushed back out of the face it came in by. "Classic boxes", the OpenMTM2 and the classic physics are unchanged
+    (OpenPhotex `sim/cp4/kf-shape.ts`).
 - **Silent update (2026-11-30), CP4 rooms after the first mixed race:**
   - **CP4 rooms: truck numbers as CP4 numbers them** (docs/MULTIPLAYER.md "Truck numbers in a CP4 room", from the first
     mixed race of 2026-11-29 and CP4's developers' reply_to_kmaster_online_rooms_4.md): on the wire every truck is the

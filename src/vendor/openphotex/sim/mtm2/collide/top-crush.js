@@ -9,6 +9,7 @@
 import { eulerToMatrix } from "../math.js";
 import { truckWeight } from "../truck/dynamics.js";
 import { truckRadius } from "../truck/recovery.js";
+import { setContactVel, setSupportVel } from "../truck/state.js";
 import { edgeAgainstTruck } from "./edges.js";
 const toWorld = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 const toBody = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
@@ -159,6 +160,7 @@ export function collideTruckTopCrush(car, s, p, ctx) {
             if (face === TOP)
                 depth = crush(car, cab, depth, s, ctx);
             s.depths[j] = depth;
+            setContactVel(s, j, null);
             s.normals.set(toWorld(M, OUT[face]), j * 3);
         }
     }
@@ -226,6 +228,7 @@ function wheelOnPart(car, part, cab, C, s, p, i, side, ctx) {
         t.onGround = true;
     }
     t.penetration = pen;
+    setSupportVel(s, i, null);
     t.lever = Math.hypot(r, A[0] + side * w / 2);
 }
 /** The tire contact point against a part (`0x4b6350`, `0x4b9d20`): slots 13 to 16. */
@@ -258,6 +261,7 @@ function tirePointOnPart(car, part, cab, C, s, p, i, ctx) {
     if (face === TOP)
         depth = crush(car, cab, depth, s, ctx);
     s.depths[j] = depth;
+    setContactVel(s, j, null);
     s.normals.set(scale(nw, -1), j * 3);
     s.points.set(Pt, j * 3);
 }

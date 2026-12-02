@@ -1728,6 +1728,7 @@ export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fine
         for (let k = 1; k < n; k++) mesh.morphTargetInfluences[k - 1] = Math.max(0, 1 - Math.abs(at - k));
         continue;
       }
+      if (keyframedOnClock(mesh, n, world.userData.keyframeClock)) continue;
       const p = (world.userData.animationTime / (mesh.userData.frameSeconds || 0.5)) % n, from = Math.floor(p), to = (from + 1) % n, t = p - from;
       mesh.morphTargetInfluences.fill(0);
       if (from > 0) mesh.morphTargetInfluences[from - 1] += 1 - t;
@@ -1778,10 +1779,25 @@ export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fine
       for (let k = 1; k < n; k++) object.morphTargetInfluences[k - 1] = Math.max(0, 1 - Math.abs(at - k));
       return;
     }
+    if (keyframedOnClock(object, n, world.userData.keyframeClock)) return;
     // As the game plays it (shared/keyframe-spline.js). Frame 0 is the mesh itself: it takes what the targets leave of 1.
     const weights = keyframeWeights(world.userData.animationTime, n, object.userData.frameSeconds || DEFAULT_FRAME_SECONDS);
     for (let k = 1; k < n; k++) object.morphTargetInfluences[k - 1] = weights[k];
   });
+}
+
+/**
+ * Under the CommPatch4 physics with keyframed collision (docs/CP4_EXE_ANALYSIS.md 20.3), every animated model runs on the
+ * session's race clock (`keyframeClock`, seconds, ui/screens/race.js), on the spline and the first 16 frames the
+ * collision poses: what is drawn is where the trucks meet it, and it stands at frame 0 until the green flag. Returns
+ * whether it set the mesh's pose (false without that clock).
+ */
+function keyframedOnClock(mesh, n, clock) {
+  if (!Number.isFinite(clock)) return false;
+  const frames = Math.min(n, 16);
+  const weights = keyframeWeights(clock, frames, mesh.userData.frameSeconds || DEFAULT_FRAME_SECONDS);
+  for (let k = 1; k < n; k++) mesh.morphTargetInfluences[k - 1] = k < frames ? weights[k] : 0;
+  return true;
 }
 
 /** Sixteen sides, four rings (MONSTER_EXE_ANALYSIS.md 11c, 0x42bca0). */

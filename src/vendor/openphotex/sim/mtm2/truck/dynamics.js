@@ -11,6 +11,7 @@ import { eulerToMatrix, matrixToEuler, wrapPi, wrapTwoPi } from "../math.js";
 import { cutFactor, surfaceMu, surfaceSinkFt, surfaceType } from "../world/surface.js";
 import { groundWeatherGrip } from "../world/ground.js";
 import { deliveredTorque, gearRatio, stepGearbox } from "./drivetrain.js";
+import { setContactVel, setSupportVel } from "./state.js";
 import { solveHullContacts } from "./contacts.js";
 import { fluidAreas } from "./water-drag.js";
 import { objectSurfaceValue, tireOnObject } from "./object-support.js";
@@ -104,9 +105,11 @@ export function stepTruck(s, p, ctx, dt) {
     // The host's optional handling and another game's rules (constants.ts `Mtm2Rules`); none of them set is MTM2, to the bit.
     const rules = ctx.ground.rules;
     const gripK = !ctx.human && ctx.difficulty === DIFFICULTY.PROFESSIONAL && ctx.sonicTrack ? rules?.sonicTireCf ?? 2 : 1.75;
-    // Community Patch 4: computer trucks grip harder offline outside drag races, and in drag races (CP4_EXE_ANALYSIS.md 10.4).
+    // Community Patch 4: computer trucks grip harder offline outside drag races (CP4_EXE_ANALYSIS.md 10.4). In drag races
+    // only its classic drag AI grips harder: since beta 0.54 an offline drag on a classic world uses the new drag AI, with
+    // the player's grip; online and on a version 6 world the classic one still runs.
     const aiGrip = !ctx.human && !ctx.dragMode && !ctx.online ? rules?.aiGrip ?? 1 : 1;
-    const dragGrip = !ctx.human && ctx.dragMode ? rules?.dragCpuGrip ?? 1 : 1;
+    const dragGrip = !ctx.human && ctx.dragMode && (ctx.online || ctx.v6World) ? rules?.dragCpuGrip ?? 1 : 1;
     const speed = Math.hypot(s.bvel[0], s.bvel[1], s.bvel[2]);
     // Gravity and drag, body axes (§14.7).
     const force = [-W * m[3], -W * m[4], -W * m[5]];
@@ -422,6 +425,7 @@ export function probeContacts(s, p, ground) {
     for (let i = 0; i < 4; i++) {
         const t = s.tires[i];
         t.penetration = -9999;
+        setSupportVel(s, i, null);
         t.lever = 0;
         t.propHeight = 0;
         t.supportSource = 0;
@@ -437,8 +441,12 @@ export function probeContacts(s, p, ground) {
     }
     // Every point into its contact-point slot (+0x670), where edge contacts may replace it (§14.26.6).
     s.contactPoints.set(s.points);
+    // A new physics frame for Community Patch 4's entry trackers (CP4_EXE_ANALYSIS.md 20.6); no surface moves under a
+    // contact until a keyframed box's contact says so (20.5).
+    s.collisionFrame = (s.collisionFrame ?? 0) + 1;
     for (let j = 0; j < 16; j++) {
         s.depths[j] = -9999;
+        setContactVel(s, j, null);
         if (j < 12)
             continue;
         const pr = probeGround(s, ground, s.points[j * 3], s.points[j * 3 + 1], s.points[j * 3 + 2], 0);
@@ -471,6 +479,7 @@ export function postStepTruck(s, p, ground, dt) {
         }
         else {
             s.depths[j] = pr.depth * pr.normal[1];
+            setContactVel(s, j, null);
             s.normals.set(pr.normal, j * 3);
             push = pr.depth > SKIN || pr.depth < 0 ? (pr.depth - SKIN) * pr.normal[1] : 0;
         }
@@ -521,6 +530,7 @@ export function postStepTruck(s, p, ground, dt) {
                 t.supportSource = 1;
             }
             t.penetration = pen;
+            setSupportVel(s, i, null);
             t.lever = Math.hypot(p.tireRadiusFt, px);
         }
         sign = -sign;
@@ -538,7 +548,9 @@ export function postStepTruck(s, p, ground, dt) {
         const t = s.tires[i];
         if ((p.bumpTravelFt?.[i < 2 ? 0 : 1] ?? TRUCK.bumpTravelFt) > t.compression)
             continue;
-        const vn = dot(t.normal, iv);
+        // Community Patch 4 beta 0.54 hotfix 2: against a moving (keyframed) support, the speed relative to it (20.5).
+        const sv = s.supportVel;
+        const vn = sv ? dot(t.normal, [iv[0] - sv[i * 3], iv[1] - sv[i * 3 + 1], iv[2] - sv[i * 3 + 2]]) : dot(t.normal, iv);
         // CP4 cancels less on a small prop (bottomPropPct, 11.7).
         const ph = t.propHeight ?? 0;
         const onSmallProp = rules?.bottomPropShare !== undefined && ph > 0 && ph < (rules.smallPropRatio ?? 2) * p.tireRadiusFt;

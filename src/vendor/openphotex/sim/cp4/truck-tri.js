@@ -1,7 +1,10 @@
 import { HULL_ORDER, depthInside, faceNormal, nearestFace } from "../mtm2/collide/faces.js";
 import { lastHub, pushPoint, toBody, toWorld, touched, truckMass, unit, } from "../mtm2/collide/truck-pair.js";
 import { cylinderQuery, pointDistance, rayQuery, shapeUsable } from "./coll-shape.js";
+import { createKfTracker, isKeyframedShape, keyframedEntryContact, keyframedPartEntry, keyframedPointVelocity, updateKfTracker, } from "./kf-shape.js";
+import { setContactVel, setSupportVel } from "../mtm2/truck/state.js";
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 /** Whether a box takes the triangle path under these rules (11.2). */
 export function triangleBox(box, rules) {
     return rules?.collisionMode === 1 && !!rules.triangles && !box.ground && box.type !== -1 && shapeUsable(box.shape);
@@ -14,10 +17,68 @@ function smallProp(box, rules, r) {
     const h = boxHeight(box);
     return h > 0 && h < (rules.smallPropRatio ?? 2) * r;
 }
+/* ---------- keyframed boxes (beta 0.54 hotfix 2, section 20) ---------- */
+/** The box's keyframed shape when it has one and the rules use it. */
+function kfShape(box) {
+    return isKeyframedShape(box.shape) ? box.shape : null;
+}
+/**
+ * The surface's world velocity at `cur` (box frame) on triangle `tri` of a keyframed box (CP4 0x140572530, 20.5): the
+ * box's rotation of the shape's own motion there, plus the box's velocity and turn at the point when the box moves.
+ * Null when there is none.
+ */
+function surfaceVelocity(box, kf, tri, cur) {
+    const own = keyframedPointVelocity(kf, tri, cur);
+    const moving = box.vel[0] !== 0 || box.vel[1] !== 0 || box.vel[2] !== 0;
+    const [p, q, r] = box.rates;
+    if (moving) {
+        own[0] += q * cur[2] - r * cur[1];
+        own[1] += r * cur[0] - p * cur[2];
+        own[2] += p * cur[1] - q * cur[0];
+    }
+    const w = toWorld(box.matrix, own[0], own[1], own[2]);
+    if (moving)
+        for (let k = 0; k < 3; k++)
+            w[k] += box.vel[k];
+    return w[0] !== 0 || w[1] !== 0 || w[2] !== 0 ? w : null;
+}
+/** Each truck's entry trackers (20.6), by box and probe: 0 the reference point, 1..12 the hull points, 13..16 the hubs. */
+const TRACKERS = new WeakMap();
+function trackersOf(s, box) {
+    let byBox = TRACKERS.get(s);
+    if (!byBox)
+        TRACKERS.set(s, (byBox = new WeakMap()));
+    let map = byBox.get(box);
+    if (!map)
+        byBox.set(box, (map = new Map()));
+    return map;
+}
+/** Bring probe `key`'s tracker to this physics frame at `p` (box frame); the tracker, inside a part or not. */
+function track(s, box, kf, key, p) {
+    const map = trackersOf(s, box);
+    let tr = map.get(key);
+    if (!tr)
+        map.set(key, (tr = createKfTracker()));
+    updateKfTracker(kf, tr, s.collisionFrame ?? 0, p);
+    return tr;
+}
+/** The entry plane of the part tracker `tr` is in (the part's one plane, else its own), at `p`, capped by the part's thickness. */
+function entryAt(s, box, kf, tr, p) {
+    const plane = keyframedPartEntry(kf, trackersOf(s, box).values(), tr.part) ?? { tri: tr.tri, side: tr.side };
+    const e = keyframedEntryContact(kf, plane.tri, plane.side, tr.part, p);
+    return e ? { ...e, tri: plane.tri } : null;
+}
+/** Whether rules ask for the entry side on this pair: a keyframed shape, an immovable box (20.6). */
+function entrySide(kf, rules, pushable) {
+    return !!kf && !!rules?.triangles?.kfEntrySide && !pushable;
+}
 /* ---------- hull points 1-12 (11.7) ---------- */
 /** Hull points 1 to 12 against the triangles: a ray from last step's reference point to each point now. */
-export function triHullPoints(s, box, pair, dt) {
+export function triHullPoints(s, box, pair, dt, rules) {
     const m = s.matrix, bm = box.matrix;
+    const kf = kfShape(box);
+    const kfVel = !!kf && !!rules?.triangles?.kfSurfaceVel;
+    const kfSide = entrySide(kf, rules, pair.pushable);
     const iv = toWorld(m, s.bvel[0], s.bvel[1], s.bvel[2]);
     const lift = toWorld(m, 0, s.points[2 * 3 + 1] * 0.5, 0);
     let rel = [0, 0, 0], prevRef = [0, 0, 0];
@@ -26,13 +87,20 @@ export function triHullPoints(s, box, pair, dt) {
         prevRef = toBody(bm, rel[0] - (iv[0] - box.vel[0]) * dt + lift[0], rel[1] - (iv[1] - box.vel[1]) * dt + lift[1], rel[2] - (iv[2] - box.vel[2]) * dt + lift[2]);
     };
     reference();
+    // The truck's reference point now, tracked with the first hull point (20.6).
+    let refTracker = null;
+    if (kfSide)
+        refTracker = track(s, box, kf, 0, toBody(bm, rel[0] + lift[0], rel[1] + lift[1], rel[2] + lift[2]));
     for (let j = 0; j < 12; j++) {
         const body = [s.points[j * 3], s.points[j * 3 + 1], s.points[j * 3 + 2]];
         const w = toWorld(m, body[0], body[1], body[2]);
         const cur = toBody(bm, rel[0] + w[0], rel[1] + w[1], rel[2] + w[2]);
         const ray = [cur[0] - prevRef[0], cur[1] - prevRef[1], cur[2] - prevRef[2]];
         const L = Math.hypot(ray[0], ray[1], ray[2]);
+        const own = kfSide ? track(s, box, kf, j + 1, cur) : null;
         let n, depth;
+        /** The triangle and point the contact is on, for the surface velocity of a keyframed box. */
+        let onTri = -1, onPoint = cur;
         if (L === 0) {
             // A zero-length ray takes the box faces, as MTM2 (11.7).
             const { face } = nearestFace(box.half, prevRef, unit(ray), true, HULL_ORDER);
@@ -43,21 +111,40 @@ export function triHullPoints(s, box, pair, dt) {
         }
         else {
             const hit = rayQuery(box.shape, prevRef, [ray[0] / L, ray[1] / L, ray[2] / L], L);
-            if (!hit)
-                continue;
-            n = hit.normal;
-            depth = dot(n, [hit.point[0] - cur[0], hit.point[1] - cur[1], hit.point[2] - cur[2]]);
+            // CP4's entry side (20.6): a point inside a part it went into, or a hit on the part the reference point is in,
+            // is a contact on the face it came in by; a miss inside the part is one too.
+            const tr = !kfSide ? null : own.tri >= 0 ? own : hit && refTracker.tri >= 0 && kf.parts[hit.tri] === refTracker.part ? refTracker : null;
+            if (tr) {
+                const e = entryAt(s, box, kf, tr, cur);
+                if (!e || !(e.depth > 0))
+                    continue;
+                n = e.normal;
+                depth = e.depth;
+                // The surface moves as it does where the ray met it, or at the foot on the entry face.
+                onTri = hit ? hit.tri : e.tri;
+                onPoint = hit ? hit.point : e.foot;
+            }
+            else {
+                if (!hit)
+                    continue;
+                n = hit.normal;
+                depth = dot(n, [hit.point[0] - cur[0], hit.point[1] - cur[1], hit.point[2] - cur[2]]);
+                onTri = hit.tri;
+                onPoint = hit.point;
+            }
         }
         if (depth <= s.depths[j])
             continue;
         const nw = toWorld(bm, n[0], n[1], n[2]);
         if (depth > 0)
             touched(pair.touch, s, box, nw);
+        const sv = kfVel && onTri >= 0 ? surfaceVelocity(box, kf, onTri, onPoint) : null;
         if (!pair.pushable) {
             s.depths[j] = depth;
             s.normals.set(nw, j * 3);
+            setContactVel(s, j, sv);
         }
-        else if (depth > 0 && pushPoint(s, box, body, cur, n, depth, pair, dt)) {
+        else if (depth > 0 && pushPoint(s, box, body, cur, n, depth, pair, dt, kfVel && onTri >= 0 ? keyframedPointVelocity(kf, onTri, onPoint) : undefined)) {
             reference();
         }
     }
@@ -124,6 +211,20 @@ export function triWheelSupport(s, p, box, i, side, touch, rules) {
     const off = toWorld(m, Math.cos(art) * w * side * 0.5, Math.sin(art) * w * side * 0.5, 0);
     // The inner sidewall plane, as MTM2's box support (11.4).
     const origin = toBody(bm, from[0] - box.pos[0] + off[0], from[1] - box.pos[1] + off[1], from[2] - box.pos[2] + off[2]);
+    // CP4's entry side (20.6): a face of the part the hub went into that faces against the face it came in by holds
+    // nothing up (spokes, cylinder and hold alike); a keyframed surface moves (20.5).
+    const kf = kfShape(box);
+    const kfVel = !!kf && !!tr.kfSurfaceVel;
+    let entry = null;
+    if (entrySide(kf, rules, box.mass !== 0 && box.mass < truckMass(p))) {
+        const hw = toWorld(m, t.hub[0], t.hub[1], t.hub[2]);
+        const hub = toBody(bm, s.pos[0] + hw[0] - box.pos[0], s.pos[1] + hw[1] - box.pos[1], s.pos[2] + hw[2] - box.pos[2]);
+        const tk = track(s, box, kf, 13 + i, hub);
+        const e = tk.tri >= 0 ? entryAt(s, box, kf, tk, hub) : null;
+        if (e)
+            entry = { normal: e.normal, part: tk.part };
+    }
+    const against = (tri, n) => !!entry && kf.parts[tri] === entry.part && dot(n, entry.normal) < 0;
     let best = null;
     const spokes = Math.max(1, Math.min(9, Math.trunc(tr.supportSpokes)));
     for (let k = 0; k < spokes; k++) {
@@ -135,27 +236,27 @@ export function triWheelSupport(s, p, box, i, side, touch, rules) {
             continue;
         const dir = toBody(bm, vec[0] / L, vec[1] / L, vec[2] / L);
         const hit = rayQuery(box.shape, origin, dir, L);
-        if (!hit)
+        if (!hit || against(hit.tri, hit.normal))
             continue;
         const c = supportFrom(s, p, box, i, side, tr, hit.normal, hit.point);
         if (!c)
             continue;
         if (!best) {
-            best = { ...c, t: hit.t };
+            best = { ...c, t: hit.t, tri: hit.tri, point: hit.point };
             continue;
         }
         const pick = tr.supportProfile ? 0 : tr.supportPick;
         const better = pick === 1 ? hit.t < best.t : pick === 2 ? c.penetration < best.penetration : c.penetration > best.penetration;
         if (better)
-            best = { ...c, t: hit.t };
+            best = { ...c, t: hit.t, tri: hit.tri, point: hit.point };
     }
     if (!best && tr.supportCylinder) {
         const axis = toBody(bm, m[0], m[3], m[6]);
         const hit = cylinderQuery(box.shape, origin, axis, r, w * 0.5, tr.supportSlackFt, tr.cylinderTreadClip);
-        if (hit && hit.penetration > 0) {
+        if (hit && hit.penetration > 0 && !against(hit.tri, hit.normal)) {
             const c = supportFrom(s, p, box, i, side, tr, hit.normal, hit.point);
             if (c && c.penetration > 0) {
-                best = { ...c, t: 0 };
+                best = { ...c, t: 0, tri: hit.tri, point: hit.point };
                 if (tr.supportCylHoldTicks > 0) {
                     let slots = HOLDS.get(box);
                     if (!slots)
@@ -166,7 +267,9 @@ export function triWheelSupport(s, p, box, i, side, touch, rules) {
         }
         if (!best && tr.supportCylHoldTicks > 0) {
             const h = HOLDS.get(box)?.get(t);
-            if (h && h.ticks > 0 && Math.hypot(s.pos[0] - h.pos[0], s.pos[1] - h.pos[1], s.pos[2] - h.pos[2]) <= r) {
+            const hn = h ? toBody(bm, h.normal[0], h.normal[1], h.normal[2]) : null;
+            if (h && h.ticks > 0 && Math.hypot(s.pos[0] - h.pos[0], s.pos[1] - h.pos[1], s.pos[2] - h.pos[2]) <= r
+                && !(entry && dot(hn, entry.normal) < 0)) {
                 best = { normalWorld: h.normal, penetration: (h.penetration * h.ticks) / tr.supportCylHoldTicks, t: 0 };
                 h.ticks--;
             }
@@ -188,6 +291,7 @@ export function triWheelSupport(s, p, box, i, side, touch, rules) {
         touched(touch, s, box, best.normalWorld);
     }
     t.penetration = pen;
+    setSupportVel(s, i, pen > 0 && kfVel && best.tri !== undefined ? surfaceVelocity(box, kf, best.tri, best.point) : null);
     t.lever = Math.hypot(r, ax + side * w * 0.5);
 }
 /* ---------- the tire's wall contact (11.6) ---------- */
@@ -229,9 +333,23 @@ export function triTireWall(s, p, box, i, pair, dt, rules) {
         const hitW = [box.pos[0] + hw[0], box.pos[1] + hw[1], box.pos[2] + hw[2]];
         const depth = dot([hitW[0] - pWorld[0], hitW[1] - pWorld[1], hitW[2] - pWorld[2]], nw);
         const pb = toBody(bm, pWorld[0] - box.pos[0], pWorld[1] - box.pos[1], pWorld[2] - box.pos[2]);
-        return { nBox, nw, nTruck: n, point, pWorld, pb, hitW, depth };
+        return { nBox, nw, nTruck: n, point, pWorld, pb, hitW, depth, tri: -1, at: hitBox, entry: false };
     };
+    // CP4's entry side (20.6): the hub inside a part it went into meets that part only on the face it came in by.
+    const kf = kfShape(box);
+    const kfVel = !!kf && !!tr.kfSurfaceVel;
+    let entry = null;
+    const hubBox = toBody(bm, hubNow[0] - box.pos[0], hubNow[1] - box.pos[1], hubNow[2] - box.pos[2]);
+    if (entrySide(kf, rules, pushable)) {
+        const tk = track(s, box, kf, 13 + i, hubBox);
+        const e = tk.tri >= 0 ? entryAt(s, box, kf, tk, hubBox) : null;
+        if (e)
+            entry = { normal: e.normal, foot: e.foot, tri: e.tri, part: tk.part };
+    }
     let wall = null;
+    // A tenth candidate: the entry face under the hub, when the hub is behind it (CP4 0x14058f040).
+    if (entry && dot(sub3(entry.foot, hubBox), entry.normal) > 0)
+        wall = { ...contactFor(entry.normal, entry.foot), tri: entry.tri, entry: true };
     for (const [D, F, X] of WALL_RAYS) {
         // r D down + r F forward + (w/2) X along the axle, in the articulated axle frame.
         const ob = [r * D * sa + (w * 0.5) * X * ca, -r * D * ca + (w * 0.5) * X * sa, r * F];
@@ -244,10 +362,19 @@ export function triTireWall(s, p, box, i, pair, dt, rules) {
         const hit = rayQuery(box.shape, origin, dir, L);
         if (!hit)
             continue;
-        const c = contactFor(hit.normal, hit.point);
-        // A drivable face under a supported tire is a spring, not a wall (wallSkipDrivable).
+        let nHit = hit.normal, pHit = hit.point, onEntry = false;
+        // A hit on the hub's part that faces against the entry face, or with the hub behind it, moves onto the entry face.
+        if (entry && kf.parts[hit.tri] === entry.part
+            && (dot(sub3(hubBox, hit.point), entry.normal) < 0 || dot(hit.normal, entry.normal) < 0)) {
+            const d = dot(sub3(hit.point, entry.foot), entry.normal);
+            nHit = entry.normal;
+            pHit = [hit.point[0] - entry.normal[0] * d, hit.point[1] - entry.normal[1] * d, hit.point[2] - entry.normal[2] * d];
+            onEntry = true;
+        }
+        const c = { ...contactFor(nHit, pHit), tri: hit.tri, at: hit.point, entry: onEntry };
+        // A drivable face under a supported tire is a spring, not a wall (wallSkipDrivable); not the entry face (INFERRED).
         const drivable = c.nTruck[1] > 0.5 || (tr.wallShortPropPct > 0 && boxHeight(box) < tr.wallShortPropPct * r);
-        if (tr.wallSkipDrivable && drivable && t.penetration > 0 && c.depth > 0)
+        if (!onEntry && tr.wallSkipDrivable && drivable && t.penetration > 0 && c.depth > 0)
             continue;
         if (!wall || c.depth > wall.depth)
             wall = c;
@@ -257,7 +384,7 @@ export function triTireWall(s, p, box, i, pair, dt, rules) {
         const so = toBody(bm, from[0] - box.pos[0], from[1] - box.pos[1], from[2] - box.pos[2]);
         const hit = cylinderQuery(box.shape, so, axis, r, w * 0.5, tr.supportSlackFt, tr.cylinderTreadClip);
         if (hit && hit.penetration > 0)
-            wall = contactFor(hit.normal, hit.point);
+            wall = { ...contactFor(hit.normal, hit.point), tri: hit.tri, at: hit.point };
     }
     if (!wall)
         return;
@@ -266,11 +393,14 @@ export function triTireWall(s, p, box, i, pair, dt, rules) {
         return;
     if (wall.depth > 0)
         touched(pair.touch, s, box, wall.nw);
+    // The moving surface where the wall was met (20.5).
+    const own = kfVel && wall.tri >= 0 ? keyframedPointVelocity(kf, wall.tri, wall.at) : null;
     if (pushable) {
         if (wall.depth > 0)
-            pushPoint(s, box, wall.point, wall.pb, wall.nBox, wall.depth, pair, dt);
+            pushPoint(s, box, wall.point, wall.pb, wall.nBox, wall.depth, pair, dt, own ?? undefined);
         return;
     }
+    const sv = own ? surfaceVelocity(box, kf, wall.tri, wall.at) : null;
     let n = wall.nw;
     if (tr.climbBlend) {
         // Round the edge: a hub above the hit climbs (11.6 step 2).
@@ -286,6 +416,9 @@ export function triTireWall(s, p, box, i, pair, dt, rules) {
     let depth = Math.min(wall.depth, tr.wallComprMaxFt);
     if (tr.wallDampRefFtPerSec > 0) {
         const iv = toWorld(m, s.bvel[0], s.bvel[1], s.bvel[2]);
+        if (sv)
+            for (let k = 0; k < 3; k++)
+                iv[k] -= sv[k];
         const vn = dot(iv, n);
         if (vn > 0)
             depth *= Math.max(0, 1 - vn / tr.wallDampRefFtPerSec);
@@ -294,6 +427,7 @@ export function triTireWall(s, p, box, i, pair, dt, rules) {
     s.depths[j] = depth;
     s.normals.set(n, j * 3);
     s.points.set(wall.point, j * 3);
+    setContactVel(s, j, sv);
 }
 /* ---------- box corners against the wheels: phantom corners (11.8) ---------- */
 /** Whether box corner `c` is near enough the triangles to be tested against the tires. */

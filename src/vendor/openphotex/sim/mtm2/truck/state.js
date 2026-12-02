@@ -67,3 +67,24 @@ export function createTruckState(pos, heading = 0, gear = GEAR.FIRST, params) {
     state.prevMatrix.set(state.matrix);
     return state;
 }
+/**
+ * Community Patch 4 beta 0.54 hotfix 2 (OpenMTM2 CP4_EXE_ANALYSIS.md 20.5): the moving surface's velocity (world, ft/s)
+ * at contact point `j` (0..15), or at tire `i`'s support; null clears it. Set by a keyframed box's contacts, read by the
+ * contact solver, the bottoming and the push; every other contact leaves none.
+ */
+export function setContactVel(s, j, v) {
+    if (!v && !s.contactVel)
+        return;
+    const a = (s.contactVel ??= new Float64Array(48));
+    a[j * 3] = v ? v[0] : 0;
+    a[j * 3 + 1] = v ? v[1] : 0;
+    a[j * 3 + 2] = v ? v[2] : 0;
+}
+export function setSupportVel(s, i, v) {
+    if (!v && !s.supportVel)
+        return;
+    const a = (s.supportVel ??= new Float64Array(12));
+    a[i * 3] = v ? v[0] : 0;
+    a[i * 3 + 1] = v ? v[1] : 0;
+    a[i * 3 + 2] = v ? v[2] : 0;
+}

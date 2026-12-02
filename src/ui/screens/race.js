@@ -862,6 +862,8 @@ async function mountRace(container, context, params, owned = []) {
     // A track format version 6 track's ground boxes: u16 layers (`groundBoxDepth` 16) over its height base.
     groundBoxDepth: build.sim.groundBoxDepth ?? 8,
     groundBoxBaseFt: build.sim.groundBoxBaseFt ?? 0,
+    // A track format version 6 (.SI3) world: Community Patch 4's computer drag trucks keep its classic drag AI there.
+    v6World: !!build.formatV6,
     ra0: build.sim.ra0?.buffer ?? null,
     ra1: build.sim.ra1?.buffer ?? null,
     boxes: build.sim.boxes,
@@ -885,6 +887,8 @@ async function mountRace(container, context, params, owned = []) {
     cp4Collision: raceRules.cp4Collision === "classic" ? "classic" : "triangles",
     cp4SubstepsOffline: !!context.settings.cp4SubstepsOffline,
     collisionSoups: physics === "cp4" || cp4TrackTriangles ? build.sim.collisionSoups ?? null : null,
+    // CP4 beta 0.54 hotfix 2's keyframed shapes (docs/CP4_EXE_ANALYSIS.md 20): the CommPatch4 physics with CP4 collisions only.
+    keyframedSoups: physics === "cp4" && raceRules.cp4Collision !== "classic" ? build.sim.keyframedSoups ?? null : null,
     // A track made for CP4 (build.sim.cp4Track) is built as meshes: its models collide by their triangles under the
     // OpenMTM2 physics too, unless CP4 collisions is Classic boxes. The MTM2 and MTM1 physics keep the game's boxes, as
     // do stock and CP3 tracks.
@@ -2616,6 +2620,8 @@ async function mountRace(container, context, params, owned = []) {
     // The sky goes with the camera, up as well as across: it is never reached (render/track-scene.js `placeSky`).
     if (sky) { placeSky(sky, camera); sky.visible = weatherScene.skyShown; }
     if (latest?.crush) world.userData.crush = latest.crush;
+    // The keyframed models collide where they are drawn: on the session's race clock and CP4's spline (render/track-scene.js).
+    world.userData.keyframeClock = Number.isFinite(latest?.keyframeClock) ? latest.keyframeClock : undefined;
     // After the sky is placed: the port's water shows it.
     // The wheels stir the water and the puddles (render/water-ripples.js).
     // How fast each wheel turns, as the simulation says: its tread beats the water white (game/water.js `wheelStir`).

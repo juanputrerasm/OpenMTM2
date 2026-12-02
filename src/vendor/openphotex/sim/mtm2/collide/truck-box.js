@@ -1,3 +1,4 @@
+import { setContactVel, setSupportVel } from "../truck/state.js";
 import { truckRadius } from "../truck/recovery.js";
 import { HULL_ORDER, WHEEL_ORDER, depthInside, faceNormal, nearestFace } from "./faces.js";
 import { cornerNearTriangles, triangleBox, triHullPoints, triTireWall, triWheelSupport } from "../../cp4/truck-tri.js";
@@ -52,7 +53,7 @@ export function collideTruckBox(s, p, box, dt, rules) {
     // Community Patch 4 tests a box with a usable shape by its triangles (sim/cp4/truck-tri.ts).
     const tri = triangleBox(box, rules);
     if (tri)
-        triHullPoints(s, box, pair, dt);
+        triHullPoints(s, box, pair, dt, rules);
     else
         hullPoints(s, box, pair, dt);
     // Wheels, tires 13 to 16 (FR, FL, RR, RL), sides -1, +1, -1, +1.
@@ -97,7 +98,7 @@ export function collideTruckImmovableBox(s, p, box, dt, rules) {
     const tri = triangleBox(box, rules);
     const hull = { pushable: false, touch, mEff: truckMass(p), box: null, truck: null };
     if (tri)
-        triHullPoints(s, box, hull, dt);
+        triHullPoints(s, box, hull, dt, rules);
     else
         hullPoints(s, box, hull, dt);
     for (let i = 0; i < 4; i++) {
@@ -142,6 +143,7 @@ function hullPoints(s, box, pair, dt) {
             touched(pair.touch, s, box, toWorld(bm, n[0], n[1], n[2]));
         if (!pair.pushable) {
             s.depths[j] = depth;
+            setContactVel(s, j, null);
             s.normals.set(toWorld(bm, n[0], n[1], n[2]), j * 3);
         }
         else if (depth > 0 && pushPoint(s, box, body, cur, n, depth, pair, dt)) {
@@ -192,6 +194,7 @@ function wheelSuspension(s, p, box, i, side, touch) {
         touched(touch, s, box, outWorld); // `0x4a5da0`
     }
     t.penetration = pen;
+    setSupportVel(s, i, null);
     t.lever = Math.hypot(r, px);
 }
 /** A tire contact point (13 to 16) against the box (§14.14 step 3, §14.17). */
@@ -235,6 +238,7 @@ function tireContactPoint(s, p, box, i, pair, dt) {
         return;
     }
     s.depths[j] = depth;
+    setContactVel(s, j, null);
     s.normals.set(outWorld, j * 3);
     s.points.set(point, j * 3);
 }

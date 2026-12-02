@@ -33,7 +33,7 @@ import { buildReliefMesh } from "./relief-mesh.js";
 import { buildReliefData, createRelief } from "../game/terrain-relief.js";
 import { COVER_MIN_WIDTH_FT, GROUND_MAP_SIDE, buildCoverMap, buildGroundMap, buildPuddleMap, buildShelterMap } from "../game/ground-maps.js";
 import { createSnowCover } from "../game/snow-cover.js";
-import { collisionSoupOfModel, decodeModel } from "./models.js";
+import { collisionSoupOfModel, decodeModel, keyframedCollisionSoup } from "./models.js";
 import { parseSrf, srfTypeCode, srfTypeOf } from "../vendor/openphotex/mtm/srf.js";
 import { resolveKeyframeModel } from "./keyframes.js";
 import { buildGroundBoxMesh, groundBoxSlots } from "./ground-box-mesh.js";
@@ -667,6 +667,16 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     }
     collisionSoups[name] = { positions: soup.positions, surfaceTypes };
   }
+  // Community Patch 4 beta 0.54 hotfix 2 (docs/CP4_EXE_ANALYSIS.md 20): an animated collision model collides by its
+  // triangles where its frames put them, unless it is also a top-crush car's body or cab. Its key frames' soups; the
+  // session poses them on the race clock (worker/sim-worker.js).
+  const crushModels = new Set((sit.topCrush ?? []).flatMap((car) => [car.modelName, car.cabModelName]).filter(Boolean).map(podPathTitle));
+  const keyframedSoups = {};
+  for (const name of new Set(collisionBoxes.map((b) => b.modelName).filter(Boolean))) {
+    if (crushModels.has(name)) continue;
+    const kf = keyframedCollisionSoup(models[name]);
+    if (kf) keyframedSoups[name] = kf;
+  }
 
   // An MTM1 checkpoint's banner stands on two solid poles (as MTM1 plays; MTM2 makes a checkpoint no collision box at
   // all): each solid part of its model is an immovable box, the banner between them a cut-out the trucks pass under.
@@ -1016,6 +1026,8 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       boxes: collisionBoxes,
       /** Each collidable model's triangles and .SRF surface types, for the CommPatch4 physics (`collisionSoups` above). */
       collisionSoups,
+      /** Each animated collision model's key frames as soups and its frame time (16.16 s), for the CommPatch4 physics. */
+      keyframedSoups,
       /**
        * A track made for Community Patch 4: it has a DATA\<stem>.TXV record (worker/level-load.js). Its placed models
        * collide by their triangles under the OpenMTM2 physics too (ui/screens/race.js), not only under CommPatch4.

@@ -31,6 +31,8 @@ export const CP4_TRIANGLES = Object.freeze({
     boxOnTri: true, // boxOnTri 1
     smallPropImpulse: false, // smallPropImpulse 0
     smallPropMaxG: 1, // smallPropMaxGPct 100
+    kfSurfaceVel: true, // kfSurfaceVel 1 (beta 0.54 hotfix 2, section 20)
+    kfEntrySide: true, // kfEntrySide 1
 });
 /** CP4's rules with triangle collision (`collisionMode` 1, the default). */
 export const CP4_RULES = Object.freeze({

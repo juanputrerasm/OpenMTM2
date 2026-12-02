@@ -563,6 +563,30 @@ export function createSession(init) {
     }
     return cp4Shapes.get(key);
   };
+  /*
+    CP4 beta 0.54 hotfix 2's keyframed shapes (OpenPhotex sim/cp4/kf-shape.ts; docs/CP4_EXE_ANALYSIS.md 20): under the
+    CommPatch4 physics with CP4 collisions an animated model collides by its triangles where its frames put them, one
+    shape a model, posed once a tick on the race clock (`poseKeyframed`). It is no .SRF surface, and needs no solid hull.
+  */
+  const kfTriangles = cp4Model && cp4Triangles && !!init.keyframedSoups;
+  const kfShapes = new Map();
+  const kfShapeOf = (name, shiftY) => {
+    const soup = kfTriangles ? init.keyframedSoups[name] : null;
+    if (!soup) return null;
+    const key = `${name}|${shiftY}`;
+    if (!kfShapes.has(key)) {
+      const frames = soup.frames.map((f) => {
+        if (!shiftY) return f;
+        const pos = Float32Array.from(f);
+        for (let k = 1; k < pos.length; k += 3) pos[k] -= shiftY;
+        return pos;
+      });
+      const shape = C4.buildKeyframedShape(frames, soup.frameTicks);
+      if (shape) C4.poseKeyframedShape(shape, 0);
+      kfShapes.set(key, shape);
+    }
+    return kfShapes.get(key);
+  };
   // MTM2's and CP4's checkpoint footprints (OpenPhotex `checkpointFootprintType`; MTM2_PHYSICS.md 14.15): a type 0 box
   // inside a checkpoint gate's footprint becomes type 11, which a computer truck does not bring into the frame's object
   // list (`listBoxes`) and CP4 does not make a surface. Not in Summit Rumble (race mode 4). The gates are the track's
@@ -599,9 +623,10 @@ export function createSession(init) {
         }
       }
       if (cp4Triangles && b.modelName) {
-        box.shape = shapeOf(b.modelName, shiftY);
-        // Surfaces: static props only, not fog, moving or pushable boxes, nor types 6 to 13 (section 5).
-        if (box.shape?.surfaceTypes && !(b.mass > 0) && !(b.type >= 6 && b.type <= 14)) surfaceBoxes.push(box);
+        const kf = kfShapeOf(b.modelName, shiftY);
+        box.shape = kf ?? shapeOf(b.modelName, shiftY);
+        // Surfaces: static props only, not fog, moving or pushable boxes, nor types 6 to 13 (section 5), nor keyframed (20.2).
+        if (!kf && box.shape?.surfaceTypes && !(b.mass > 0) && !(b.type >= 6 && b.type <= 14)) surfaceBoxes.push(box);
       }
       // Moved by a 4x4 Evolution object path (game/evo-paths.js): the path's object, or what hangs from it (`attach`); a
       // `ghost` is moved but met by nothing (its class does not collide).
@@ -731,10 +756,11 @@ export function createSession(init) {
     };
     // A foot under the body's origin: a step up to about a wheel's height is climbed, a taller face is not ground.
     const ownGround = meshGround ? meshGround.below(() => state.pos[1] - 1) : extensionGround;
-    // `online`: CP4's computer-truck grip applies offline only (10.4).
+    // `online`: CP4's computer-truck grip applies offline only (10.4). `online` and `v6World`: in a drag only CP4's classic
+    // drag AI grips harder, and since beta 0.54 it drives only online and on a version 6 (.SI3) world.
     // `dryOnObjects`: OpenMTM2's own rule, not the game's (docs/MTM2_PHYSICS.md 2.4): a tire held up by a box, ramp, prop or car
     // never stands on the terrain's water under it (OpenPhotex truck/object-support.ts).
-    const ctx = { ground: ownGround, human: i === 0 && !autopilot && !remote, difficulty, sonicTrack, recovery, online: !!init.net, dryOnObjects: true };
+    const ctx = { ground: ownGround, human: i === 0 && !autopilot && !remote, difficulty, sonicTrack, recovery, online: !!init.net, v6World: !!init.v6World, dryOnObjects: true };
     // On meshes the helicopter flies over the mesh (`heliGround`), not the terrain under the city: in the air the
     // ground's height is the drivable surface under the course height it carries the truck to, so a truck set back on a
     // freeway is set down on its deck, not on the street below. Only in the air; the wheels never see it.
@@ -801,6 +827,16 @@ export function createSession(init) {
   const tide = cp4Model && init.waterLevelFt != null ? S.createTide(Math.round(init.waterLevelFt * 2), rules.tickS, weather === S.WEATHER.SNOW) : null;
   const tideSubsteps = cp4Model ? C4.cp4Substeps(rules, cp4Split).n : 1;
   let tideCalls = 0;
+  /*
+    The keyframed shapes' clock (CP4_EXE_ANALYSIS.md 20.3), 16.16 s: 0 at the start and a saved race's load, one tick
+    more before each physics tick while the race runs, so the models stand at frame 0 through the countdown. `kfTickEnd`
+    is the simulated time the last whole tick ended, for the drawn pose (`keyframeClock` in the reply).
+  */
+  let kfClock = 0, kfCalls = 0, kfTickEnd = 0;
+  const poseKeyframed = (clock) => {
+    kfClock = clock;
+    for (const shape of new Set(kfShapes.values())) if (shape) C4.poseKeyframedShape(shape, clock);
+  };
   // 4x4 Evolution 2's physics: a checkpoint counts driven through either way (EVO2_PHYSICS.md 12).
   if (race && rules.twoWayCheckpoints) race.twoWay = true;
   // A .CPX race's lanes: stored once at the start from the grid (lane 1 the first start slot); online the spawn slot's.
@@ -877,7 +913,7 @@ export function createSession(init) {
       const t = trucks[i];
       t.lane = spec.lane ?? i;
       t.apCtx = { ...apCtx, course: t.lane === 1 ? mirrored : course, dragMode: true, traffic: undefined };
-      // The step knows a drag pass too: CP4's computer trucks grip harder there (OpenPhotex `dragCpuGrip`; MTM2 ignores it).
+      // The step knows a drag pass too: CP4's classic drag AI grips harder there (OpenPhotex `dragCpuGrip`; MTM2 ignores it).
       t.ctx.dragMode = true;
       t.recovery.dragRace = true;
       // What breaks the beams: the front tyre's leading point (the bodywork never counts).
@@ -1877,6 +1913,8 @@ export function createSession(init) {
     }
     // A saved race's load restarts the tide (CP4_ENGINE_UPDATES.md 7.4).
     if (tide) { S.resetTide(tide); tideCalls = 0; terrainGround.waterLevelFt = S.tideLevelFt(tide); }
+    // And CP4's keyframed models' clock (20.3).
+    if (kfShapes.size) { kfCalls = 0; poseKeyframed(0); }
     if (!race || drag || !Array.isArray(saved?.trucks)) return false;
     const n = race.checkpoints.length;
     if (Number.isFinite(saved.clock)) race.clock = saved.clock;
@@ -2448,6 +2486,8 @@ export function createSession(init) {
       recordCrossings(crossings, race.trucks);
     }
     const go = !race || S.raceStarted(race);
+    // CP4's keyframed models move one tick on before the tick's physics, while the race runs (20.3).
+    if (kfShapes.size && kfCalls === 0 && go) poseKeyframed(kfClock + C4.KF_TICK);
     if (tide && go && ++tideCalls >= tideSubsteps) {
       tideCalls = 0;
       S.tideTick(tide);
@@ -2653,6 +2693,7 @@ export function createSession(init) {
     });
     updateHeliVisuals();
     time += STEP;
+    if (kfShapes.size && ++kfCalls >= tideSubsteps) { kfCalls = 0; kfTickEnd = time; }
     if (race) handOverFinished();
   }
 
@@ -2898,6 +2939,9 @@ export function createSession(init) {
     return {
       previous: poses[0].previous, current: poses[0].current, alpha: (target - time) / STEP, time, steps, boxes,
       poses, race: raceView(),
+      // CP4's keyframed models are drawn on the clock they collide on, between its last two ticks as the trucks are
+      // (CP4_EXE_ANALYSIS.md 20.3): seconds; null without any.
+      keyframeClock: kfShapes.size ? Math.max(0, (kfClock - C4.KF_TICK) / 65536 + (target - kfTickEnd)) : null,
       // Loose Wheels: each truck's wheels, the loose ones, the stubs and what came off (free roam too).
       wheels: mutator?.view() ?? null,
       // How far each top-crush car's cab is flattened: 0 intact, 1 as flat as it goes (its roof 0.25 ft over the body).

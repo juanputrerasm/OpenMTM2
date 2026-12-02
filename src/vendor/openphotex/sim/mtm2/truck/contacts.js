@@ -62,7 +62,7 @@ export function solveHullContacts(s, inertia, ground, external, mass, weight, dt
         const body = [cp[j * 3], cp[j * 3 + 1], cp[j * 3 + 2]];
         const normal = [s.normals[j * 3], s.normals[j * 3 + 1], s.normals[j * 3 + 2]];
         const world = add(add(pos, toWorld(body)), scale(normal, s.depths[j]));
-        all.push({ body, world, normal });
+        all.push({ body, world, normal, j });
     }
     out.count = all.length;
     if (all.length === 0)
@@ -124,12 +124,16 @@ export function solveHullContacts(s, inertia, ground, external, mass, weight, dt
     // Recovery (§14.12).
     const pRoll = s.rates[0], qPitch = s.rates[1], rYaw = s.rates[2];
     const omega = [qPitch, rYaw, pRoll];
-    const speed = Math.hypot(s.bvel[0], s.bvel[1], s.bvel[2]);
-    const vScale = Math.min(speed / 3, 1) * 0.75;
+    // The surface under a contact (CP4 20.5): world, and in body axes; zero for one that does not move.
+    const sv = s.contactVel;
+    const svWorld = (c) => (sv ? [sv[c.j * 3], sv[c.j * 3 + 1], sv[c.j * 3 + 2]] : [0, 0, 0]);
     const I1 = inertia[0], I2 = inertia[1], I3 = inertia[2];
     const sumN = () => N.reduce((a, n) => a + Math.abs(n), 0);
     const recovery = (c, share, total) => {
-        const vp = scale(add([s.bvel[0], s.bvel[1], s.bvel[2]], cross(omega, c.body)), vScale);
+        // The body's velocity less the surface's sets the factor and the point velocity it scales (CP4 0x14054d6c0).
+        const vrel = sub([s.bvel[0], s.bvel[1], s.bvel[2]], toBody(svWorld(c)));
+        const vScale = Math.min(len(vrel) / 3, 1) * 0.75;
+        const vp = scale(add(vrel, cross(omega, c.body)), vScale);
         const lever = len(c.body);
         const ax = unit(cross(c.body, c.normal));
         const inertia = I2 * ax[0] * ax[0] + I3 * ax[1] * ax[1] + I1 * ax[2] * ax[2];
@@ -142,7 +146,17 @@ export function solveHullContacts(s, inertia, ground, external, mass, weight, dt
     const R = used.map((c, i) => recovery(c, N[i], before));
     // Community Patch 4 caps each recovery at the force that just stops the closing speed (impulseCap, CP4_EXE_ANALYSIS.md 11.7).
     if (ground.rules?.impulseCap) {
-        const iv = toWorld([s.bvel[0], s.bvel[1], s.bvel[2]]);
+        // Against a moving surface the closing speed is the mean surface's of the contacts in use (CP4 0x140581ed0).
+        let iv = toWorld([s.bvel[0], s.bvel[1], s.bvel[2]]);
+        if (sv) {
+            const mean = [0, 0, 0];
+            for (const c of used) {
+                const w = svWorld(c);
+                for (let a = 0; a < 3; a++)
+                    mean[a] += w[a] / k;
+            }
+            iv = sub(iv, mean);
+        }
         for (let i = 0; i < k; i++)
             R[i] = Math.min(R[i], (mass * Math.max(0, -dot(used[i].normal, iv))) / dt);
     }
@@ -173,7 +187,8 @@ export function solveHullContacts(s, inertia, ground, external, mass, weight, dt
         let vb = [s.bvel[0], s.bvel[1], s.bvel[2]];
         if (all.length < 3)
             vb = add(vb, cross(omega, c.body));
-        const v = toWorld(vb);
+        // Sliding against the surface under it (CP4 0x1405837b0, 20.5).
+        const v = sub(toWorld(vb), svWorld(c));
         const vt = sub(v, scale(c.normal, dot(v, c.normal)));
         const u = add(vt, v);
         // The game samples the surface at the truck position plus the unrotated body point.
