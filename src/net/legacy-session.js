@@ -478,6 +478,9 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     const vehicleOfDpid = (dpid) => byDpid.get(dpid)?.vehicle;
     let barrier = null;
     const results = new Map();
+    // CP4 beta 0.54 hotfix 4 (CP4_EXE_ANALYSIS.md 21.6): the host's 0x0e 9 while the results barrier runs ends it, and
+    // the race is cancelled: no results. Set by `hostEnded`, read by `exchangeResults`.
+    let resultsWaiting = false, resultsCancelled = false;
     // CP3 and CP4: this machine's 25 Hz tick, counted from the race start (never 0, which reads as "no tick"), and
     // the poses last sent per vehicle, for CP4's older poses.
     const tickStart = now();
@@ -651,31 +654,37 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       },
       incoming(e) { link.emit("event", e); },
       leaver(p) { const v = vehicleOfDpid(p.dpid); if (v) link.emit("event", { kind: "gone", vehicle: v }); },
-      hostEnded(code) { link.emit("hostEnded", { code }); },
+      hostEnded(code) {
+        if (resultsWaiting && cp4() && code === EXIT_CANCELLED) resultsCancelled = true;
+        link.emit("hostEnded", { code });
+      },
       /** This machine became the host mid-race. */
       becameHost() { link.emit("becameHost"); },
       /** Whether this machine is the host now. */
       isHost: () => isHost(),
       /**
        * The results barrier: send ours (0x18) until every machine sent its own, up to 30 s. `mine`: `{ lapsLed, laps,
-       * total, best }`. Resolves to the results by vehicle number.
+       * total, best }`. Resolves to the results by vehicle number; in a CP4 session the map's `cancelled` is true when
+       * the host cancelled the game (0x0e 9) while it ran, which CP4 beta 0.54 hotfix 4 takes as no results (21.6).
        */
       async exchangeResults(mine) {
         const fields = { code: BARRIER.RESULTS, lapsLed: mine.lapsLed ?? 0, laps: mine.laps ?? 0, total: mine.total ?? 0, best: mine.best ?? 0 };
         local.barrier = BARRIER.RESULTS;
         const deadline = now() + RESULTS_WAIT_S * 1000;
+        resultsWaiting = true;
         await new Promise((resolve) => {
           const tick = () => {
             const missing = [...players.values()].filter((p) => !p.local && !p.computer && byDpid.has(p.dpid) && !results.has(p.dpid));
             link.emit("waiting", { code: BARRIER.RESULTS, left: missing.map((p) => p.name) });
-            if (!missing.length || now() >= deadline || closed) { clearInterval(barrier); barrier = null; resolve(); return; }
+            if (!missing.length || now() >= deadline || closed || resultsCancelled) { clearInterval(barrier); barrier = null; resolve(); return; }
             send(null, "result", fields);
           };
           clearInterval(barrier);
           barrier = setInterval(tick, 1000);
           tick();
         });
-        return new Map([...results].map(([dpid, r]) => [vehicleOfDpid(dpid), r]));
+        resultsWaiting = false;
+        return Object.assign(new Map([...results].map(([dpid, r]) => [vehicleOfDpid(dpid), r])), { cancelled: resultsCancelled });
       },
       /** Leave the race early: our truck goes to the autopilot everywhere (0x1c). */
       leave() { send(null, "gone"); },

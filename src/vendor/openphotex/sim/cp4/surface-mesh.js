@@ -1,8 +1,8 @@
 import { rayQuery, shapeUsable } from "./coll-shape.js";
 /** Untyped faces (no .SRF entry matched): skipped by the lookup. */
 export const UNTYPED_SURFACE = -2;
-/** CP4 keeps at most this many surface boxes (5). */
-export const MAX_SURFACE_BOXES = 64;
+/** CP4 keeps at most this many surface boxes (64 until beta 0.54 hotfix 4, 8,192 since; sections 5 and 21). */
+export const MAX_SURFACE_BOXES = 8192;
 const toBody = (m, x, y, z) => [m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z];
 /** The typed face under (x, y, z): its type value and height, or null. */
 export function surfaceMeshHit(boxes, x, y, z) {
@@ -38,11 +38,14 @@ export function surfaceMeshHit(boxes, x, y, z) {
     return best;
 }
 /**
- * Give the ground CP4's surface meshes for the tires' grip (in place; returns it). `limit`: how many of the
- * boxes count, in their order; CP4 takes the first 64 and ignores the rest. A host may pass more.
+ * Give the ground CP4's surface meshes for the tires' grip (in place; returns it), and mark the boxes registered
+ * `surfaceBox`. `limit`: how many of the boxes count, in their order; CP4 takes the first 8,192 (64 before beta 0.54
+ * hotfix 4) and ignores the rest. A host may pass more.
  */
 export function withSurfaceMeshes(ground, boxes, { limit = MAX_SURFACE_BOXES } = {}) {
     const list = boxes.filter((b) => shapeUsable(b.shape) && !!b.shape.surfaceTypes).slice(0, limit);
+    for (const b of list)
+        b.surfaceBox = true;
     delete ground.tireSurface;
     if (!list.length)
         return ground;

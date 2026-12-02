@@ -411,7 +411,12 @@ export function createSession(init) {
   // street read as the terrain under the city), and none of CP4's other rules. The MTM2 and MTM1 physics keep the
   // game's boxes.
   const trackTriangles = init.rules === "omtm2" && !!init.cp4TrackTriangles && !!init.collisionSoups;
-  const rules = trackTriangles ? { ...baseRules, collisionMode: 1, triangles: C4.CP4_TRIANGLES, surfaceAtPoint: true } : baseRules;
+  // Any other track under the OpenMTM2 physics (ui/screens/race.js `surfaceTriangles`, OpenMTM2's rule): its surface
+  // models (static props with a .SRF) collide by their triangles as on a CP4 track, so a loop built of them is driven
+  // round (CP4 beta 0.54 hotfix 4, docs/CP4_EXE_ANALYSIS.md 21.2); every other prop keeps the game's box.
+  const surfaceTriangles = init.rules === "omtm2" && !trackTriangles && !!init.surfaceTriangles && !!init.collisionSoups
+    && Object.values(init.collisionSoups).some((s) => s?.surfaceTypes);
+  const rules = trackTriangles || surfaceTriangles ? { ...baseRules, collisionMode: 1, triangles: C4.CP4_TRIANGLES, surfaceAtPoint: true } : baseRules;
   // CP4 steps every 40 ms tick once, or in 10 ms substeps online or with `cp4SubstepsOffline` ([Game] simSubstepOffline),
   // and catches up at most 160 ms (four ticks) a frame (CP4_EXE_ANALYSIS.md 10.2). Every other model steps at 1/60 s.
   const cp4Split = cp4Model && (!!init.net || !!init.cp4SubstepsOffline);
@@ -527,9 +532,12 @@ export function createSession(init) {
   const movingBoxes = new Set();
   // CommPatch4's triangle collision (OpenPhotex sim/cp4; docs/CP4_EXE_ANALYSIS.md 11.2): each model's shape, built once
   // from the track build's triangles, and the static props whose .SRF types the tires grip by (section 5, 11.9).
-  const cp4Triangles = (cp4Model || trackTriangles) && rules.collisionMode === 1 && !!init.collisionSoups;
+  const cp4Triangles = (cp4Model || trackTriangles || surfaceTriangles) && rules.collisionMode === 1 && !!init.collisionSoups;
   const cp4Shapes = new Map();
   const surfaceBoxes = [];
+  // Where each surface box is in `init.boxes`: the page's cameras and racing line meet the same models (CP4 beta 0.54
+  // hotfix 4, docs/CP4_EXE_ANALYSIS.md 21; game/surface-models.js).
+  const surfaceBoxSources = [];
   const shapeOf = (name, shiftY) => {
     const key = `${name}|${shiftY}`;
     if (!cp4Shapes.has(key)) {
@@ -580,7 +588,9 @@ export function createSession(init) {
   // The count at [0x646c40] + 0xc that lets a computer truck bring in every box: believed to be a network game's
   // other drivers (MONSTER_EXE_ANALYSIS.md 16), so 1 in a network race.
   const networkDrivers = init.net ? 1 : 0;
+  let boxSource = -1;
   for (const b0 of init.boxes ?? []) {
+    boxSource++;
     const type = footprintGates.length && !b0.checkpointPole ? S.checkpointFootprintType(b0, footprintGates) : b0.type;
     const b = type === b0.type ? b0 : { ...b0, type };
     const box = S.createLevelBox(b, b.mass >= 1 ? solidBounds(b.bounds) : b.bounds);
@@ -605,9 +615,15 @@ export function createSession(init) {
       }
       if (cp4Triangles && b.modelName) {
         const kf = kfShapeOf(b.modelName, shiftY);
-        box.shape = kf ?? shapeOf(b.modelName, shiftY);
+        const shape = kf ?? shapeOf(b.modelName, shiftY);
         // Surfaces: static props only, not fog, moving or pushable boxes, nor types 6 to 13 (section 5), nor keyframed (20.2).
-        if (!kf && box.shape?.surfaceTypes && !(b.mass > 0) && !(b.type >= 6 && b.type <= 14)) surfaceBoxes.push(box);
+        const surface = !kf && !!shape?.surfaceTypes && !(b.mass > 0) && !(b.type >= 6 && b.type <= 14);
+        // `surfaceTriangles`: only the surface models take their triangles.
+        if (!surfaceTriangles || surface) box.shape = shape;
+        if (surface) {
+          surfaceBoxes.push(box);
+          surfaceBoxSources.push(boxSource);
+        }
       }
       // Moved by a 4x4 Evolution object path (game/evo-paths.js): the path's object, or what hangs from it (`attach`); a
       // `ghost` is moved but met by nothing (its class does not collide).
@@ -2946,6 +2962,8 @@ export function createSession(init) {
     state: player.state, params: player.params, trucks, race, ground, levelBoxes, course, rumbleField, crushCars,
     extension: extensionSession?.debug ?? null,
     step, advance, raceView, finishRace, command, gold, now: () => time, snapshot: () => snapshot(player.state), netState,
+    /** The indices in `init.boxes` of the boxes registered as CP4 surface boxes (.SRF models), in their order. */
+    surfaceBoxSources: () => surfaceBoxSources.filter((_, i) => surfaceBoxes[i].surfaceBox),
   };
 }
 
@@ -2966,6 +2984,11 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
       if (origin === null) origin = tMs - session.now() * 1000;
       origin = catchUpOrigin(origin, tMs, session.now());
       return session.advance((tMs - origin) / 1000, input, tMs / 1000);
+    },
+    /** The boxes the session registered as CP4 surface boxes, as indices in the init's `boxes` (game/surface-models.js). */
+    surfaceBoxes() {
+      if (!session) throw new Error("No session.");
+      return session.surfaceBoxSources();
     },
     /** Pause: the wall clock keeps running, so restart the catch-up from the next tick. */
     resume() {

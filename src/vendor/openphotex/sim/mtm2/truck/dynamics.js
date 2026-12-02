@@ -255,7 +255,9 @@ export function stepTruck(s, p, ctx, dt) {
             Math.cos(t.pitchG) * fz,
         ];
         const n = t.normal;
-        const lw = toWorld(m, 0, t.load * n[1], 0);
+        // CP4 beta 0.54 hotfix 4 (meshFullSupport): on a surface model the whole load, so a loop's wall and roof hold the tire.
+        const fullSupport = !!rules?.triangles?.meshFullSupport && t.supportSource === 3 && !!t.supportSurface;
+        const lw = toWorld(m, 0, t.load * (fullSupport ? 1 : n[1]), 0);
         const s1 = dot(n, lw);
         const nb = toBody(m, n[0] * s1, n[1] * s1, n[2] * s1);
         t.force[0] = fb[0] + nb[0];

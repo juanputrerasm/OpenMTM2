@@ -5,6 +5,7 @@
   The camera is any of the ten views on any truck. Damage is replayed from the damage codes.
 */
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
+import { surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
 import { terrainOfBuild } from "../../shared/build-terrain.js";
 import * as THREE from "three";
@@ -229,6 +230,12 @@ export default async function mount(container, context, { replay, namesMode: sta
   const viewGround = viewGroundOn(viewMesh, ground, () => viewRefY);
   // What the external views see through on meshes: nothing (game/mesh-ground.js `viewBlocked`).
   const viewSight = viewBlocked(viewMesh);
+  // The race's surface models (CP4 beta 0.54 hotfix 4's chase cameras, game/surface-models.js), when the replay was made
+  // here and kept them (a .rpl file does not carry them).
+  const surfaceModels = surfaceModelsFromBuild(build, replay.surfaceBoxes, {
+    terrainHeight: (x, z) => ground(x, z), wrapDelta: (d) => d - worldFt * Math.round(d / worldFt), worldFt,
+  });
+  const surfaceSight = surfaceModels ? (from, to) => surfaceModels.segmentHit(from, to) : null;
   const trackLights = createTrackLights(scene, build.trackLights, ground, { shafts: visualSettings(context.settings).lamps, worldFt });
   if (trackLights) cleanups.push(() => trackLights.dispose());
   // The start gantry's lamps, with "Truck lamps" (render/start-lamps.js): a replay is of the race, so the green is lit.
@@ -519,6 +526,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     const result = special ?? chase.update(viewMode, pose.pos, yaw, viewGround, dt, {
       turn, scale: zoom * mouseLook.zoom(viewMode), look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch },
       clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
+      surfaces: surfaceSight, matrix: pose.matrix,
     });
     if (special) {
       const fov = zoomToFov(special.zoom, fovBase(context.settings));

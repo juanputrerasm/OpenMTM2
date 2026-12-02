@@ -16,6 +16,8 @@
 #   CP4B4_DIR=~/Downloads/Beta0.53_hotfix4 tools/re/decompile.sh cp4b4       (beta 0.53 hotfix 4, x64, into re/cp4b4/)
 #   CP4B4DLL_DIR=~/Downloads/Beta0.53_hotfix4 tools/re/decompile.sh cp4b4dll (hotfix 4's trid3d11.dll, into re/cp4b4dll/)
 #   CP4B5_DIR=~/Downloads/Beta0.54 tools/re/decompile.sh cp4b5       (beta 0.54, x64, into re/cp4b5/)
+#   CP4B6_DIR=~/Downloads/Beta0.54_hotfix2 tools/re/decompile.sh cp4b6  (beta 0.54 hotfix 2, x64, into re/cp4b6/)
+#   CP4B7_DIR=~/Downloads/Beta0.54_hotfix4 tools/re/decompile.sh cp4b7  (beta 0.54 hotfix 4, x64, into re/cp4b7/)
 # Needs Ghidra (brew install ghidra) and Python 3. Takes a few minutes.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -99,6 +101,13 @@ elif [ "$TARGET" = cp4b5 ]; then
   # the client for the OpenMTM2 server's CP4 rooms (docs/CP4_EXE_ANALYSIS.md 18). No source code.
   GAME_DIR=${CP4B5_DIR:-$HOME/Downloads/Beta0.54}
   WORK="$REPO/re/cp4b5"
+  EXE=monster.exe
+  SCRIPTS="-postScript FindFuncs.java -postScript ExportAll.java"
+elif [ "$TARGET" = cp4b6 ] || [ "$TARGET" = cp4b7 ]; then
+  # Community Patch 4 beta 0.54 hotfix 2 (Nov 29 2026, keyframed collision, CP4_EXE_ANALYSIS.md 19 and 20) and
+  # hotfix 4 (Dec 1 2026, loops on surface models, camera and racing line on them, CP4_EXE_ANALYSIS.md 21). No source.
+  if [ "$TARGET" = cp4b6 ]; then GAME_DIR=${CP4B6_DIR:-$HOME/Downloads/Beta0.54_hotfix2}; else GAME_DIR=${CP4B7_DIR:-$HOME/Downloads/Beta0.54_hotfix4}; fi
+  WORK="$REPO/re/$TARGET"
   EXE=monster.exe
   SCRIPTS="-postScript FindFuncs.java -postScript ExportAll.java"
 elif [ "$TARGET" = cp4b4dll ]; then

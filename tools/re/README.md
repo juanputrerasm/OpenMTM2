@@ -32,8 +32,11 @@ reads it as 64-bit code. Its author published no source code. Community Patch 4:
 Beta 0.53 hotfix 3 (`docs/CP4_EXE_ANALYSIS.md` 15) is `tools/re/decompile.sh cp4b3` (into `re/cp4b3/`, `CP4B3_DIR`,
 default `~/Downloads/Beta0.53_hotfix3`) and its `trid3d11.dll` `cp4b3dll` (into `re/cp4b3dll/`);
 `FDIFF=cp4b2:cp4b3` and `FDIFF=cp4b2dll:cp4b3dll` diff a function across the hotfix. Hotfix 4 is `cp4b4` / `cp4b4dll` (into `re/cp4b4/`, `re/cp4b4dll/`, default
-`~/Downloads/Beta0.53_hotfix4`; `FDIFF=cp4b3:cp4b4`). None has published source.
-Every helper below reads MTM2 unless `RE_TARGET` is `mtm1`, `evo1`, `evo2`, `cpr`, `cp3`, `cp4`, `cp4b2`, `cp4b2dll`, `cp4b3`, `cp4b3dll`, `cp4b4` or `cp4b4dll`;
+`~/Downloads/Beta0.53_hotfix4`; `FDIFF=cp4b3:cp4b4`). Beta 0.54 is `cp4b5` (`re/cp4b5/ghidra/`), its hotfix 2 `cp4b6`
+(`CP4B6_DIR`, default `~/Downloads/Beta0.54_hotfix2`; the binary is kept in `re/cp4b6/ghidra/`) and its hotfix 4 `cp4b7`
+(`CP4B7_DIR`, default `~/Downloads/Beta0.54_hotfix4`, `docs/CP4_EXE_ANALYSIS.md` 21); `FDIFF=cp4b6:cp4b7`. None has
+published source.
+Every helper below reads MTM2 unless `RE_TARGET` is `mtm1`, `evo1`, `evo2`, `cpr`, `cp3`, `cp4`, `cp4b2`, `cp4b2dll`, `cp4b3`, `cp4b3dll`, `cp4b4`, `cp4b4dll`, `cp4b5`, `cp4b6` or `cp4b7`;
 `fdiff.py` takes `FDIFF=evo1:evo2` and `match.py` `MATCH=cpr:mtm1` (any two targets).
 
 This analyses `MONSTER.EXE` from the install, exports every function decompiled to

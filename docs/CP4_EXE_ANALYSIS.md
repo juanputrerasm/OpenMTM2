@@ -23,6 +23,7 @@ addresses (`FUN_...` or bare hex) and globals are for this exact build. World co
 | Beta 0.53 hotfix 3 build (sections 15 and 16) | `monster.exe`, 13,360,128 bytes, MD5 `824016242dec6b0ff3af464c71a7f976`, built Nov 15 2026, still "Version 2.0.52.2"; renderer `trid3d11.dll` 1,853,440 bytes, MD5 `8f355a861c661952f58b795029a7bdf3`; supersedes hotfix 2 (not analysed separately) |
 | Beta 0.54 build (section 18) | `monster.exe`, 14,976,000 bytes, MD5 `d863d8143aff145b549693919c07595d`, built Nov 24 2026, "Version 2.0.52.4", join version 0x3404; renderers `trid3d11.dll` 1,972,736 bytes and `trivk.dll` 3,270,144 bytes; with `MTM2_LevelCacher.exe` |
 | Beta 0.54 hotfix 2 build (section 19) | `monster.exe`, 15,322,624 bytes, MD5 `1f7a1ecc8481b0aa71e967bdd079e8ae`, built Nov 29 2026, from `Beta0.54_hotfix2.zip` as downloaded 2026-12-01; renderers `trid3d11.dll` 1,991,168 bytes and `trivk.dll` 3,462,656 bytes |
+| Beta 0.54 hotfix 4 build (section 21) | `monster.exe`, 15,336,960 bytes, MD5 `ba2dee474bddb109ca055c61b972b9e4`, built Dec 1 2026, from `Beta0.54_hotfix4.zip` (forum.mtm2.com t=7573, 2026-12-02); renderers `trid3d11.dll` 1,991,168 bytes (MD5 `8d286d5b039f6aa6a875beb44ca081ff`) and `trivk.dll` 3,462,656 bytes (MD5 `1dac4bceea9735a1120baa177d0000c0`), the sizes of hotfix 2's; `MTM2_LevelCacher.exe` 356,352 bytes; supersedes hotfix 3 (not analysed separately); decompiled with `tools/re/decompile.sh cp4b7`, hotfix 2 with `cp4b6` |
 
 ---
 
@@ -323,7 +324,7 @@ default 0. `water`/`water2` are rejected ("a mesh never sinks you"). One type by
 
 **Which boxes become surfaces (CONFIRMED, `FUN_140206d40`):** skipped are box type 14 (fog), boxes with
 mass > 0, types 10 and 13 (moving), 6..9, 11, 12, models with no triangle grid, and all of them when
-collisionMode is 0. Caps: **64** surface boxes, 1024 SRF models, **2048** collidable models in the
+collisionMode is 0. Caps: **64** surface boxes (8,192 since beta 0.54 hotfix 4, 21.1), 1024 SRF models, **2048** collidable models in the
 collision-shape cache (`.clsh`).
 
 **Point query (`FUN_1402066c0`, CONFIRMED):** ray down from y + 4 ft, up to 4 hits, triangles with
@@ -3254,3 +3255,139 @@ reference point now (the truck's position lifted as 11.7's reference, INFERRED);
 dropped by `wallSkipDrivable` (INFERRED from the flag CP4 sets on it). As in CP4 the tire forces are not relative to
 a moving support: a deck that slides under a truck holds it up, it does not carry it. The OpenMTM2 physics and the
 classic physics are unchanged: their animated boxes keep frame 0's shape or their classic boxes.
+
+## 21. Beta 0.54 hotfix 4: loops, cameras and the racing line on surface models
+
+Fila's forum post of 2026-12-02 (t=7573) says hotfix 4 fixes Kmaster's latest Carmageddon conversion, lets MTM2 "do
+loop-the-loops" on surface models (a model with a `.SRF`, made in Blender with the plugin), keeps the chase cameras
+from sinking into surface models and makes the racing line work on them. **He provided no source code**; this section
+is our own decompile of the hotfix 4 `monster.exe` (the build row at the top) against hotfix 2's. Hotfix 3 (crashes
+above 1440p without "clear" graphics, the films' sound on the chosen output device) is in it too: renderer and
+Windows audio fixes (the new `waveOutGetNumDevs`, `waveOutMessage` imports), nothing a race reads.
+
+Hotfix 2's routines here are at: tire support `140566b90` (hotfix 4 `140569000`), the tire force to body (retail
+`0x47d310`, MTM2_PHYSICS.md 14.6) `140593460` (`140595990`), the racing line `1401f0600` (`1401f0a50`).
+
+### 21.1 Surface boxes: 8,192 and a grid (CONFIRMED, `140354250`, `140353510`)
+
+The surface boxes of section 5 are registered as before, but up to 0x2000 (8,192) of them instead of 64, and a
+query grid of up to 0x40000 cell entries finds those under a point or a box (`140353510`, a list of at most 512);
+when the grid is full every query walks every box ("FULL, queries walk every box (correct, slower)", `surfmesh.txt`).
+The grid is speed only. With 64 a converted city's streets past the 64th model had no surface (the Carmageddon fix,
+INFERRED). OpenMTM2 kept no such cap (CP4_ENGINE_UPDATES.md 6).
+
+Two queries are added on them:
+
+- **Is a box a surface box** (`140354f70`): the grid's boxes at the box's (x, z), or all, compared by pointer.
+- **Segment** (`140355670`): from `a` to `b` (longer than 0.01 ft), for each surface box whose bounding sphere the
+  segment comes within (`+0x78` record: centre, radius), not flagged off (`+0x40` bit 0), whose local box the
+  segment's box frame overlaps, the shape's ray query (11.2: double-sided, nearest) on the segment in the box frame.
+  The smallest fraction (0..1) wins; none is no hit. Faces of any slope count.
+
+### 21.2 meshFullSupport: loops (CONFIRMED, `14058fcd0`, `140595990`)
+
+`[Collision] meshFullSupport`, default 1 (`140c8d5dc`).
+
+- When the triangle support (11.4, 11.5) stores a tire's support (deeper than `+0x94`), it sets the tire's source
+  code to 3 (as before) and now also a flag per truck and tire (`15e947170`): whether the box is a surface box
+  (21.1). Nothing else of the support changed: the spokes still take a face whose normal in the **truck's** axes
+  points up at least 60 degrees (`n_in.y < -0.5`), so a loop's wall or roof under the wheels was already support.
+- The tire force to body (retail `0x47d310`, MTM2_PHYSICS.md 14.6, `Fb += M^T (n (n . M (0, load n.y, 0)))`, `n` the
+  world ground normal, `load` tire `+0x80`) reads `n.y` (tire `+0xb0`) through `14058fcd0`, which gives **1.0** instead
+  when `meshFullSupport` is on, the truck is one of the race's trucks, the tire's source is 3 and its flag is set.
+- So on a surface model the whole suspension load presses along the face's normal, whatever way the face looks; on a
+  face tilted by `a` retail presses with `load cos a`, nothing on a wall and pulls on a roof. Elsewhere (terrain,
+  classic boxes, models without a `.SRF`, `meshFullSupport` 0) nothing changes; the forum post gives the reason:
+  a change for every model would alter the physics and needs more testing.
+
+### 21.3 The chase cameras: the line of sight (CONFIRMED, `1405d5f30`, `1405d6040`)
+
+Every chase camera placement (`1405d6400`, the main one, and `1405d7f90`, `1405d71d0`, `1405d8ab0`) ends with a check
+of the line from the target (the watched truck's position plus 1 ft up) to the camera against the surface boxes
+(21.1): on a hit at fraction `f` of the length `L`, the camera moves to `max(0, f L - 1.5 ft)` from the target along
+the line (`140970220` = 1.5). Retail's ground steps (the tilt and the 32 steps, MONSTER_EXE_ANALYSIS.md 11) and
+CP3's clearance still come first. No surface boxes, no check.
+
+### 21.4 The chase camera on a loop (CONFIRMED, `1405d59b0`, `1405d58a0`)
+
+Called by the two chase placements with the camera's distance (`+0xa0`, 1/256 ft), the pitch after the ground's tilt
+and the heading offset (`+0xac`); keeps a state and a share per camera object (four slots).
+
+- `u` = the truck's matrix element 4 (`+0x14`: the world y of its up axis). With no surface boxes the state is 0.
+  Else, when `u >= 0.5` and (state 0 or `u >= 0.95`), the state is 0. Else a segment from the truck's position 10 ft
+  down its own up axis (`140984a08`) is tried against the surface boxes: no hit, state 0; a hit: state 2 when
+  `u < 0.1`, else state 1 when `u < 0.5` and the state was 0; otherwise the state stays.
+- The wanted share: state 1, `clamp((0.5 - u) / 0.4, 0, 1)`, and the state goes back to 0 once `u >= 0.5`; state 2,
+  `min((0.95 - u) / 0.3, 1)`, the state going back to 0 (share 0) once that is not above 0; state 0, 0.
+- The share eases to it: `s += k (wanted - s)`, `k = min(4 min(dt, 0.25), 1)`, `dt` the frame time in seconds. Under
+  0.001 it is set to 0 and the camera is left as placed.
+- Otherwise the camera goes to `lerp(placed, P, s)` with `P` = the truck's position + `d (sin p U - cos p (cos h F +
+  sin h R))`: `U`, `F`, `R` the truck's up, forward and right axes in the world, `d` the distance, `p` the pitch, `h`
+  the heading offset (sin and cos the CRT's `140906530`, `140905fa0`): the chase view in the truck's own frame, so it
+  follows the truck round the loop. Then the line of sight of 21.3, and when the share is above 0 the camera is
+  re-aimed at the truck's position, heading and pitch from the difference, roll 0 (`1405d58a0`).
+
+### 21.5 The racing line (CONFIRMED, `1401f0a50`, heights `1401f70f0`, `1401f72d0`)
+
+As before (CP3_EXE_ANALYSIS.md 7, `raceLine`, a Circuit or a Rally): the course's straights (type 1 entries) give a
+list of points, each straight's start and end in turn, at most 512, now with their heights (the course's y); a line is
+drawn from each point to the next and from the last back to the first (so the joins between straights too, the
+arcs' chords), each cut into `1 + trunc(length / 24)` pieces, now at most **128** (64 before), 0.35 ft over the
+height found at each piece's ends, for the lines within 900 ft of the player's truck (start, middle or end, the larger
+of x and z).
+
+The heights (new). A sample at (x, z) with the line's own height `c` there (the points' heights interpolated) and a
+running state, the last height `prev` and whether there is one:
+
+- `g` = the ground (retail's ground height, `1405a5b40`). Without surface boxes, `g`, and the state is left alone.
+- `A` = the first surface face on the segment from `c + 6` ft down to `c - 24` ft at (x, z) (21.1); with a state, `B`
+  = the same from `prev + 12` down to `prev - 30`.
+- With a state and `B`: `A` when there is one and it is strictly nearer `prev` than `B`, else `B`.
+- Otherwise: with `A`, `g` when there is a state and `|A - prev| > 40` and `|A - prev| > |g - prev|`, else `A`;
+  without `A`, `prev` when there is a state and `prev - g > 30`, else `g`.
+- The height found becomes `prev`.
+
+The heights are cached once for the whole course (FNV-1a over the points, the level's name and the surface box count):
+a first pass over every line and sample in order warms the state up, a second stores every sample; the drawing reads
+the store. Over 0x10200 samples there is no cache: each frame samples live, the state starting afresh at each line
+out of range.
+
+### 21.6 Network races and the race's points (CONFIRMED)
+
+Found by diffing every function of the two builds; nothing else of a race changed (the rest is the new routines above,
+renderer and diagnostics work, and the build's own paths).
+
+- **The finish wait** (`140209a70`, 18.1's `1401fda60`): the 5 s that end the race arm only when no human truck
+  is still racing. A player entry counted as racing when it had not left (`+0x1e` 0) and its location was 9; now
+  also when its truck's packets still arrive (`14035f6b0`: snapshots buffered and the last one less than 3 s old,
+  0x30000). So a player whose location has not come through yet keeps the race open while it drives.
+- **The results barrier** (`14028e640`, `rslt`, 30 s): the players' barrier codes are cleared before it, except a
+  player that already sent `rslt` (its 0x18 arrived first); and a host's 0x0e with 9 (cancelled) received outside the
+  race (`14028a830`, the race flag `145e85fb8` 0) sets a flag (`14ca08030`, cleared at each race's start,
+  `1402920c0`) that ends the barrier's wait and then skips the results (the exit code becomes 9). Before, a 0x0e
+  outside the race did nothing.
+- **The race's points** (`14028f270`, MONSTER_EXE_ANALYSIS.md 6.6): the fastest-lap bonus (100) goes to the one
+  smallest fastest lap above 0, none on a tie; hotfix 2 compared from the second row on against a leftover index,
+  could take a 0 and on a tie indexed row -1. The laps-led points now go to every row; hotfix 2 began at the fastest
+  lap's row. Both as retail is documented and OpenMTM2's `game/race-points.js` already scores.
+- The network race log (`netsync.log`) gains a checkpoint section (`# CP`, every received 0x0b and whether it was
+  kept): diagnostics.
+
+### 21.7 In OpenMTM2
+
+OpenPhotex takes 21.1 and 21.2 (`MAX_SURFACE_BOXES` 8,192, `withSurfaceMeshes` marks `SimBox.surfaceBox`, the
+support sets `TireState.supportSurface`, `TriangleCollisionRules.meshFullSupport` on in CP4's rules; the Rust port
+too, `register_surface_boxes`). Under the CommPatch4 physics, and on a CP4 track under the OpenMTM2 physics, with CP4
+collisions (not "Classic boxes"), the session reports its surface boxes to the page (worker/sim-worker.js
+`surfaceBoxes`), and game/surface-models.js gives the cameras 21.3 and 21.4 and the racing line 21.5 on them. The
+port draws every line of the racing line at once (the cached path); the live path over 0x10200 samples is not kept.
+Before, the port drew the straights only, at most 64 pieces each, on the terrain; the chords between them were missing.
+In a CP4 room the results barrier ends on the host's 0x0e 9 and the race goes back to the lobby without results
+(net/legacy-session.js `exchangeResults`, ui/screens/race.js). The finish wait already waits for every human until it
+finishes or leaves (game/race-end.js), which covers 21.6's new case; the points needed no change.
+
+OpenMTM2's own rule, not CP4's: under the OpenMTM2 physics on a track not made for CP4, the surface models (static
+props with a `.SRF`, the same ones 21.1 registers) collide by their triangles under CP4's triangle rules, with
+`meshFullSupport`, unless CP4 collisions is "Classic boxes" (worker/sim-worker.js `surfaceTriangles`); every other prop
+keeps the game's box. So a loop built of surface models is driven round under the OpenMTM2 physics on any track, and
+the cameras and the racing line meet the same models.

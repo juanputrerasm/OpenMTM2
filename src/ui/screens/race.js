@@ -16,6 +16,7 @@
   is the app's one shared renderer, so a headset session carries over from race to race.
 */
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
+import { createLineHeights, surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { createSpawnGround } from "../../game/spawn-ground.js";
 import { createMtm1Particles } from "../../render/mtm1-particles.js";
 import { createEvoParticles } from "../../render/evo-particles.js";
@@ -825,6 +826,9 @@ async function mountRace(container, context, params, owned = []) {
   // Crash damage (game/crash-damage.js): the hull contacts the simulation reports dent the bodies.
   // A mode that owns the Crash Damage key (Combat's repairs) always has damage on.
   const cp4TrackTriangles = !!build.sim.cp4Track && physics === "omtm2" && raceRules.cp4Collision !== "classic";
+  // Any other track under the OpenMTM2 physics: its surface models (props with a .SRF) collide by their triangles, so a
+  // loop built of them is driven (worker/sim-worker.js `surfaceTriangles`, OpenMTM2's rule).
+  const surfaceTriangles = !build.sim.cp4Track && physics === "omtm2" && raceRules.cp4Collision !== "classic";
   const crash = createCrashDamage(entrants.length, { enabled: (extension?.damageKey ? true : context.settings.crashDamage !== false) && physics !== "mtm1" });
   // Instant replay (game/replay.js): a frame every quarter second, kept for the results screen.
   const recorder = createReplayRecorder({
@@ -886,13 +890,14 @@ async function mountRace(container, context, params, owned = []) {
     // triangles from the track build, and whether the 40 ms tick is split into 10 ms steps offline too.
     cp4Collision: raceRules.cp4Collision === "classic" ? "classic" : "triangles",
     cp4SubstepsOffline: !!context.settings.cp4SubstepsOffline,
-    collisionSoups: physics === "cp4" || cp4TrackTriangles ? build.sim.collisionSoups ?? null : null,
+    collisionSoups: physics === "cp4" || cp4TrackTriangles || surfaceTriangles ? build.sim.collisionSoups ?? null : null,
     // CP4 beta 0.54 hotfix 2's keyframed shapes (docs/CP4_EXE_ANALYSIS.md 20): the CommPatch4 physics with CP4 collisions only.
     keyframedSoups: physics === "cp4" && raceRules.cp4Collision !== "classic" ? build.sim.keyframedSoups ?? null : null,
     // A track made for CP4 (build.sim.cp4Track) is built as meshes: its models collide by their triangles under the
     // OpenMTM2 physics too, unless CP4 collisions is Classic boxes. The MTM2 and MTM1 physics keep the game's boxes, as
     // do stock and CP3 tracks.
     cp4TrackTriangles,
+    surfaceTriangles,
     difficulty,
     autoShift: context.settings.autoShift !== false,
     shiftInAuto: raceRules.shiftInAuto !== false,
@@ -949,6 +954,13 @@ async function mountRace(container, context, params, owned = []) {
   // The terrain's buffers are the payload's own copies (shared/build-terrain.js): handed over, not copied again.
   board.step(t("Preparing simulator"));
   const startPose = await sim.call("init", init, [init.heights, init.heightsFt, init.fineFt].filter(Boolean));
+  // The models the session registered as Community Patch 4 surface boxes (.SRF): CP4 beta 0.54 hotfix 4's chase cameras
+  // keep out of them and follow a truck round a loop of them, and the racing line lies on them (game/surface-models.js).
+  const surfaceBoxes = await sim.call("surfaceBoxes").catch(() => []);
+  const surfaceModels = surfaceModelsFromBuild(build, surfaceBoxes, {
+    terrainHeight: (x, z) => ground(x, z), wrapDelta: (d) => d - worldFt * Math.round(d / worldFt), worldFt,
+  });
+  const surfaceSight = surfaceModels ? (from, to) => surfaceModels.segmentHit(from, to) : null;
   const vrCockpit = await context.assets.call("cockpitPanel").catch(() => null);
   if (disposed) return { unmount };
   if (spectator) say(t(SPECTATOR_CAPTION), 8);
@@ -1197,7 +1209,7 @@ async function mountRace(container, context, params, owned = []) {
   let replaying = null;
   async function showInstantReplay() {
     if (replaying) return;
-    const replay = Object.assign(recorder.build({ lastSeconds: INSTANT_REPLAY_S }), { extension: extensionDress });
+    const replay = Object.assign(recorder.build({ lastSeconds: INSTANT_REPLAY_S }), { extension: extensionDress, surfaceBoxes });
     const overlay = el("div", { class: "race-replay-overlay" });
     view.append(overlay);
     const close = () => {
@@ -1586,9 +1598,10 @@ async function mountRace(container, context, params, owned = []) {
   // The ground boxes the chase camera keeps out of (a tunnel's roof and walls).
   const boxSolid = createBoxSolid(groundBoxGrids(build.sim, build.worldCells ?? 256));
   const straights = raceCourse, centroid = courseCentroid(straights);
-  // Community Patch 3's racing line (Options, Cameras, "Racing line"; render/race-line.js): in a Circuit or a Rally.
+  // Community Patch 3's racing line (Options, Cameras, "Racing line"; render/race-line.js): in a Circuit or a Rally, on
+  // the surface models as CP4 beta 0.54 hotfix 4 lays it (game/surface-models.js `createLineHeights`).
   const raceLine = context.settings.raceLine && !net && (track.raceType === "circuit" || track.raceType === "rally") && straights?.length
-    ? createRaceLine(straights, (x, z) => ground(x, z)) : null;
+    ? createRaceLine(straights, createLineHeights((x, z) => ground(x, z), surfaceSight)) : null;
   if (raceLine) { world.add(raceLine.object); cleanups.push(() => { raceLine.object.removeFromParent(); raceLine.dispose(); }); }
   // A drag strip's beams on the ground (render/drag-beams.js; Options, Drag beam lines). Built on every drag strip, so
   // the Drag beam lines key can show and hide them mid-race.
@@ -1718,6 +1731,7 @@ async function mountRace(container, context, params, owned = []) {
     viewRefY = splitPose.pos[1];
     const v = splitChase.update(viewMode, splitPose.pos, splitPose.euler[2], viewGround, dt, {
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
+      surfaces: surfaceSight, matrix: splitPose.matrix,
     });
     splitCamera.position.set(v.position[0], v.position[1], -v.position[2]);
     splitCamera.lookAt(v.target[0], v.target[1], -v.target[2]);
@@ -1976,7 +1990,7 @@ async function mountRace(container, context, params, owned = []) {
       turn: headingBy, speedFt: latest?.poses[cameraTarget]?.current.speed ?? latest?.poses[0]?.current.speed ?? 0,
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0,
       look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch }, scale: mouseLook.zoom(mode), solid: boxSolid, blocked: viewSight,
-      inertiaLens: !!context.settings.inertiaLens,
+      inertiaLens: !!context.settings.inertiaLens, surfaces: surfaceSight, matrix: p.matrix,
     });
     // Game feet to the scene: z is mirrored.
     camera.position.set(view.position[0], view.position[1], -view.position[2]);
@@ -2132,7 +2146,7 @@ async function mountRace(container, context, params, owned = []) {
     const race = await sim.call("finish").finally(offFinish);
     board.stepTo(LOADING_BAR.finishSteps);
     if (disposed) return;
-    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress });
+    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress, surfaceBoxes });
     if (net) {
       // The results barrier: every machine's own times for its players (0x18); the instant replay is off (14.4).
       context.lastReplay = entrants.filter((e) => !e.computer).length > 1 ? null : context.lastReplay;
@@ -2142,6 +2156,9 @@ async function mountRace(container, context, params, owned = []) {
       const me = race.trucks[0];
       const reported = await net.link.exchangeResults({ lapsLed: me.led ?? 0, laps: me.laps ?? 0, total: me.raceTime ?? 0, best: summit ? me.score ?? 0 : me.best ?? 0 });
       if (disposed) return;
+      // CP4 beta 0.54 hotfix 4 (CP4_EXE_ANALYSIS.md 21.6): the host cancelled the game while the scores synchronized: no
+      // results, back to the lobby.
+      if (reported.cancelled) { net.link.finish(); context.router.go("multiplayer", {}, { replace: true }); return; }
       race.trucks.forEach((rt, i) => {
         // An extension's places and points came from the room owner's machine already (docs/EXTENSIONS.md).
         const r = (!gameMode || keepsRace) && entrants[i].remote && reported.get(entrants[i].vehicle);

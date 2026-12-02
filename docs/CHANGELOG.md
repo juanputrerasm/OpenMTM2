@@ -83,6 +83,25 @@ kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
   climbing more than about 14 degrees started the ray under the road and read as a drop. The truck steered away from
   it, left and right, before every climb (the wheels twitching on Carmageddon II's mountain). A sample found nothing:
   it is looked for again from as high as the steepest drivable face (`wallUp`) rises in one sample.
+- **CP4 beta 0.54 hotfix 4** (2026-12-02, docs/CP4_EXE_ANALYSIS.md 21, from our decompile of its `monster.exe`; its
+  developer provided no source code; tests/cp4-054-hotfix4.test.mjs):
+  - **Loops on surface models** (OpenPhotex `meshFullSupport`): under the CP4 physics with CP4 collisions a tire held up
+    by a surface model (a static model with a `.SRF`) presses with its whole load along the face, so a truck can drive
+    round a loop-the-loop built of them. Terrain, classic boxes and models without a `.SRF` are unchanged. Under the
+    OpenMTM2 physics too (OpenMTM2's rule): on a CP4 track as before, and now on any other track its surface models
+    collide by their triangles unless CP4 collisions is Classic boxes, so the loop holds the truck; its other props
+    keep the game's boxes.
+  - **Chase cameras and surface models**: the line from just over the watched truck to the camera stops 1.5 ft short of
+    a surface model on any track (they had sunk into converted tracks' roads and walls), and over a surface model with
+    the truck tipped past the vertical the view swings into the truck's own frame, so it follows it round a loop. In
+    races and in the race's own replays (a saved `.rpl` does not carry the surface models).
+  - **Racing line** (Options, Cameras): as hotfix 4 draws it, a closed line through the course's straights' ends (the
+    joins between straights were missing), at most 128 pieces a line, lying on the surface models under the course
+    and held near its last height, so it follows a converted track's roads and decks instead of the terrain under them.
+  - **CP4 rooms**: the host cancelling the game while the scores synchronize ends the wait and goes back to the lobby
+    without results, as hotfix 4 does. Its other network changes (the finish wait, the barrier's resets, the race
+    points' fastest lap and laps led) were already OpenMTM2's behaviour.
+  - CP4 counts 8,192 surface boxes now (64 before); OpenMTM2 counts them all, as before.
 - **Silent update (2026-12-01), CP4 beta 0.54 hotfix 2 physics and no CP4 capacity limits** (OpenPhotex 1.7.6):
   - **No CP4 capacity limits** (game/cp4-limits.js, CP4_ENGINE_UPDATES.md 6): every track is listed (no 2,048 cap),
     and a track with more objects, checkpoints, top-crush cars, movers, ramps, placed trucks, backdrops, AI courses or

@@ -80,7 +80,8 @@ or a copy in another archive is absent. `<level>` is the first token of the situ
   level). Only a damaged header, directory or tile map refuses the whole file.
 - Painted water (water inferred from MTM1 "water" textures) is gone from CP4 since 2026-11-15: lakes are only
   authored, never inferred from a ground type.
-- `MODELS\<model>.SRF` counts only in the same archive as the model's `.BIN`. At most 64 surface boxes a track.
+- `MODELS\<model>.SRF` counts only in the same archive as the model's `.BIN`. At most 64 surface boxes a track (8,192
+  since beta 0.54 hotfix 4, CP4_EXE_ANALYSIS.md 21.1).
 
 ## 6. Limits (2026-11-24)
 

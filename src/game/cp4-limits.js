@@ -27,8 +27,8 @@ export const CP4_LIMITS = Object.freeze({
   topCrush: 100,
   /** Movers: trains (type 10) and moving boxes (type 13). */
   movers: 100,
-  /** Surface (.SRF) boxes a track. */
-  surfaceBoxes: 64,
+  /** Surface (.SRF) boxes a track: 64 until beta 0.54 hotfix 4 (CP4_EXE_ANALYSIS.md 21.1). */
+  surfaceBoxes: 8192,
   /** Vegetation: species, trees, ground-cover clumps, clumps a tile. */
   vegSpecies: 64,
   vegTrees: 32768,

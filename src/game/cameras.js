@@ -8,6 +8,7 @@
 import { terrainHeightAt } from "../vendor/openphotex/sim/mtm2/world/terrain.js";
 import { msg } from "./strings.js";
 import { VIEW_MARGIN_FT } from "./mesh-ground.js";
+import { clearSight, createLoopView } from "./surface-models.js";
 
 const TURN = 65536;
 const ANGLE = (units) => (units / TURN) * Math.PI * 2;
@@ -213,8 +214,9 @@ const turnBetween = (from, to) => ((to - from + Math.PI * 3) % (Math.PI * 2)) - 
  */
 export function createChaseCamera() {
   let heading = null, lastMode = -1, settle = 0, inertia = null, lifted = null, lastPitch = null, evoShare = null;
+  const loopView = createLoopView();
   return {
-    reset() { heading = null; lastMode = -1; inertia = null; lifted = null; lastPitch = null; evoShare = null; },
+    reset() { heading = null; lastMode = -1; inertia = null; lifted = null; lastPitch = null; evoShare = null; loopView.reset(); },
     /**
      * `turn` (radians) swings the camera round the truck and `scale` stretches its distance: the replay's rotate and zoom,
      * and Z mode's orbit. `speedFt` is the truck's speed, which the Inertia view's distance follows; that view's result
@@ -228,8 +230,11 @@ export function createChaseCamera() {
      * `blocked(from, to)`, when given, is the share of the line from the truck to the camera at which something solid
      * stands, or null (game/mesh-ground.js `viewBlocked`): the camera stops `VIEW_MARGIN_FT` short of it, so on a track
      * of meshes it stays under a tunnel's roof, over the road and out of the buildings (an OpenMTM2 addition).
+     * `surfaces(from, to)`, when given, is the race's surface models' `segmentHit` (game/surface-models.js) and `matrix`
+     * the truck's (row-major, body to world): Community Patch 4 beta 0.54 hotfix 4's chase camera on a loop and its line
+     * of sight (CP4_EXE_ANALYSIS.md 21.3, 21.4).
      */
-    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false } = {}) {
+    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null } = {}) {
       const m = cameraMode(mode);
       if (!m?.dist) throw new RangeError(`camera mode ${mode} is not a chase view`);
       // Choosing a view arms a two second timer (0x52b780); nothing else is blended: the distance, pitch
@@ -321,7 +326,16 @@ export function createChaseCamera() {
         const f = blocked(pos, at(t, tilt));
         if (f !== null) t = Math.max(0, f * t - VIEW_MARGIN_FT);
       }
-      return zoom === null ? { position: at(t, tilt), target: [...pos] } : { position: at(t, tilt), target: [...pos], zoom };
+      let position = at(t, tilt);
+      // CP4 beta 0.54 hotfix 4 (21.4): over a surface model and tipped past the vertical, the view swings into the
+      // truck's own frame, so it follows round a loop; then (21.3) the line from just over the truck is kept clear.
+      if (surfaces && matrix) {
+        const offset = ANGLE(m.offset ?? 0) + turn + (look?.yaw ?? 0);
+        const swing = loopView.update({ pos, matrix, dist, pitch: tilt, offset, dt, blocked: surfaces });
+        if (swing.share > 0) position = position.map((v, k) => v + (swing.position[k] - v) * swing.share);
+        position = clearSight(surfaces, pos, position);
+      } else if (!surfaces) loopView.reset();
+      return zoom === null ? { position, target: [...pos] } : { position, target: [...pos], zoom };
     },
   };
 }

@@ -288,6 +288,7 @@ export function triWheelSupport(s, p, box, i, side, touch, rules) {
         t.onGround = true;
         t.propHeight = boxHeight(box);
         t.supportSource = 3;
+        t.supportSurface = !!box.surfaceBox;
         touched(touch, s, box, best.normalWorld);
     }
     t.penetration = pen;
