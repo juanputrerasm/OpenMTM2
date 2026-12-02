@@ -281,7 +281,7 @@ See [the multiplayer guide](docs/MULTIPLAYER.md) for the protocols, ports and se
   vehicles, each on its own game's physics or on the model picked in Options.
 - Community Patch 3 support covers HD model, truck, sky and terrain art; normal and occlusion maps;
   enhanced materials and glass; track lights; moving objects; four-tire sets; and `.SI2` tracks.
-- Community Patch 4 tracks (betas 0.52 and 0.53 up to hotfix 3, and 2.0.52.4's `.SI3` limits and rules) bring their 16-bit, Spline and Full Map terrain,
+- Community Patch 4 tracks (betas 0.52 and 0.53 up to hotfix 3, and 2.0.52.4's `.SI3` worlds and rules; a track bigger than CP4 holds plays with a warning) bring their 16-bit, Spline and Full Map terrain,
   lakes, vegetation, wispy fog volumes, drivable surface meshes, 3D cockpits and waterfalls: sheets of water poured
   over a crest by the game's own rules, with flow tubes, whitewater, droplets, mist per stream and their roar.
   Hotfix 3's Normal-Water and Normal-Terrain detail maps (`_WDTL`, `_WMSK`, `_DTL`, from MaskArt too) load with

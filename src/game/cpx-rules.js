@@ -13,8 +13,6 @@ export const CPX_SPLIT = Object.freeze({ NONE: 0, ANY: 1, LANE: 2 });
 /** A lap's share of the default time-out, seconds (laps x 90 s), and the fingerprint's tolerances (1/256 ft, 1/65536 turn). */
 export const CPX_LAP_TIMEOUT_S = 90;
 export const CPX_FINGERPRINT = Object.freeze({ position: 16, heading: 64 });
-/** The most slots, copies of a slot and a level name's length (`WORLD\` + level + `.CPX` in 31 characters). */
-export const CPX_MAX_SLOTS = 100, CPX_MAX_COPIES = 8, CPX_MAX_LEVEL = 21;
 
 export const CPX_NOTES = Object.freeze({
   missing: (level) => msg("This track's race rules (WORLD\\<<1>>.CPX) are missing.").replace("<<1>>", level),
@@ -59,7 +57,8 @@ export function checkCpx(cpx, { checkpoints, trackType, worldFt = 8192 }) {
     }
   }
 
-  // Slots: from 0 without gaps, never decreasing, at most 100; a slot's copies share role and split.
+  // Slots: from 0 without gaps, never decreasing; a slot's copies share role and split. CP4's executable holds 100 slots
+  // of up to 8 copies; OpenMTM2 takes any number (game/cp4-limits.js warns past 100 checkpoints).
   const slots = [];
   let last = -1;
   for (const [i, b] of boxes.entries()) {
@@ -71,9 +70,9 @@ export function checkCpx(cpx, { checkpoints, trackType, worldFt = 8192 }) {
     s.copies.push(i);
     s.lanes.push(b.lane);
   }
-  if (!slots.length || slots.length > CPX_MAX_SLOTS) return { refused: CPX_NOTES.mismatch() };
+  if (!slots.length) return { refused: CPX_NOTES.mismatch() };
   for (const s of slots) {
-    if (s.role < 1 || s.role > 5 || s.copies.length > CPX_MAX_COPIES) return { refused: CPX_NOTES.mismatch() };
+    if (s.role < 1 || s.role > 5) return { refused: CPX_NOTES.mismatch() };
     if (s.split === CPX_SPLIT.NONE && s.copies.length !== 1) return { refused: CPX_NOTES.mismatch() };
     if (s.split === CPX_SPLIT.ANY && s.copies.length < 2) return { refused: CPX_NOTES.mismatch() };
     if (s.split === CPX_SPLIT.LANE && (s.copies.length !== 2 || [...s.lanes].sort().join() !== "1,2")) return { refused: CPX_NOTES.mismatch() };

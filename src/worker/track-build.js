@@ -6,7 +6,6 @@
   turns each SIT box into a scene transform. Pure apart from the VFS reads; the result is
   plain data with typed arrays, listed by `transferablesOf` for postMessage.
 */
-import { CP4_LIMITS } from "../game/cp4-limits.js";
 import { TREE_FACE_INDICES } from "../game/drag-tree-face.js";
 import { msg } from "../game/strings.js";
 import { rumbleGrid } from "../game/race-setup.js";
@@ -747,10 +746,9 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
 
   // Ramps (MTM2_PHYSICS.md 14.19): wedges whose tops the height query knows.
   const ramps = [];
-  // The first CP4_LIMITS.ramps of the SIT's ramp section only (Community Patch 4 beta 0.53 hotfix 4, game/cp4-limits.js).
+  // Every ramp of the SIT's ramp section (more than CP4 holds only warns: game/cp4-limits.js).
   const rampBoxes = sit.boxes.filter((box) => box.type === RAMP_TYPE);
-  if (rampBoxes.length > CP4_LIMITS.ramps) console.info(`This track places ${rampBoxes.length} ramps; this build holds ${CP4_LIMITS.ramps}.`);
-  for (const box of rampBoxes.slice(0, CP4_LIMITS.ramps)) {
+  for (const box of rampBoxes) {
     if (!box.positionFt) continue;
     const name = box.modelName ? podPathTitle(box.modelName) : "";
     if (name && !(name in boundsOf)) {

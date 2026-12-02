@@ -105,6 +105,12 @@ or a copy in another archive is absent. `<level>` is the first token of the situ
 
 Over a limit, CP4 keeps the first N and logs a note the player does not see.
 
+**OpenMTM2 keeps none of these limits** (2026-12-01): they are limits of CP4's executable, not rules of the game.
+Every track, object, checkpoint, ramp, mover, tree, clump, surface box and `.CPX` slot is kept, and a track over
+CP4's counts plays with a warning on the race screen (`game/cp4-limits.js` `cp4LimitWarnings`, `withVegChecks`).
+The `.CPX` level name is not cut to 21 characters. The ones about drawing (lights lit at once, fog volumes drawn,
+looping sounds, HD texture edge) stay where the browser needs a budget of its own.
+
 ## 7. Content that changes a race
 
 ### 7.1 Tree trunks (`.VEG` collide = 1)
@@ -341,9 +347,10 @@ Where each rule lives: track loading `worker/catalog.js`, `worker/level-load.js`
 
 OpenMTM2's own choices, kept apart from CP4's:
 
-- The rules of the CP4 engine itself (the 64 surface boxes, the nearest-tree limits, the tide per tick, Summit Rumble
+- CP4's executable's limits are not kept (section 6): only a warning.
+- The rules of the CP4 engine itself (the tide per tick, Summit Rumble
   in ticks, the solid boxes on rumbles and drags, the computer trucks' drags) apply under the "CommPatch4" physics;
-  OpenMTM2's own physics keeps its own (every surface box of a converted city counts, every tree collides).
+  OpenMTM2's own physics keeps its own.
 - Original Physics is the Options choice "CP4 collisions: Classic boxes", not a Garage checkbox.
 - The ground boxes' faces (`.CL0`) are checked but never refuse a race (2026-11-26): ground boxes are an optional
   feature, and CP4's refusal kept existing tracks that ship without the file from being played. A `.CL0` that is

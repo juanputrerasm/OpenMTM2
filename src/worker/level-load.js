@@ -10,8 +10,8 @@
 */
 import { decodeActPalette } from "../vendor/openphotex/texture/act.js";
 import { isMtm2V6Situation, parseMtmLvl, parseMtmSit, parseTexList, parseTty } from "../vendor/openphotex/mtm/sit.js";
-import { checkpointRefusal, withCp4Limits, withCp4VegLimits } from "../game/cp4-limits.js";
-import { checkCpx, cpxPresence, CPX_MAX_LEVEL } from "../game/cpx-rules.js";
+import { cp4LimitWarnings, withVegChecks } from "../game/cp4-limits.js";
+import { checkCpx, cpxPresence } from "../game/cpx-rules.js";
 import { readCpx } from "../vendor/openphotex/mtm/cpx.js";
 import { podPathTitle } from "../vendor/openphotex/pod/paths.js";
 import { msg } from "../game/strings.js";
@@ -244,15 +244,15 @@ export async function loadLevel(vfs, sitPath, sitBytes = null, { waterfalls = tr
   const cells = v6?.worldCells ?? GRID, worldFt = v6?.worldFt ?? GRID * 32;
   // A negative place in the SIT is wrapped by the world's size, not 8192 ft (the specification's 8.4).
   if (v6 && worldFt !== GRID * 32) sit = parseMtmSit(sitBytes, title, { worldFt });
-  // What Community Patch 4 beta 0.53 hotfix 4 keeps of the SIT's lists (game/cp4-limits.js; CP4_EXE_ANALYSIS.md 17.1).
-  if (!cpr) sit = withCp4Limits(sit, (line) => console.info(line), { si3: v6Track });
+  // Lists longer than Community Patch 4's executable holds are all kept; the race screen warns (game/cp4-limits.js).
+  const limitWarnings = cpr ? [] : cp4LimitWarnings(sit, { si3: v6Track });
   // Community Patch 4 2.0.52.4's race rules (WORLD\<level>.CPX, game/cpx-rules.js), on a `.SI2` or `.SI3` only, from the
-  // level's own archive. Without them a track holds at most 100 checkpoints (CP4_ENGINE_UPDATES.md 6).
+  // level's own archive.
   let raceRules = null;
   if (!cpr) {
     const levelName = stemOf(lvlTitle).split(".")[0].toUpperCase();
     const classicSit = /\.SIT$/i.test(title);
-    const cpxBytes = classicSit || levelName.length > CPX_MAX_LEVEL ? null : await readSidecar(vfs, [`WORLD\\${levelName}.CPX`], lvlHit);
+    const cpxBytes = classicSit ? null : await readSidecar(vfs, [`WORLD\\${levelName}.CPX`], lvlHit);
     const presence = classicSit ? { cpx: null, notes: [] } : cpxPresence(txv?.raceRules ?? null, cpxBytes, levelName, readCpx);
     if (presence.refused) throw new RaceRefusal(presence.refused);
     if (presence.cpx) {
@@ -260,9 +260,6 @@ export async function loadLevel(vfs, sitPath, sitBytes = null, { waterfalls = tr
       const checked = checkCpx(presence.cpx, { checkpoints, trackType: sit.trackTypeCode, worldFt });
       if (checked.refused) throw new RaceRefusal(checked.refused);
       raceRules = { ...checked.rules, notes: [...presence.notes, ...checked.notes] };
-    } else {
-      const tooMany = checkpointRefusal(sit);
-      if (tooMany) throw new RaceRefusal(`${title}: ${tooMany}`);
     }
   }
   // Beta 0.53's waterfalls, beside them (docs/CP4_EXE_ANALYSIS.md 12.1).
@@ -277,7 +274,7 @@ export async function loadLevel(vfs, sitPath, sitBytes = null, { waterfalls = tr
    * faces. Track tools should still write it.
    */
   let cl0 = cl0Read;
-  const notices = [];
+  const notices = [...limitWarnings];
   const cl0Name = `${stem}.CL0`;
   if (!cpr && cl0) {
     let bad = null;
@@ -420,7 +417,7 @@ export async function loadLevel(vfs, sitPath, sitBytes = null, { waterfalls = tr
     vegetation: vegBytes && isMtm2Veg(vegBytes) ? safely(() => {
       const veg = parseMtm2Veg(vegBytes);
       if (v6) checkMtm2VegBounds(veg, cells);
-      return withCp4VegLimits(veg, (line) => console.info(line));
+      return withVegChecks(veg, (notice) => notices.push(notice));
     }, "vegetation") : null,
     /** Community Patch 4 beta 0.53's waterfalls as the engine's parser reads them (`{ size, status, falls, ... }`), or null. */
     falls,

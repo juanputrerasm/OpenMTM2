@@ -286,15 +286,12 @@ export function readAhead(items, read, width = 32) {
   });
 }
 
-/** The most MTM2 tracks Community Patch 4 2.0.52.4 lists (CP4_ENGINE_UPDATES.md 6). */
-export const MAX_MTM2_TRACKS = 2048;
-
 export async function buildCatalog(vfs) {
   const problems = [];
   const tracks = [];
   // Community Patch 4 2.0.52.4 (docs/CP4_ENGINE_UPDATES.md 1): one pass over the archives in POD.INI's order, each
   // archive's `.SIT`, `.SI2` and `.SI3` as they come, and no merging by stem: `FOO.SIT`, `FOO.SI2` and `FOO.SI3` are
-  // three tracks, each known by its file name with the extension. At most 2,048 tracks.
+  // three tracks, each known by its file name with the extension. Every track is listed (CP4's executable lists 2,048).
   const order = (hit) => (vfs.allMounts ?? vfs.mounts).indexOf(hit.mount);
   const picked = vfs.list([".SIT", ".SI2", ".SI3"])
     .map((hit, index) => ({ hit, index })).sort((a, b) => order(a.hit) - order(b.hit) || a.index - b.index).map(({ hit }) => hit);
@@ -349,11 +346,6 @@ export async function buildCatalog(vfs) {
     } catch (err) {
       problems.push(`${path}: ${err.message}`);
     }
-  }
-  // Community Patch 4 lists at most 2,048 tracks across all archives (CP4_ENGINE_UPDATES.md 6): the first ones kept.
-  if (tracks.length > MAX_MTM2_TRACKS) {
-    problems.push(`${tracks.length - MAX_MTM2_TRACKS} tracks past the first ${MAX_MTM2_TRACKS} are not listed`);
-    tracks.length = MAX_MTM2_TRACKS;
   }
   // The other games' lists are made at once, and kept in this order.
   const [cpr, evo, tv] = await Promise.all([cprTracks(vfs, problems), evoTracks(vfs, problems), tvLevels(vfs, problems)]);

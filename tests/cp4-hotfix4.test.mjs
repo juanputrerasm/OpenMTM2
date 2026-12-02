@@ -53,9 +53,9 @@ test("track lights: allWx read (13th field), the first 128 kept, the glow facing
   assert.match(lights, /items\.filter\(\(item\) => item\.l\.rad >= 1\)/);
 });
 
-import { CP4_LIMITS, withCp4Limits } from "../src/game/cp4-limits.js";
+import { CP4_LIMITS, cp4LimitWarnings } from "../src/game/cp4-limits.js";
 
-test("hotfix 4's limits: the first 10 placed trucks, 5 backdrops, the primary and 4 extended courses of 249 segments, 100 ramps, 10 + 40 ambient sounds", () => {
+test("hotfix 4's limits warn only (10 placed trucks, 5 backdrops, 5 courses of 249 segments, 100 ramps); 10 + 40 ambient sounds", () => {
   const { trucks, ramps, backdrops, courses, segments } = CP4_LIMITS;
   assert.deepEqual({ trucks, ramps, backdrops, courses, segments }, { trucks: 10, ramps: 100, backdrops: 5, courses: 5, segments: 249 });
   const course = (n) => ({ segments: Array.from({ length: n }, (_, i) => ({ i })) });
@@ -65,27 +65,13 @@ test("hotfix 4's limits: the first 10 placed trucks, 5 backdrops, the primary an
     primaryCourse: course(300),
     extendedCourses: [course(10), course(20), course(30), course(40), course(50), course(60)],
   };
-  const log = [];
-  const kept = withCp4Limits(sit, (line) => log.push(line));
-  assert.equal(kept.trucks.length, 11);
-  assert.ok(kept.trucks[0].playerSlot);
-  assert.equal(kept.trucks.at(-1).name, "T9");
-  assert.deepEqual(kept.backdropModelNames, ["A", "B", "C", "D", "E"]);
-  assert.equal(kept.primaryCourse.segments.length, 249);
-  assert.deepEqual(kept.extendedCourses.map((c) => c.segments.length), [10, 20, 30, 40]);
-  assert.deepEqual(log, [
-    "This track places 12 trucks; this build holds 10.",
-    "This track lists 7 backdrop models; this build holds 5.",
-    "This track defines 7 AI courses; this build holds 5.",
-    "An AI course on this track has more than 249 segments; the rest were dropped.",
-  ]);
-  assert.equal(sit.trucks.length, 13, "the input is not changed");
+  const warned = cp4LimitWarnings(sit).map((w) => [w.args[0], w.args[1].tag, w.args[2]]);
+  assert.deepEqual(warned, [[12, "placed trucks", 10], [7, "backdrop models", 5], [7, "AI courses", 5], [300, "segments on an AI course", 249]]);
+  assert.equal(sit.trucks.length, 13, "nothing dropped");
+  assert.equal(sit.primaryCourse.segments.length, 300);
   const small = { trucks: [{ playerSlot: true }], backdropModelNames: ["A"], primaryCourse: course(5), extendedCourses: [] };
-  const none = [];
-  withCp4Limits(small, (line) => none.push(line));
-  assert.deepEqual(none, []);
-  assert.match(source("worker/track-build.js"), /for \(const box of rampBoxes\.slice\(0, CP4_LIMITS\.ramps\)\) \{/);
-  assert.match(source("worker/level-load.js"), /if \(!cpr\) sit = withCp4Limits\(sit, \(line\) => console\.info\(line\), \{ si3: v6Track \}\);/);
+  assert.deepEqual(cp4LimitWarnings(small), []);
+  assert.match(source("worker/track-build.js"), /for \(const box of rampBoxes\) \{/);
   const audio = source("audio/world-audio.js");
   assert.match(audio, /export const AMBIENT_LOOPS_MAX = 10;/);
   assert.match(audio, /export const AMBIENT_SHOTS_MAX = 40;/);

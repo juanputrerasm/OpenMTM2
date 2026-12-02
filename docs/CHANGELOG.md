@@ -12,8 +12,8 @@ kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
 
 - **Community Patch 4 2.0.52.4** (docs/CP4_ENGINE_UPDATES.md, from its developer's notes of 2026-11-24; he provided
   no source code):
-  - Tracks: one list in POD.INI's order with `.SIT`, `.SI2` and `.SI3` as they come and no merging by stem, at most
-    2,048; the `.TXV` read as the engine reads it (the last repeated key, 255-character lines, 64 KB, the UI keys
+  - Tracks: one list in POD.INI's order with `.SIT`, `.SI2` and `.SI3` as they come and no merging by stem, every
+    track listed; the `.TXV` read as the engine reads it (the last repeated key, 255-character lines, 64 KB, the UI keys
     `uiSmall`, `uiLarge`, `logo`); version 6 keys refused on a `.SIT`/`.SI2`, a negative `terrainHeightBase`, a
     version 6 level shared with a classic track and a `!waterHeight` out of range refused; `.RA2` to `.RA5`, `.CL1`,
     `.CL2` no longer read; a `.RA0` without `.RA1` refused; a missing `.CLR` or `.RA1` on a `.SI3` stops the race; a
@@ -22,9 +22,10 @@ kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
   - Sidecars from the level's own archive only (`.WTR`, `.VEG`, `.WFL`, `.CPX`; `.SRF` from its model's); one bad
     lake left out, not the file; a lake with a tile under the track's water left out; a 256-cell `.SI3`'s version 1
     lakes and falls also in the track's own height window.
-  - Limits: 4,608 objects (16,384 on a `.SI3`), 100 checkpoints, 100 top-crush cars and movers, the vegetation's 64
-    species, 32,768 trees and 2,097,152 clumps, 64 surface boxes under CP4 physics, HD art up to 2,048 px.
-  - Tree trunks as CP4 sizes them, only the nearest 24 a truck and 128 at once colliding under CP4 physics, unseen by
+  - No CP4 capacity limits: a track with more objects, checkpoints, top-crush cars, movers, ramps, trees or
+    ground cover than CP4 holds plays whole, with a warning on the race screen (silent update 2026-12-01; the first
+    build had kept CP4's first N). HD art up to 2,048 px.
+  - Tree trunks as CP4 sizes them, every one near a truck colliding under CP4 physics, unseen by
     the computer trucks; the twin-props rule (a doubled shell's higher-priority copy not drawn at Medium and High).
   - CP4 physics: the tide stepped per tick from the green flag, Summit Rumble counted in ticks, "Classic boxes" as
     CP4's Original Physics (the impulse cap and bottoming share off too), boxes without a model and scenery beside a
@@ -82,7 +83,13 @@ kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
   climbing more than about 14 degrees started the ray under the road and read as a drop. The truck steered away from
   it, left and right, before every climb (the wheels twitching on Carmageddon II's mountain). A sample found nothing:
   it is looked for again from as high as the steepest drivable face (`wallUp`) rises in one sample.
-- **Silent update (2026-12-01), CP4 beta 0.54 hotfix 2 physics** (OpenPhotex 1.7.6):
+- **Silent update (2026-12-01), CP4 beta 0.54 hotfix 2 physics and no CP4 capacity limits** (OpenPhotex 1.7.6):
+  - **No CP4 capacity limits** (game/cp4-limits.js, CP4_ENGINE_UPDATES.md 6): every track is listed (no 2,048 cap),
+    and a track with more objects, checkpoints, top-crush cars, movers, ramps, placed trucks, backdrops, AI courses or
+    segments, vegetation species, trees or ground cover than CP4's executable holds is played whole, with a warning
+    on the race screen. A `.CPX` with more than 100 slots or 8 copies, or a level name over 21 characters, is no
+    longer refused. Under the CP4 physics every surface box counts and every tree trunk near a truck collides (no 64,
+    24 or 128).
   - **CP4 drag grip** (docs/CP4_EXE_ANALYSIS.md 19, from beta 0.54 and its hotfix 2): under the CP4 physics a computer
     drag truck no longer grips 1.5 times harder offline on a `.SIT`/`.SI2` world, as CP4's new drag AI drives with the
     player's grip. Online and on a `.SI3` world it still does (CP4's classic drag AI). 

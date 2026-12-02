@@ -37,12 +37,9 @@ import { aiSpeedFactor } from "../game/ai-speed.js";
 import { LOADING_BAR } from "../game/loading-bar.js";
 import { CRASH_APART_S, CRASH_MIN_FT_S } from "../game/sound-model.js";
 import { forEachBoxPair } from "./box-pairs.js";
-import { CP4_LIMITS } from "../game/cp4-limits.js";
 import { APPLY_S, MIRROR_S, SEND_GAP_S, SEND_MIN_DV, STALE_S, T as CP4_TICK_S, createCp4Sync, feedHit, hitHistory, judgeHit } from "../net/cp4-sync.js";
 
 export const STEP = 1 / 60;
-/** CP4 2.0.52.4's tree collision: the nearest 24 trunks a truck, 128 at once (CP4_ENGINE_UPDATES.md 7.1). */
-export const CP4_TREES_PER_TRUCK = 24, CP4_TREES_AT_ONCE = 128;
 /** The presses that act once (a shift, Drive Mode, the helicopter): kept until a step takes them, and taken by one only. */
 export const ONE_SHOT_INPUTS = ["shiftUp", "shiftDown", "driveMode", "helicopter"];
 
@@ -439,8 +436,9 @@ export function createSession(init) {
     if (w.matrix) { box.matrix.set(w.matrix); box.radius = Math.hypot(...box.half); }
     // A 4x4 Evolution tree (worker/evo-track-build.js): leaned when touched, not solid.
     if (w.tree) box.tree = w.tree;
-    // A Community Patch 4 tree trunk (worker/cp4-world.js `vegetationWalls`): under CP4's physics only the nearest ones
-    // collide, and computer trucks do not see it (CP4_ENGINE_UPDATES.md 7.1).
+    // A Community Patch 4 tree trunk (worker/cp4-world.js `vegetationWalls`): computer trucks do not see it
+    // (CP4_ENGINE_UPDATES.md 7.1). Every trunk near a truck collides (CP4's executable takes the nearest 24 a truck and
+    // 128 at once, a limit of that program OpenMTM2 does not keep).
     if (w.cp4Tree) box.cp4Tree = true;
     const reach = w.matrix ? Math.hypot(w.size[0], w.size[1], w.size[2]) * 0.5 : Math.hypot(w.size[0], w.size[2]) * 0.5;
     for (let cx = Math.floor((w.pos[0] - reach) / WALL_CELL_FT); cx <= Math.floor((w.pos[0] + reach) / WALL_CELL_FT); cx++) {
@@ -451,23 +449,6 @@ export function createSession(init) {
       }
     }
   }
-  /**
-   * CP4 2.0.52.4 collides only the nearest trees: 24 a truck and 128 at once (CP4_ENGINE_UPDATES.md 7.1). Keeps at most
-   * those of `t.nearBoxes`'s trunks, nearest first, given `taken` already used this tick; returns how many it kept.
-   */
-  function nearestTrees(t, taken) {
-    const trees = [], rest = [];
-    for (const box of t.nearBoxes) (box.cp4Tree ? trees : rest).push(box);
-    if (!trees.length) return 0;
-    const [x, z] = [t.state.pos[0], t.state.pos[2]];
-    const d = (b) => wrapDelta(b.pos[0] - x) ** 2 + wrapDelta(b.pos[2] - z) ** 2;
-    trees.sort((a, b) => d(a) - d(b));
-    const kept = trees.slice(0, Math.max(0, Math.min(CP4_TREES_PER_TRUCK, CP4_TREES_AT_ONCE - taken)));
-    t.nearBoxes.length = 0;
-    t.nearBoxes.push(...rest, ...kept);
-    return kept.length;
-  }
-
   /** The walls a truck of radius `r` at (x, z) may touch, each once, onto `out`. */
   function wallsAround(x, z, r, out) {
     // A position that is not a number, or is far off the world, has no walls (and must not be walked cell by cell).
@@ -643,10 +624,9 @@ export function createSession(init) {
     to move.
   */
   for (const box of levelBoxes) box.inert = box.mass === 0 && !box.dynamic && !movingBoxes.has(box) && box.pathRoot === undefined;
-  // Under CP4's physics only the first 64 surface boxes count, as the game takes them (CP4_ENGINE_UPDATES.md 5); under
-  // OpenMTM2's own physics every one does (converted cities carry hundreds).
-  const surfaceLimit = cp4Model ? CP4_LIMITS.surfaceBoxes : Infinity;
-  if (surfaceBoxes.length) for (const g of new Set([ground, extensionGround])) C4.withSurfaceMeshes(g, surfaceBoxes, { limit: surfaceLimit });
+  // Every surface box counts (CP4's executable takes the first 64, CP4_ENGINE_UPDATES.md 5: a limit of that program,
+  // not kept here; converted cities carry hundreds).
+  if (surfaceBoxes.length) for (const g of new Set([ground, extensionGround])) C4.withSurfaceMeshes(g, surfaceBoxes, { limit: Infinity });
   // The meshes a computer racer drives on (game/mesh-ground.js): the static models that collide by their triangles.
   // Their boxes are no blocks to steer round; their walls and drops are read from the triangles.
   const triMeshes = cp4Triangles
@@ -1439,13 +1419,11 @@ export function createSession(init) {
       }
     }
     const grounds = [];
-    let treesTaken = 0;
     for (const [ti, t] of trucks.entries()) {
       t.nearBoxes.length = 0;
       if (t.state.heliTimer > 0) continue;
       if (ra0 && ra1) groundBoxes.around(t.state.pos[0], t.state.pos[2], t.nearBoxes);
       wallsAround(t.state.pos[0], t.state.pos[2], t.radius, t.nearBoxes);
-      if (cp4Model) treesTaken += nearestTrees(t, treesTaken);
       // Each test is made with the truck as the copy nearest the thing it is tested against (OpenPhotex world/wrap.ts):
       // what stands across the world's seam is met as what stands beside the truck is.
       const near = (thing, test) => S.withNearest(t.state, thing.pos[0], thing.pos[2], test, worldFt);

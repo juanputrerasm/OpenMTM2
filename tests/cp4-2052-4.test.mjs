@@ -5,50 +5,51 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CP4_LIMITS, checkpointRefusal, withCp4Limits, withCp4VegLimits } from "../src/game/cp4-limits.js";
+import { CP4_LIMITS, cp4LimitWarnings, withVegChecks } from "../src/game/cp4-limits.js";
 import { RaceRefusal, readSidecar, situationLevelStem } from "../src/worker/level-load.js";
 import { lakesOf, tileLowFt } from "../src/worker/track-build.js";
-import { MAX_MTM2_TRACKS } from "../src/worker/catalog.js";
+import { readFileSync } from "node:fs";
 
-test("2.0.52.4's limits", () => {
+test("CP4's limits only warn: every object, checkpoint, top-crush car and mover is kept", () => {
   assert.equal(CP4_LIMITS.objects, 4608);
   assert.equal(CP4_LIMITS.objectsSi3, 16384);
   assert.equal(CP4_LIMITS.checkpoints, 100);
-  assert.equal(CP4_LIMITS.topCrush, 100);
-  assert.equal(CP4_LIMITS.movers, 100);
-  assert.equal(CP4_LIMITS.surfaceBoxes, 64);
-  assert.equal(MAX_MTM2_TRACKS, 2048);
+  const boxes = [
+    ...Array.from({ length: 120 }, () => ({ type: 10, bvel: [1, 0, 0] })),
+    ...Array.from({ length: 101 }, () => ({ type: 6 })),
+    ...Array.from({ length: 4800 }, () => ({ type: 0 })),
+  ];
+  const sit = { boxes, topCrush: Array.from({ length: 150 }, () => ({})) };
+  const warnings = cp4LimitWarnings(sit);
+  assert.deepEqual(warnings.map((w) => [w.args[0], w.args[1].tag, w.args[2]]), [
+    [5021, "objects", 4608], [101, "checkpoints", 100], [150, "top-crush cars", 100], [120, "moving objects", 100],
+  ]);
+  assert.equal(sit.boxes.length, 5021, "nothing dropped");
+  assert.deepEqual(cp4LimitWarnings(sit, { si3: true }).map((w) => w.args[1].tag), ["checkpoints", "top-crush cars", "moving objects"], "a .SI3 holds 16,384 objects");
+  assert.deepEqual(cp4LimitWarnings({ boxes: [{ type: 6 }] }), []);
 });
 
-test("objects, top-crush cars and movers past the limit: the first N kept, later movers stand still", () => {
-  const boxes = Array.from({ length: 5000 }, (_, i) => ({ type: i < 120 ? 10 : 0, bvel: i < 120 ? [1, 0, 0] : null }));
-  const lines = [];
-  const sit = withCp4Limits({ boxes, topCrush: Array.from({ length: 150 }, () => ({})) }, (l) => lines.push(l));
-  assert.equal(sit.boxes.length, 4608);
-  assert.equal(sit.topCrush.length, 100);
-  assert.equal(sit.boxes.filter((b) => b.bvel).length, 100);
-  assert.equal(sit.boxes[119].type, 10, "the box keeps its place");
-  assert.equal(withCp4Limits({ boxes }, () => {}, { si3: true }).boxes.length, 5000, "a .SI3 holds 16,384");
-  assert.ok(lines.length >= 3);
+test("every track is listed, no tree or surface-box cap, no checkpoint refusal", () => {
+  const src = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
+  assert.doesNotMatch(src("worker/catalog.js"), /MAX_MTM2_TRACKS|tracks\.length = /);
+  assert.doesNotMatch(src("worker/sim-worker.js"), /CP4_TREES|nearestTrees|CP4_LIMITS/);
+  assert.doesNotMatch(src("worker/level-load.js"), /checkpointRefusal|CPX_MAX_LEVEL/);
+  assert.doesNotMatch(src("game/cpx-rules.js"), /CPX_MAX_SLOTS|CPX_MAX_COPIES/);
 });
 
-test("more than 100 checkpoints refuses the track", () => {
-  const cps = (n) => ({ boxes: Array.from({ length: n }, () => ({ type: 6 })) });
-  assert.equal(checkpointRefusal(cps(100)), null);
-  assert.match(checkpointRefusal(cps(101)), /101 checkpoints/);
-});
-
-test("vegetation: 64 species, 32,768 trees, a tile of over 1,024 clumps or out of order dropped whole", () => {
+test("vegetation: every species, tree and clump kept with a warning; broken tile entries dropped", () => {
   const n = 40000;
   const veg = {
     species: Array.from({ length: 70 }, () => ({})),
     trees: { count: n, position: new Int32Array(3 * n), species: new Uint16Array(n), heading: new Uint16Array(n), scale: new Uint16Array(n), tint: new Uint8Array(n), tier: new Uint8Array(n) },
     clumps: { count: 3000, tiles: [{ tx: 1, tz: 0, first: 0, count: 10 }, { tx: 0, tz: 0, first: 10, count: 10 }, { tx: 2, tz: 0, first: 20, count: 1100 }, { tx: 3, tz: 0, first: 1120, count: 5 }] },
   };
-  const out = withCp4VegLimits(veg);
-  assert.equal(out.species.length, 64);
-  assert.equal(out.trees.count, 32768);
-  assert.deepEqual(out.clumps.tiles.map((t) => t.tx), [1, 3]);
+  const warned = [];
+  const out = withVegChecks(veg, (w) => warned.push(w.args[1].tag));
+  assert.equal(out.species.length, 70);
+  assert.equal(out.trees.count, n);
+  assert.deepEqual(out.clumps.tiles.map((t) => t.tx), [1, 2, 3], "only the out-of-order entry is dropped");
+  assert.deepEqual(warned, ["vegetation species", "trees", "ground-cover clumps on one tile"]);
 });
 
 test("a .WTR body with a tile under the track's water, or out of the height window, is left out", () => {
@@ -95,14 +96,12 @@ test("twin props: a doubled shell of higher priority is not drawn; a different o
   assert.deepEqual([...twinPropsHidden([prop([0, 0, 0], 0), prop([0, 0, 0], 1, other)])], [], "another texture");
 });
 
-test("tree trunks: height clamped to 6 ft .. the model's, the 24 / 128 nearest", async () => {
+test("tree trunks: height clamped to 6 ft .. the model's (every trunk near a truck collides)", async () => {
   const { trunkOf } = await import("../src/game/vegetation.js");
   const model = { bounds: { min: [-10, 0, -10], max: [10, 40, 10] }, meshes: [{ positions: new Float32Array([-1, 0, -1, 1, 0, 1, 1, 2, -1, 9, 30, 9]) }] };
   assert.equal(trunkOf({ trunkDiameter: 0, trunkHeight: 0 }, model).heightFt, 12, "30 % of 40 ft");
   assert.equal(trunkOf({ trunkDiameter: 0, trunkHeight: 16 }, model).heightFt, 6, "an authored 1 ft is clamped to 6 ft");
   assert.equal(trunkOf({ trunkDiameter: 0, trunkHeight: 0 }, model).widthFt, 0.65 * 2, "65 % of the low vertices' spread");
-  const { CP4_TREES_PER_TRUCK, CP4_TREES_AT_ONCE } = await import("../src/worker/sim-worker.js");
-  assert.deepEqual([CP4_TREES_PER_TRUCK, CP4_TREES_AT_ONCE], [24, 128]);
 });
 
 test("series scoring: the classic table to 16 places, championship 8 and 16; a series preset read and written", async () => {

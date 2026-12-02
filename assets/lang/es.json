@@ -7790,5 +7790,61 @@
  {
   "tag": "Hot laps alone on a circuit or a rally against the ghost of your best lap. Each checkpoint shows the gap to the ghost; a faster lap becomes the new ghost. End the session from the pause menu: your best lap goes to the Hall of Fame.",
   "text": "Vueltas rápidas en solitario en un circuito o un rally contra el fantasma de tu mejor vuelta. Cada punto de control muestra la diferencia con el fantasma; una vuelta más rápida pasa a ser el nuevo fantasma. Termina la sesión desde el menú de pausa: tu mejor vuelta va al Salón de la Fama."
+ },
+ {
+  "tag": "This track has <<1>> <<2>>, more than Community Patch 4 holds (<<3>>). It plays here as made.",
+  "text": "Esta pista tiene <<1>> <<2>>, más de lo que admite Community Patch 4 (<<3>>). Aquí se juega tal como está."
+ },
+ {
+  "tag": "objects",
+  "text": "objetos"
+ },
+ {
+  "tag": "checkpoints",
+  "text": "puntos de control"
+ },
+ {
+  "tag": "top-crush cars",
+  "text": "autos para aplastar"
+ },
+ {
+  "tag": "moving objects",
+  "text": "objetos en movimiento"
+ },
+ {
+  "tag": "ramps",
+  "text": "rampas"
+ },
+ {
+  "tag": "placed trucks",
+  "text": "camiones colocados"
+ },
+ {
+  "tag": "backdrop models",
+  "text": "modelos de fondo"
+ },
+ {
+  "tag": "AI courses",
+  "text": "recorridos de la IA"
+ },
+ {
+  "tag": "segments on an AI course",
+  "text": "segmentos en un recorrido de la IA"
+ },
+ {
+  "tag": "vegetation species",
+  "text": "especies de vegetación"
+ },
+ {
+  "tag": "trees",
+  "text": "árboles"
+ },
+ {
+  "tag": "ground-cover clumps",
+  "text": "matas de cobertura"
+ },
+ {
+  "tag": "ground-cover clumps on one tile",
+  "text": "matas de cobertura en una baldosa"
  }
 ]

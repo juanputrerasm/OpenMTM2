@@ -1,9 +1,11 @@
 /*
-  The limits Community Patch 4 beta 0.53 hotfix 4 keeps on a track's lists (docs/CP4_EXE_ANALYSIS.md 17.1): where older
-  builds overran a table, it keeps the first N in the file's order, drops the rest and logs a line. OpenMTM2 keeps the
-  same first N, so a track behaves as in the fixed game; each drop is logged to the console with the engine's wording.
+  What Community Patch 4's executable can hold on a track's lists (docs/CP4_EXE_ANALYSIS.md 17.1, CP4_ENGINE_UPDATES.md
+  6). These are limits of that program, not rules of the game: OpenMTM2 keeps every object, checkpoint, tree and
+  course a track has, and only warns that the track holds more than CP4 does, so it may not play the same there.
   Pure: the tests use it.
 */
+
+import { msg } from "./strings.js";
 
 export const CP4_LIMITS = Object.freeze({
   /** Trucks the SIT's vehicle list places (besides the player's slot). */
@@ -16,11 +18,10 @@ export const CP4_LIMITS = Object.freeze({
   courses: 5,
   /** Segments a course keeps. */
   segments: 249,
-  // Community Patch 4 2.0.52.4 (docs/CP4_ENGINE_UPDATES.md 6):
   /** Placed objects of a `.SIT`/`.SI2`, and of a `.SI3`. */
   objects: 4608,
   objectsSi3: 16384,
-  /** Checkpoint slots on every track type; more refuses the track. */
+  /** Checkpoint slots on every track type. */
   checkpoints: 100,
   /** Top-crush cars. */
   topCrush: 100,
@@ -35,101 +36,69 @@ export const CP4_LIMITS = Object.freeze({
   vegClumpsPerTile: 1024,
 });
 
-/**
- * The SIT as hotfix 4 keeps it: the first CP4_LIMITS.trucks of the vehicle list (the player's slot kept), the first
- * CP4_LIMITS.backdrops backdrop models, the primary course and the first four extended ones, each cut to
- * CP4_LIMITS.segments segments. Ramps are capped where they are listed (worker/track-build.js), since a ramp keeps its
- * SIT index. `log(line)` gets the engine's message for each drop. Returns a new object; the input is not changed.
- */
-export function withCp4Limits(sit, log = () => {}, { si3 = false } = {}) {
-  if (!sit) return sit;
-  const out = { ...sit };
-  // 2.0.52.4's object cap: the first N placed objects (checkpoints, ramps and movers are boxes too).
-  const objects = si3 ? CP4_LIMITS.objectsSi3 : CP4_LIMITS.objects;
-  if ((sit.boxes?.length ?? 0) > objects) {
-    log(`This track places ${sit.boxes.length} objects; this build holds ${objects}.`);
-    out.boxes = sit.boxes.slice(0, objects);
-  }
-  if ((sit.topCrush?.length ?? 0) > CP4_LIMITS.topCrush) {
-    log(`This track places ${sit.topCrush.length} top-crush cars; this build holds ${CP4_LIMITS.topCrush}.`);
-    out.topCrush = sit.topCrush.slice(0, CP4_LIMITS.topCrush);
-  }
-  // Movers past the first 100 stand still: their places in the box list are kept.
-  let movers = 0;
-  if (out.boxes?.some((b) => (b.type === 10 || b.type === 13) && b.bvel)) {
-    out.boxes = out.boxes.map((b) => {
-      if ((b.type !== 10 && b.type !== 13) || !b.bvel) return b;
-      return ++movers > CP4_LIMITS.movers ? { ...b, bvel: null } : b;
-    });
-    if (movers > CP4_LIMITS.movers) log(`This track has ${movers} moving objects; this build moves ${CP4_LIMITS.movers}.`);
-  }
-  const placed = (sit.trucks ?? []).filter((t) => !t.playerSlot);
-  if (placed.length > CP4_LIMITS.trucks) {
-    log(`This track places ${placed.length} trucks; this build holds ${CP4_LIMITS.trucks}.`);
-    const kept = new Set(placed.slice(0, CP4_LIMITS.trucks));
-    out.trucks = sit.trucks.filter((t) => t.playerSlot || kept.has(t));
-  }
-  if ((sit.backdropModelNames?.length ?? 0) > CP4_LIMITS.backdrops) {
-    log(`This track lists ${sit.backdropModelNames.length} backdrop models; this build holds ${CP4_LIMITS.backdrops}.`);
-    out.backdropModelNames = sit.backdropModelNames.slice(0, CP4_LIMITS.backdrops);
-  }
-  const extended = sit.extendedCourses ?? [];
-  if (extended.length > CP4_LIMITS.courses - 1) {
-    log(`This track defines ${extended.length + 1} AI courses; this build holds ${CP4_LIMITS.courses}.`);
-  }
-  let cut = false;
-  const trim = (course) => {
-    if (!course?.segments || course.segments.length <= CP4_LIMITS.segments) return course;
-    cut = true;
-    return { ...course, segments: course.segments.slice(0, CP4_LIMITS.segments) };
+/** One warning: the track has `count` of `what`, CP4 holds `limit`. A notice as the race screen shows it. */
+export function overLimit(count, what, limit) {
+  return {
+    text: msg("This track has <<1>> <<2>>, more than Community Patch 4 holds (<<3>>). It plays here as made."),
+    args: [count, { tag: what }, limit],
   };
-  out.primaryCourse = trim(sit.primaryCourse);
-  out.extendedCourses = extended.slice(0, CP4_LIMITS.courses - 1).map(trim);
-  if (cut) log(`An AI course on this track has more than ${CP4_LIMITS.segments} segments; the rest were dropped.`);
+}
+
+/**
+ * The warnings for a SIT whose lists pass what CP4 holds (`si3`: a version 6 track's larger object count). Nothing is
+ * dropped. Returns notices ({ text, args }).
+ */
+export function cp4LimitWarnings(sit, { si3 = false } = {}) {
+  const out = [];
+  if (!sit) return out;
+  const L = CP4_LIMITS;
+  const boxes = sit.boxes ?? [];
+  const objects = si3 ? L.objectsSi3 : L.objects;
+  if (boxes.length > objects) out.push(overLimit(boxes.length, msg("objects"), objects));
+  const checkpoints = boxes.filter((b) => b.type === 6).length;
+  if (checkpoints > L.checkpoints) out.push(overLimit(checkpoints, msg("checkpoints"), L.checkpoints));
+  if ((sit.topCrush?.length ?? 0) > L.topCrush) out.push(overLimit(sit.topCrush.length, msg("top-crush cars"), L.topCrush));
+  const movers = boxes.filter((b) => (b.type === 10 || b.type === 13) && b.bvel).length;
+  if (movers > L.movers) out.push(overLimit(movers, msg("moving objects"), L.movers));
+  const ramps = boxes.filter((b) => b.type === 99).length;
+  if (ramps > L.ramps) out.push(overLimit(ramps, msg("ramps"), L.ramps));
+  const placed = (sit.trucks ?? []).filter((t) => !t.playerSlot).length;
+  if (placed > L.trucks) out.push(overLimit(placed, msg("placed trucks"), L.trucks));
+  if ((sit.backdropModelNames?.length ?? 0) > L.backdrops) out.push(overLimit(sit.backdropModelNames.length, msg("backdrop models"), L.backdrops));
+  const courses = [sit.primaryCourse, ...(sit.extendedCourses ?? [])].filter(Boolean);
+  if (courses.length > L.courses) out.push(overLimit(courses.length, msg("AI courses"), L.courses));
+  const longest = Math.max(0, ...courses.map((c) => c.segments?.length ?? 0));
+  if (longest > L.segments) out.push(overLimit(longest, msg("segments on an AI course"), L.segments));
   return out;
 }
 
 /**
- * A track's checkpoint slots (box type 6) checked against 2.0.52.4's 100 (CP4_ENGINE_UPDATES.md 6): the refusal's note,
- * or null. With a `.CPX` the slots are its own (copies share a slot), counted by the rules check instead.
+ * A `.VEG` (OpenPhotex `parseMtm2Veg`) checked against what CP4 holds: every species, tree and clump is kept, and
+ * `warn(notice)` is called for each count past CP4's. A ground-cover tile entry that is out of (tz, tx) order, repeated,
+ * overlapping the one before or past the file's clumps is broken data and is still dropped. Returns a new object.
  */
-export function checkpointRefusal(sit) {
-  const n = (sit?.boxes ?? []).filter((b) => b.type === 6).length;
-  return n > CP4_LIMITS.checkpoints ? `this track has ${n} checkpoints; the most a track may have is ${CP4_LIMITS.checkpoints}` : null;
-}
-
-/**
- * A `.VEG` (OpenPhotex `parseMtm2Veg`) as 2.0.52.4 keeps it (CP4_ENGINE_UPDATES.md 6): the first 64 species, the first
- * 32,768 trees and 2,097,152 clumps; a tile entry of more than 1,024 clumps, or one out of (tz, tx) order, repeated or
- * overlapping the one before, is dropped whole. Returns a new object.
- */
-export function withCp4VegLimits(veg, log = () => {}) {
+export function withVegChecks(veg, warn = () => {}) {
   if (!veg) return veg;
   const L = CP4_LIMITS;
   const out = { ...veg };
-  if (veg.species.length > L.vegSpecies) {
-    log(`This track's vegetation has ${veg.species.length} species; this build holds ${L.vegSpecies}.`);
-    out.species = veg.species.slice(0, L.vegSpecies);
-  }
-  const t = veg.trees;
-  if (t.count > L.vegTrees) {
-    log(`This track has ${t.count} trees; this build holds ${L.vegTrees}.`);
-    const n = L.vegTrees;
-    out.trees = { count: n, position: t.position.subarray(0, 3 * n), species: t.species.subarray(0, n), heading: t.heading.subarray(0, n), scale: t.scale.subarray(0, n), tint: t.tint.subarray(0, n), tier: t.tier.subarray(0, n) };
-  }
+  if (veg.species.length > L.vegSpecies) warn(overLimit(veg.species.length, msg("vegetation species"), L.vegSpecies));
+  if (veg.trees.count > L.vegTrees) warn(overLimit(veg.trees.count, msg("trees"), L.vegTrees));
   const c = veg.clumps;
+  if (c.count > L.vegClumps) warn(overLimit(c.count, msg("ground-cover clumps"), L.vegClumps));
   if (c.tiles?.length) {
     const tiles = [];
-    let last = -1, end = 0, total = 0, dropped = 0;
+    let last = -1, end = 0, dropped = 0, crowded = 0;
     for (const tile of c.tiles) {
       const key = tile.tz * 65536 + tile.tx;
-      const ok = key > last && tile.first >= end && tile.count <= L.vegClumpsPerTile && tile.first + tile.count <= c.count && total + tile.count <= L.vegClumps;
+      const ok = key > last && tile.first >= end && tile.first + tile.count <= c.count;
       if (!ok) { dropped++; continue; }
+      if (tile.count > L.vegClumpsPerTile) crowded = Math.max(crowded, tile.count);
       tiles.push(tile);
-      last = key; end = tile.first + tile.count; total += tile.count;
+      last = key; end = tile.first + tile.count;
     }
+    if (crowded) warn(overLimit(crowded, msg("ground-cover clumps on one tile"), L.vegClumpsPerTile));
     if (dropped) {
-      log(`${dropped} ground-cover tiles were dropped (out of order, over ${L.vegClumpsPerTile} clumps, or past ${L.vegClumps} in all).`);
+      console.info(`${dropped} ground-cover tiles were dropped (out of order, overlapping, or past the file's clumps).`);
       out.clumps = { ...c, tiles };
     }
   }
