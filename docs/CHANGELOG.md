@@ -90,7 +90,8 @@ kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
     round a loop-the-loop built of them. Terrain, classic boxes and models without a `.SRF` are unchanged. Under the
     OpenMTM2 physics too (OpenMTM2's rule): on a CP4 track as before, and now on any other track its surface models
     collide by their triangles unless CP4 collisions is Classic boxes, so the loop holds the truck; its other props
-    keep the game's boxes.
+    keep the game's boxes. A tire on a loop's wall or roof leaves no track: the track, laid on the floor under the
+    hub, had hung from the roof down to the deck in dark streaks (game/tire-effects.js `trackContact`).
   - **Chase cameras and surface models**: the line from just over the watched truck to the camera stops 1.5 ft short of
     a surface model on any track (they had sunk into converted tracks' roads and walls), and over a surface model with
     the truck tipped past the vertical the view swings into the truck's own frame, so it follows it round a loop. In

@@ -139,6 +139,13 @@ export const TRACK_BREAK_FT = 10;
 export const TRACK_LEDGE_FT = 2;
 /** Whether the points of a piece's edge (`[x, height, z, ...]` each) all lie within `TRACK_LEDGE_FT` of `floorFt`, the ground under the tire. */
 export const trackLevel = (edge, floorFt) => edge.every((point) => Math.abs(point[1] - floorFt) <= TRACK_LEDGE_FT);
+/**
+ * Whether a tire touches the floor found under its hub (`floorFt`, the surface straight under it): its tread, `radiusFt`
+ * under the hub, lies within its radius of it. A track is a ribbon laid on the floor under the tire, so it is laid only
+ * then. A tire on a steep face, a wall or the roof of a loop (a surface model, docs/CP4_EXE_ANALYSIS.md 21.2) touches
+ * no floor under its hub: laid there, the ribbon hung from the face down to the deck or the ground under it.
+ */
+export const trackContact = (hubY, radiusFt, floorFt) => Math.abs(hubY - radiusFt - floorFt) <= radiusFt;
 
 /**
  * How much of a piece of track is shown when `behind` pieces have been laid since it (0 for the newest): all of it,

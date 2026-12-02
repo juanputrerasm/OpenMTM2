@@ -16,7 +16,7 @@
 import * as THREE from "three";
 import {
   CONTACT_GAP_S, DUST_RANGE_FT, DUST_TICK_S, TRACK_RANGE_FT, SMOKE_AFTER_S, SMOKE_EVERY_S, PUFF_FRAMES, PUFF_POOL, SPARK_POOL, TRACK_BREAK_FT, CLASSIC_TRACK_POOL, TRACK_STEP_FT, TRACK_WIDTH_FT,
-  SPARK_BURST_GAP_S, TIRE_SPARK_SHARE, manySparksForHit, sparkRules, CLASSIC_DUST, RICH_DUST, GREY_DUST_TONE, SPARK_HIT_SPEED, SPARK_MIN_SPEED, CLASSIC_SPARK_MIN_SPEED, TRACK_LIFE_S, TRACK_FADE_S, dustPuffs, dustShare, slidingDust, PACK_FT, packDust, greyDustOn, keepsTread, puffFrame, puffLife, puffSize, puffsForHit, raisesDust, scrapeSparks, sparksForHit,
+  SPARK_BURST_GAP_S, TIRE_SPARK_SHARE, trackContact, manySparksForHit, sparkRules, CLASSIC_DUST, RICH_DUST, GREY_DUST_TONE, SPARK_HIT_SPEED, SPARK_MIN_SPEED, CLASSIC_SPARK_MIN_SPEED, TRACK_LIFE_S, TRACK_FADE_S, dustPuffs, dustShare, slidingDust, PACK_FT, packDust, greyDustOn, keepsTread, puffFrame, puffLife, puffSize, puffsForHit, raisesDust, scrapeSparks, sparksForHit,
 } from "../game/tire-effects.js";
 import { iceHullContacts, standOnFt } from "../game/ice.js";
 import { waterLevelAt } from "../game/lakes.js";
@@ -664,7 +664,9 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
       const sliding = slideAmount({ tire: t.tires?.[k] ?? null, radiusFt: t.radius ?? 2.75, forwardFtS, sidewaysFtS });
       // Every tire leaves its own track. A tire that slides digs deeper into soft ground, and leaves rubber on hard.
       // On dry soft ground only the types with the game's track flag keep one (Dirt, Mud, Grass, Gravel, Snow; not Sand).
-      const kind = flags.tracks && near && !(stood === "dust" && !keepsTread(type)) ? trackKind(stood, sliding) : null;
+      // Only a tire on the floor under its hub: not one on a loop's wall or roof (`trackContact`).
+      const touching = trackContact(hub[1], t.radius ?? 2.75, bare(hub[0], hub[2], hub[1]));
+      const kind = flags.tracks && near && touching && !(stood === "dust" && !keepsTread(type)) ? trackKind(stood, sliding) : null;
       if (kind === null) ruts.lift(state.ruts[k]);
       else {
         // Coming to a puddle, a rut runs out into the water.
@@ -882,7 +884,10 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
         const family = t.surface?.family ?? "cement", type = t.surface?.type ?? 0;
         const nearCamera = Math.hypot(t.pose.pos[0] - listener[0], t.pose.pos[2] - listener[2]) < TRACK_RANGE_FT;
         if (flags.tracks && nearCamera && keepsTread(type)) {
-          hubs.forEach((hub, k) => { if (onGround[k]) mark(i, k, hub[0], hub[2], hub[1], t.tread ?? 1); else state.last[k] = null; });
+          hubs.forEach((hub, k) => {
+            if (onGround[k] && trackContact(hub[1], t.radius ?? 2.75, ground(hub[0], hub[2]))) mark(i, k, hub[0], hub[2], hub[1], t.tread ?? 1);
+            else state.last[k] = null;
+          });
         } else state.last.fill(null);
         // Water drops: a wheel in water throws them (every tick, more with speed); a wheel meeting the water at speed throws a burst.
         const speed = Math.hypot(t.pose.speed ?? 0), yaw = t.pose.euler?.[2] ?? 0, forward = [Math.sin(yaw), Math.cos(yaw)];
