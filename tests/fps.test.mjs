@@ -82,3 +82,15 @@ test("uneven frames read at their true rate: the frame time is smoothed, not the
   assert.ok(Math.abs(tracker.fps - 50) < 2, `read ${tracker.fps}`);
   assert.ok(Math.abs(tracker.average - 50) < 0.5);
 });
+
+test("the FPS graph shows a 60 Hz display's frames as good, give or take a fraction of a millisecond", async () => {
+  const { barColor } = await import("../src/ui/fps-counter.js");
+  const good = barColor(16), okay = barColor(25), bad = barColor(40);
+  assert.equal(barColor(16.8), good);
+  assert.equal(barColor(17.5), good);
+  assert.equal(barColor(19), okay);
+  assert.equal(barColor(34), okay);
+  assert.equal(barColor(35), bad);
+  assert.notEqual(good, okay);
+  assert.notEqual(okay, bad);
+});

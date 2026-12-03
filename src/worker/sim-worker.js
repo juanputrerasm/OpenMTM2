@@ -2931,7 +2931,7 @@ export function createSession(init) {
       return { previous: t.previous, current: snapshot(t.state), sound: soundOf(t, ground), damage: damageOf(t), touch: takeTouch(t) };
     });
     return {
-      previous: poses[0].previous, current: poses[0].current, alpha: (target - time) / STEP, time, steps, boxes,
+      previous: poses[0].previous, current: poses[0].current, alpha: (target - time) / STEP, step: STEP, time, steps, boxes,
       poses, race: raceView(),
       // CP4's keyframed models are drawn on the clock they collide on, between its last two ticks as the trucks are
       // (CP4_EXE_ANALYSIS.md 20.3): seconds; null without any.

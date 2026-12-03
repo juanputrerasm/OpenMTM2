@@ -25,6 +25,7 @@ import { createLean, stepLean, touchLean } from "../../game/falling-trees.js";
 import { createTruckReflections } from "../../render/truck-reflection.js";
 import { createWaterMirror } from "../../render/water-mirror.js";
 import { dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
+import { drawAlpha } from "../../game/draw-time.js";
 import { WATERMARK } from "../../app/version.js";
 import { TREX } from "../../game/cheats.js";
 import { moveToEvent, runEvent } from "../../app/tournament.js";
@@ -2234,6 +2235,8 @@ async function mountRace(container, context, params, owned = []) {
   if (netChat && netChat !== soloChat) cleanups.push(() => netChat.dispose());
 
   let busy = false, latest = null, drawnAt = performance.now(), poolsWarmed = false;
+  /** How far past its answer's time a frame drew the race (s, game/draw-time.js): the keyframed models keep with it. */
+  let drawAheadS = 0;
   /**
    * Wheels damage's news for the player (game/extensions/loose-wheels.js): a wheel or an axle off, the pit crew at work,
    * the wheels back. Its hits dent the bodies (through the crash damage, so only with Crash damage on); the pit crew
@@ -2307,6 +2310,8 @@ async function mountRace(container, context, params, owned = []) {
   const loop = (_dt, now) => {
     // The frame rate limit is the host's (render/xr/xr-host.js): a frame that comes too soon never reaches this.
     const dt = Math.min(0.1, Math.max(0, (now - drawnAt) / 1000));
+    // The race is drawn as it was at the frame before (game/draw-time.js): where the last answer asked for was, or past it.
+    const drawMs = drawnAt;
     drawnAt = now;
     // The FPS counter follows the Options at once (Save in the pause menu's dialog).
     if (fpsCounter.visible !== !!context.settings.fpsCounter) fpsCounter.setVisible(!!context.settings.fpsCounter);
@@ -2350,6 +2355,7 @@ async function mountRace(container, context, params, owned = []) {
       stallWarned = false;
       sim.call("tick", { tMs: now, input: sampleInput(), net: netRace?.commands() })
         .then((r) => {
+          r.tMs = now;
           latest = r;
           if (timeAttack && r.race?.trucks?.[0]) timeAttackFrame(r);
           if (net?.penalties && r.race?.penalties) sendPenalties(r.race.penalties.totals);
@@ -2422,7 +2428,11 @@ async function mountRace(container, context, params, owned = []) {
     }
     if (replaying) return;
     if (latest) {
-      const shown = latest.poses.map((p, i) => seated(interpolatePose(p.previous, p.current, latest.alpha, worldFt), i));
+      // An answer that came late is carried on to the frame's time, so the trucks never stand still for a frame and then
+      // jump two (game/draw-time.js). Not while the simulation is held: then the race stands where it was.
+      const alpha = ready && !paused && !finishing ? drawAlpha(latest.alpha, latest.tMs, latest.step, drawMs) : latest.alpha;
+      drawAheadS = (alpha - latest.alpha) * (latest.step ?? 0);
+      const shown = latest.poses.map((p, i) => seated(interpolatePose(p.previous, p.current, alpha, worldFt), i));
       // The world is a torus (MONSTER_EXE_ANALYSIS.md "The wrapping world"): every truck is drawn, heard and labelled
       // at the copy nearest the one the camera is on, as the game draws each at the copy nearest the view.
       // The picture's own space runs on without a seam: the watched truck is drawn at the copy nearest where it was drawn
@@ -2638,7 +2648,7 @@ async function mountRace(container, context, params, owned = []) {
     if (sky) { placeSky(sky, camera); sky.visible = weatherScene.skyShown; }
     if (latest?.crush) world.userData.crush = latest.crush;
     // The keyframed models collide where they are drawn: on the session's race clock and CP4's spline (render/track-scene.js).
-    world.userData.keyframeClock = Number.isFinite(latest?.keyframeClock) ? latest.keyframeClock : undefined;
+    world.userData.keyframeClock = Number.isFinite(latest?.keyframeClock) ? latest.keyframeClock + drawAheadS : undefined;
     // After the sky is placed: the port's water shows it.
     // The wheels stir the water and the puddles (render/water-ripples.js).
     // How fast each wheel turns, as the simulation says: its tread beats the water white (game/water.js `wheelStir`).

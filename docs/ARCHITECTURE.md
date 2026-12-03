@@ -279,6 +279,23 @@ a second is let go, so a driver that never signals one costs the pacing and not 
 headset paces its own frames and is given every one. The FPS counter counts the frames drawn,
 so its rate and lows are the ones seen.
 
+A frame is timed by the refresh it is drawn for (the animation frame's timestamp, `frame-limit.js`
+`frameTime`), not by the moment its code starts to run: that moves a few milliseconds a frame
+with whatever ran just before it (the simulation's reply, input, a collection), while the
+pictures are still shown a whole refresh apart. The race is stepped to the frame's time, so
+timed by the moment it ran, its trucks moved by uneven amounts between evenly spaced pictures,
+a stutter plainest at 60 Hz. The timer's frames with V-sync off have no refresh and take the
+moment they run.
+
+A frame asks the simulation worker to step to its time and draws the answer in the next frame,
+so the race is drawn as it was a frame before. When the answer comes after the next frame has
+started (the worker or the page slow; on a 60 Hz screen about 12 frames a second, measured on a
+MacBook Air M5 with the developer tools open), that frame used to draw the answer before it
+again: the trucks stood still for a frame and then jumped two, and a turn showed it as the whole
+picture jerking while the frame rate read 60. So every frame draws the race at the time of the
+frame before (`src/game/draw-time.js`): an answer for that time as it came, an older one carried
+on along its last step, by one step at most. With the answers on time nothing changes.
+
 Nothing in a frame waits on the card either: every call that would (reading a picture back,
 asking whether a copy worked) is made once, or not waited for, so the main thread is never held
 by how far behind the card is.

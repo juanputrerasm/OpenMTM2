@@ -28,7 +28,7 @@ import { vrSettings } from "../../game/vr/settings.js";
 import { screenSampled } from "../../game/aa.js";
 import { createIdleStage } from "./idle-stage.js";
 import { createGpuPacer } from "../gpu-pacer.js";
-import { createFrameLimiter, limitIntervalMs } from "../frame-limit.js";
+import { createFrameLimiter, frameTime, limitIntervalMs } from "../frame-limit.js";
 import { createVrMenu } from "./vr-panel.js";
 import { installAtmosphere } from "../atmosphere.js";
 import { reportError } from "../../shared/error-report.js";
@@ -212,8 +212,8 @@ export function createXrHost(context) {
   */
   const limiter = createFrameLimiter();
   const limitMs = () => (loop && !xr.isPresenting ? limitIntervalMs(context.settings) : 0);
-  const frameOf = (frame) => {
-    const now = performance.now();
+  const frameOf = (frame, time) => {
+    const now = frameTime(time, last, performance.now());
     const paced = loop && !xr.isPresenting;
     if (paced && !limiter.take(now, limitMs())) return;
     if (paced && pacer.behind(now)) { limiter.reset(); return; }
@@ -243,11 +243,11 @@ export function createXrHost(context) {
   const spin = () => {
     timer = 0;
     if (!vsyncOff()) return;
-    frameOf(null);
+    frameOf(null, null);
     timer = setTimeout(spin, nextDelay());
   };
-  const tick = (_time, frame) => {
-    if (!vsyncOff()) frameOf(frame);
+  const tick = (time, frame) => {
+    if (!vsyncOff()) frameOf(frame, time);
     else if (!timer) timer = setTimeout(spin, nextDelay());
   };
   renderer.setAnimationLoop(tick);

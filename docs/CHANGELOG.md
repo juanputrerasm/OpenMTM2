@@ -133,6 +133,15 @@ kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
     rotation divided by the pitch, yaw and roll inertias (yaw no longer 1.5 times, roll no longer two thirds); a 0x2b for
     our own truck ignored; 0x0b's checkpoint and lap bounds; 0x17's start positions by truck index (entry 0 the truck
     in slot 1; reply_to_kmaster_online_rooms_6.md).
+- **Silent update (2026-12-02), smooth frames at 60 Hz:** a frame is timed by the display's refresh it is drawn for
+  (the animation frame's timestamp, render/frame-limit.js `frameTime`), not by the moment its code ran, which moved a
+  few milliseconds with whatever ran before it: the race, stepped to that time, moved the trucks by uneven amounts
+  between evenly spaced pictures, a small stutter plainest on a 60 Hz screen. The FPS graph takes a frame within 1 ms
+  of 60 or 30 FPS as under it, so a 60 Hz display's frames no longer read yellow.
+  A frame whose simulation answer came late (after the next frame had started) drew the answer before it again, so
+  the trucks stood still for a frame and then jumped two, seen in a turn as the picture jerking at a steady 60 FPS:
+  every frame now draws the race at the frame before's time, a late answer carried on along its last step, by one step
+  at most (game/draw-time.js).
 
 ## v0.7.4
 

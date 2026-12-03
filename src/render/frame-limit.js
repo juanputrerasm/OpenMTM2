@@ -21,6 +21,18 @@ export function limitIntervalMs(settings) {
   return 1000 / fps;
 }
 
+/**
+ * A frame's time (ms, performance.now()'s clock): the display's refresh the browser gives the frame (its animation
+ * frame's timestamp) when there is one, else `nowMs` (the timer's frames with V-sync off), never before `lastMs`.
+ * Not the moment the frame's code starts to run: that moves with whatever ran just before it (a simulation reply's
+ * handler, input, a collection), a few milliseconds a frame, while the frames are still shown a whole refresh apart.
+ * The race is stepped to this time, so its trucks then moved by uneven amounts between evenly spaced pictures: a
+ * small but steady stutter, plainest at 60 Hz, where a sim step is a refresh.
+ */
+export function frameTime(time, lastMs, nowMs) {
+  return Math.max(Number.isFinite(time) && time > 0 ? time : nowMs, lastMs);
+}
+
 export function createFrameLimiter() {
   let due = -Infinity;
   return {

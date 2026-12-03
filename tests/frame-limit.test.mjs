@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFrameLimiter, limitIntervalMs } from "../src/render/frame-limit.js";
+import { createFrameLimiter, frameTime, limitIntervalMs } from "../src/render/frame-limit.js";
 
 const drawnOver = (tickMs, intervalMs, seconds = 10) => {
   const limiter = createFrameLimiter();
@@ -31,4 +31,17 @@ test("a stall is not followed by a burst of frames", () => {
   assert.ok(limiter.take(200, 16));
   assert.equal(limiter.take(204, 16), false);
   assert.ok(limiter.take(216, 16));
+});
+
+test("a frame keeps the display's refresh time, not the moment its code ran", () => {
+  // At 60 Hz, refreshes 16.67 ms apart while the code starts up to 3 ms late: the race is stepped to the refresh.
+  const refresh = [1000, 1016.667, 1033.333, 1050];
+  const ran = [1000.4, 1019.6, 1033.5, 1052.9];
+  let last = 0;
+  const times = refresh.map((t, i) => (last = frameTime(t, last, ran[i])));
+  assert.deepEqual(times, refresh);
+  // The timer's frames (V-sync off) have no refresh: the moment they run.
+  assert.equal(frameTime(null, 1050, 1055.2), 1055.2);
+  // Never before the last frame (V-sync switched back on).
+  assert.equal(frameTime(1054, 1055.2, 1056), 1055.2);
 });
