@@ -364,5 +364,8 @@ simulation worker take without knowing the game:
 
 The simulation's ground is an interface (OpenPhotex `Mtm2Ground`): terrain from heights in feet
 (`createTerrainFt`), with a road or mesh layer over it (`createRoadGround`). A mesh layer is
-asked per truck with its height (`below`), so what stands over a truck is not its ground. MTM2's
+asked per truck with its height (`below`), so what stands over a truck is not its ground: the layer
+counts down to a foot under the truck's origin or to its lowest wheel centre, whichever is higher
+(`game/mesh-ground.js` `meshLimitDropFt`, OpenMTM2's rule), so a vehicle whose wheels sit high on its
+body (a 4x4 Evolution 1 rally car) does not fall through the deck it stands on. MTM2's
 own physics are unchanged. `docs/CHANGELOG.md` (Next features) has what was decided, and `PLAN.md` what is open.

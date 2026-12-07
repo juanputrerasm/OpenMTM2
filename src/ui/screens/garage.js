@@ -10,7 +10,7 @@ import { currentDriver, getProfiles, saveProfiles } from "../../app/profile-stor
 import { playMenuSound } from "../../audio/menu-sounds.js";
 import { EVO_GARAGE_SLIDERS, EVO_TREADS, garageSummary } from "../../game/menu-data.js";
 import { CPR_COMPOUNDS, CPR_DIFFERENTIALS, CPR_GARAGE_SLIDERS, cprSetupFromGar, cprSetupToGar, stockCprSetup } from "../../game/cpr-garage.js";
-import { DEFAULT_EVO_GARAGE, cleanEvoGarage } from "../../game/profile.js";
+import { DEFAULT_EVO_GARAGE, cleanEvoGarage, driverTruck } from "../../game/profile.js";
 import { frame } from "../frame.js";
 import { msg } from "../../game/strings.js";
 
@@ -33,7 +33,9 @@ export default async function mount(container, context) {
   const { t } = context;
   const driver = currentDriver(await getProfiles(context));
   const setup = { ...driver.garage, evo: cleanEvoGarage(driver.garage?.evo) };
-  const game = vehicleGame(driver.lastTruck);
+  // The truck the race takes: the driver's, or the first shown when theirs is gone (its archive removed).
+  const catalog = await context.assets.call("catalog");
+  const game = vehicleGame(driverTruck(catalog.trucks.filter((t) => !t.hidden), driver)?.file);
   const save = () => { driver.garage = { ...setup }; saveProfiles(context); };
   const transfer = el("input", {
     // The slider runs the other way from the setting: its two ends add up to TRANSFER_ENDS.

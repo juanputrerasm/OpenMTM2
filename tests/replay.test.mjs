@@ -176,3 +176,18 @@ test("stock Mud Pie: the game's box table leaves out the six ramps that open the
   assert.equal(order.length, sit.boxes.length - 6);
   assert.equal(order[0], 6, "object 0 is SIT box 6, as Community Patch 3's replays of Mud Pie say");
 });
+
+test("a replay finds its track by the WORLD\\ path, or by its file for a level under LEVELS\\", async () => {
+  const { replayTrack } = await import("../src/game/replay.js");
+  const tpark = { name: "Thunder Park", path: "WORLD\\TPARK.SIT", raceType: "circuit" };
+  const canyon = { name: "Canyon", path: "LEVELS\\CANYON.LVL", raceType: "freeroam", scope: "tv" };
+  const tracks = [canyon, tpark];
+  // A classic track's replay, saved as before (its file, lower case).
+  assert.equal(replayTrack(tracks, "tpark.sit"), tpark);
+  // A Terminal Velocity, Fury3 or Hellbender level's (race.js keeps its file): found under LEVELS\.
+  assert.equal(replayTrack(tracks, "canyon.lvl"), canyon);
+  // The WORLD\ path wins over another folder's file of the same name.
+  assert.equal(replayTrack([{ path: "LEVELS\\TPARK.SIT" }, tpark], "tpark.sit"), tpark);
+  // Not in the catalogue: a circuit at the WORLD\ path, as before.
+  assert.deepEqual(replayTrack(tracks, "gone.sit"), { name: "gone.sit", path: "WORLD\\GONE.SIT", raceType: "circuit" });
+});

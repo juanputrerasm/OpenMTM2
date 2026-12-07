@@ -173,3 +173,11 @@ export function stepCourseTour(tour, camera, dt, input = {}, groundAt = null, wo
   camera.roll += (0 - camera.roll) * Math.min(1, dt * 2);
   return camera;
 }
+
+/**
+ * A fly-by console's line on where the camera is (game feet, rounded), in the race console's `Position X: Y: Z:` form:
+ * a spot to note, or to name in a bug report. `t` is the message table.
+ */
+export function cameraLine(t, pos) {
+  return t("Camera X:<<1>> Y:<<2>> Z:<<3>>", Math.round(pos[0]), Math.round(pos[1]), Math.round(pos[2]));
+}

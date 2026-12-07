@@ -39,7 +39,14 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   let checkedTrack = null;
 
   const changed = () => events.emit("change", state());
-  const notice = (code, text, extra = {}) => events.emit("notice", { code, text, ...extra });
+  // Notices raised while the session is being made (the room's track checked as we join) have no listener yet: they
+  // are held and go out on the next microtask, once the caller has subscribed.
+  let early = [];
+  const notice = (code, text, extra = {}) => {
+    const n = { code, text, ...extra };
+    if (early) early.push(n);
+    else events.emit("notice", n);
+  };
   const isHost = () => snapshot.owner === self;
   const settings = () => snapshot.settings;
   const nameOf = (id) => members.get(id)?.name ?? "A player";
@@ -307,6 +314,9 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   adopt(room);
   // Our own profile, as the room should show it.
   profile({ truck: local.truck, skill: local.skill, location: local.location, ready: false });
+  const held = early;
+  early = null;
+  if (held.length) queueMicrotask(() => { if (!closed) for (const n of held) events.emit("notice", n); });
 
   return {
     on: events.on, state, update, leave,

@@ -20,7 +20,7 @@ import { resolveGameMode } from "./flow.js";
 import { extensionById, soloExtension } from "../game/extensions/loader.js";
 import { hostRules } from "../game/host-rules.js";
 import { getProfiles } from "./profile-store.js";
-import { currentDriver } from "../game/profile.js";
+import { currentDriver, driverTruck } from "../game/profile.js";
 import { resolveWeather } from "../game/weather.js";
 import { createStrings, msg } from "../game/strings.js";
 import { showAlert } from "../ui/dialogs.js";
@@ -72,7 +72,7 @@ async function whoAmI(context) {
   const driver = currentDriver(await getProfiles(context));
   const catalog = await context.assets.call("catalog");
   const trucks = catalog.trucks.filter((t) => !t.hidden);
-  const truck = trucks.find((t) => t.file === driver.lastTruck) ?? trucks[0];
+  const truck = driverTruck(trucks, driver);
   return { name: driver.name, truck: truck?.file ?? "", skill: Number(context.settings.difficulty ?? 1), catalog };
 }
 
@@ -169,7 +169,9 @@ function attachRoom(context, server, room, me) {
     });
     const net = attach(context, "rooms", session, transport, me);
     // Its races play the trucks back as CP4 does (docs/CP4_EXE_ANALYSIS.md 18).
-    if (context.net) context.net.cp4 = true;
+    net.cp4 = true;
+    // The classic session knows no room: the Multiplayer screen shows the code and invite from here (`netRoom`).
+    net.room = { code: room.code, name: room.name, relay: true };
     return net;
   }
   const session = createRoomSession({
@@ -179,6 +181,12 @@ function attachRoom(context, server, room, me) {
   });
   return attach(context, "rooms", session, { name: room.name, close: () => {} }, me);
 }
+
+/**
+ * The room a network game is in, or null for a classic game: the room session's own `state().room`, or, in a CP4 relay
+ * room (which runs the classic session), the room as it was entered.
+ */
+export const netRoom = (net) => net?.session.state().room ?? net?.room ?? null;
 
 /** An invite link to a room: this page with `?room=CODE&server=address`. */
 export function inviteLink(context, code) {

@@ -170,6 +170,27 @@ test("on the rink the trucks take the frozen water as gravel; the rest of the gr
   assert.equal(g.ramps, ground.ramps);
 });
 
+test("the rink keeps the race's physics rules and the rest of the ground's own figures", () => {
+  const ground = { height: () => 1, normal: () => null, ramps: [], waterLevelFt: ICE, weather: 5, worldFt: 16384,
+    surface: (x) => (x < 0 ? FROZEN_SURFACE : 201), waterLevelAt: () => ICE };
+  const g = rinkGround(ground);
+  // The worker sets the rules on the track's ground; the rink reads them through, set before or after it was made.
+  const rules = { name: "omtm2" };
+  ground.rules = rules;
+  assert.equal(g.rules, rules);
+  assert.equal(g.worldFt, 16384);
+  assert.equal(g.waterLevelAt(0, 0), ICE);
+  // No tire surface of its own: none (the truck step reads `surface`); the ground's one is read with the rink's ice.
+  assert.equal(g.tireSurface, undefined);
+  ground.tireSurface = (x) => (x < 0 ? FROZEN_SURFACE : 300);
+  assert.equal(g.tireSurface(-1, 0, 0), RINK_SURFACE);
+  assert.equal(g.tireSurface(1, 0, 0), 300);
+  // CP4's surface meshes set one on the rink itself, which replaces it.
+  delete g.tireSurface;
+  g.tireSurface = () => 42;
+  assert.equal(g.tireSurface(-1, 0, 0), 42);
+});
+
 test("Tag: It is held 5 s at the start without draining, a touch hands it on with no post-tag hold, and may not tag back for 10 s", () => {
   const tag = createTag(3, () => 0.5);
   // Three trucks 10 ft apart: each free truck is right beside It and scores 1 a second.

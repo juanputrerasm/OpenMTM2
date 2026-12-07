@@ -6,12 +6,13 @@
 
   Classic skin: the game's NETWORK.BMP, its lists and buttons where the art has them.
 
-  An online room (state().kind "rooms") adds its code and invite link, and for its owner the
-  computer opponents; the owner (the host in a classic game) can remove a player.
+  An online room adds its code and invite link (a CP4 relay room too, though it runs the classic
+  session), and a room session (state().kind "rooms") for its owner the computer opponents; the
+  owner (the host in a classic game) can remove a player.
 */
 import { el } from "../dom.js";
 import { frame, uiImageUrl } from "../frame.js";
-import { applyRaceConfig, catalogHasTruck, problemText, inviteLink, leaveNet, netGo, netLocation, startProblem, LOCATION } from "../../app/net.js";
+import { applyRaceConfig, catalogHasTruck, problemText, inviteLink, leaveNet, netGo, netLocation, netRoom, startProblem, LOCATION } from "../../app/net.js";
 import { statusText, latencyMs, latencyText, skillText, versionText } from "../../net/legacy-session.js";
 import { weatherName } from "../../game/weather.js";
 import { extensionById } from "../../game/extensions/loader.js";
@@ -42,11 +43,13 @@ export default async function mount(container, context) {
   const disconnect = el("button", { class: "net-disconnect", "data-menu-sound": "STARTOFF" }, t("Disconnect"));
   const connect = el("button", { class: "net-connect-button", disabled: true }, t("Connect"));
   let readyArt = null, notReadyArt = null;
-  const rooms = session.state().kind === "rooms";
+  // In a room (any kind, CP4 relay rooms included); `roomSession`: the room session, with its computer opponents.
+  const rooms = !!netRoom(net);
+  const roomSession = session.state().kind === "rooms";
   // An online room's extras: its code with the invite link, and the owner's computer opponents.
   const inviteButton = el("button", { class: "net-small", title: t("Copy a link that opens this room") }, t("Copy invite"));
   inviteButton.addEventListener("click", async () => {
-    const link = inviteLink(context, session.state().room.code);
+    const link = inviteLink(context, netRoom(net).code);
     try { await navigator.clipboard.writeText(link); addLine({ name: "", text: t("Invite link copied."), notice: true }); } catch { await showPrompt(t, t("The invite link:"), link); }
   });
   const computers = el("select", { class: "net-small", "aria-label": t("Computer opponents") }, ...Array.from({ length: 8 }, (_, n) => el("option", { value: n }, String(n))));
@@ -94,13 +97,14 @@ export default async function mount(container, context) {
     sendTo.replaceChildren(el("option", { value: "" }, t("Everyone")),
       ...st.players.filter((p) => !p.local && !p.computer).map((p) => el("option", { value: p.dpid, selected: String(p.dpid) === chosen }, p.name)));
     const g = st.game;
-    if (rooms) computers.value = String(g.computers ?? 0);
+    if (roomSession) computers.value = String(g.computers ?? 0);
+    const room = netRoom(net);
     info.replaceChildren(
-      rooms ? el("div", {}, el("strong", {}, `${t("Room")} `), st.room.code, st.room.locked ? " 🔒" : "", st.room.classic ? ` (${t("Classic")})` : "", " ", inviteButton) : "",
+      room ? el("div", {}, el("strong", {}, `${t("Room")} `), room.code, room.locked ? " 🔒" : "", room.classic ? ` (${t("Classic")})` : "", " ", inviteButton) : "",
       el("div", {}, el("strong", {}, `${t("Track")}: `), g.track?.name ?? (st.isHost ? t("choose one on the Races screen") : t("not chosen yet"))),
       el("div", {}, el("strong", {}, `${t(g.mode ? extensionById(g.mode)?.length?.label ?? "Length" : "Laps")}: `), String(g.laps), "  ", el("strong", {}, `${t("Weather")}: `), g.weather < 0 ? t("Random") : t(weatherName(g.weather))),
       g.mode ? el("div", {}, el("strong", {}, `${t("Mode")}: `), t(extensionById(g.mode)?.name ?? g.mode)) : "",
-      rooms && !st.room.classic ? el("div", {}, el("strong", {}, `${t("Computers")}: `), st.isHost ? computers : String(g.computers ?? 0)) : "",
+      roomSession && !st.room.classic ? el("div", {}, el("strong", {}, `${t("Computers")}: `), st.isHost ? computers : String(g.computers ?? 0)) : "",
     );
     const me = st.players.find((p) => p.local);
     goButton.textContent = st.isHost ? t("GO") : me?.ready ? t("Not Ready") : t("Ready");

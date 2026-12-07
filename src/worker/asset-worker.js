@@ -19,7 +19,7 @@ import { buildTruckPreview } from "./preview-build.js";
 import { readTrackPicture } from "./track-picture.js";
 import { loadingScreen } from "./screen-art.js";
 import { truckEnvMap } from "./env-map.js";
-import { loadCockpit, cockpitArt } from "./cockpit-art.js";
+import { loadCockpit, cockpitArt, raceColours } from "./cockpit-art.js";
 import { buildCockpit3d } from "./cockpit3d.js";
 import { createPaletteResolver } from "./palette-resolver.js";
 import { loadEffectsArt } from "./effects-art.js";
@@ -321,9 +321,11 @@ const handlers = {
     return (text.includes("\x1a") ? text.slice(0, text.indexOf("\x1a")) : text).replace(/\r\n?/g, "\n").trim();
   },
 
-  /** The cockpit art and the finder (worker/cockpit-art.js), darkened for `weather`, or null. */
-  async cockpit({ weather = 0 } = {}) {
-    const art = await loadCockpit(await mounted(), { weather });
+  /** The cockpit art and the finder (worker/cockpit-art.js), darkened for `weather` in the colours of the track at `path`, or null. */
+  async cockpit({ weather = 0, path = null, scope } = {}) {
+    const vfs = await mounted();
+    const race = weather && path ? await raceColours(scoped(vfs, scope), path) : null;
+    const art = await loadCockpit(vfs, { weather, race });
     if (!art) return null;
     const buffers = [];
     const collect = (value) => { if (value?.rgba) buffers.push(value.rgba.buffer); else if (value && typeof value === "object") Object.values(value).forEach(collect); };

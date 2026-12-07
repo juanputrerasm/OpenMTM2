@@ -41,6 +41,8 @@ function materialKind(m) {
     m.type, hex(m.color), m.side, m.transparent ? 1 : 0, m.opacity, m.alphaTest, m.depthWrite ? 1 : 0, m.depthTest ? 1 : 0, m.blending, m.flatShading ? 1 : 0,
     m.alphaToCoverage ? 1 : 0, m.shininess ?? "-", hex(m.specular), hex(m.emissive), m.emissiveIntensity ?? "-", m.envMap?.id ?? "-", m.combine ?? "-", m.reflectivity ?? "-",
     m.vertexColors ? 1 : 0, m.fog ? 1 : 0, m.toneMapped ? 1 : 0,
+    // A part drawn over another in its plane (track-scene.js `liftOverlay`) keeps its depth offset, and its own draw.
+    m.polygonOffset ? `${m.polygonOffsetFactor},${m.polygonOffsetUnits}` : 0,
   ].join("|");
 }
 

@@ -15,7 +15,7 @@ import { saveSettings, tileOverlapOf } from "../../app/settings.js";
 import { createAudio } from "../../audio/audio-engine.js";
 import { createWorldAudio } from "../../audio/world-audio.js";
 import { groundHeightFn } from "../../game/cameras.js";
-import { FLY_SCHEMES, FLY_SCHEME_NAMES } from "../../game/fly-camera.js";
+import { FLY_SCHEMES, FLY_SCHEME_NAMES, cameraLine } from "../../game/fly-camera.js";
 import { FLY_HELP } from "../../game/input/fly-controls.js";
 import { createFlyController } from "../fly-controller.js";
 import { createLevelMovers } from "../../game/level-movers.js";
@@ -371,7 +371,8 @@ export default async function mount(container, context, params) {
   context.consoleHistory ??= [];
   gameConsole = createConsole({
     parent: view, window, commands, history: context.consoleHistory, t,
-    banner: () => `${WATERMARK}\n${t("Fly-by: <<1>> (<<2>>), <<3>> controls", build.title ?? track.name, track.file, FLY_SCHEME_NAMES[flyer.scheme])}\n${t("Type help for commands")}`,
+    // Where the camera is when the console opens (game feet: the scene's z is the game's, negated).
+    banner: () => `${WATERMARK}\n${t("Fly-by: <<1>> (<<2>>), <<3>> controls", build.title ?? track.name, track.file, FLY_SCHEME_NAMES[flyer.scheme])}\n${cameraLine(t, [camera.position.x, camera.position.y, -camera.position.z])}\n${t("Type help for commands")}`,
   });
   cleanups.push(() => gameConsole.dispose());
 

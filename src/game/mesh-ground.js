@@ -169,6 +169,20 @@ export function createMeshGround(boxes, { terrainHeight, wrapDelta = NO_WRAP, wo
   };
 }
 
+/**
+ * How far under a truck's origin 4x4 Evolution's meshes (its rocks and decks, OpenPhotex world/road.ts `below`) still
+ * count as the truck's ground, feet: a foot, but no deeper than the truck's lowest wheel centre (`hubs`, body axes,
+ * y up). OpenMTM2's own rule. A vehicle whose wheels sit high on its body (a 4x4 Evolution 1 rally car's hubs are
+ * 0.5 ft over its origin) rests with its origin under a foot over the deck, so under the plain foot the deck it stands
+ * on stops counting and it falls through the bridge. A surface at or under the wheel centres is one the tires can be
+ * standing on; a truck with its hubs a foot or more under its origin keeps the foot, so MTM2's trucks are unchanged.
+ */
+export function meshLimitDropFt(hubs) {
+  let lowest = Infinity;
+  for (const h of hubs ?? []) lowest = Math.min(lowest, h[1]);
+  return Number.isFinite(lowest) ? Math.min(-lowest, 1) : 1;
+}
+
 /** How far over a point a model's face or the terrain is cover for the echo, and how far above the point it must at least be, feet. */
 export const MESH_COVER_FT = 40, MESH_COVER_CLEAR_FT = 3;
 /**

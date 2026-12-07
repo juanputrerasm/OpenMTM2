@@ -48,3 +48,50 @@ export function createFrameLimiter() {
     reset() { due = -Infinity; },
   };
 }
+
+/**
+ * A frame's time as the FPS counter takes it, ms. Under the frame rate limit (`intervalMs`) a frame timed by the
+ * display's refreshes (`refreshMs`, V-sync on) is shown on a refresh, so at a rate the display's does not divide the
+ * frames come a whole number of refreshes apart, the one under the interval or the one over it: 60 FPS on a 165 Hz
+ * display is 3, 3, 3 and 2 refreshes, 18.18 and 12.12 ms, 16.67 ms on average, and every frame over 17.67 ms read as a
+ * slow one. Such a frame reads as the interval. One a refresh or more further off (a missed refresh, a stall) reads as
+ * it came, and so does every frame with no limit or no refresh.
+ */
+export function countedFrameMs(frameMs, intervalMs, refreshMs) {
+  if (!(Number.isFinite(refreshMs) && refreshMs > 0) || !(intervalMs > 0)) return frameMs;
+  const perFrame = intervalMs / refreshMs;
+  const refreshes = Math.round(frameMs / refreshMs);
+  // A limit the refresh divides (60 FPS at 60 or 120 Hz): its own number of refreshes only.
+  const whole = Math.abs(perFrame - Math.round(perFrame)) < 1e-3;
+  const fewest = whole ? Math.round(perFrame) : Math.floor(perFrame), most = whole ? Math.round(perFrame) : Math.ceil(perFrame);
+  return refreshes >= Math.max(1, fewest) && refreshes <= most ? intervalMs : frameMs;
+}
+
+/** How many of the last animation frames' gaps the refresh is read from, and the longest gap taken as one, ms. */
+const REFRESH_GAPS = 31, REFRESH_GAP_MAX_MS = 100;
+
+/**
+ * The display's refresh interval, ms, read from the animation frames' timestamps: each frame the browser offers (taken
+ * or turned away by the limit), `tick(time)`; `ms` the middle of the last gaps between them, or null before there are
+ * enough (or with V-sync off: `reset()`). The browser gives no refresh rate, but it asks for a frame every refresh.
+ */
+export function createRefreshClock() {
+  let last = null;
+  const gaps = [];
+  return {
+    tick(time) {
+      if (!(Number.isFinite(time) && time > 0)) return;
+      if (last !== null && time > last && time - last <= REFRESH_GAP_MAX_MS) {
+        gaps.push(time - last);
+        if (gaps.length > REFRESH_GAPS) gaps.shift();
+      }
+      last = time;
+    },
+    get ms() {
+      if (gaps.length < 5) return null;
+      const sorted = [...gaps].sort((a, b) => a - b);
+      return sorted[sorted.length >> 1];
+    },
+    reset() { last = null; gaps.length = 0; },
+  };
+}

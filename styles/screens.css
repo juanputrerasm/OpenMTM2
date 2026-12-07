@@ -427,6 +427,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .opt-control select { width: 100%; height: 26px; }
 .opt-slider { display: flex; align-items: center; gap: 8px; width: 100%; }
 .opt-slider input { flex: 1; min-width: 80px; }
+.opt-pair { display: flex; align-items: center; gap: 8px; }
+.opt-number { width: 4.5em; }
 .opt-value { min-width: 58px; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .opt-switch { width: 18px; height: 18px; }
 .opt-switch:disabled { opacity: 0.45; cursor: default; }

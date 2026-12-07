@@ -119,3 +119,9 @@ test("following the course: the straights joined into a loop, the camera carried
   stepCourseTour(tour, camera, 0.5, { move: 1 }, () => 20);
   assert.ok(tour.speed > before);
 });
+
+test("a fly-by's console says where the camera is, in the race console's Position form", async () => {
+  const { cameraLine } = await import("../src/game/fly-camera.js");
+  const { createStrings } = await import("../src/game/strings.js");
+  assert.equal(cameraLine(createStrings(), [1234.4, 56.6, -789.5]), "Camera X:1234 Y:57 Z:-789");
+});

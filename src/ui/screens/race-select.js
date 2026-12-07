@@ -8,7 +8,8 @@ import { CPU_NAME_MAX, START_PLACES, cpuNames, ordinal } from "../../game/race-s
 import { MAX_FIELD, MIN_FIELD } from "../../game/events/drag-event.js";
 import { el } from "../dom.js";
 import { currentDriver, getProfiles } from "../../app/profile-store.js";
-import { saveSettings } from "../../app/settings.js";
+import { driverTruck } from "../../game/profile.js";
+import { raceLength, saveSettings } from "../../app/settings.js";
 import { setRaceConfig } from "../../app/flow.js";
 import { GAME_MODES, raceTypeName, trackInfoRows, trackPreviewBmp } from "../../game/menu-data.js";
 import { WEATHER_NAMES, allowedWeathers, resolveWeather } from "../../game/weather.js";
@@ -57,8 +58,11 @@ export default async function mount(container, context) {
   }
   // A track with no checkpoints has no race on it: it is driven in Free Roam.
   if (track.freeRoamOnly && gameMode === "default") gameMode = "freeroam";
-  /** The length box's value in a mode: an extension's declared setting, else the track's laps. */
-  const lengthFor = (mode, item) => extensionLength(settings, extensionById(mode)) ?? item.defaultLaps;
+  /**
+   * The length box's value in a mode: an extension's declared setting, else Options' length for the track's kind of race
+   * while its switch is on (Advanced, MTM2; app/settings.js `raceLength`), else the track's laps.
+   */
+  const lengthFor = (mode, item) => extensionLength(settings, extensionById(mode)) ?? raceLength(settings, item.raceType, item.defaultLaps);
   const lengthLabelFor = (type, mode) => t(extensionLengthLabel(type, mode));
 
   const validOpponentFiles = new Set(trucks.filter((item) => item.file !== driver.lastTruck).map((item) => item.file));
@@ -139,7 +143,7 @@ export default async function mount(container, context) {
     context.tournament ? t("Resume tournament") : t("Tournament"));
   weekendButton.addEventListener("click", async () => {
     if (!context.dragWeekend) {
-      const playerTruck = (trucks.find((item) => item.file === driver.lastTruck) ?? trucks[0]).file;
+      const playerTruck = driverTruck(trucks, driver).file;
       const picked = await chooseField(t, { trucks, settings, playerName: driver.name, playerTruck });
       if (!picked) return;
       settings.dragRosterSize = picked.size;

@@ -1,4 +1,4 @@
-// Generated from openmtm2-server 0.4.3 protocol/room-messages.js. Do not edit; run its tools/vendor.mjs.
+// Generated from openmtm2-server 0.4.4 protocol/room-messages.js. Do not edit; run its tools/vendor.mjs.
 /*
   The online room protocol, version 1 (docs/PROTOCOL.md): what OpenMTM2 and the room server
   (openmtm2d) say to each other over one WebSocket.
@@ -188,7 +188,8 @@ function checkValue(spec, v, path) {
 /** Validate one message from a client (already parsed JSON). */
 export function checkClient(m) {
   if (!m || typeof m !== "object" || Array.isArray(m)) return { ok: false, code: ERROR.BAD_REQUEST, message: "A message is a JSON object." };
-  const fields = Object.hasOwn(CLIENT_MESSAGES, m.type) ? CLIENT_MESSAGES[m.type] : null;
+  // The type must be text: Object.hasOwn turns a list such as ["race"] into "race", which would skip the race check.
+  const fields = typeof m.type === "string" && Object.hasOwn(CLIENT_MESSAGES, m.type) ? CLIENT_MESSAGES[m.type] : null;
   if (!fields) return { ok: false, code: ERROR.BAD_REQUEST, message: `Unknown message type ${String(m.type).slice(0, 20)}.` };
   if (m.id !== undefined && !(Number.isInteger(m.id) && m.id >= 0 && m.id <= 0x7fffffff)) return { ok: false, code: ERROR.BAD_REQUEST, message: "id must be a whole number." };
   const r = checkValue(["obj", fields], m, m.type);

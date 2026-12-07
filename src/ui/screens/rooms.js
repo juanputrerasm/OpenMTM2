@@ -156,6 +156,9 @@ export default async function mount(container, context, params = {}) {
     if (info.motd) { motd.textContent = info.motd; motd.hidden = false; }
     classicRow.hidden = !server.info.features?.includes("classic");
     relayRow.hidden = !crossPlay(context) || !server.info.features?.includes("cp3-relay/1");
+    // With cross-play on a new room is a CP4 room unless unticked, so CP4 players can join it (CP4 races only in relay
+    // rooms; reply_to_kmaster_online_rooms_7.md 1e).
+    relay.checked = !relayRow.hidden;
     const limit = server.info.limits?.maxPlayers ?? 8;
     maxPlayers.replaceChildren(...Array.from({ length: limit - 1 }, (_, i) => i + 2).map((n) => el("option", { value: n, selected: n === Math.min(8, limit) }, String(n))));
     if (invite?.server && context.settings.net?.serverUrl !== invite.server) {

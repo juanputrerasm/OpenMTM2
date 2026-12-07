@@ -220,6 +220,23 @@ build, not 0.54):
   wait for it. When the host leaves, the room's new owner becomes host mid-race (0x88) and drives every departed truck,
   the old host's included (`net-race.js` `departed: "host"`, `becameHost`).
 
+**CP4's mixed races 2 to 5** (reply_to_kmaster_online_rooms_7.md, 2026-11-30, CP4 hosting; from CP4's `netsync.log`):
+
+- **0x0b's checkpoint is the one just crossed**, 0-based: 0 for the first pass, the lap's count less one for the
+  finish line (`nextcheckpoint` sent before it advances, in MONSTER.EXE too: MONSTER_EXE_ANALYSIS.md 14.2). A receiver
+  keeps it only when it is the truck's next pass. In OpenMTM2 the pass event carries both (`net-race.js`: `next` for
+  the room protocol, `crossed` for the classic packet) and the sim checks whichever came (`remoteSplit`).
+- **Results (0x18 `'rslt'`, CP4's packet 24):** each machine sends its own results once a second, the first at once,
+  until it has every other present player's, then one last copy; 30 s at most. A 0x18 that came early counts. A
+  received 0x18 is both that player's sync and its laps, total and fast lap, which the results take over the 0x0b
+  stream.
+- **0x0e from the host:** 9 (CP4's `MODE_RACECANCELLED`, the host's End Race) means no results: leave the race or the
+  results wait for the lobby and send nothing more. Any other value is a normal end: the results barrier runs.
+- **0x11 9** goes to everyone at the race release; the menu location goes again after the race. CP4 waits at the
+  first finish for every truck racing.
+- **Rooms:** with cross-play on, a new room is a relay room unless its "A CP4 room" box is unticked; CP4 lists an
+  ordinary room greyed out and does not join it.
+
 **Truck numbers in a CP4 room** (CP4's developers, reply_to_kmaster_online_rooms_4.md, after the first mixed race of
 2026-11-29): the host's 0x87 slots are the only truth, and the server's `starting` order is never used (OpenMTM2's
 classic session never reads it). On the wire every truck is its **0-based index, the 0x87 slot less one**, the same on

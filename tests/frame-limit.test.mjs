@@ -45,3 +45,35 @@ test("a frame keeps the display's refresh time, not the moment its code ran", ()
   // Never before the last frame (V-sync switched back on).
   assert.equal(frameTime(1054, 1055.2, 1056), 1055.2);
 });
+
+test("a limited frame on the refreshes either side of the limit's interval counts as the interval", async () => {
+  const { countedFrameMs } = await import("../src/render/frame-limit.js");
+  const r = 1000 / 165, i = 1000 / 60;
+  // 60 FPS on a 165 Hz display: 3, 3, 3 and 2 refreshes, 18.18 and 12.12 ms, every one the interval.
+  assert.equal(countedFrameMs(3 * r, i, r), i);
+  assert.equal(countedFrameMs(2 * r, i, r), i);
+  // A refresh or more further off still shows: a missed refresh (4) or a stall.
+  assert.equal(countedFrameMs(4 * r, i, r), 4 * r);
+  assert.equal(countedFrameMs(50, i, r), 50);
+  // A limit the refresh divides (60 at 120 Hz): its own two refreshes only, a third is a slow frame.
+  const r120 = 1000 / 120;
+  assert.equal(countedFrameMs(2 * r120, i, r120), i);
+  assert.equal(countedFrameMs(3 * r120, i, r120), 3 * r120);
+  // No limit, or no refresh (V-sync off, a headset): as the frame came.
+  assert.equal(countedFrameMs(3 * r, 0, r), 3 * r);
+  assert.equal(countedFrameMs(3 * r, i, null), 3 * r);
+});
+
+test("the display's refresh is read from the animation frames' timestamps", async () => {
+  const { createRefreshClock } = await import("../src/render/frame-limit.js");
+  const clock = createRefreshClock();
+  const r = 1000 / 165;
+  assert.equal(clock.ms, null, "none before any frame");
+  for (let k = 1; k <= 40; k++) clock.tick(1000 + k * r + (k % 2 ? 0.3 : -0.3));
+  assert.ok(Math.abs(clock.ms - r) < 0.7, `about a 165 Hz refresh, got ${clock.ms}`);
+  // A dropped frame now and then does not move it; a long stall is not a gap.
+  clock.tick(1000 + 42 * r); clock.tick(5000);
+  assert.ok(Math.abs(clock.ms - r) < 0.7);
+  clock.reset();
+  assert.equal(clock.ms, null, "V-sync off: no refresh");
+});

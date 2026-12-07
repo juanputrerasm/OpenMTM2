@@ -11,6 +11,7 @@ import {
   OVER, overIsHeavy, puffCover,
   ROOSTER, SPRAY, dustColour, dustTone, puddleRut, footing, groundDust, landingThrows, muddyWater, roosterDrops, roosterVelocity, roosterWading, scrapePuff, sprayDrops, sprayVelocity, scrapeThrows, slideAmount, slideThrows, snowTrench, sparkFlight, sparkGlow, sparkShower, sparkVelocity,
   tireThrows, trackKind, BUBBLES, bubbleRiseFtS, bubbleSpiral, bubbleVelocity, bubbleWidth, MIST, mistSpacingFt,
+  drawnTileAt, drawnTileGrid,
 } from "../src/game/particles.js";
 import { SNOW_LINE, SNOW_MAX_FT, SNOW_TRACK_SHARE } from "../src/game/snow-cover.js";
 import { skidAmount, surfaceFamily } from "../src/game/sound-model.js";
@@ -665,4 +666,22 @@ test("a tire wading in the water flings a rooster tail up behind it, higher the 
   assert.ok(corr < 0, "the higher the slower");
   // Mostly a faint plume.
   assert.ok(ROOSTER.veil > 0.5 && ROOSTER.veilOpacity < 0.2 && ROOSTER.veilWidthFt[1] > SPRAY.widthFt[1]);
+});
+
+test("the dust reads the tile the ground draws, not a simulation grid that is all tile 0", () => {
+  // A Terminal Velocity, Fury3 or Hellbender level: the simulation's grid is all 0, the drawn one the level's .CLR words.
+  const drawn = Uint16Array.of(0, 3, 0xc005, 7), sim = new Uint16Array(4);
+  assert.equal(drawnTileGrid({ drawnClr: drawn, sim: { clr: sim } }), drawn);
+  // MTM2's own tracks draw what the simulation reads.
+  assert.equal(drawnTileGrid({ sim: { clr: sim } }), sim);
+  assert.equal(drawnTileGrid({}), null);
+  // Cells of 40 ft on a 2 x 2 grid that repeats; the turn bits are left out.
+  assert.equal(drawnTileAt(drawn, 2, 40, 50, 10), 3);
+  assert.equal(drawnTileAt(drawn, 2, 40, 10, 50), 5);
+  assert.equal(drawnTileAt(drawn, 2, 40, 130, 50), 7);
+  assert.equal(drawnTileAt(drawn, 2, 40, -30, -30), 7);
+  // The level build hands its drawn grid over (worker/tv-track-build.js), and the effects take it.
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../src/worker/tv-track-build.js"), /drawnClr: clr,/);
+  assert.match(read("../src/render/scenery.js"), /drawnTileGrid\(build\)/);
 });

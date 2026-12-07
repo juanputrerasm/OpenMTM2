@@ -61,7 +61,7 @@ test("a checkpoint pass and a damage change are sent once", () => {
   r.race.trucks[0] = { laps: 0, checkpoint: 1 };
   code = 0b1001;
   const out = net.collect(r, 10, () => code).filter((e) => e.kind !== "state");
-  assert.deepEqual(out, [{ kind: "split", vehicle: 2, next: 1, split: 25 }, { kind: "damage", vehicle: 2, code: 9 }]);
+  assert.deepEqual(out, [{ kind: "split", vehicle: 2, next: 1, crossed: 0, split: 25 }, { kind: "damage", vehicle: 2, code: 9 }]);
   assert.deepEqual(net.collect(r, 20, () => code).filter((e) => e.kind !== "state"), []);
 });
 

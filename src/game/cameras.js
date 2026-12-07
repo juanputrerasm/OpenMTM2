@@ -135,6 +135,24 @@ export function nextInList(mode, views, back = false) {
 }
 
 /**
+ * The view a race starts in: the saved one when the Camera key reaches it (one of the camera system's views, or with the
+ * short cycle on one of its views, which may be another system's), else the system's third (or last).
+ */
+export function startView(system, inertia, saved, shortCycle = false, shortList = null) {
+  const views = systemViews(system, inertia);
+  const reachable = shortCycle ? [...views, ...shortViews(shortList)] : views;
+  return reachable.includes(saved) ? saved : views[Math.min(2, views.length - 1)];
+}
+
+/** The turn round the truck kept for a chase view from the last races (`settings.cameraTurn`, radians); 0 for others. */
+export const keptTurn = (turns, mode) => {
+  const kept = Number(turns?.[mode]);
+  return cameraMode(mode)?.dist && Number.isFinite(kept) ? kept : 0;
+};
+/** `turns` with a view's turn round the truck set, to keep for the next races. */
+export const keepTurn = (turns, mode, turn) => ({ ...(turns ?? {}), [mode]: turn });
+
+/**
  * The view a number key picks: 1 to 9 and 0 pick the ten views in order, 1 the cockpit, 2 Chase Near, 3 Chase Far,
  * 4 BlimpCam, 5 RaceCam, 6 Chase Front, 7 Chase Left, 8 Chase Right, 9 Chase Big Rear, 0 Chase Big Front. Returns null
  * for any other key, and for a number with Ctrl, Alt or Cmd held (a combination is never a single key's action).
@@ -203,6 +221,29 @@ export const CAMERA_CLEAR_FT = 6, CAMERA_SETTLE_PER_S = 2;
  */
 export const CAMERA_CLEAR_MAX_PITCH = 0x3000;
 
+/**
+ * "Follow the slope" (the port's own, a Wreckfest-like chase camera; OpenMetalCrush's rule): how fast the camera takes
+ * up the truck's slope (a share a second), the slope below which it stays level (radians, 2 degrees: bumps), the most it
+ * follows (35 degrees), and how upright the truck must be for its slope to count (its up axis' height, 0.5: 60 degrees
+ * of roll or pitch; past that it eases back to level).
+ */
+export const SLOPE_FOLLOW_PER_S = 3, SLOPE_DEAD = (2 * Math.PI) / 180, SLOPE_MOST = (35 * Math.PI) / 180, SLOPE_UPRIGHT = 0.5;
+
+/**
+ * The slope of the truck along the way the camera looks (`facing`, radians), from its body (`matrix` row-major, body to
+ * world, z forward and x right), uphill positive; 0 while it is on its side or upside down, and below `SLOPE_DEAD`. The
+ * body's slope, not the terrain's: on a bridge or a deck the terrain under the truck is the gorge's.
+ */
+export function truckSlope(matrix, yaw, facing) {
+  if (matrix[4] < SLOPE_UPRIGHT) return 0;
+  const rel = facing - yaw, c = Math.cos(rel), s = Math.sin(rel);
+  const d = [c * matrix[2] + s * matrix[0], c * matrix[5] + s * matrix[3], c * matrix[8] + s * matrix[6]];
+  const len = Math.hypot(d[0], d[1], d[2]);
+  if (len <= 1e-9) return 0;
+  const slope = Math.asin(Math.max(-1, Math.min(1, d[1] / len)));
+  return Math.abs(slope) < SLOPE_DEAD ? 0 : Math.max(-SLOPE_MOST, Math.min(SLOPE_MOST, slope));
+}
+
 /** The shortest signed turn from `from` to `to`, radians. */
 const turnBetween = (from, to) => ((to - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 
@@ -213,10 +254,11 @@ const turnBetween = (from, to) => ((to - from + Math.PI * 3) % (Math.PI * 2)) - 
  * by moving in, as the game does.
  */
 export function createChaseCamera() {
-  let heading = null, lastMode = -1, settle = 0, inertia = null, lifted = null, lastPitch = null, evoShare = null;
+  // `slope`: "Follow the slope", the truck's slope as the camera has taken it up so far, radians.
+  let heading = null, lastMode = -1, settle = 0, inertia = null, lifted = null, lastPitch = null, evoShare = null, slope = null;
   const loopView = createLoopView();
   return {
-    reset() { heading = null; lastMode = -1; inertia = null; lifted = null; lastPitch = null; evoShare = null; loopView.reset(); },
+    reset() { heading = null; lastMode = -1; inertia = null; lifted = null; lastPitch = null; evoShare = null; slope = null; loopView.reset(); },
     /**
      * `turn` (radians) swings the camera round the truck and `scale` stretches its distance: the replay's rotate and zoom,
      * and Z mode's orbit. `speedFt` is the truck's speed, which the Inertia view's distance follows; that view's result
@@ -233,13 +275,15 @@ export function createChaseCamera() {
      * `surfaces(from, to)`, when given, is the race's surface models' `segmentHit` (game/surface-models.js) and `matrix`
      * the truck's (row-major, body to world): Community Patch 4 beta 0.54 hotfix 4's chase camera on a loop and its line
      * of sight (CP4_EXE_ANALYSIS.md 21.3, 21.4).
+     * `followSlope` ("Follow the slope", the port's own; needs `matrix`): the camera keeps its angle to the truck up and
+     * down hills (`truckSlope`), eased in; off, it pitches from the horizon as the game does.
      */
-    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null } = {}) {
+    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null, followSlope = false } = {}) {
       const m = cameraMode(mode);
       if (!m?.dist) throw new RangeError(`camera mode ${mode} is not a chase view`);
       // Choosing a view arms a two second timer (0x52b780); nothing else is blended: the distance, pitch
       // and zoom change at once and only the heading, which follows the truck's, takes time.
-      if (mode !== lastMode) { lastMode = mode; settle = 2; lifted = null; }
+      if (mode !== lastMode) { lastMode = mode; settle = 2; lifted = null; slope = null; }
       const wanted = yaw + ANGLE(m.offset) + turn;
       if (heading === null) heading = wanted;
       else if (m.id === 5 || m.id === 9) {
@@ -281,8 +325,16 @@ export function createChaseCamera() {
         evoPitch = Math.atan2(E.headFt, back);
       }
       const lookPitch = look?.pitch ?? 0;
-      const pitch = Math.max(ANGLE(CAMERA_PITCH_MIN), Math.min(ANGLE(CAMERA_PITCH_MAX), ANGLE(pitchBy ? turnedPitch(mode, pitchBy) : m.pitch) + evoPitch + lookPitch));
+      const playerPitch = Math.max(ANGLE(CAMERA_PITCH_MIN), Math.min(ANGLE(CAMERA_PITCH_MAX), ANGLE(pitchBy ? turnedPitch(mode, pitchBy) : m.pitch) + evoPitch + lookPitch));
       const facing = heading + (look?.yaw ?? 0);
+      // "Follow the slope": the camera keeps its angle to the truck, not to the horizon. Uphill it drops (below the
+      // horizon as far as the slope), downhill it rises; eased, so bumps and landings do not shake it.
+      if (followSlope && matrix) {
+        const want = truckSlope(matrix, yaw, facing);
+        slope = slope === null ? want : slope + (want - slope) * Math.min(1, SLOPE_FOLLOW_PER_S * dt);
+      } else slope = null;
+      const taken = slope ?? 0;
+      const pitch = Math.max(ANGLE(CAMERA_PITCH_MIN) - Math.max(0, taken), Math.min(ANGLE(CAMERA_PITCH_MAX), playerPitch - taken));
       const at = (t, p) => [pos[0] - Math.sin(facing) * Math.cos(p) * t, pos[1] + Math.sin(p) * t, pos[2] - Math.cos(facing) * Math.cos(p) * t];
       // Tilt up in 0x200 steps (at most 0x3fff) until the camera at full distance is over the ground, or `clear` feet
       // over it; `most` caps the pitch. Returns the tilt and whether it got there.
@@ -304,11 +356,11 @@ export function createChaseCamera() {
         const lift = raise(clearFt, ANGLE(CAMERA_CLEAR_MAX_PITCH));
         if (lift.clear && lift.tilt > tilt) tilt = lift.tilt;
         // A pitch the player changed (a tilt, a look) is followed at once, down as fast as up.
-        if (lastPitch !== null && Math.abs(pitch - lastPitch) > 1e-6) lifted = null;
+        if (lastPitch !== null && Math.abs(playerPitch - lastPitch) > 1e-6) lifted = null;
         lifted = lifted === null || tilt > lifted ? tilt : lifted + (tilt - lifted) * Math.min(1, CAMERA_SETTLE_PER_S * dt);
         tilt = lifted;
       }
-      lastPitch = pitch;
+      lastPitch = playerPitch;
       // Then the largest of 32 steps along the ray that is still over it (the game's rule: the clearance only tilts the
       // camera, since near the truck nothing is that far over the ground).
       // A ground box counts once the line has been out of every box: a truck standing on a bridge's deck is within the

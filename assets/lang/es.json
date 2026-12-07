@@ -1780,6 +1780,14 @@
   "text": "La cámara de persecución se mantiene unos pies sobre el suelo y baja suavemente después de una cima. Desactivado, puede tocar el suelo, como en el juego"
  },
  {
+  "tag": "Follow the slope",
+  "text": "Seguir la pendiente"
+ },
+ {
+  "tag": "The chase camera keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Off, it stays level with the horizon, as in the game",
+  "text": "La cámara de persecución mantiene su ángulo respecto al camión en subidas y bajadas, así ves la parte trasera del camión, no su techo ni su parachoques. Desactivado, se mantiene nivelada con el horizonte, como en el juego"
+ },
+ {
   "tag": "Z-mode cameras",
   "text": "Cámaras del modo Z"
  },
@@ -3550,6 +3558,10 @@
  {
   "tag": "Position X:<<1>> Y:<<2>> Z:<<3>>, <<4>>, Weather: <<5>>, Backdrop: <<6>>, Bots: <<7>>",
   "text": "Posición X:<<1>> Y:<<2>> Z:<<3>>, <<4>>, Clima: <<5>>, Fondo: <<6>>, Bots: <<7>>"
+ },
+ {
+  "tag": "Camera X:<<1>> Y:<<2>> Z:<<3>>",
+  "text": "Cámara X:<<1>> Y:<<2>> Z:<<3>>"
  },
  {
   "tag": "the track, the truck and the simulation, as they are now",
@@ -7846,5 +7858,41 @@
  {
   "tag": "ground-cover clumps on one tile",
   "text": "matas de cobertura en una baldosa"
+ },
+ {
+  "tag": "<<1>> is missing <<2>>",
+  "text": "A <<1>> le falta: <<2>>"
+ },
+ {
+  "tag": "Circuit laps",
+  "text": "Vueltas en circuito"
+ },
+ {
+  "tag": "On: every Circuit starts with this many laps on the Races screen, in place of the track's own count. Off: the track's own",
+  "text": "Activado: cada circuito empieza con estas vueltas en la pantalla Carreras, en lugar de las de la pista. Desactivado: las de la pista"
+ },
+ {
+  "tag": "Rally laps",
+  "text": "Vueltas en rally"
+ },
+ {
+  "tag": "On: every Rally starts with this many laps on the Races screen, in place of one. Off: one lap, as the game has it",
+  "text": "Activado: cada rally empieza con estas vueltas en la pantalla Carreras, en lugar de una. Desactivado: una vuelta, como en el juego"
+ },
+ {
+  "tag": "Summit Rumble minutes",
+  "text": "Minutos de Summit Rumble"
+ },
+ {
+  "tag": "On: every Summit Rumble starts with this many minutes on the Races screen, in place of five. Off: five minutes, as the game has it",
+  "text": "Activado: cada Summit Rumble empieza con estos minutos en la pantalla Carreras, en lugar de cinco. Desactivado: cinco minutos, como en el juego"
+ },
+ {
+  "tag": "HUD text size",
+  "text": "Tamaño del texto del HUD"
+ },
+ {
+  "tag": "How big the race's text is: the timing board (lap, best, clock, back, place), the gauges' figures, the drive mode and the loading board. 100% is the game's. The version mark keeps its size. Not in the games",
+  "text": "El tamaño del texto de la carrera: el tablero de tiempos (vuelta, mejor, reloj, detrás, puesto), las cifras de los indicadores, el modo de tracción y la pantalla de carga. 100% es el del juego. La marca de versión mantiene su tamaño. No está en los juegos"
  }
 ]

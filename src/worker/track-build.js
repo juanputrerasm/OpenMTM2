@@ -35,7 +35,7 @@ import { createSnowCover } from "../game/snow-cover.js";
 import { collisionSoupOfModel, decodeModel, keyframedCollisionSoup } from "./models.js";
 import { parseSrf, srfTypeCode, srfTypeOf } from "../vendor/openphotex/mtm/srf.js";
 import { resolveKeyframeModel } from "./keyframes.js";
-import { buildGroundBoxMesh, groundBoxSlots } from "./ground-box-mesh.js";
+import { buildGroundBoxMesh, groundBoxSlots, terrainCellsInBoxes } from "./ground-box-mesh.js";
 import { buildTvSky, buildTvTrackRender } from "./tv-track-build.js";
 import { buildTruckRender, buildTrucks, cachedTruckRender } from "./truck-build.js";
 import { loadVehicleModels } from "./vehicle-models.js";
@@ -508,6 +508,20 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   const groundBoxes = cpr ? null : buildGroundBoxMesh(level.groundBoxes, atlas, level.lte, level.heights, cells,
     { drawn: sit.origin === "MTM1" && !cells ? mtm1EdgeBoxDrawn() : null, tileInset, heightsFt: level.heights ? null : level.heightsFt,
       stepFt: level.groundBoxes.stepFt ?? 2, baseFt: level.groundBoxes.baseFt ?? 0, grid: level.cells });
+  // The terrain cells the drawn boxes hold, which the game leaves out (MONSTER.EXE 0x4fc370, `terrainCellsInBoxes`).
+  // Drawing only: the simulation's ground is as before.
+  const boxHeld = !groundBoxes ? null : terrainCellsInBoxes(level.groundBoxes, level.heights, {
+    heightsFt: level.heights ? null : level.heightsFt, stepFt: level.groundBoxes.stepFt ?? 2, baseFt: level.groundBoxes.baseFt ?? 0,
+    grid: level.cells ?? 256,
+  });
+  // An MTM1 track's edge boxes are never drawn (`mtm1EdgeBoxDrawn`), so the terrain under them stays.
+  if (boxHeld && sit.origin === "MTM1" && !cells) {
+    const n = level.cells ?? 256;
+    for (let i = 0; i < boxHeld.length; i++) {
+      const x = i % n, y = Math.floor(i / n);
+      if (x <= 1 || y <= 1 || x >= 254 || y >= 254) boxHeld[i] = 0;
+    }
+  }
   const road = cpr ? await buildCprRoadLayer(vfs, level) : null;
   // The ground of a CPR track as the simulation has it: the terrain, and the road layer over it.
   const cprTerrain = cpr ? mtm2Sim.createTerrainGround(mtm2Sim.createTerrainFt(level.heightsFt), null, 0, null) : null;
@@ -810,7 +824,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     }
     if (visuals.snow) snowData = { calm: data.calm, held: data.smooth, shelter: cover?.shelter ?? null };
     const snow = snowData ? createSnowCover({ relief: drawnGround, ...snowData }) : null;
-    const relief = buildReliefMesh({ heights: level.heights ?? level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, relief: drawnGround, snow, sunVector: level.lvl.sunVector, courses, tileInset });
+    const relief = buildReliefMesh({ heights: level.heights ?? level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, hidden: boxHeld, relief: drawnGround, snow, sunVector: level.lvl.sunVector, courses, tileInset });
     mesh = { relief: { fine: relief.fine, coarse: relief.coarse }, hasLte: relief.hasLte };
     // The ground map's samples lie on the mesh's own: it reads the heights the mesh was cut from.
     sampledGround = relief.heightAtSample;
@@ -818,9 +832,9 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     // Community Patch 4 lights each 8 ft point of its own (game/cp4-fine-shade.js); a track format version 6 world, which
     // the engine does not load, keeps the .LTE between the corners.
     const fineShade = level.v6 ? null : cp4FineShade({ fineFt: level.fineFt, lte: level.lte, light: cp4GroundLight(weather, level.lvl.sunVector, level.lvl.shadowIntensity) });
-    mesh = buildFineTerrainMesh({ fineFt: level.fineFt, sub: 4, clr: level.clr, lte: level.lte, fineShade, atlas, tileInset, grid: level.cells ?? 256 });
+    mesh = buildFineTerrainMesh({ fineFt: level.fineFt, sub: 4, clr: level.clr, lte: level.lte, fineShade, atlas, hidden: boxHeld, tileInset, grid: level.cells ?? 256 });
   } else {
-    mesh = buildTerrainMesh({ heights: level.heights, heightsFt: level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, tileInset, grid: level.cells ?? 256 });
+    mesh = buildTerrainMesh({ heights: level.heights, heightsFt: level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, hidden: boxHeld, tileInset, grid: level.cells ?? 256 });
   }
   const groundMap = visuals.groundMap || visuals.puddles ? buildGroundMap(sampledGround ?? drawnGround.heightAt, GROUND_MAP_SIDE) : null;
   // The driven line holds the deepest puddles: the trucks have churned it into potholes.

@@ -363,3 +363,17 @@ export function damageZones(code) {
 
 /** The track path a replay's `demoLevel` names. */
 export const levelPath = (level) => `WORLD\\${String(level).split(/[\\/]/).pop().toUpperCase()}`;
+
+/**
+ * The catalogue's track a replay's `level` names (`tracks`, the catalogue's): the one at its `WORLD\` path (an MTM SIT,
+ * every replay of a classic track), else the first whose file is the level's (a Terminal Velocity, Fury3 or Hellbender
+ * level is `LEVELS\<level>.LVL`), else a circuit at the `WORLD\` path.
+ */
+export function replayTrack(tracks, level) {
+  const path = levelPath(level);
+  const file = path.slice("WORLD\\".length);
+  const list = tracks ?? [];
+  return list.find((x) => x.path?.toUpperCase() === path)
+    ?? list.find((x) => String(x.path ?? "").split(/[\\/]/).pop().toUpperCase() === file)
+    ?? { name: level, path, raceType: "circuit" };
+}

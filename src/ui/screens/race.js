@@ -25,6 +25,7 @@ import { createLean, stepLean, touchLean } from "../../game/falling-trees.js";
 import { createTruckReflections } from "../../render/truck-reflection.js";
 import { createWaterMirror } from "../../render/water-mirror.js";
 import { dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
+import { drawnTileGrid } from "../../game/particles.js";
 import { drawAlpha } from "../../game/draw-time.js";
 import { WATERMARK } from "../../app/version.js";
 import { TREX } from "../../game/cheats.js";
@@ -38,6 +39,7 @@ import { createRaceChat } from "../race-chat.js";
 import { ANNOUNCER, soloChatOn } from "../../game/chat.js";
 import { keepNetCommands, netConsoleCommands } from "../net-console.js";
 import { latencyMs } from "../../net/legacy-session.js";
+import { EXIT_CANCELLED } from "../../net/vendor/mtmnet/mtm2-packets.js";
 import { AI_BEHAVIOUR_NAMES, PHYSICS_MODELS, physicsModel, resolveAiBehaviour, resolvePhysics, saveSettings, tileOverlapOf } from "../../app/settings.js";
 import { LOADING_BAR, raceAndSkill, raceInfoLines } from "../../game/loading-bar.js";
 import { raceTypeName } from "../../game/menu-data.js";
@@ -53,8 +55,8 @@ import { mergeBindings } from "../../game/input/bindings.js";
 import { SunFlare, sunBlocked } from "../../render/sun-flare.js";
 import { enableSunShadows } from "../../render/sun-shadows.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
-import { cameraSystem, COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, CAMERA_PITCH_MAX, CAMERA_PITCH_RATE, CAMERA_PITCH_MIN, CAMERA_TILT_RATE, INERTIA_MODE, cameraMode, modeForShortcut, systemShortcut, systemViews, blimpCamera, blimpCameraNoCourse, courseCentroid, chaseMirrorFigures, chaseMirrorRect, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, nextMode, raceCamera, shortViews, zoomToFov, distanceZoom } from "../../game/cameras.js";
-import { createBlimp, hasBlimp } from "../../game/blimp.js";
+import { keepTurn, keptTurn, startView, cameraSystem, COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, CAMERA_PITCH_MAX, CAMERA_PITCH_RATE, CAMERA_PITCH_MIN, CAMERA_TILT_RATE, INERTIA_MODE, cameraMode, modeForShortcut, systemShortcut, systemViews, blimpCamera, blimpCameraNoCourse, courseCentroid, chaseMirrorFigures, chaseMirrorRect, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, nextMode, raceCamera, shortViews, zoomToFov, distanceZoom } from "../../game/cameras.js";
+import { blimpGround, createBlimp, hasBlimp } from "../../game/blimp.js";
 import { coverFor, echoTaps, soundRange, surfaceFamily } from "../../game/sound-model.js";
 import { createTireEffects } from "../../render/tire-effects.js";
 import { createOcclusion } from "../../render/occlusion.js";
@@ -82,7 +84,7 @@ import { createGamepadInput, padDeadZone } from "../../game/input/gamepad.js";
 import { createTouchControls } from "../touch-controls.js";
 import { createRumble } from "../../game/input/rumble.js";
 import { createRumbleReadout } from "../rumble-readout.js";
-import { createTextPanel, hudFontScale, loadFont, useSystemFont } from "../../render/bitmap-text.js";
+import { createTextPanel, hudFontScale, hudTextScale, loadFont, useSystemFont } from "../../render/bitmap-text.js";
 import { createRaceGauges, gearLabel } from "../../render/race-gauges.js";
 import { createWaterEffects, createWaterSurface } from "../../render/water-effects.js";
 import { lakeMeshes } from "../../render/lakes.js";
@@ -96,6 +98,8 @@ import { createCrashDamage, crashDamageMessage } from "../../game/crash-damage.j
 import { createCaption } from "../../render/caption.js";
 import { courseLoop, createCourseMap } from "../../render/minimap.js";
 import { createOpenMap } from "../../render/open-map.js";
+import { mapCourse } from "../../game/course-map-gates.js";
+import { countedFrameMs, limitIntervalMs } from "../../render/frame-limit.js";
 import { createBoxSolid, createCoverTest, groundBoxGrids } from "../../game/ground-boxes.js";
 import { createSummitSounds } from "../../game/summit-sounds.js";
 import { coveredAt } from "../../game/ground-maps.js";
@@ -103,7 +107,7 @@ import { createCockpit, finderAngle } from "../../render/cockpit.js";
 import { createCockpit3d } from "../../render/cockpit3d.js";
 import { stepCockpitLook } from "../../game/cockpit3d.js";
 import { cpuNames, fillGrid, formatRaceTime, raceDrivers, rankSummitByScore, seatDrivers, summitBoard } from "../../game/race-setup.js";
-import { TIME_ATTACK_EXTENSION, createTimeAttack, ghostFromText, ghostText } from "../../game/extensions/time-attack.js";
+import { TIME_ATTACK_EXTENSION, createTimeAttack, ghostFromText, ghostKey as ghostKeyOf, ghostText } from "../../game/extensions/time-attack.js";
 import {
   addFallingTree, createModelLibrary, createTrackWorld, disposeObject, moveObjects, occludees, poseFallingTree, removeFallingTree, setForestTree,
   setNormalMapStrength, setStartLights, skyColor, skyOf, updateSky, updateTrackWorld, placeSky,
@@ -118,6 +122,7 @@ import { createScenery } from "../../render/scenery.js";
 import { setLightsInFog } from "../../render/atmosphere.js";
 import { createMenu, cycle } from "../../game/vr/menu.js";
 import { msg } from "../../game/strings.js";
+import { truckNotices } from "../../game/truck-missing.js";
 import { SEAT_STEP_FT } from "../../game/vr/seat.js";
 import { CAB_STYLES, VIEW_DISTANCES, VR_VIEWS } from "../../game/vr/settings.js";
 import { createRaceVr } from "../../render/xr/race-vr.js";
@@ -382,7 +387,7 @@ async function mountRace(container, context, params, owned = []) {
   // The HUD is drawn with the game's own fonts (ART\FNT1_480 for rows, FNT2_480 for messages).
   const [hudFont, messageFont, lcdFont, needle, cockpitArt, effectsArt] = await Promise.all([
     loadFont(context.assets, "FNT1_480"), loadFont(context.assets, "FNT2_480"), loadFont(context.assets, "FNTO_480"), context.assets.call("needle").catch(() => null),
-    context.assets.call("cockpit", { weather: weatherId }).catch(() => null), context.assets.call("effectsArt").catch(() => null),
+    context.assets.call("cockpit", { weather: weatherId, path: track.path, scope: track.scope }).catch(() => null), context.assets.call("effectsArt").catch(() => null),
   ]);
   const scale = Math.max(1, window.innerHeight / 480);
   // The timing board is in the Small LCD font, whose digits all have the same width (the clock reads "0 1:04.91").
@@ -475,27 +480,7 @@ async function mountRace(container, context, params, owned = []) {
     const go = await loadReport(view, context, track, { heading: msg("Files this track names are missing"), lines: build.problems, fatal: false });
     if (!go || disposed) return { unmount };
   }
-  // The course map (Map key), from the SIT's primary course.
-  // The trucks race the game's course 1, or course 2 on Professional when the SIT has one (MONSTER_EXE_ANALYSIS.md 9;
-  // worker/track-build.js `raceCourse`, `proRaceCourse`); the map draws the primary course. A drag strip's courses are
-  // its lanes instead (6.4), whatever the difficulty.
-  const raceCourse = track.raceType === "drag" ? build.sim.course
-    : (Number(difficulty) === 2 && build.sim.proRaceCourse) || build.sim.raceCourse || build.sim.course;
-  // A Summit Rumble's map shows the summit and the scoring zone (checkpoints 0 and 1, 6.3), not a course.
-  // Options, Advanced, OMTM2: Course map. The OpenMTM2 map (a strip on the right) or MTM2's own, from the next race.
-  const minimap = (context.settings.mapStyle === "classic" ? createCourseMap : createOpenMap)(build.sim.course, {
-    font: hudFont, open: !!build.sim.courseOpen, worldFt, summit: !!summit, zoom: context.settings.openMapZoom,
-    // A Parallel race (.CPX mode 2): lane 2 drives course 1, drawn in its own colour (CP4_ENGINE_UPDATES.md 8.6).
-    lane2: cpxRules?.mode === 2 ? build.sim.routeCourses?.[1] ?? null : null,
-    areas: summit ? { zone: build.sim.checkpoints?.[0]?.gate ?? null, summit: build.sim.checkpoints?.[1]?.gate ?? null } : null,
-  });
-  // Each map keeps its own Map key mode: the classic one starts off, the OpenMTM2 one shown.
-  const mapModeKey = context.settings.mapStyle === "classic" ? "minimap" : "openMapMode";
-  minimap.setMode(context.settings[mapModeKey]);
-  /** The checkpoints the map marks: each gate's place, heading and half its width (its box's size across the road). */
-  const mapGates = (build.sim.checkpoints ?? []).map((c) => (c?.gate?.position ? { pos: c.gate.position, psi: c.gate.angles?.[2] ?? 0, half: (c.gate.size?.[0] ?? 0) / 2 } : null));
-  view.append(minimap.element);
-  cleanups.push(() => minimap.dispose(), () => board.dispose());
+  cleanups.push(() => board.dispose());
   const extensionTerrain = extension ? terrainOfBuild(build) : null;
   const extensionGround = (x, z) => mtm2Sim.groundHeightAt(extensionTerrain, x, z);
   // Where a party mode sets a truck down: the drivable surface (ground boxes, road and track meshes), not only the terrain.
@@ -518,6 +503,28 @@ async function mountRace(container, context, params, owned = []) {
   });
   /** What an extension draws, and what its replay draws again. */
   const extensionDress = extensionRace?.dress ?? null;
+  // The course map (Map key), from the SIT's primary course.
+  // The trucks race the game's course 1, or course 2 on Professional when the SIT has one (MONSTER_EXE_ANALYSIS.md 9;
+  // worker/track-build.js `raceCourse`, `proRaceCourse`); the map draws the primary course whichever they race, and none
+  // where the race has none, as Hockey and Soccer (game/course-map-gates.js `mapCourse`). A drag strip's courses are
+  // its lanes instead (6.4), whatever the difficulty.
+  const raceCourse = track.raceType === "drag" ? build.sim.course
+    : (Number(difficulty) === 2 && build.sim.proRaceCourse) || build.sim.raceCourse || build.sim.course;
+  // A Summit Rumble's map shows the summit and the scoring zone (checkpoints 0 and 1, 6.3), not a course.
+  // Options, Advanced, OMTM2: Course map. The OpenMTM2 map (a strip on the right) or MTM2's own, from the next race.
+  const minimap = (context.settings.mapStyle === "classic" ? createCourseMap : createOpenMap)(mapCourse(build.sim.course, extensionRace?.course ?? raceCourse), {
+    font: hudFont, open: !!build.sim.courseOpen, worldFt, summit: !!summit, zoom: context.settings.openMapZoom,
+    // A Parallel race (.CPX mode 2): lane 2 drives course 1, drawn in its own colour (CP4_ENGINE_UPDATES.md 8.6).
+    lane2: cpxRules?.mode === 2 ? build.sim.routeCourses?.[1] ?? null : null,
+    areas: summit ? { zone: build.sim.checkpoints?.[0]?.gate ?? null, summit: build.sim.checkpoints?.[1]?.gate ?? null } : null,
+  });
+  // Each map keeps its own Map key mode: the classic one starts off, the OpenMTM2 one shown.
+  const mapModeKey = context.settings.mapStyle === "classic" ? "minimap" : "openMapMode";
+  minimap.setMode(context.settings[mapModeKey]);
+  /** The checkpoints the map marks: each gate's place, heading and half its width (its box's size across the road). */
+  const mapGates = (build.sim.checkpoints ?? []).map((c) => (c?.gate?.position ? { pos: c.gate.position, psi: c.gate.angles?.[2] ?? 0, half: (c.gate.size?.[0] ?? 0) / 2 } : null));
+  view.append(minimap.element);
+  cleanups.push(() => minimap.dispose());
   // Pixel for pixel on the screen, at the size the plain-text labels had (render/name-tags.js `nameTagScale`).
   const nameTags = createNameTags(entrants.length, hudFont);
   view.append(nameTags.element);
@@ -688,6 +695,8 @@ async function mountRace(container, context, params, owned = []) {
   cleanups.push(() => scenery.dispose());
   // What follows the ground (cameras, lights, dust, tracks, spray) follows what is drawn: the drawn ground, and the snow lying on it.
   const ground = scenery.surfaceAt;
+  // A truck behind a hill or a building has no name tag (game/name-sight.js).
+  nameTags.setSight({ height: ground, worldFt, boxes: build.sim.boxes });
   // On a track made for CP4 the views stand on its meshes near what they watch, not on the terrain under the city
   // (game/mesh-ground.js): the chase, BlimpCam and RaceCam views and the tire effects.
   const viewMesh = meshGroundFromBuild(build, { terrainHeight: (x, z) => ground(x, z), wrapDelta: (d) => d - worldFt * Math.round(d / worldFt), worldFt });
@@ -737,7 +746,8 @@ async function mountRace(container, context, params, owned = []) {
     Time Attack (the Mode list's extension, game/extensions/time-attack.js; CP4_ENGINE_UPDATES.md 9.5): the player alone against their best lap's ghost, a
     see-through copy of the player's truck that meets nothing. The ghost is kept with the player's data by track.
   */
-  const ghostKey = `ghost:${track.file}`;
+  // A key the player's data takes (worker/user-data.js: `[a-z0-9-]` only), or the ghost is never kept.
+  const ghostKey = ghostKeyOf(track.file);
   const timeAttack = gameMode === TIME_ATTACK_EXTENSION.id && !net ? createTimeAttack({
     ghost: ghostFromText(await context.assets.call("userData", { key: ghostKey }).catch(() => null)),
     names: { track: track.file, trackName: track.name ?? track.file, truck: playerTruck, truckName: truckName(playerTruck), driver: entrants[0]?.name ?? "" },
@@ -967,6 +977,11 @@ async function mountRace(container, context, params, owned = []) {
   if (spectator) say(t(SPECTATOR_CAPTION), 8);
   // What the track's loaders had to say (Community Patch 4 beta 0.53's waterfalls, worker/cp4-falls.js), as the engine shows it on screen.
   if (build.notices?.length && !demo) say(build.notices.map((n) => t(n.text, ...(n.args ?? []).map((a) => (a?.tag ? t(a.tag) : a)))).join(" "), 8);
+  // A truck built without some of the files it names (game/truck-missing.js): logged and told, once per truck.
+  if (!demo) {
+    const missingFiles = truckNotices([...new Set(entrants.map((e) => e.file))].map((file) => build.truckModels[file]).filter(Boolean), t);
+    if (missingFiles.length) say(missingFiles.join(" "), 10);
+  }
   // The scene's shaders are built and its textures sent to the graphics card now, behind the loading screen, the
   // shaders side by side where the browser can (three.js `compileAsync`); not one at a time inside the first frames.
   board.step(t("Loading additional graphics"));
@@ -976,7 +991,7 @@ async function mountRace(container, context, params, owned = []) {
   for (let tries = 0; tries < 4 && !disposed && scenery.fitGround(); tries++) await warmScene(renderer, scene, camera);
   if (disposed) return { unmount };
   // A network race waits for every machine to have loaded (the `sync` barrier), then the host gives the start positions.
-  let netRace = null, netHostEnded = false, netDecides = false;
+  let netRace = null, netHostEnded = false, netCancelled = false, netDecides = false;
   if (net) {
     const modeWire = extensionRace && !classicNet ? {
       toWire: (state, vehicleOf) => extensionNetToWire(gameMode, state, vehicleOf),
@@ -996,8 +1011,9 @@ async function mountRace(container, context, params, owned = []) {
     cleanups.push(net.link.on("waiting", ({ left }) => {
       board.say(left.length ? `${t("Waiting for other players")} (${left.join(", ")})…` : `${t("Getting ready")}…`);
     }));
-    // The host ended the race (0x0e): the results come with the next frame.
-    cleanups.push(net.link.on("hostEnded", () => { netHostEnded = true; }));
+    // The host ended the race (0x0e): the results come with the next frame. A CP4 host's End Race (0x0e 9,
+    // MODE_RACECANCELLED; reply_to_kmaster_online_rooms_7.md 1c) has no results: straight back to the lobby.
+    cleanups.push(net.link.on("hostEnded", ({ code }) => { netHostEnded = true; if (cp4Room && code === EXIT_CANCELLED) netCancelled = true; }));
     board.say(`${t("Waiting for other players")}…`);
     await net.link.sync();
     if (disposed) return { unmount };
@@ -1111,8 +1127,9 @@ async function mountRace(container, context, params, owned = []) {
   let shownTransfer = null;
   // The Camera key's views: the camera system's (Options, Advanced, Cameras), with the Inertia view under Z-mode cameras.
   const viewList = () => systemViews(context.settings.cameraSystem, zCameras());
-  const savedView = Number(context.settings.view);
-  let viewMode = demo || spectator ? 4 : viewList().includes(savedView) ? savedView : viewList()[Math.min(2, viewList().length - 1)], paused = false, finishing = false;
+  // A saved view the Camera key reaches: one of the system's, or with the short cycle on one of its views (which may be
+  // another system's: MTM2's Chase Near under OMTM2's cameras); else the system's third.
+  let viewMode = demo || spectator ? 4 : startView(context.settings.cameraSystem, zCameras(), Number(context.settings.view), !!context.settings.shortViewCycle, context.settings.shortViews), paused = false, finishing = false;
   // Each truck's lamp switch (game/truck-lights.js) and the clock the blinking lamps and beacons run on.
   const lamps = entrants.map(() => lampsAtStart(WEATHER_LOOK[weatherId]?.headlights));
   let lampClockMs = 0;
@@ -1191,8 +1208,8 @@ async function mountRace(container, context, params, owned = []) {
     el("button", { onclick: async () => {
       const { openOptionsModal } = await import("./options.js");
       await openOptionsModal(context);
-      // The sound sliders take effect at once; the rest applies to the next race.
-      context.optionsDialog?.addEventListener("close", () => audio.setVolumes(context.settings.sound), { once: true });
+      // The sound sliders and the HUD text size take effect at once; the rest applies to the next race.
+      context.optionsDialog?.addEventListener("close", () => { audio.setVolumes(context.settings.sound); layoutHud(); }, { once: true });
     } }, t("Options")),
     resultsButton,
     // A mode whose players watch on when out (Combat): leave the fight and watch the race to its end.
@@ -1466,15 +1483,17 @@ async function mountRace(container, context, params, owned = []) {
     const width = Math.round(view.clientWidth * ratio), height = Math.round(view.clientHeight * ratio);
     if (!width || !height) return;
     const s = hudFontScale(height);
-    hud.setScale(s, ratio);
-    flyHud.setScale(s, ratio);
+    // Options' HUD text size (Advanced, OMTM2; the port's): the boards', the drive mode's and the gauges' figures' text.
+    const k = s * hudTextScale(context.settings.hudTextSize);
+    hud.setScale(k, ratio);
+    flyHud.setScale(k, ratio);
     // The board's canvas has 2 font pixels of margin before its first letter and above its first row.
-    Object.assign(hud.element.style, { left: `${(Math.round((3 * width) / 640) - 2 * s) / ratio}px`, top: `${(Math.round((16 * height) / 480) - 2 * s) / ratio}px` });
+    Object.assign(hud.element.style, { left: `${(Math.round((3 * width) / 640) - 2 * k) / ratio}px`, top: `${(Math.round((16 * height) / 480) - 2 * k) / ratio}px` });
     flyHud.element.style.top = hud.element.style.top;
     // Centred over the gear strip (render/race-gauges.js GEAR_Y 461 of 480), on a whole device pixel.
-    driveHud.setScale(s, ratio);
+    driveHud.setScale(k, ratio);
     driveHud.element.style.top = `${Math.round((436 * height) / 480) / ratio}px`;
-    gauges.setSize(width, height, s);
+    gauges.setSize(width, height, s, k);
     cockpit?.setFinderSize(width, height, s, ratio);
   };
   cleanups.push(host.on("start", layoutHud));
@@ -1557,7 +1576,7 @@ async function mountRace(container, context, params, owned = []) {
   cleanups.push(() => tireFx.dispose());
   // MTM1 particles (Options, Advanced; render/mtm1-particles.js) take the place of the dust, the spray and the tracks.
   const mtm1Particles = context.settings.mtm1Particles
-    ? createMtm1Particles({ worldFt, scene, ground, atlas: build.terrain?.atlas ?? null, clr: build.sim?.clr ? new Uint16Array(build.sim.clr) : null }) : null;
+    ? createMtm1Particles({ worldFt, scene, ground, atlas: build.terrain?.atlas ?? null, clr: drawnTileGrid(build) ? new Uint16Array(drawnTileGrid(build)) : null }) : null;
   if (mtm1Particles) cleanups.push(() => mtm1Particles.dispose());
   // 4x4 Evolution's tire debris on its own tracks (Options, Advanced; render/evo-particles.js), beside the dust.
   const evoParticles = !mtm1Particles && /^EVO/.test(build.game ?? "") && context.settings.evoParticles !== false
@@ -1620,7 +1639,7 @@ async function mountRace(container, context, params, owned = []) {
   }
   // The blimp flies the course (game/blimp.js); the BlimpCam hangs over the course's centre (game/cameras.js).
   const blimp = build.blimp && hasBlimp({ detailLevel: context.settings.detailLevel ?? 2, raceType: track.raceType }) && straights.length
-    ? createBlimp(straights, ground) : null;
+    ? createBlimp(straights, blimpGround(ground, surfaceModels)) : null;
   // The recovery helicopter and the pterodactyl (game/heli-flight.js).
   const helicopters = createHelicopters(build.heli, look, scene, entrants.length);
   if (helicopters) cleanups.push(() => helicopters.dispose());
@@ -1732,7 +1751,7 @@ async function mountRace(container, context, params, owned = []) {
     viewRefY = splitPose.pos[1];
     const v = splitChase.update(viewMode, splitPose.pos, splitPose.euler[2], viewGround, dt, {
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: surfaceSight, matrix: splitPose.matrix,
+      surfaces: surfaceSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope,
     });
     splitCamera.position.set(v.position[0], v.position[1], -v.position[2]);
     splitCamera.lookAt(v.target[0], v.target[1], -v.target[2]);
@@ -1832,7 +1851,7 @@ async function mountRace(container, context, params, owned = []) {
   let pitchBy = 0;
   /**
    * How far the View Left and View Right keys have turned the chase camera round the truck (radians): the game's heading
-   * offset, a quarter turn a second (`0x52cd90`); a new view starts from its own.
+   * offset, a quarter turn a second (`0x52cd90`); kept for each view in the next races (`settings.cameraTurn`).
    */
   let headingBy = 0;
   const VIEW_TURN_RAD_PER_S = (CAMERA_PITCH_RATE / 65536) * Math.PI * 2;
@@ -1840,7 +1859,12 @@ async function mountRace(container, context, params, owned = []) {
   const turnCamera = (dt) => {
     if (dt <= 0 || replaying || paused || context.optionsDialog?.isConnected || !cameraMode(viewMode)?.dist) return;
     const way = (held2(keyMap.viewLeft) ? 1 : 0) - (held2(keyMap.viewRight) ? 1 : 0);
-    if (way) headingBy = (headingBy + way * VIEW_TURN_RAD_PER_S * Math.min(dt, 0.1)) % (Math.PI * 2);
+    if (!way) return;
+    headingBy = (headingBy + way * VIEW_TURN_RAD_PER_S * Math.min(dt, 0.1)) % (Math.PI * 2);
+    // Kept for this view in the next races, as its tilt and the wheel's zoom are.
+    context.settings.cameraTurn = keepTurn(context.settings.cameraTurn, viewMode, headingBy);
+    clearTimeout(zoomSave);
+    zoomSave = setTimeout(() => saveSettings(context.settings), 400);
   };
   /**
    * The head's turn in the cockpit (game angle units, `0x4ec530`): View Back (or Backspace) 0x8000, View Right 0x4000,
@@ -1926,7 +1950,7 @@ async function mountRace(container, context, params, owned = []) {
     if (viewMode !== lastView) {
       lastView = viewMode;
       pitchBy = keptTilt(viewMode);
-      headingBy = 0;
+      headingBy = keptTurn(context.settings.cameraTurn, viewMode);
       mouseLook.reset();
       if (!cameraMode(viewMode).dist) chase.reset();
       camera.fov = fovFor(viewMode, fovBase(context.settings));
@@ -1992,6 +2016,7 @@ async function mountRace(container, context, params, owned = []) {
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0,
       look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch }, scale: mouseLook.zoom(mode), solid: boxSolid, blocked: viewSight,
       inertiaLens: !!context.settings.inertiaLens, surfaces: surfaceSight, matrix: p.matrix,
+      followSlope: !!context.settings.cameraFollowSlope,
     });
     // Game feet to the scene: z is mirrored.
     camera.position.set(view.position[0], view.position[1], -view.position[2]);
@@ -2141,6 +2166,7 @@ async function mountRace(container, context, params, owned = []) {
     caption.clear();
     vrMessage.set([determining]);
     // MTM2's bar over the loading screen, 30 steps as the times are worked out (game/loading-bar.js).
+    board.setTextScale(hudTextScale(context.settings.hudTextSize));
     board.begin(LOADING_BAR.finishSteps, determining);
     loading.hidden = false;
     const offFinish = sim.on("finish-progress", ({ count }) => board.stepTo(count));
@@ -2203,10 +2229,19 @@ async function mountRace(container, context, params, owned = []) {
     context.router.go("results", { track, laps: gameMode ? laps : race.laps ?? laps, difficulty, rows, mode: gameMode ?? track.raceType, truck: playerTruck, tournament: !!params.tournament }, { replace: true });
   };
 
+  /** A CP4 host cancelled the race (0x0e 9): no results, no waiting for anybody, back to the lobby. */
+  const cancelled = () => {
+    finishing = true;
+    replaying?.close?.();
+    net.link.finish();
+    context.router.go("multiplayer", {}, { replace: true });
+  };
+
   /** Send our truck's horn, YeeHaw or headlights to the others at once. */
   const netSend = (kind, extra = {}) => { if (netRace && !finishing) net.link.outgoing(netRace.local(kind, extra)); };
   /** After each tick of a network race: what this machine sends, and what the others' packets do here. */
   const netTick = (r, now) => {
+    if (netCancelled && !finishing) { cancelled(); return; }
     if (netHostEnded && !finishing) { finish(); return; }
     // The room's owner left during an extension race and this machine owns the room now: it decides from here on.
     if (!netDecides && extensionRace && !classicNet && context.net?.session.isHost()) { netDecides = true; netRace.authority(true); }
@@ -2315,7 +2350,8 @@ async function mountRace(container, context, params, owned = []) {
     drawnAt = now;
     // The FPS counter follows the Options at once (Save in the pause menu's dialog).
     if (fpsCounter.visible !== !!context.settings.fpsCounter) fpsCounter.setVisible(!!context.settings.fpsCounter);
-    fpsCounter.update(dt);
+    // A limited frame on the refreshes either side of the limit's interval counts as the interval (render/frame-limit.js).
+    fpsCounter.update(countedFrameMs(dt * 1000, limitIntervalMs(context.settings), host.refreshMs) / 1000);
     syncVrHud();
     // A network race steps on under an instant replay (the simulation and the network), drawing nothing.
     if (replaying && !net) return;

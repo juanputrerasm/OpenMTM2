@@ -297,8 +297,9 @@ export function cellTileUvs(word, atlas, out, tileInset = 2) {
  * The terrain mesh. `heights` is the level .RAW, `clr` its 16-bit colour grid, `lte` the
  * lighting map or null, `atlas` from buildTerrainAtlas.
  */
-export function buildTerrainMesh({ heights, heightsFt = null, clr, lte, atlas, footprint = null, tileInset = 2, grid = GRID }) {
+export function buildTerrainMesh({ heights, heightsFt = null, clr, lte, atlas, footprint = null, hidden = null, tileInset = 2, grid = GRID }) {
   // `grid`: cells a side, 256 but on a track format version 6 world (512: docs/EXTENSIONS.md), its grids N x N.
+  // `hidden`: a flag a cell the game does not draw, held by a ground box (ground-box-mesh.js `terrainCellsInBoxes`).
   const GRID = grid, MASK = grid - 1;
   const cells = GRID * GRID;
   const positions = new Float32Array(cells * 4 * 3);
@@ -345,8 +346,8 @@ export function buildTerrainMesh({ heights, heightsFt = null, clr, lte, atlas, f
 
       const i = cell * 6;
       const f = footprint;
-      if (f && (col < f.col0 || col >= f.col1 || row < f.row0 || row >= f.row1)) {
-        // Outside a stadium's footprint: the vertices stay, the triangles collapse.
+      if ((f && (col < f.col0 || col >= f.col1 || row < f.row0 || row >= f.row1)) || hidden?.[cell]) {
+        // Outside a stadium's footprint, or held by a ground box: the vertices stay, the triangles collapse.
         indices.fill(v, i, i + 6);
         continue;
       }
@@ -369,7 +370,9 @@ export function buildTerrainMesh({ heights, heightsFt = null, clr, lte, atlas, f
  * cell as on the coarse mesh. Normals by central differences over the fine grid. The same shape of result as
  * `buildTerrainMesh`.
  */
-export function buildFineTerrainMesh({ fineFt, sub = 4, clr, lte = null, fineShade = null, atlas, tileInset = 2, grid = GRID }) {
+export function buildFineTerrainMesh({ fineFt, sub = 4, clr, lte = null, fineShade = null, atlas, hidden = null, tileInset = 2, grid = GRID }) {
+  // `hidden`: as `buildTerrainMesh`'s, the cells a ground box holds; their triangles collapse here and are left out of
+  // the farther levels.
   const GRID = grid, MASK = grid - 1;
   const side = GRID * sub, mask = side - 1, step = CELL_FT / sub, n = sub + 1;
   const perCell = n * n, cells = GRID * GRID;
@@ -412,6 +415,11 @@ export function buildFineTerrainMesh({ fineFt, sub = 4, clr, lte = null, fineSha
           }
         }
       }
+      if (hidden?.[cell]) {
+        indices.fill(base, ii, ii + sub * sub * 6);
+        ii += sub * sub * 6;
+        continue;
+      }
       for (let j = 0; j < sub; j++) {
         for (let i = 0; i < sub; i++) {
           const v00 = base + j * n + i, v01 = v00 + 1, v10 = v00 + n, v11 = v10 + 1;
@@ -429,7 +437,7 @@ export function buildFineTerrainMesh({ fineFt, sub = 4, clr, lte = null, fineSha
   return {
     positions, normals, uvs, shade, indices, hasLte, indicesPerCell: sub * sub * 6, grid,
     // The levels drawn further off (render/track-scene.js): a sub-cell of 2 x 2 in the middle distance, the cell far off.
-    levels: sub % 2 === 0 ? { mid: fineTerrainLevel({ sub, step: sub / 2, grid }), coarse: fineTerrainLevel({ sub, step: sub, grid }) } : null,
+    levels: sub % 2 === 0 ? { mid: fineTerrainLevel({ sub, step: sub / 2, grid, hidden }), coarse: fineTerrainLevel({ sub, step: sub, grid, hidden }) } : null,
   };
 }
 
@@ -444,7 +452,7 @@ const CHUNK_CELLS = 64;
  * sides, which are cut as the inside is. Chunks at any two levels therefore meet point for point, without a crack.
  * `step` divides `sub`, which is even (a cell has a centre point).
  */
-export function fineTerrainLevel({ sub, step, chunkCells = CHUNK_CELLS, grid = GRID }) {
+export function fineTerrainLevel({ sub, step, chunkCells = CHUNK_CELLS, grid = GRID, hidden = null }) {
   const n = sub + 1, perCell = n * n, parts = sub / step, centre = (sub / 2) * n + sub / 2;
   const chunksPerSide = grid / chunkCells;
   const border = 4 * (chunkCells - 1);
@@ -459,6 +467,8 @@ export function fineTerrainLevel({ sub, step, chunkCells = CHUNK_CELLS, grid = G
       const start = ii;
       for (let row = chunkRow * chunkCells; row < (chunkRow + 1) * chunkCells; row++) {
         for (let col = chunkCol * chunkCells; col < (chunkCol + 1) * chunkCells; col++) {
+          // A cell a ground box holds is not drawn at any level (`terrainCellsInBoxes`).
+          if (hidden?.[row * grid + col]) continue;
           const base = (row * grid + col) * perCell;
           const at = (j, i) => base + j * n + i;
           const r = row - chunkRow * chunkCells, c = col - chunkCol * chunkCells;

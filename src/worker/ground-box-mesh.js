@@ -51,6 +51,38 @@ export function groundBoxSlots({ ra0, ra1, cl0 }, grid = 256) {
 }
 
 /**
+ * The terrain cells the game does not draw because a ground box holds them (MONSTER.EXE 0x4fc370,
+ * docs/MONSTER_EXE_ANALYSIS.md "Ground boxes drawn"): a cell with a box (lower and upper differ) whose four terrain
+ * corners all lie from the box's lower height to its upper one, both included. The box's own top is then the ground
+ * there, and the terrain does not fight it for the same depth. Only the drawing leaves such a cell out.
+ * `ra0`, `ra1` are value grids (as `buildGroundBoxMesh` takes them); the ground is `heights` (2 ft steps) or
+ * `heightsFt`. A flag a cell (row * grid + col), or null without boxes or heights, or when no cell is held.
+ */
+export function terrainCellsInBoxes({ ra0, ra1 }, heights = null, { heightsFt = null, stepFt = STEP_FT, baseFt = 0, grid = 256 } = {}) {
+  const cells = grid * grid;
+  if (!ra0 || !ra1 || (!heights && !heightsFt) || ra0.length < cells || ra1.length < cells) return null;
+  const MASK = grid - 1;
+  const at = (x, y) => (y & MASK) * grid + (x & MASK);
+  const ground = heightsFt ? (x, y) => heightsFt[at(x, y)] : (x, y) => heights[at(x, y)] * STEP_FT;
+  const out = new Uint8Array(cells);
+  let any = false;
+  for (let y = 0; y < grid; y++) {
+    for (let x = 0; x < grid; x++) {
+      const i = y * grid + x, lower = ra0[i], upper = ra1[i];
+      if (upper < 1 || lower === upper) continue;
+      const lo = baseFt + lower * stepFt - 1e-3, hi = baseFt + upper * stepFt + 1e-3;
+      let held = true;
+      for (const [dx, dy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+        const g = ground(x + dx, y + dy);
+        if (!(g >= lo && g <= hi)) { held = false; break; }
+      }
+      if (held) { out[i] = 1; any = true; }
+    }
+  }
+  return any ? out : null;
+}
+
+/**
  * The game's ground boxes for a level, or null when it has none. `atlas` is the terrain's
  * (buildTerrainAtlas), whose tiles are the texture slots the faces name.
  */

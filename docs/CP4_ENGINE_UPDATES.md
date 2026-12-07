@@ -170,7 +170,8 @@ with splits). The `.CPX` mode is the truth; the situation's type is what older b
 - Pre-stage, stage and launch count once; gates and the finish every lap.
 - A missed checkpoint is retail's rule: a truck passing close to a checkpoint without crossing it has missed it.
   With copies, crossing any copy credits the slot; the miss is held while the truck is still near any copy and
-  reported only once it has left all of them.
+  reported only once it has left all of them. OpenMTM2 holds every checkpoint's miss this way, under every
+  physics (its own rule, MTM2_PHYSICS.md 14.24a).
 
 ### 8.3 Lanes and courses
 

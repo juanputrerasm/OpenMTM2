@@ -32,3 +32,13 @@ export function keyframeWeights(clock, frameCount, frameSeconds, out = new Float
 
 /** The frame time used when a control file gives none, seconds. */
 export const DEFAULT_FRAME_SECONDS = 1;
+
+/**
+ * A placed animated model's time a frame, seconds: the placement's own (a 4x4 Evolution object), else the model's (its
+ * control file's, which `keyframedCollisionSoup` poses the collision by), else null for the caller's default.
+ */
+export function placedFrameSeconds(placementSeconds, modelSeconds) {
+  if (placementSeconds > 0) return placementSeconds;
+  if (modelSeconds > 0) return modelSeconds;
+  return null;
+}

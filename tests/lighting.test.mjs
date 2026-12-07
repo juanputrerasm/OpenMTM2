@@ -175,7 +175,9 @@ test("paint mirrors little square on and half at a glance, rubber hardly at all;
   assert.equal(PAINT.parts.tire, 0, "rubber is matt: a tire mirrors nothing");
   // A flat face is taken as half way to the bulge of a body, so what it mirrors changes across it.
   assert.ok(PAINT.round > 0.3 && PAINT.round < 0.7 && PAINT.glancing < 0.35);
-  assert.deepEqual(LENS, { glowFrom: 0.95, glowFull: 1.5, corners: 0.16, brightest: 24 });
+  assert.deepEqual(LENS, { glowFrom: 1.2, glowFull: 2.0, corners: 0.16, brightest: 24 });
+  // A white face lit to full white does not glow: the glow starts past white.
+  assert.ok(LENS.glowFrom > 1, "white itself does not glow");
   // Level ground in a clear day's sun is under the glow's start once through the curve's knee: the ground does not glow.
   const rig = lightRig(0, { toSun: TO_SUN });
   const sunlit = 0.5 * (rig.sun.strength * luma(rig.sun.color) * TO_SUN[1] + luma(rig.sky)) / Math.PI;

@@ -142,6 +142,45 @@ kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
   the trucks stood still for a frame and then jumped two, seen in a turn as the picture jerking at a steady 60 FPS:
   every frame now draws the race at the frame before's time, a late answer carried on along its last step, by one step
   at most (game/draw-time.js).
+- **OpenMetalCrush's bug list (2026-12-07, OpenMetalCrush docs/OPENMTM2_BUGS.md):** the bugs found while porting
+  to OMC fixed here first, and OMC's added features ported:
+  - Cameras: "Follow the slope" (Options, Cameras; on by default and in the OpenMTM2 preset, off in the classic
+    presets; game/cameras.js `truckSlope`); each chase view's turn kept between races (`cameraTurn`); a view the
+    short camera cycle picked kept for the next race (`startView`).
+  - Race: a missed checkpoint stands only once the truck leaves its reach (game/miss-hold.js, MTM2_PHYSICS.md
+    14.24a); meshes count as ground down to the lowest wheel centre (`meshLimitDropFt`), so low 4x4 Evolution cars
+    stay on bridges; the hockey rink keeps the race's physics rules.
+  - Trucks: 4x4 Evolution 2 tires by the exe's three names and Evo vehicles at 4x42.exe's ride height under MTM2's
+    physics (`evoRestHubs`); a truck missing models or art says so once (game/truck-missing.js).
+  - Drawing: terrain cells held by a ground box not drawn (MONSTER_EXE_ANALYSIS.md); ground detail's grain blended
+    across cells; lens glow from 1.2 to 2.0; name tags hidden behind hills and fixed objects (game/name-sight.js);
+    HD backdrop mips without the see-through white (`backdropMipChain`); coplanar model overlays offset
+    (shared/coplanar-overlays.js); animated models at their own frame time; TV/Fury3/Hellbender dust by the drawn
+    tile; the 2D cockpit at night shaded in the level palette with the rebuilt light table (MONSTER_EXE_ANALYSIS.md
+    11), no speckle.
+  - Race screen: the wide gate's bar on the course line, no course on the map in Hockey and Soccer, the blimp over
+    raised drivable surfaces, Time Attack's ghost kept (`ghost-<file>`), TV/Fury3/Hellbender replays found by file,
+    Cops & Robbers' role on its own line, the fly-by console's camera position, the FPS graph counting a limited rate
+    the display does not divide as the limit (`countedFrameMs`).
+  - Options: default Circuit laps, Rally laps and Summit Rumble minutes; HUD text size 50% to 150%; the Garage takes
+    the race's truck; Driver Check-in's preview higher, turned by dragging and zoomed by the wheel.
+  - Network: a list as a room message's type refused (server protocol 0.4.4 vendored); the missing-track notice on
+    joining a room; a CP4 relay room shows its code and Copy invite, its chat at the classic 81 characters.
+- **CP4 rooms after mixed races 2 to 5 (2026-12-07, CP4's reply_to_kmaster_online_rooms_7.md; MULTIPLAYER.md "CP4's
+  mixed races 2 to 5"):**
+  - **0x0b's checkpoint is the one just crossed** (0 for the first, the lap's count less one for the finish line), as
+    MONSTER.EXE (0x485af0 sends `+0xfa8` before it advances) and CP4 send it. OpenMTM2 sent the checkpoint it heads for
+    next, so a CP4 machine kept only the finish line's, as checkpoint 0, and never closed a lap for our truck (wrong
+    rank, no fast lap, a race that never ended), and read CP4's one checkpoint late. Retail and CP3 games too.
+  - **The results barrier** sends our 0x18 `'rslt'` on every tick of the wait, the first at once, even when every
+    other result came before the wait; the tick on which the last one is in is the last copy. A machine that finished
+    first used to get nothing from us and wait its 30 s.
+  - **The CP4 host's End Race** (0x0e 9) during the race: back to the lobby at once, with no results and no waiting;
+    a results wait already running sends nothing more.
+  - **0x11 9 (Racing)** to everyone at the race release, so a CP4 machine waits at the first finish for our truck to
+    finish its lap; the screens send the menu location again after the race.
+  - **New rooms are CP4 rooms with cross-play on:** "A CP4 room" starts ticked when it is shown, so CP4 players can
+    join a room OpenMTM2 makes (it was unticked, and the room an ordinary one).
 
 ## v0.7.4
 

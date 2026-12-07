@@ -21,15 +21,16 @@ import { createPenalties, lostOnPenalties, parallelOrder, pointTouches, wallGrid
 import { createExtensionSession, createMutatorSession, extensionSessionGround, extensionSimRules } from "../game/extensions/session-loader.js";
 import { createEvoPathRunner } from "../game/evo-paths.js";
 import { applyCprAids, cprAids, cprCarFigures, cprCourse, createCprDriver, createWidthLookup, spinCorrection } from "../game/cpr-driver.js";
-import { cprAnchorsForSag } from "../shared/cpr-anchors.js";
+import { cprAnchorsForSag, evoRestHubs } from "../shared/cpr-anchors.js";
 import { courseWindow, createFlight, departVisual, flightVisual, nearestCourseSpot, spotOnSegment, stepFlight, timerVisual } from "../game/heli-flight.js";
 import { CLOSE_FT, STOPPED_FT_S, joinedSegment, obstacleAhead, offCourse, pickRoute } from "../game/course-route.js";
 import { createRacerRecovery, racerRecovering, racerRecoveryBefore, racerRecoveryStep } from "../game/racer-recovery.js";
+import { MISS_CLEAR, missReported, nearNextCheckpoint, updateMissHold } from "../game/miss-hold.js";
 import { cpuAvoidStep, cpuControlBefore, cpuControlStep, createCpuControl } from "../game/cpu-control.js";
 import { cpuPaceFactor, cpuPaceObserve, createCpuPace, isSliding, isSpun, segmentCurvature, segmentHeading } from "../game/cpu-pace.js";
 import { createEvoDriver, evoAiLine, evoDriveStep } from "../game/evo-driver.js";
 import { AVOID, boxObstacles, groundBoxWalls } from "../game/obstacle-avoid.js";
-import { createMeshGround, meshObstacles } from "../game/mesh-ground.js";
+import { createMeshGround, meshLimitDropFt, meshObstacles } from "../game/mesh-ground.js";
 import { createCourseGround } from "../game/course-ground.js";
 import { repairCourse } from "../game/course-repair.js";
 import { replyError, sendWorkerFaults } from "../shared/worker-faults.js";
@@ -729,6 +730,11 @@ export function createSession(init) {
       params = S.createTruckParams(figures, setup);
       // A CPR car rests at its ride height on MTM2's softer springs too: its anchors for MTM2's sag.
       if (spec.truck.restHubs) params = S.createTruckParams({ ...figures, wheelAnchors: cprAnchorsForSag(spec.truck.restHubs, params.sagFt) }, setup);
+      // So does a 4x4 Evolution vehicle, at 4x42.exe's ride height: its anchors are full droop (shared/cpr-anchors.js).
+      else if (spec.truck.evo) {
+        const rest = evoRestHubs(spec.truck.evo, spec.truck.anchors);
+        if (rest) params = S.createTruckParams({ ...figures, wheelAnchors: cprAnchorsForSag(rest, params.sagFt) }, setup);
+      }
       state = S.createTruckState(spec.start.pos, spec.start.heading ?? 0, S.GEAR.FIRST, params);
     }
     // A Spline or Full Map track (CP4's 8 ft drive surface): a start found under the ground is lifted to 6 ft above it,
@@ -750,8 +756,9 @@ export function createSession(init) {
       // The OMTM2 drivers' choice; the MTM2 and EVO drivers keep the game's Professional reset, MTM1's always lifts a missed checkpoint.
       proLift: aiBehaviour === "omtm2", missedLift: aiBehaviour === "mtm1",
     };
-    // A foot under the body's origin: a step up to about a wheel's height is climbed, a taller face is not ground.
-    const ownGround = meshGround ? meshGround.below(() => state.pos[1] - 1) : extensionGround;
+    // A foot under the body's origin, or the lowest wheel centre when that is higher (game/mesh-ground.js
+    // `meshLimitDropFt`, OpenMTM2's rule): a step up to about a wheel's height is climbed, a taller face is not ground.
+    const ownGround = meshGround ? meshGround.below(() => state.pos[1] - meshLimitDropFt(params.hubs)) : extensionGround;
     // `online`: CP4's computer-truck grip applies offline only (10.4). `online` and `v6World`: in a drag only CP4's classic
     // drag AI grips harder, and since beta 0.54 it drives only online and on a version 6 (.SI3) world.
     // `dryOnObjects`: OpenMTM2's own rule, not the game's (docs/MTM2_PHYSICS.md 2.4): a tire held up by a box, ramp, prop or car
@@ -815,6 +822,13 @@ export function createSession(init) {
       // CP4 2.0.52.4 counts Summit Rumble in physics ticks (CP4_ENGINE_UPDATES.md 9.3), a tick being `substeps` steps.
       cp4Model ? { tickClock: true, callsPerTick: C4.cp4Substeps(rules, cp4Split).n } : {})
     : null;
+  // Each truck's missed checkpoint as the session holds it (game/miss-hold.js, OpenMTM2's rule, MTM2_PHYSICS.md 14.24a):
+  // acted on only once the truck has left the checkpoint's reach without passing it.
+  const missHolds = [];
+  /** Whether truck `i`'s missed checkpoint stands: the race rules report a miss and the session's hold has let it stand. */
+  function missStands(i) {
+    return !!race && race.trucks[i]?.state === 3 && missReported(missHolds[i] ?? MISS_CLEAR);
+  }
   /*
     CP4 2.0.52.4's tide (CP4_ENGINE_UPDATES.md 7.4): the track's water steps once a physics tick from the green flag,
     remainder carried, frozen in Snow; it restarts with the race and a saved race's load. The other models keep the
@@ -1810,13 +1824,17 @@ export function createSession(init) {
    * A remote truck's checkpoint report (packet 0x0b): `next`, its next checkpoint after the pass, and the split. A pass
    * this machine saw already is left alone; one it missed (the truck was snapped past the gate) is counted now.
    */
-  function remoteSplit({ truck, next, split }) {
+  function remoteSplit({ truck, next, crossed, split }) {
     const rt = race?.trucks[truck];
     if (!rt || rt.finished || rt.outOfRace || !trucks[truck]?.remote || race.summit) return false;
     const n = race.checkpoints.length;
+    // The classic 0x0b names the checkpoint just crossed (MONSTER.EXE and CP4, reply_to_kmaster_online_rooms_7.md 1a),
+    // the room protocol the one the truck heads for now; either way it must be this truck's next pass.
+    const classic = Number.isInteger(crossed);
+    const number = classic ? crossed : next;
     // CP4's bounds (1e7a2579, reply_to_kmaster_online_rooms_5.md): a checkpoint below 100 and the truck's lap below 20.
-    if (!(next >= 0 && next < 100) || rt.laps >= 20) return false;
-    if (!n || ((rt.checkpoint + 1) % n) !== ((next % n) + n) % n) return false;
+    if (!(number >= 0 && number < 100) || rt.laps >= 20) return false;
+    if (!n || (classic ? rt.checkpoint !== number : ((rt.checkpoint + 1) % n) !== ((number % n) + n) % n)) return false;
     rt.splits.push(Number.isFinite(split) ? split : 0);
     rt.checkpoint++;
     rt.passed = rt.laps * n + rt.checkpoint;
@@ -2198,7 +2216,7 @@ export function createSession(init) {
     const r = t.racerRecovery, s = t.state, rt = race.trucks[i];
     if (s.heliTimer > 0) return;
     if (fellOffCourse(t)) return;
-    const cp = rt.state === 3 && !rt.finished ? race.checkpoints[rt.checkpoint] : null;
+    const cp = missStands(i) && !rt.finished ? race.checkpoints[rt.checkpoint] : null;
     if (!cp) routeStep(t);
     if (s.heliTimer > 0) return;
     const verdict = racerRecoveryStep(r, {
@@ -2321,7 +2339,7 @@ export function createSession(init) {
     if (driving) {
       cpuPaceObserve(m, {
         segment, slide: sliding && !t.wasSliding, spin: spun && !t.wasSpun,
-        missed: !!race && race.trucks[i].state === 3 && !race.trucks[i].finished,
+        missed: missStands(i) && !race.trucks[i].finished,
       });
     }
     t.wasSliding = sliding;
@@ -2464,13 +2482,17 @@ export function createSession(init) {
       const lapsBefore = race.trucks.map((rt) => rt.laps);
       // The missed-checkpoint helicopter is decided here (`missedCheckpoint`), not in the race rules, so a racer can
       // drive back through the gate; the segment each truck was on is the one the rules would lift it toward.
-      const missedBefore = race.trucks.map((rt) => rt.state === 3);
       const segmentBefore = trucks.map((t) => t.state.ap.segment);
       // Each truck's recovery context follows its segment, as the rules' own call kept it.
       if (S.raceStarted(race) && !race.summit) for (const t of trucks) recoveryOf(t);
       S.raceTick(race, STEP, raceAp);
       race.trucks.forEach((rt, i) => {
-        if (!rt.player && !missedBefore[i] && rt.state === 3) missedCheckpoint(trucks[i], segmentBefore[i]);
+        // A miss stands only once the truck has left the checkpoint's reach without passing it (game/miss-hold.js):
+        // then a computer truck is lifted or drives back, and the player is warned.
+        const near = rt.state === 3 && nearNextCheckpoint(race, rt, trucks[i].radius);
+        const { hold, report } = updateMissHold(missHolds[i] ?? MISS_CLEAR, rt.state === 3, rt.checkpoint, near, segmentBefore[i]);
+        missHolds[i] = hold;
+        if (report !== null && !rt.player) missedCheckpoint(trucks[i], report);
       });
       // The game's `bonusLaps` (0x485afc): a lap closed in first place is a lap led, for the points.
       race.trucks.forEach((rt, i) => { if (rt.laps > lapsBefore[i] && rt.place === 1) lapsLed[i]++; });
@@ -2856,7 +2878,7 @@ export function createSession(init) {
         led: lapsLed[i],
         raceTime: rt.raceTime,
         finished: rt.finished,
-        missed: rt.state === 3 && !rt.outOfRace,
+        missed: missStands(i) && !rt.outOfRace,
         checkpoint: rt.outOfRace ? 0 : rt.checkpoint,
         /** Out of the race (a Race & Rumble blocker): no checkpoints, no place while it runs. */
         outOfRace: !!rt.outOfRace,

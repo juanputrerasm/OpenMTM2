@@ -234,7 +234,7 @@ const CNR = {
   labels: (state, entrants, baseLabel) => entrants.map((entrant, index) => {
     const label = baseLabel(entrant, index);
     const role = index === state.robber ? ROBBER_NAME : COP_NAME;
-    return label ? `${label}\n${role}` : entrant.name;
+    return label ? withLine(label, role) : entrant.name;
   }),
   marks: (state, count) => Array.from({ length: count }, (_, i) => ({ color: roleColour(state, i) })),
   mapMarks: (state, count) => Array.from({ length: count }, (_, i) => (i === state.robber ? { color: ROBBER_COLOUR, marker: "arrow" } : { color: COP_COLOUR })),

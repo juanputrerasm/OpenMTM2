@@ -453,7 +453,7 @@ test("CP4: every truck number on the wire is the host's 0x87 slot less one (the 
 
   // Ours out: vehicle 1 is truck 0 in every per-truck packet.
   link.outgoing({ kind: "state", ...cpState, vehicle: 1, tick: 30 });
-  link.outgoing({ kind: "split", vehicle: 1, next: 3, split: 12.5 });
+  link.outgoing({ kind: "split", vehicle: 1, next: 3, crossed: 2, split: 12.5 });
   link.outgoing({ kind: "damage", vehicle: 1, code: 5 });
   link.outgoing({ kind: "lights", vehicle: 1, lamps: 2 });
   link.outgoing({ kind: "horn", vehicle: 1 });
@@ -530,7 +530,7 @@ test("retail and CP3 keep the 1-based slot in 0x02 and 0x0b", () => {
     const got = [];
     link.on("event", (e) => got.push(e));
     link.outgoing({ kind: "state", ...cpState, vehicle: 2 });
-    link.outgoing({ kind: "split", vehicle: 2, next: 1, split: 9 });
+    link.outgoing({ kind: "split", vehicle: 2, next: 1, crossed: 0, split: 9 });
     s.hostT.send(null, encodePacket("split", { truck: 1, next: 1, split: 8 }, s.hostT.self, profile), { reliable: true });
     s.flush();
     assert.equal(s.heard.find((p) => p.type === 0x02).vehicle, 2, profile);

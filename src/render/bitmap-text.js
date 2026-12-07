@@ -135,6 +135,19 @@ export function textWidth(font, text, scale = 1) {
  */
 export const hudFontScale = (deviceHeight) => Math.max(1, Math.round(deviceHeight / 720));
 
+/** Options' HUD text size, percent (Advanced, OMTM2; the port's): the slider's range and step, 100 the game's. */
+export const HUD_TEXT_SIZE = Object.freeze({ min: 50, max: 150, step: 10 });
+
+/**
+ * The race HUD's text scale from the HUD text size setting: 0.5 to 1.5, 1 (the game's) when unset. It multiplies
+ * `hudFontScale` for the timing board, the gauges' figures, the drive mode and the end loading board; the version mark
+ * keeps its own size.
+ */
+export function hudTextScale(percent) {
+  const p = Number(percent ?? 100);
+  return Number.isFinite(p) ? Math.max(HUD_TEXT_SIZE.min, Math.min(HUD_TEXT_SIZE.max, p)) / 100 : 1;
+}
+
 /**
  * A canvas that shows rows of text in a bitmap font. Rows are strings, or `[label, value]`
  * pairs drawn at the left and right of `width` (`fit` makes it as wide as the text instead),
@@ -189,8 +202,9 @@ export function createTextPanel(font, {
       // Wide enough for the widest row, with a gap between a label and its value.
       const content = Math.max(0, ...rows.map((r) => (Array.isArray(r)
         ? textWidth(font, valueText(r[0])) + textWidth(font, valueText(r[1])) + 10 : textWidth(font, r)) + 4));
-      const w = (Math.max(fit ? 0 : width, Math.ceil(content)) + 2 * padX) * scale;
-      const h = rows.length * lineH + pad * 2 + 2 * padY * scale;
+      // Whole device pixels, at a scale that is not whole too (Options' HUD text size).
+      const w = Math.ceil((Math.max(fit ? 0 : width, Math.ceil(content)) + 2 * padX) * scale);
+      const h = Math.ceil(rows.length * lineH + pad * 2 + 2 * padY * scale);
       const ctx = canvas.getContext("2d");
       // A new size reallocates the canvas and lays the page out again: done only when the size changes (the race clock
       // changes every frame, its board's size hardly ever). Otherwise the old text is wiped.

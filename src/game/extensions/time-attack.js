@@ -147,3 +147,11 @@ export function ghostFromText(text) {
     return null;
   }
 }
+
+/**
+ * The key a track's ghost is kept under in the player's data (worker/user-data.js, which takes `[a-z0-9-]` only):
+ * `ghost-` and the track's file, lower case, every other character a dash (`TPARK.SIT` is `ghost-tpark-sit`).
+ */
+export function ghostKey(file) {
+  return `ghost-${String(file ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "-")}`;
+}

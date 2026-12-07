@@ -4,7 +4,7 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CLIFF_NORMAL, DEFAULT_GRAIN_SHARE, GRAIN, PATCHES, grainShare } from "../src/game/ground-detail.js";
+import { CLIFF_NORMAL, DEFAULT_GRAIN_SHARE, GRAIN, PATCHES, grainShare, grainShareMap } from "../src/game/ground-detail.js";
 
 test("rough ground takes the grain in full, made ground a little, water none", () => {
   // A texture's value is type * 100 + depth in inches: Rocks 12, Dirt 2, Gravel 7, Grass 6, Mud 4, Sand 5, Snow 9, Ice 8, Cement 1, Wood 11, Metal 10, Water 3.
@@ -36,4 +36,18 @@ test("the grain lies at two scales that repeat with the world, each gone before 
   assert.ok(PATCHES.farFromFt < PATCHES.farToFt && PATCHES.farFlat > 0.5 && PATCHES.farFlat <= 1);
   // A cliff is ground no tire holds (a slope of 1 in 1 has a normal 0.707 high): its texture is seen edge on.
   assert.ok(CLIFF_NORMAL.cliff < 0.707 && CLIFF_NORMAL.level > 0.707 && CLIFF_NORMAL.level < 1);
+});
+
+test("the grain's share is kept a cell at a time, from the cell's drawn tile, for the shader to blend across the cells", () => {
+  // Slot 0 snow (900, 0.3), slot 1 dirt (200, 0.85); a 4 x 4 grid, snow on the left half, dirt on the right, one cell
+  // turned and mirrored (high bits) still read by its slot.
+  const cells = new Uint16Array(16);
+  for (let row = 0; row < 4; row++) for (let col = 2; col < 4; col++) cells[row * 4 + col] = 1;
+  cells[5] = 0xc000;
+  const map = grainShareMap(cells, [900, 200]);
+  assert.equal(map.grid, 4);
+  assert.deepEqual([...map.shares.subarray(0, 4)], [77, 77, 217, 217]);
+  assert.equal(map.shares[5], 77);
+  assert.equal(grainShareMap(new Uint16Array(15), [900]), null, "not a square grid");
+  assert.equal(grainShareMap(null, [900]), null);
 });

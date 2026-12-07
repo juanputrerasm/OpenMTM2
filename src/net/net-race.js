@@ -4,7 +4,9 @@
   and the room session (the room protocol) share it:
 
     { kind: "state", vehicle, pos, bvel, euler, steer, throttle, brakeRear, brakeFront?, gear, autoShift, score, seq? }
-    { kind: "split", vehicle, next, split }      a truck's checkpoint pass
+    { kind: "split", vehicle, next, crossed, split }  a truck's checkpoint pass: the room protocol's `next` (the
+                                                 checkpoint it heads for now), the classic 0x0b's `crossed` (the
+                                                 one just crossed); a received one carries either
     { kind: "positions", positions }             start positions by vehicle number
     { kind: "go" }                               the race starts now
     { kind: "gone", vehicle }                    that player left the race
@@ -55,6 +57,8 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
   // What was last sent, so a change is sent once.
   const sentDamage = entrants.map(() => 0);
   const sentNext = entrants.map(() => null);
+  // Each owned truck's checkpoint index as last seen: the one a pass has just crossed.
+  const heading = entrants.map(() => 0);
   const lastPass = entrants.map(() => 0);
   const gone = new Set();
   // The departed trucks this machine drives and sends (CP4 rooms: the host's).
@@ -89,7 +93,7 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
       }
       case "split":
         if (hostDrives && gone.has(local)) return false;
-        command("split", { truck: local, next: e.next, split: e.split });
+        command("split", { truck: local, next: e.next, crossed: e.crossed, split: e.split });
         return true;
       case "positions": {
         const byLocal = entrants.map((x) => e.positions[x.vehicle] ?? null);
@@ -202,8 +206,9 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
           // The split: race time since the truck's last pass (to the frame).
           const split = Math.max(0, (race.clock ?? 0) - lastPass[i]);
           lastPass[i] = race.clock ?? 0;
-          out.push({ kind: "split", vehicle: vehicleOf[i], next: rt.checkpoint, split });
+          out.push({ kind: "split", vehicle: vehicleOf[i], next: rt.checkpoint, crossed: heading[i], split });
         }
+        heading[i] = rt.checkpoint;
       }
       const code = damageCode(i) >>> 0;
       if (code !== sentDamage[i]) {

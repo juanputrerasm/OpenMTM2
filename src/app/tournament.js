@@ -17,6 +17,7 @@ import {
 import { finalOrder } from "../game/events/drag-event.js";
 import { startDragWeekend } from "./drag-weekend.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "./profile-store.js";
+import { driverTruck } from "../game/profile.js";
 import { TOURNAMENT_MODE, addEntry, tournamentKey } from "../game/hall-of-fame.js";
 
 const load = (context, key) => context.assets.call("userData", { key }).catch(() => null);
@@ -61,7 +62,7 @@ export function tournamentFromText(text, tracks) {
  */
 export async function beginTournament(context, tournament, { tracks, trucks, size, difficulty, weather = 0, aiSpeed = null, random = Math.random }) {
   const driver = currentDriver(await getProfiles(context));
-  const mine = (trucks.find((t) => t.file === driver.lastTruck) ?? trucks[0]).file;
+  const mine = driverTruck(trucks, driver).file;
   const others = trucks.filter((t) => t.file !== mine);
   for (let i = others.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
   const field = [{ name: driver.name, truck: mine, player: true }];

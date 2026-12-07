@@ -4,7 +4,7 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearStandingView, meshGroundFromBuild, meshObstacles, viewBlocked, viewGroundOn, VIEW_MARGIN_FT } from "../src/game/mesh-ground.js";
+import { clearStandingView, meshGroundFromBuild, meshLimitDropFt, meshObstacles, viewBlocked, viewGroundOn, VIEW_MARGIN_FT } from "../src/game/mesh-ground.js";
 import { createChaseCamera, distanceZoom } from "../src/game/cameras.js";
 
 /** A closed box's triangles, half sizes `h`, centred on the origin. */
@@ -135,4 +135,18 @@ test("a steep road is followed, not taken for a drop, and its far end still is o
   // Near its top the look runs past the end: a drop there.
   const top = 200 + y(150);
   assert.ok(meshObstacles(ramp, [2000, top + 5, 2150], top, 0, 220, 11).some((o) => o.pos[2] > 2195));
+});
+
+test("4x4 Evolution's meshes count down to a foot under the origin or the lowest wheel centre, whichever is higher", () => {
+  const at = (y) => [[1, y, 2], [-1, y, 2], [1, y, -2], [-1, y, -2]];
+  // A 4x4 Evolution 1 rally car: hubs 0.5 ft over the origin, so a deck under its wheels, not under its origin, counts.
+  assert.equal(meshLimitDropFt(at(0.5)), -0.5);
+  // A stock 4x4 Evolution truck, hubs 0.7 ft under: the meshes count to its wheel centres.
+  assert.equal(meshLimitDropFt(at(-0.7)), 0.7);
+  // Hubs a foot or more under the origin (MTM2's trucks): the foot, as before.
+  assert.equal(meshLimitDropFt(at(-1.1)), 1);
+  assert.equal(meshLimitDropFt(at(-3.8)), 1);
+  // The lowest wheel decides.
+  assert.equal(meshLimitDropFt([[1, -0.4, 2], [-1, 0.2, 2], [1, 0.3, -2], [-1, 0.1, -2]]), 0.4);
+  assert.equal(meshLimitDropFt(undefined), 1, "no wheels: the foot");
 });

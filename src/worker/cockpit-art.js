@@ -5,9 +5,13 @@
   15 steering wheel frames, the six shifter frames, the shift light, the mirror frame, and the
   finder's ring, arrows and dots. Every image is `{ width, height, rgba }` with pure black cut
   out. The shifter and mirror frames have no palette of their own and use METALCR2's. In a weather
-  other than Clear the panels, wheel, shifter and finder are darkened as the game darkens them: each
-  colour index through the shade table `FOG\VGA.LTE` at the weather's level (MONSTER_EXE_ANALYSIS.md
-  11, "The panels in the weather").
+  other than Clear the panels, wheel, shifter and finder are darkened as the game darkens them
+  (MONSTER_EXE_ANALYSIS.md 11, "The panels in the weather" and "Which palette the cockpit art is
+  in"): each bitmap is first moved into the race's palette (its own .ACT's colours through the
+  level's RGB555 lookup `FOG\<palette>.MAP`), then each index through the light table the race
+  builds from the level's palette at the weather's level, and shown in the level's palette. A
+  track with no MTM2 level palette takes the startup set instead: `ART\VGA.ACT`, `FOG\VGA.MAP` and
+  `FOG\VGA.LTE`.
 
   `cockpitArt` is the dashboard panel the headset's cab takes its dial faces from, with the
   needles' angles from the layout (docs/VR.md, "The cab"): the layout `DATA\POWERBIG.<h>` and
@@ -18,6 +22,7 @@ import { decodeActPalette } from "../vendor/openphotex/texture/act.js";
 import { decodeIndexedImage } from "../vendor/openphotex/texture/raw.js";
 import { parseCockpitLayout } from "../vendor/openphotex/mtm/cockpit.js";
 import { podPathTitle } from "../vendor/openphotex/pod/paths.js";
+import { parseMtmLvl, parseMtmSit } from "../vendor/openphotex/mtm/sit.js";
 
 const stemOf = (name) => name.replace(/\.raw$/i, "").toUpperCase();
 const WHEEL_KEYS = ["C00", ...[5, 10, 15, 20, 25, 30, 35].flatMap((d) => [`L${String(d).padStart(2, "0")}`, `R${String(d).padStart(2, "0")}`])];
@@ -34,6 +39,114 @@ export function shadeRow(lte, level) {
   return lte.subarray(row * 256, row * 256 + 256);
 }
 
+/** The game's own nearest-colour weights (`0x55d230`): red, green, blue, and the brightness term. */
+const NEAREST_WEIGHTS = Object.freeze({ r: 0.3, g: 0.59, b: 0.11, light: 0.15 });
+const INV_SQRT3 = 0.57735027;
+/** An LVL's line 1 on an old-MTM level, which takes `ART\OLDMTM.ACT` and `FOG\OLDMTM.MAP`. */
+const OLD_MTM_LEVEL = 4;
+
+/**
+ * The palette entry from `lo` to `hi` nearest the colour (r, g, b), the first of equals, as `0x55d230` weighs it.
+ * `bright` holds each entry's `|rgb| / sqrt(3)` (`0xaed3c8`), or is null when the game's table is still zero.
+ */
+export function nearestEntry(palette, r, g, b, lo, hi, bright = null) {
+  const light = Math.fround(Math.sqrt(r * r + g * g + b * b) * INV_SQRT3);
+  let best = lo, bestDistance = Math.fround(1e30);
+  for (let i = lo; i <= hi; i++) {
+    const dr = r - palette[i * 3], dg = g - palette[i * 3 + 1], db = b - palette[i * 3 + 2];
+    const dl = Math.abs(light - (bright ? bright[i] : 0));
+    const distance = db * db * NEAREST_WEIGHTS.b + dg * dg * NEAREST_WEIGHTS.g + dl * dl * NEAREST_WEIGHTS.light + dr * dr * NEAREST_WEIGHTS.r;
+    if (distance < bestDistance) { bestDistance = Math.fround(distance); best = i; }
+  }
+  return best;
+}
+
+/**
+ * The RGB555 lookup the game builds when a level has no `FOG\<palette>.MAP` (`0x55f310`): each cell's colour
+ * (r5 * 8, g5 * 8, b5 * 8) matched to entries 10 to 229, and entry 0 kept 0. `{ lookup, bright }`, `bright` the
+ * entries' brightness table it fills on the way.
+ */
+export function buildPaletteLookup(palette) {
+  const bright = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const r = palette[i * 3], g = palette[i * 3 + 1], b = palette[i * 3 + 2];
+    bright[i] = Math.sqrt(r * r + g * g + b * b) * INV_SQRT3;
+  }
+  const lookup = new Uint8Array(32768);
+  for (let r5 = 0, at = 0; r5 < 32; r5++) {
+    for (let g5 = 0; g5 < 32; g5++) for (let b5 = 0; b5 < 32; b5++) lookup[at++] = nearestEntry(palette, r5 * 8, g5 * 8, b5 * 8, 10, 229, bright);
+  }
+  lookup[0] = 0;
+  return { lookup, bright };
+}
+
+/**
+ * The race's light table row for a level from 1 to 16 (`0x55ec60`, built from the level's palette as a race loads):
+ * entries 10 to 245 go to the entry from 10 to 245 nearest their colour at level / 16 of the way from entry 0's
+ * (black in every stock palette), entries 0 to 9 and 246 to 255 stay.
+ */
+export function raceShadeRow(palette, level, bright = null) {
+  const row = new Uint8Array(256);
+  const base = [palette[0], palette[1], palette[2]];
+  for (let i = 0; i < 256; i++) {
+    if (i < 10 || i > 245) { row[i] = i; continue; }
+    // The game adds a sixteenth of the way once per row, in single precision, and truncates.
+    const at = [0, 1, 2].map((c) => {
+      const step = Math.fround((palette[i * 3 + c] - base[c]) * 0.0625);
+      let sum = 0;
+      for (let n = 0; n < level; n++) sum = Math.fround(sum + step);
+      return Math.trunc(sum);
+    });
+    row[i] = nearestEntry(palette, at[0], at[1], at[2], 10, 245, bright);
+  }
+  return row;
+}
+
+/**
+ * A bitmap's indices moved into the race's palette (`0x4e4250`): each colour of its own palette (raw .ACT bytes)
+ * through the RGB555 lookup; index 0, the cutout, stays 0.
+ */
+export function toRacePalette(raw, ownPalette, lookup) {
+  const map = new Uint8Array(256);
+  for (let i = 1; i < 256; i++) map[i] = lookup[((ownPalette[i * 3] >> 3) << 10) | ((ownPalette[i * 3 + 1] >> 3) << 5) | (ownPalette[i * 3 + 2] >> 3)];
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = map[raw[i]];
+  return out;
+}
+
+/**
+ * The race's colours for the cockpit art: `{ act, palette, lookup, bright }` from the track's level palette (`act`
+ * the .ACT's bytes as the game reads them, `palette` as drawn), or null for a track without an MTM2 level palette.
+ */
+export async function raceColours(vfs, sitPath) {
+  try {
+    const sitBytes = sitPath ? await vfs.read(sitPath) : null;
+    if (!sitBytes) return null;
+    const title = podPathTitle(sitPath);
+    const stem = title.split(".")[0].toUpperCase();
+    const sit = parseMtmSit(sitBytes, title);
+    const lvlTitle = sit.lvlName ? podPathTitle(sit.lvlName) : `${stem}.LVL`;
+    const lvlBytes = (await vfs.read(`LEVELS\\${lvlTitle}`)) ?? (await vfs.read(`LEVELS\\${stem}.LVL`));
+    const lvl = lvlBytes ? parseMtmLvl(lvlBytes) : null;
+    if (!lvl) return null;
+    const actStem = lvl.levelType === OLD_MTM_LEVEL ? "OLDMTM" : lvl.actName ? podPathTitle(lvl.actName).split(".")[0].toUpperCase() : null;
+    return actStem ? await paletteSet(vfs, actStem) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `ART\<stem>.ACT` with its lookup `FOG\<stem>.MAP` (built as the game builds it when the file is missing), or null. */
+async function paletteSet(vfs, stem) {
+  const actBytes = await vfs.read(`ART\\${stem}.ACT`);
+  const palette = decodeActPalette(actBytes);
+  if (!palette) return null;
+  const act = actBytes.subarray(0, 768);
+  const map = await vfs.read(`FOG\\${stem}.MAP`);
+  if (map && map.length >= 32768) return { act, palette, lookup: map.subarray(0, 32768), bright: null };
+  return { act, palette, ...buildPaletteLookup(act) };
+}
+
 /** Indexed pixels moved through a shade row (index 0, the cutout, stays). */
 export function shadeIndices(raw, row) {
   if (!row) return raw;
@@ -44,23 +157,34 @@ export function shadeIndices(raw, row) {
 
 /**
  * `{ layout, panels, wheel, shifter, shiftLight, mirror, finder }`, or null without the install's cockpit. `weather`
- * (0 Clear to 8 Pitch Black) darkens the art the game darkens.
+ * (0 Clear to 8 Pitch Black) darkens the art the game darkens; `race` is the track's colours (`raceColours`).
  */
-export async function loadCockpit(vfs, { weather = 0 } = {}) {
+export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
   const layoutBytes = await vfs.read("DATA\\POWERBIG.480");
   const layout = layoutBytes && parseCockpitLayout(layoutBytes);
   if (!layout) return null;
   // The shifter and mirror frame have no .ACT of their own; they are drawn in the game's METALCR2 palette (STARTUP.POD).
   const metalBytes = await vfs.read("ART\\METALCR2.ACT");
   const fallback = metalBytes ? decodeActPalette(metalBytes) : null;
-  const shade = COCKPIT_SHADE[weather] ? shadeRow(await vfs.read("FOG\\VGA.LTE"), COCKPIT_SHADE[weather]) : null;
+  // In a weather: the art in the race's palette and its light table's row (without a level palette, the startup set).
+  const level = COCKPIT_SHADE[weather];
+  let colours = null, shade = null;
+  if (level) {
+    colours = race ?? await paletteSet(vfs, "VGA");
+    shade = !colours ? null : race ? raceShadeRow(race.act, level, race.bright) : shadeRow(await vfs.read("FOG\\VGA.LTE"), level);
+    if (!shade) colours = null;
+  }
   const sprite = async (stem, width, height, shaded = false) => {
     const raw = await vfs.read(`ART\\${stem}.RAW`);
     const own = await vfs.read(`ART\\${stem}.ACT`);
     const palette = own ? decodeActPalette(own) : fallback;
     if (!raw || !palette || raw.length < width * height) return null;
-    const pixels = shaded ? shadeIndices(raw.subarray(0, width * height), shade) : raw;
-    return { width, height, rgba: decodeIndexedImage(pixels, palette, width, height, { cutout: true }).rgba };
+    if (shaded && colours) {
+      // The game's loader reads the .ACT's bytes as they are; with none, the fallback stands in for its current palette.
+      const pixels = shadeIndices(toRacePalette(raw.subarray(0, width * height), own ? own.subarray(0, 768) : palette, colours.lookup), shade);
+      return { width, height, rgba: decodeIndexedImage(pixels, colours.palette, width, height, { cutout: true }).rgba };
+    }
+    return { width, height, rgba: decodeIndexedImage(raw, palette, width, height, { cutout: true }).rgba };
   };
   const [, , wheelW, wheelH] = layout.steeringWheel, [, , shiftW, shiftH] = layout.shifterRect;
   const [, , lightW, lightH] = layout.shiftLightRect, [, , mirW, mirH] = layout.mirrors[0]?.bitmapRect ?? [0, 0, 0, 0];

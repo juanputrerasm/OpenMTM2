@@ -238,6 +238,7 @@ export const PAINT = Object.freeze({
 /**
  * The lens (render/lens.js). Light begins to glow at `glowFrom` (1 is the screen's white) and
  * glows in full from `glowFull`; `corners` is how much darker the picture's corners are;
- * nothing in the picture is kept brighter than `brightest` times white.
+ * nothing in the picture is kept brighter than `brightest` times white. The glow starts past white
+ * (1.2) so a white surface lit near full white does not glow and haze what is beside it.
  */
-export const LENS = Object.freeze({ glowFrom: 0.95, glowFull: 1.5, corners: 0.16, brightest: 24 });
+export const LENS = Object.freeze({ glowFrom: 1.2, glowFull: 2.0, corners: 0.16, brightest: 24 });

@@ -17,7 +17,7 @@
   sees the ground's colour after this.
 */
 import * as THREE from "three";
-import { CLIFF_NORMAL, GRAIN, PATCHES, grainShare } from "../game/ground-detail.js";
+import { CLIFF_NORMAL, GRAIN, PATCHES, grainShare, grainShareMap } from "../game/ground-detail.js";
 import { WEATHER_LOOK } from "../game/weather.js";
 import { SHARED_NOISE_GLSL, sharedNoiseUniforms } from "./noise-textures.js";
 import { addShaderHook } from "./shader-hooks.js";
@@ -42,14 +42,18 @@ const FACE_UNSEEN = 1 / 256;
 const SLOT_UV_PARS = "#ifdef USE_MAP\n\tcentroid varying vec2 vSlotUv;\n#endif";
 const SLOT_UV = "#ifdef USE_MAP\n\tvSlotUv = vMapUv;\n#endif";
 
-const VERTEX_PARS = `varying vec3 vDetWorld;\nvarying vec3 vDetUp;\n${SLOT_UV_PARS}`;
-const VERTEX = `\tvDetWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n\tvDetUp = normalize( mat3( modelMatrix ) * normal );\n${SLOT_UV}`;
+const VERTEX_PARS = `varying vec3 vDetWorld;\nvarying vec3 vDetUp;\nvarying vec2 vDetLocal;\n${SLOT_UV_PARS}`;
+const VERTEX = `\tvDetWorld = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;\n\tvDetUp = normalize( mat3( modelMatrix ) * normal );\n\tvDetLocal = transformed.xz;\n${SLOT_UV}`;
 
 const FRAGMENT_PARS = /* glsl */ `
 ${SLOT_UV_PARS}
 varying vec3 vDetWorld;
 varying vec3 vDetUp;
+varying vec2 vDetLocal;
+// Row 0: each slot's share of the grain; rows 1 on, with \`uDetShareGrid\` over 0, the share a 32 ft cell of that many a
+// side (game/ground-detail.js \`grainShareMap\`), blended across the cells by \`detShareAt\`.
 uniform sampler2D uDetShare;
+uniform float uDetShareGrid;
 // The noises the rest of the ground reads too, in the samplers they share (render/noise-textures.js).
 ${SHARED_NOISE_GLSL}
 #define uDetNoise mtmDetailNoise
@@ -75,6 +79,15 @@ vec2 detFace( vec2 at, vec2 sun, float weight ) {
 }
 // The grain at one scale: its height (x, about a half) and how its slopes face the sun (y, about zero). \`weight\` says
 // how much of it is seen from above and how much from either side.
+// The grain's share at the mesh's own (x, z), blended between the four nearest cells' middles, the world wrapping, so it
+// changes across a cell from one kind of ground to the next and not in a staircase along the cells' edges.
+float detShareAt( vec2 local ) {
+  vec2 at = vec2( local.x, - local.y ) / 32.0 - 0.5;
+  vec2 f = fract( at ), i0 = mod( floor( at ), uDetShareGrid ), i1 = mod( i0 + 1.0, uDetShareGrid );
+  float s00 = texelFetch( uDetShare, ivec2( i0.x, i0.y + 1.0 ), 0 ).r, s10 = texelFetch( uDetShare, ivec2( i1.x, i0.y + 1.0 ), 0 ).r;
+  float s01 = texelFetch( uDetShare, ivec2( i0.x, i1.y + 1.0 ), 0 ).r, s11 = texelFetch( uDetShare, ivec2( i1.x, i1.y + 1.0 ), 0 ).r;
+  return mix( mix( s00, s10, f.x ), mix( s01, s11, f.x ), f.y );
+}
 vec2 detGrain( float feet, vec3 weight ) {
   vec2 grain = detFace( vDetWorld.xz / feet, uDetSun.xz, weight.y );
   if ( uDetFull > 0.5 ) grain += detFace( vDetWorld.zy / feet, uDetSun.zy, weight.x ) + detFace( vDetWorld.xy / feet, uDetSun.xy, weight.z );
@@ -99,6 +112,10 @@ const MAP = /* glsl */ `
     vec4 sampledDiffuseColor = texture2D( map, vSlotUv );
   #endif
   float detShare = texelFetch( uDetShare, ivec2( int( detSlot + 0.5 ), 0 ), 0 ).r;
+  #ifndef DET_WALLS
+    // The open ground's share, blended across its cells; a ground box's face keeps its own tile's.
+    if ( uDetShareGrid > 0.0 ) detShare = detShareAt( vDetLocal );
+  #endif
   vec3 detN = normalize( vDetUp );
   float detCliff = 1.0 - smoothstep( ${glsl(CLIFF_NORMAL.cliff)}, ${glsl(CLIFF_NORMAL.level)}, detN.y );
   float detDist = distance( cameraPosition, vDetWorld );
@@ -300,10 +317,11 @@ function atlasUniforms(atlas) {
  *   sun: THREE.Light, look?: string }} options
  *   `world` is the track (render/track-scene.js), whose terrain and ground boxes take the detail;
  *   `atlas` the ground's textures with their layout (worker/track-build.js `terrain.atlas`);
- *   `textureValues` each texture's `.TTY` value, which says what ground it is; `sun` the scene's
+ *   `textureValues` each texture's `.TTY` value, which says what ground it is; `cells` the drawn tile grid
+ *   (game/particles.js `drawnTileGrid`), over which the grain's share is blended; `sun` the scene's
  *   sun, whose position is the way to it.
  */
-export function createGroundDetail({ world, atlas, textureValues = null, renderer, sun, look = "enhanced", boxes = true }) {
+export function createGroundDetail({ world, atlas, textureValues = null, cells = null, renderer, sun, look = "enhanced", boxes = true }) {
   const common = {
     ...sharedNoiseUniforms(),
     uDetSun: { value: new THREE.Vector4(0, 1, 0, 1) },
@@ -315,14 +333,19 @@ export function createGroundDetail({ world, atlas, textureValues = null, rendere
     if (fixed) return;
     source = createTileSource(atlas, renderer, look);
     const slots = Math.max(1, atlas.slots ?? 1);
-    const shares = new Uint8Array(slots);
+    // Row 0 each slot's share; under it, where the drawn tile grid is known, each cell's (`grainShareMap`).
+    const map = grainShareMap(cells, textureValues);
+    const width = Math.max(slots, map?.grid ?? 0), height = 1 + (map?.grid ?? 0);
+    const shares = new Uint8Array(width * height);
     for (let slot = 0; slot < slots; slot++) shares[slot] = Math.round(grainShare(textureValues?.[slot] ?? 0) * 255);
-    const shareTexture = new THREE.DataTexture(shares, slots, 1, THREE.RedFormat, THREE.UnsignedByteType);
+    if (map) for (let row = 0; row < map.grid; row++) shares.set(map.shares.subarray(row * map.grid, (row + 1) * map.grid), (row + 1) * width);
+    const shareTexture = new THREE.DataTexture(shares, width, height, THREE.RedFormat, THREE.UnsignedByteType);
+    shareTexture.unpackAlignment = 1;
     shareTexture.magFilter = shareTexture.minFilter = THREE.NearestFilter;
     shareTexture.generateMipmaps = false;
     shareTexture.needsUpdate = true;
     const { layout, tile } = atlasUniforms(atlas);
-    fixed = { shareTexture, uniforms: { uDetShare: { value: shareTexture }, uDetAtlas: { value: layout }, uDetTile: { value: tile } } };
+    fixed = { shareTexture, uniforms: { uDetShare: { value: shareTexture }, uDetShareGrid: { value: map?.grid ?? 0 }, uDetAtlas: { value: layout }, uDetTile: { value: tile } } };
     plain = source?.stack ? plainTiles(source, atlas) : null;
   }
   const dressed = new Set();

@@ -1748,6 +1748,25 @@ where another truck is ahead when:
 - otherwise: the other has finished; or has passed more checkpoints (`+0xfac`); or as many and
   more segments (`+0x8f0`); or as many of both and more progress (`+0x8c8`).
 
+**14.24a A miss held while the truck is near the checkpoint.** This is OpenMTM2's own rule, not the
+game's (`src/game/miss-hold.js`, applied by the session in `src/worker/sim-worker.js`; the race rules
+above, in OpenPhotex, are unchanged). The game decides on the first tick a hull point crosses the
+detector: a miss unless the gate is crossed that same tick. When the leading point is one the gate
+does not cover (a low car's nose under a raised gate, a nose corner just past a gate's side), the
+next tick is a pass, but the miss has already been acted on. OpenMTM2 holds every checkpoint's miss
+as Community Patch 4 2.0.52.4 holds a split checkpoint's (CP4_ENGINE_UPDATES.md 8.2), for every
+checkpoint, vehicle and physics:
+
+- a miss **stands** only once the truck has left the checkpoint's reach (the sphere pretest of step
+  1, `|pos - c| < (r_c + r_truck) * 2`; for a split slot, any copy's) without passing it;
+- a pass meanwhile clears it, and nothing is acted on;
+- only a standing miss is acted on: a computer truck's helicopter (toward the segment it was on
+  the tick it first missed), its drive back through the gate, its pace learning, and the player's
+  "Missed checkpoint!" warning and announcer.
+
+The cost is that a real miss is acted on later than in the game, once the truck has driven out of
+the checkpoint's reach (3 to 7 s on the tracks measured).
+
 ### 14.25 Autopilot: traffic (`0x483600`)
 
 Called from the steering routine (`0x481ea0`, 14.22) after the target speed, before the

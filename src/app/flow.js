@@ -4,6 +4,8 @@
   button runs this from any screen, as in the game.
 */
 import { currentDriver, getProfiles } from "./profile-store.js";
+import { driverTruck } from "../game/profile.js";
+import { raceLength } from "./settings.js";
 import { entrantsShortfall, extensionById, opponentsFor, soloExtension } from "../game/extensions/loader.js";
 import { createStrings, msg } from "../game/strings.js";
 import { pickDemoRace } from "../game/demo-pick.js";
@@ -30,7 +32,7 @@ export async function goDemo(context, { avoid = null, replace = false } = {}) {
   if (!pick) return undefined;
   const trucks = catalog.trucks.filter((t) => !t.hidden);
   return context.router.go("race", {
-    track: pick.track, mode: pick.track.raceType, laps: pick.track.defaultLaps, difficulty: 1, opponents: pick.opponents, weather: 0,
+    track: pick.track, mode: pick.track.raceType, laps: raceLength(context.settings, pick.track.raceType, pick.track.defaultLaps), difficulty: 1, opponents: pick.opponents, weather: 0,
     truck: pick.truck, trucks, setup: undefined, demo: true,
   }, replace ? { replace: true } : undefined);
 }
@@ -70,7 +72,7 @@ export async function goRace(context) {
   }
   const trucks = catalog.trucks.filter((t) => !t.hidden);
   const driver = currentDriver(await getProfiles(context));
-  const truck = trucks.find((t) => t.file === driver.lastTruck) ?? trucks[0];
+  const truck = driverTruck(trucks, driver);
   if (!track || !truck) return context.router.go("race-select", { mode: config.mode }, { replace: true });
   const gameMode = resolveGameMode(config.gameMode, track);
   // A party mode the track cannot take (Combat on a drag strip) is not started as some other race: back to the choice.

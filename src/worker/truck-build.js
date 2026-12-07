@@ -197,5 +197,25 @@ export async function buildTruckRender(vfs, trkName, paletteResolver) {
   const lightImages = await Promise.all(lightNames.map((name) => loadArtTexture(vfs, name, paletteResolver)));
   const lightTextures = Object.fromEntries(lightNames.map((name, i) => [name, lightImages[i]]));
   const scrapePoints = (manifest.scrapePoints ?? []).map((v) => [v.x, v.y, v.z]);
-  return { file: title, name: manifest.truckName, parts, anchors, scrapePoints, textures, suspension, lights, lightTextures };
+  return { file: title, name: manifest.truckName, parts, anchors, scrapePoints, textures, suspension, lights, lightTextures, missing: truckMissing(manifest, parts, wanted.keys(), textures) };
+}
+
+/**
+ * What a truck names and no mounted archive has (game/truck-missing.js words it): its body, its tires (none of the forms
+ * looked for; the full-detail left one is named), the art its models name. Sorted, each once.
+ */
+function truckMissing(manifest, parts, artNames, textures) {
+  const modelFile = (name) => {
+    const title = podPathTitle(name).toUpperCase();
+    return `MODELS\\${title.endsWith(".BIN") ? title : `${title}.BIN`}`;
+  };
+  const missing = [];
+  if (manifest.truckModelBaseName && !parts.body) missing.push(modelFile(manifest.truckModelBaseName));
+  const tireBase = manifest.tireModelBaseName ?? "";
+  if (tireBase && !Object.keys(parts).some((key) => key.startsWith("tire") && parts[key])) {
+    // An MTM1 TRK names the whole model (`wheel13.bin`), MTM2's a base.
+    missing.push(modelFile(/\.BIN$/i.test(tireBase) ? tireBase : `${tireBase}16L`));
+  }
+  for (const name of artNames) if (!textures[name]) missing.push(`ART\\${name}`);
+  return [...new Set(missing)].sort();
 }

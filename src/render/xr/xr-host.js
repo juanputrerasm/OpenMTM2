@@ -28,7 +28,7 @@ import { vrSettings } from "../../game/vr/settings.js";
 import { screenSampled } from "../../game/aa.js";
 import { createIdleStage } from "./idle-stage.js";
 import { createGpuPacer } from "../gpu-pacer.js";
-import { createFrameLimiter, frameTime, limitIntervalMs } from "../frame-limit.js";
+import { createFrameLimiter, createRefreshClock, frameTime, limitIntervalMs } from "../frame-limit.js";
 import { createVrMenu } from "./vr-panel.js";
 import { installAtmosphere } from "../atmosphere.js";
 import { reportError } from "../../shared/error-report.js";
@@ -211,10 +211,14 @@ export function createXrHost(context) {
     since a headset paces its own. Frames are given due times a whole interval apart, so they come evenly spaced.
   */
   const limiter = createFrameLimiter();
+  // The display's refresh, read from every animation frame the window is offered (the limit's turned away ones too), for
+  // the FPS counter (`countedFrameMs`); none with V-sync off or in a headset.
+  const refresh = createRefreshClock();
   const limitMs = () => (loop && !xr.isPresenting ? limitIntervalMs(context.settings) : 0);
   const frameOf = (frame, time) => {
     const now = frameTime(time, last, performance.now());
     const paced = loop && !xr.isPresenting;
+    if (paced && time) refresh.tick(time); else refresh.reset();
     if (paced && !limiter.take(now, limitMs())) return;
     if (paced && pacer.behind(now)) { limiter.reset(); return; }
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
@@ -279,6 +283,8 @@ export function createXrHost(context) {
     /** What the idle stage shows: a menu (game/vr/menu.js `createMenu`), or null for its default. */
     board: null,
     get presenting() { return xr.isPresenting; },
+    /** The display's refresh interval in ms as the window's frames show it, or null (V-sync off, a headset, too soon). */
+    get refreshMs() { return refresh.ms; },
     get session() { return session; },
     /** The driving position (game/vr/pose.js `calibrate`). */
     get calibration() { return calibration; },
