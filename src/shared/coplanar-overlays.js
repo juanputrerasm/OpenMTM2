@@ -81,30 +81,33 @@ export function overlayLayers(parts) {
   });
   if (!tris.length) return layers;
   // The triangles in a grid of cells over the model, so that only those near one another are compared.
-  const cell = Math.max(8, Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 64);
+  // A cell is the size of the model's middling triangle, and no smaller than a 64th of the model: a small model of many
+  // faces (Community Patch 4's 3D cab, 23,309 triangles in 6 ft) is spread over many cells, not put in one, where every
+  // pair of its triangles would be compared (some 271 million).
+  const extents = tris.map((t) => Math.max(t.hi[0] - t.lo[0], t.hi[1] - t.lo[1], t.hi[2] - t.lo[2])).sort((a, b) => a - b);
+  const diagonal = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+  const cell = Math.max(diagonal / 64, extents[extents.length >> 1], 4 * OVERLAY_PLANE_FT);
   const grid = new Map();
   const at = (v, k) => Math.floor((v - min[k]) / cell);
   tris.forEach((t, i) => {
-    const a = t.lo.map((v, k) => at(v - OVERLAY_PLANE_FT, k)), b = t.hi.map((v, k) => at(v + OVERLAY_PLANE_FT, k));
+    const a = (t.cellLo = t.lo.map((v, k) => at(v - OVERLAY_PLANE_FT, k))), b = (t.cellHi = t.hi.map((v, k) => at(v + OVERLAY_PLANE_FT, k)));
     for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) {
       const key = (x * 4096 + y) * 4096 + z;
-      let list = grid.get(key);
-      if (!list) grid.set(key, (list = []));
-      list.push(i);
+      let entry = grid.get(key);
+      if (!entry) grid.set(key, (entry = { at: [x, y, z], list: [] }));
+      entry.list.push(i);
     }
   });
   // The area each pair of parts shares, keyed by the pair.
   const shared = new Map();
-  const seen = new Set();
-  const n = tris.length;
-  for (const list of grid.values()) {
+  for (const { at: here, list } of grid.values()) {
     for (let x = 0; x < list.length; x++) {
       for (let y = x + 1; y < list.length; y++) {
         const i = Math.min(list[x], list[y]), j = Math.max(list[x], list[y]), A = tris[i], B = tris[j];
         if (A.part === B.part) continue;
-        const key = i * n + j;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        // Two triangles that share several cells are compared once, in the first of them (the lowest corner of the cells
+        // both reach): no record of the pairs seen, which a dense model's would outgrow.
+        if (here.some((c, k) => c !== Math.max(A.cellLo[k], B.cellLo[k]))) continue;
         if (A.n[0] * B.n[0] + A.n[1] * B.n[1] + A.n[2] * B.n[2] < OVERLAY_FACING) continue;
         if (A.lo.some((v, k) => v > B.hi[k] + OVERLAY_PLANE_FT || A.hi[k] < B.lo[k] - OVERLAY_PLANE_FT)) continue;
         let off = false;

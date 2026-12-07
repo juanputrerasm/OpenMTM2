@@ -57,3 +57,16 @@ test("the model library offsets an overlay part's depth, and joining parts keeps
   const merge = readFileSync(new URL("../src/render/part-merge.js", import.meta.url), "utf8");
   assert.match(merge, /m\.polygonOffset \? `\$\{m\.polygonOffsetFactor\},\$\{m\.polygonOffsetUnits\}` : 0/);
 });
+
+test("a small model of many faces (CP4's 3D cab, 23,309 triangles in 6 ft) is spread over cells, not compared pair by pair", () => {
+  // Two parts of 80 x 80 quads each (12,800 triangles) in a 6 ft square, one 0.5 ft over the other, and a decal on the
+  // lower one: in a single cell their pairs across parts were some 164 million, past what a Set holds (16,777,216).
+  const tiles = (y) => {
+    const step = 6 / 80, quads = [];
+    for (let i = 0; i < 80; i++) for (let j = 0; j < 80; j++) quads.push(quad(i * step, j * step, (i + 1) * step, (j + 1) * step, y));
+    return part(...quads);
+  };
+  const started = performance.now();
+  assert.deepEqual(overlayLayers([tiles(1), tiles(1.5), part(quad(2, 2, 3, 3, 1))]), [0, 0, 1]);
+  assert.ok(performance.now() - started < 5000);
+});

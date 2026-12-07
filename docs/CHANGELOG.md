@@ -181,6 +181,13 @@ kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
     finish its lap; the screens send the menu location again after the race.
   - **New rooms are CP4 rooms with cross-play on:** "A CP4 room" starts ticked when it is shown, so CP4 players can
     join a room OpenMTM2 makes (it was unticked, and the room an ordinary one).
+- **No race with Community Patch 4's 3D cab (2026-12-07):** every race whose truck took the CP4 default 3D cockpit
+  stopped at "This track could not be loaded: Set maximum size exceeded". The coplanar overlay search
+  (shared/coplanar-overlays.js) put the whole cab (`_DEFAULT_CP.BIN`, 23,309 triangles in 6 ft) in one 8 ft cell and
+  kept every pair of its triangles across parts in a Set, some 271 million against the browser's 16,777,216. Its
+  cells are now the size of the model's middling triangle (no less than a 64th of the model), and a pair is compared
+  only in the first cell both triangles reach, with no record of the pairs seen. The same layers as before on every
+  model of CTARCADE, LIBCITY and FR01, in a third less time; the cab's own overlays now offset too.
 
 ## v0.7.4
 
