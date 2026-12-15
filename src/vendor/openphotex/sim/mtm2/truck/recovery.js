@@ -21,6 +21,13 @@ export const HOVER_RATE = 5;
 export const HOVER_DESCENT_S = 4;
 export const HELI_KEY_TIMER = -15;
 export const HELI_IDLE_RPM = 800;
+/** CP4 beta 0.55's stuck test: an autopilot truck within this distance (xz) of its anchor for this long is lifted. */
+export const ANCHOR_FT = 30;
+export const ANCHOR_S = 5;
+/** The count-down it then sets: just past `STUCK_LIMIT_S`, so the helicopter lifts at once. */
+export const ANCHOR_HELI_TIMER = -5.01;
+/** How far on from the nearest course point a righted computer truck faces under `cpuSelfRight`, ft. */
+export const SELF_RIGHT_LOOK_FT = 100;
 const noWheelDown = (s) => s.tires.every((t) => !t.onGround);
 /** The truck's radius (+0xfb8): to the outer edge of the front right tire. */
 export function truckRadius(p) {
@@ -40,9 +47,10 @@ function arcPoint(seg, angle) {
 }
 /**
  * The reset (0x46fd30): only while racing, with hull contacts and no wheel down. Returns whether
- * it happened. `contacts` is this step's hull contact count.
+ * it happened. `contacts` is this step's hull contact count. `face`, when given, is the point to face instead of the
+ * segment's end (CP4 beta 0.55's computer truck). A reset re-anchors the 0.55 stuck test.
  */
-export function resetTruck(s, rc, contacts) {
+export function resetTruck(s, rc, contacts, face) {
     if (!rc.racing || contacts <= 0 || !noWheelDown(s))
         return false;
     s.heliTimer = 0;
@@ -50,11 +58,12 @@ export function resetTruck(s, rc, contacts) {
     s.euler[0] = 0;
     s.euler[1] = 0;
     s.pos[1] += RESET_LIFT_FT;
+    if (s.stuckAnchor)
+        s.stuckAnchor = undefined;
     const seg = rc.segment;
-    if (!rc.summit && seg) {
-        const target = isArc(seg) ? arcPoint(seg, seg.exitAngle) : seg.end;
+    const target = rc.summit ? null : face ?? (seg ? (isArc(seg) ? arcPoint(seg, seg.exitAngle) : seg.end) : null);
+    if (target)
         s.euler[2] = headingTo(target[0] - s.pos[0], target[2] - s.pos[2]);
-    }
     eulerToMatrix(s.euler[0], s.euler[1], s.euler[2], s.matrix);
     return true;
 }
@@ -116,7 +125,10 @@ export function cpuResetTruck(s, rc) {
  * the velocity. Performs the reset or lift-off it decides on and returns which.
  */
 export function updateStuck(s, p, ground, rc, speed, contacts, atRest, dt) {
-    if (rc.autopilot && rc.racing && !rc.dragGated) {
+    if (rc.autopilot && rc.racing && !rc.dragGated && rc.cpuSelfRight) {
+        anchorStuck(s, dt);
+    }
+    else if (rc.autopilot && rc.racing && !rc.dragGated) {
         if (s.heliTimer <= 0 && speed < STUCK_SPEED) {
             s.heliTimer -= dt;
         }
@@ -146,12 +158,40 @@ export function updateStuck(s, p, ground, rc, speed, contacts, atRest, dt) {
         return "lift";
     return atRest ? atRestAction(s, p, ground, rc, contacts) : null;
 }
+/**
+ * CP4 beta 0.55's stuck test for an autopilot truck, in place of the speed count: leaving a circle of `ANCHOR_FT` round
+ * the anchor re-anchors it (and clears a count-down not yet due); staying in it for `ANCHOR_S` sets the count-down due.
+ * In flight, or after a reset, the truck is anchored afresh.
+ */
+function anchorStuck(s, dt) {
+    const a = s.stuckAnchor;
+    if (!a || s.heliTimer > 0) {
+        s.stuckAnchor = { x: s.pos[0], z: s.pos[2], time: 0 };
+        return;
+    }
+    if (Math.hypot(s.pos[0] - a.x, s.pos[2] - a.z) > ANCHOR_FT) {
+        a.x = s.pos[0];
+        a.z = s.pos[2];
+        a.time = 0;
+        if (s.heliTimer < 0 && s.heliTimer > STUCK_LIMIT_S)
+            s.heliTimer = 0;
+        return;
+    }
+    a.time += dt;
+    if (a.time < ANCHOR_S)
+        return;
+    s.heliTimer = ANCHOR_HELI_TIMER;
+    // Anchored afresh after the flight (the truck step, and so this test, does not run while it flies).
+    s.stuckAnchor = undefined;
+}
 function atRestAction(s, p, ground, rc, contacts) {
     // The caller (0x46da30) acts only in the racing state (4), not through the countdown.
     if (!rc.racing)
         return null;
     if (rc.player)
         return resetTruck(s, rc, contacts) ? "reset" : null;
+    if (rc.cpuSelfRight)
+        return resetTruck(s, rc, contacts, rc.faceTarget) ? "reset" : null;
     if (rc.difficulty < DIFFICULTY.PROFESSIONAL || rc.proLift)
         return liftOff(s, p, ground, rc, contacts) ? "lift" : null;
     cpuResetTruck(s, rc);

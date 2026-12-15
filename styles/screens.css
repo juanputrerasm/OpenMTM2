@@ -480,6 +480,20 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .pod-manager td.num, .pod-manager th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .pod-manager td.pod-actions { text-align: right; }
 .pod-manager td.pod-actions button { min-width: 0; margin-left: 4px; padding: 2px 8px; }
+.pod-manager .options-modal-title { display: flex; align-items: center; gap: 16px; }
+.pod-manager-tabs { display: flex; gap: 4px; }
+.pod-manager-tab { min-width: 0; padding: 3px 12px; }
+.pod-manager-tab[aria-selected="true"] { background: var(--accent, #f2c14e); color: #111; }
+.pod-manager-tab-wrap { display: inline-flex; }
+.pod-manager-tab:disabled { opacity: 0.45; pointer-events: none; }
+.pod-manager-tab-wrap:has(:disabled) { cursor: not-allowed; }
+.pod-browser-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.pod-browser-controls input[type="search"] { flex: 1 1 200px; }
+.pod-browser-check { display: inline-flex; align-items: center; gap: 4px; }
+.pod-browser-status { min-height: 1.3em; margin: 4px 0; }
+.pod-browser-more { text-align: center; margin-top: 6px; }
+.pod-manager img.pod-thumb { display: block; width: 64px; height: 48px; object-fit: cover; border-radius: 3px; background: #0003; }
+.pod-manager td.pod-actions .button-link { margin-left: 6px; }
 
 /* Jukebox (ui/jukebox-dialog.js): the player's buttons over the list, the list as the POD manager's. */
 .jukebox { width: min(900px, calc(100vw - 32px)); }

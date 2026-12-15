@@ -101,6 +101,52 @@ export function nearestCourseSpot(course, pos, height, { around = null, back = W
   return { pos: [best.x, y, best.z], heading: best.heading, distance: best.distance, segment: best.segment };
 }
 
+/** A segment's length along the course, ft (in x and z). */
+function segmentLength(seg) {
+  if (seg.ctype === 2) return Math.abs(wrapPi(seg.exitAngle - seg.entryAngle)) * seg.radius;
+  return Math.hypot(seg.end[0] - seg.start[0], seg.end[2] - seg.start[2]);
+}
+
+/** The point `u` (0 to 1) of the way along a segment, [x, z]. */
+function segmentPoint(seg, u) {
+  if (seg.ctype === 2) {
+    const angle = seg.entryAngle + wrapPi(seg.exitAngle - seg.entryAngle) * u;
+    return [seg.centre[0] + Math.sin(angle) * seg.radius, seg.centre[2] + Math.cos(angle) * seg.radius];
+  }
+  return [lerp(seg.start[0], seg.end[0], u), lerp(seg.start[2], seg.end[2], u)];
+}
+
+/**
+ * The point `ahead` ft on along the course from its point nearest `pos` (in x and z), `[x, y, z]` with `y` the
+ * truck's own, or null for no course. `course` is the oriented course; `around` keeps the search to the part of the
+ * course round the truck's segment (`courseWindow`). Community Patch 4 beta 0.55 faces a righted computer truck at
+ * this point with `ahead` 100 ft (docs/CP4_EXE_ANALYSIS.md 24.3).
+ */
+export function courseLookAhead(course, pos, ahead, around = null) {
+  if (!course?.length) return null;
+  let best = null;
+  for (const i of courseWindow(course.length, around)) {
+    const spot = spotOnSegment(course[i], pos);
+    if (spot && (!best || spot.distance < best.distance)) best = { ...spot, segment: i };
+  }
+  if (!best) return null;
+  let i = best.segment, u = best.u, left = ahead;
+  // At most once round the course.
+  for (let k = 0; k <= course.length; k++) {
+    const length = segmentLength(course[i]);
+    const rest = (1 - u) * length;
+    if (rest >= left && length > 0) {
+      const [x, z] = segmentPoint(course[i], u + left / length);
+      return [x, pos[1], z];
+    }
+    left -= rest;
+    i = (i + 1) % course.length;
+    u = 0;
+  }
+  const [x, z] = segmentPoint(course[i], 0);
+  return [x, pos[1], z];
+}
+
 /**
  * Start a flight for a truck at `s` (`pos`, `euler`: pitch, roll, heading) to `spot`
  * (`{ pos, heading }`). `teryl` asks for the pterodactyl instead of the helicopter. `height(x, z, y)` is the ground

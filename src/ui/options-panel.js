@@ -47,7 +47,10 @@ export const RACE_OFF = Object.freeze(new Set(["Hall of Fame", "Instant Replay",
   "Add POD.INI", "Reload POD.INI", "Import settings", "Import drivers and Hall of Fame"]));
 export const NEXT_RACE = Object.freeze(new Set(["Physics", "Detail", "Texture size", "Roofed arenas lit as outdoors", "Waterfalls", "Evo grass",
   "Computer trucks drive as", "Computer opponents", "Start position", "Opponent frame rate", "Sonic trucks", "AI Speed", "Computer drivers",
-  "MTM1 Classic preset", "MTM2 Classic preset", "OpenMTM2 preset"]));
+  "MTM1 Classic preset", "MTM2 Classic preset", "OpenMTM2 preset",
+  // Community Patch 4 beta 0.55's race rules.
+  "No helicopter in drags", "Crashed drag trucks stay crashed", "Sideways drag landing disqualifies", "Helicopter to the segment start",
+  "Computer trucks right themselves", "Neutral from 1st only when slow"]));
 
 export async function mountOptionsPanel(container, context, { close: closeNow = () => {}, tab = null, extension: onlyExtension = null, inRace = false } = {}) {
   const t = (text, ...args) => context.t(text, ...args);
@@ -1002,6 +1005,13 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         set: (v) => { settings.cp4NormalMapStrength = v; save(); },
         title: msg("Community Patch 4's normalStrength: how strongly Community Patch 3 normal maps bump models and trucks. CP4 uses 220% (120% before beta 0.53 hotfix 4); OpenMTM2 keeps 100%. From the next race"),
       }),
+      // Community Patch 4 beta 0.55's race rules (CP4_EXE_ANALYSIS.md 24): each its own switch, off by default; the room's owner decides them online.
+      toggle(msg("No helicopter in drags"), "cp4DragNoHeli", msg("Community Patch 4 beta 0.55: no helicopter in a drag race, for you or the computer trucks. From the next race")),
+      toggle(msg("Crashed drag trucks stay crashed"), "cp4DragStayCrashed", msg("Community Patch 4 beta 0.55: a truck that crashes in a drag race is not flipped back onto its wheels; its pass is over. From the next race")),
+      toggle(msg("Sideways drag landing disqualifies"), "cp4DragSidewaysDq", msg("Community Patch 4 beta 0.55: a truck that lands sideways in a drag race is disqualified. From the next race")),
+      toggle(msg("Helicopter to the segment start"), "cp4HeliSegmentStart", msg("Community Patch 4 beta 0.55: the Helicopter key sets your truck down near the start of the stretch of course it is on, as in the original game's computer trucks, not at the nearest point of the course. Helicopter to the last checkpoint (EVO) wins when both are on. From the next race")),
+      toggle(msg("Computer trucks right themselves"), "cp4CpuSelfRight", msg("Community Patch 4 beta 0.55: a computer truck lying over flips back onto its wheels and drives on; it calls the helicopter only when that does not free it. From the next race")),
+      toggle(msg("Neutral from 1st only when slow"), "cp4LowSpeedNeutral", msg("Community Patch 4 beta 0.55's shifting: in 1st gear and rolling forward, Neutral and Reverse can be picked only at 30 mph or slower. From the next race")),
       sub(msg("OMTM2")),
       row(msg("Terrain overlap"), el("input", { type: "checkbox", class: "opt-switch", checked: settings.terrainOverlap !== false, "aria-label": t("Terrain overlap"), "data-opt": "Terrain overlap", onchange: (event) => { settings.terrainOverlap = event.target.checked; save(); } }),
         msg("The ground tiles overlap by two pixels, as Monster Truck Madness 2 draws them. Off, they meet edge to edge, as MTM1 draws them. Some HD texture packs need it on. From the next race")),

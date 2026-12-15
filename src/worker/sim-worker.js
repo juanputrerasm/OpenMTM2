@@ -16,13 +16,14 @@ import * as S from "../vendor/openphotex/sim/mtm2/index.js";
 import { createCrossingLog, raceGap, recordCrossings } from "../game/timing.js";
 import { buildRumbleField, createRumbleDriver, rumbleControls } from "../game/rumble-ai.js";
 import { CPU_FINISH_COAST_S, DQ_CODE, OUT, REVERSE_SPEED, STAGED, TREE_S, createDrag, pastFinish, dragCollision, dragLamps, dragOver, dragPedals, dragPlaces, dragTick, dragWallTouch, mirrorCourse, stageSpeed, stagingDistance, stillStaging } from "../game/drag-race.js";
+import { lowSpeedNeutral } from "../game/cp4-shift.js";
 import { CPX_MODE, cpxTimeoutS } from "../game/cpx-rules.js";
 import { createPenalties, lostOnPenalties, parallelOrder, pointTouches, wallGrid, wallPieces } from "../game/cpx-walls.js";
 import { createExtensionSession, createMutatorSession, extensionSessionGround, extensionSimRules } from "../game/extensions/session-loader.js";
 import { createEvoPathRunner } from "../game/evo-paths.js";
 import { applyCprAids, cprAids, cprCarFigures, cprCourse, createCprDriver, createWidthLookup, spinCorrection } from "../game/cpr-driver.js";
 import { cprAnchorsForSag, evoRestHubs } from "../shared/cpr-anchors.js";
-import { courseWindow, createFlight, departVisual, flightVisual, nearestCourseSpot, spotOnSegment, stepFlight, timerVisual } from "../game/heli-flight.js";
+import { courseLookAhead, courseWindow, createFlight, departVisual, flightVisual, nearestCourseSpot, spotOnSegment, stepFlight, timerVisual } from "../game/heli-flight.js";
 import { CLOSE_FT, STOPPED_FT_S, joinedSegment, obstacleAhead, offCourse, pickRoute } from "../game/course-route.js";
 import { createRacerRecovery, racerRecovering, racerRecoveryBefore, racerRecoveryStep } from "../game/racer-recovery.js";
 import { MISS_CLEAR, missReported, nearNextCheckpoint, updateMissHold } from "../game/miss-hold.js";
@@ -936,6 +937,16 @@ export function createSession(init) {
     }
   }
   const raceAp = dragMode ? { ...apCtx, course: [] } : apCtx;
+  // Community Patch 4 beta 0.55's race rules (docs/CP4_EXE_ANALYSIS.md 24), each off unless the race turns it on.
+  const rules055 = init.cp4Rules055 ?? {};
+  // In a drag under "stay crashed" no truck is righted or lifted: the game's reset, its stuck count and the at-rest
+  // helicopter all need the truck to be racing (or the player's), so neither is set for a drag truck (10.3).
+  const dragNoRecovery = !!drag && !!rules055.dragStayCrashed;
+  // No helicopter at all in a drag: the player's key and the computer trucks' no-headway call.
+  const dragNoHeli = !!drag && (!!rules055.dragNoHeli || dragNoRecovery);
+  // A truck at rest is righted in place on every difficulty, and an autopilot truck held within 30 ft for 5 s is lifted
+  // (OpenPhotex recovery `cpuSelfRight`, 24.3); any race but a drag.
+  if (rules055.cpuSelfRight && !drag) for (const t of trucks) t.recovery.cpuSelfRight = true;
   if (drag) {
     race.startTime = Infinity;
     const beam = init.race.checkpoints[0].gate;
@@ -951,6 +962,7 @@ export function createSession(init) {
       // The step knows a drag pass too: CP4's classic drag AI grips harder there (OpenPhotex `dragCpuGrip`; MTM2 ignores it).
       t.ctx.dragMode = true;
       t.recovery.dragRace = true;
+      if (dragNoRecovery) t.recovery.player = false;
       // What breaks the beams: the front tyre's leading point (the bodywork never counts).
       t.frontZ = Math.max(...t.params.hubs.map((q) => q[2])) + t.params.tireRadiusFt;
     });
@@ -1550,6 +1562,11 @@ export function createSession(init) {
       const driven = S.orientedCourse(own, apCtx.reversed);
       t.recovery.segment = driven[i];
       t.recovery.previous = driven[apCtx.reversed ? (i + 1) % own.length : (i + own.length - 1) % own.length];
+      // CP4 beta 0.55: a righted computer truck faces the course 100 ft on from its nearest point; asked only near rest.
+      if (t.recovery.cpuSelfRight && !t.recovery.player) {
+        const v = t.state.bvel;
+        t.recovery.faceTarget = Math.hypot(v[0], v[1], v[2]) < 1 ? courseLookAhead(driven, t.state.pos, S.SELF_RIGHT_LOOK_FT, i) : null;
+      }
     }
     return t.recovery;
   }
@@ -1566,7 +1583,7 @@ export function createSession(init) {
     player.autopilot = level === 2;
     player.ctx.human = level !== 2;
     // In a Rumble every truck recovers as the player does (see the Rumble's drivers above).
-    player.recovery.player = level !== 2 || !!race?.summit;
+    player.recovery.player = (level !== 2 || !!race?.summit) && !dragNoRecovery;
     player.recovery.autopilot = level === 2 && !race?.summit;
     if (race) race.trucks[0].player = level !== 2;
     return level;
@@ -2076,6 +2093,8 @@ export function createSession(init) {
       front: frontOf(t), centre: t.state.pos, reversing: t.state.bvel[2] < -REVERSE_SPEED && (t.state.contactCount ?? 0) > 0,
       // The front wheel's hub height, for a new-style drag's height band.
       hubY: hubOf(t)[1],
+      // CP4 beta 0.55's sideways rule: the body's up axis below the horizon (its y under zero), a local truck only.
+      rolled: !!rules055.dragSidewaysDq && !t.remote && t.state.matrix[4] < 0,
     }), STEP);
     if (event === "go") {
       race.startTime = race.clock;
@@ -2537,7 +2556,7 @@ export function createSession(init) {
     if (mutator && go) mutator.tick();
     // The at-rest reset and lift-off run only in the race state, not through the countdown (10.3).
     // A remote truck's resets and helicopter are its owner's; they arrive as position snaps.
-    for (const t of trucks) t.recovery.racing = go && !t.remote;
+    for (const t of trucks) t.recovery.racing = go && !t.remote && !dragNoRecovery;
     for (const [i, t] of trucks.entries()) {
       if (t.remote) {
         // Its controls are the last ones it sent (applyRemote); a smoothed truck eases out its error; a CP4 room's is
@@ -2586,7 +2605,7 @@ export function createSession(init) {
           // A drag pass: flat out to the finish beam (game/drag-race.js `dragPedals`); the autopilot steers and stops it after.
           if (drag && (!race.trucks[i].finished || (cp4Model && drag.lanes[t.lane].dq)) && t.state.bvel[2] > 1) dragPedals(t.state.controls, -t.state.euler[0], Math.atan2(t.state.bvel[0], t.state.bvel[2]));
           // The no-headway helicopter is the OMTM2 drivers' (the games' own check is the speed, in the recovery step).
-          if (aiBehaviour === "omtm2" || drag) watchHeadway(t);
+          if ((aiBehaviour === "omtm2" || drag) && !dragNoHeli) watchHeadway(t);
         } else t.state.controls.throttle = 0;
       } else if (i === 0) {
         const controlCtx = {
@@ -2595,6 +2614,7 @@ export function createSession(init) {
         // The keyboard routine always runs; a joystick then overwrites it (MONSTER_EXE_ANALYSIS.md §7).
         S.applyKeyboard(t.state.controls, keys, controlCtx);
         if (joystick) S.applyJoystick(t.state.controls, joystick, controlCtx);
+        if (rules055.lowSpeedNeutral && !t.cprCar && !t.state.evo) lowSpeedNeutral(t.state.controls, t.params.autoShift, t.state.bvel[2], S.GEAR);
         // An Evolution truck's handbrake: under its own physics the game's (rear brakes locked, rear grip a tenth);
         // under MTM physics the rear brakes locked.
         if (t.evoVehicle) {
@@ -2783,7 +2803,7 @@ export function createSession(init) {
   const courseGround = (x, z, y) => (triMeshes && Number.isFinite(y) ? triMeshes.surfaceBelow(x, y + 6, z, 80) : null) ?? ground.height(x, z);
   const flightGround = (x, z, y) => (triMeshes && Number.isFinite(y) ? triMeshes.surfaceBelow(x, y, z, 400) : null) ?? ground.height(x, z);
   function callHelicopter(t) {
-    if (t.recovery.summit || !(!race || S.raceStarted(race)) || gold.slew) return;
+    if (t.recovery.summit || !(!race || S.raceStarted(race)) || gold.slew || dragNoHeli) return;
     if (t.flight) { releaseTruck(t); return; }
     // A truck on its roof is counting down to the game's own reset (a negative timer): the call still goes through.
     if (t.state.heliTimer > 0) return;
@@ -2798,6 +2818,7 @@ export function createSession(init) {
     const racing = !!race && !race.summit && S.raceStarted(race);
     const spot = extensionSession?.heliSpot?.(trucks.indexOf(t))
       ?? (racing && init.checkpointHeli && t === player ? lastCheckpointSpot(t) : null)
+      ?? (racing && rules055.heliSegmentStart && t === player ? segmentStartSpot(t) : null)
       ?? nearestCourseSpot(driven, here, courseGround, { around: racing ? t.state.ap.segment : null })
       ?? { pos: [here[0], courseGround(here[0], here[2], here[1]), here[2]], heading: t.state.euler[2] };
     t.flight = createFlight(t.state, spot, { teryl: heliCalls === 2, height: flightGround });
@@ -2816,6 +2837,27 @@ export function createSession(init) {
     const heading = cp.psi;
     const x = cp.gate.pos[0] - Math.sin(heading) * 32, z = cp.gate.pos[2] - Math.cos(heading) * 32;
     return { pos: [x, courseGround(x, z, cp.gate.pos[1]), z], heading };
+  }
+  /**
+   * Community Patch 4 beta 0.55's helicopter (Advanced, CP4: Helicopter to the segment start): the truck is set down at
+   * the start of the course segment it is on, facing along it, where the game's own helicopter takes a computer truck
+   * (OpenPhotex `liftOff`, MTM2_PHYSICS.md 10.3): a straight's start, or an arc's entry facing along the straight before
+   * it. Null without a course.
+   */
+  function segmentStartSpot(t) {
+    const rc = recoveryOf(t);
+    const seg = rc.segment;
+    if (!seg) return null;
+    let at, heading;
+    if (S.isArc(seg)) {
+      at = [seg.centre[0] + Math.sin(seg.entryAngle) * seg.radius, seg.centre[1], seg.centre[2] + Math.cos(seg.entryAngle) * seg.radius];
+      const prev = rc.previous && !S.isArc(rc.previous) ? rc.previous : null;
+      heading = prev ? Math.atan2(prev.end[0] - prev.start[0], prev.end[2] - prev.start[2]) : t.state.euler[2];
+    } else {
+      at = seg.start;
+      heading = Math.atan2(seg.end[0] - seg.start[0], seg.end[2] - seg.start[2]);
+    }
+    return { pos: [at[0], courseGround(at[0], at[2], at[1]), at[2]], heading };
   }
   function flyTruck(t) {
     const s = t.state;

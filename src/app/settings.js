@@ -195,6 +195,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   cp4GroundBoxDetail: false, // CP4's terrain detail on the ground boxes (Traxx 1.8.1's engine rule; render/track-scene.js createGroundBoxes): off, grain on buildings
   cp4NormalMapStrength: 100, // CP4's [Graphics] normalStrength (monster.ini only, 120; 220 from hotfix 4), 0 to 300 %: CP3 normal maps on models; OpenMTM2 keeps 100
   cp4WaterNormalStrength: 100, // CP4's "Normal-Water Strength" ([Graphics] waterNormalStrength), 0 to 300 %: the default mask's detail only
+  // Community Patch 4 beta 0.55's race rules (docs/CP4_EXE_ANALYSIS.md 24), each off by default (Advanced, CP4; host rules online):
+  cp4DragNoHeli: false,       // no helicopter in a drag race, for the player or the computer trucks
+  cp4DragStayCrashed: false,  // a truck that crashes in a drag stays crashed: it is not righted, and its pass is over
+  cp4DragSidewaysDq: false,   // a truck that lands sideways in a drag race is disqualified
+  cp4HeliSegmentStart: false, // the Helicopter key sets the truck down near the start of the course segment it is on, as the computer trucks' helicopter does
+  cp4CpuSelfRight: false,     // a computer truck lying over rights itself and drives on; the helicopter only when that does not free it
+  cp4LowSpeedNeutral: false,  // in 1st gear, rolling forward, Neutral and Reverse can be picked only at 30 mph or slower
   raceLine: false,            // Community Patch 3's racing line drawn on the ground (render/race-line.js)
   dragBeams: true,            // the drag strip's lines on the ground, as MTM1 draws them: beams and lane lines (render/drag-beams.js)
   cpxWalls: false,            // a .CPX track's walls drawn see-through (render/cpx-walls.js); CP4 does not say it draws them
@@ -454,6 +461,11 @@ const NO_MTM1 = Object.freeze({
   mtm1EarthSky: false, terrainOverlap: true, mtm1TrucksApart: false, mtm1Particles: false, mtm1Sounds: false, physics: "auto",
 });
 
+/** Community Patch 4 beta 0.55's race rules all off: the MTM2 Classic preset is the 1998 game's rules. */
+export const NO_CP4_RULES = Object.freeze({
+  cp4DragNoHeli: false, cp4DragStayCrashed: false, cp4DragSidewaysDq: false, cp4HeliSegmentStart: false, cp4CpuSelfRight: false, cp4LowSpeedNeutral: false,
+});
+
 /**
  * The "MTM2 Classic preset" (Options, Advanced): the 1998 game's own picture, cameras, computer drivers and truck names in the commentary. No MTM1 choice, the original backdrops and
  * grey dust, the game's few puffs, no sparks or splashes, MTM2's water and truck reflections and the backdrops, none of
@@ -464,7 +476,7 @@ export function applyMtm2Classic(settings) {
     physics: "mtm2", originalBackdrops: true, greyDust: true, hdWeather: false, reflections: false, waterSplash: false,
     dustAmount: 1, dustEffects: true, sparkAmount: 0, sparks: false,
     waterReflections: true, truckReflections: true, backdrops: true, graphics: "off", cameraClearance: true, cameraFollowSlope: false,
-    cameraSystem: "mtm2", aiBehaviour: "mtm2", shiftInAuto: false, mapCheckpoint: false, commentaryTruckNames: true,
+    cameraSystem: "mtm2", aiBehaviour: "mtm2", shiftInAuto: false, mapCheckpoint: false, commentaryTruckNames: true, ...NO_CP4_RULES,
     mapTransparency: 0, captionBar: true, mapStyle: "classic", nameTransparency: 0, systemFont: false,
   });
   return settings;

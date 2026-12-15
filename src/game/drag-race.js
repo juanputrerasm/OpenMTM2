@@ -49,11 +49,13 @@ const STAGE_DECEL_K = 1;
 /** A truck's state in the pass (the game's `ap.staged`). */
 export const STAGED = Object.freeze({ NONE: 0, PRESTAGED: 1, STAGED: 2, LAUNCHED: 3 });
 /** What puts a truck out (the game's `ap.staged` codes from 95 up). 95 is not a disqualification: the pass is run again. */
-export const OUT = Object.freeze({ RERUN: 95, TIMEOUT: 96, LANE: 97, NOT_STAGED: 98, RED_LIGHT: 99 });
+export const OUT = Object.freeze({ RERUN: 95, TIMEOUT: 96, LANE: 97, NOT_STAGED: 98, RED_LIGHT: 99, ROLLED: 100 });
 /** The disqualifications by name, as the lanes carry them in `dq`. */
 export const DQ_CODE = Object.freeze({
   "timeout": OUT.TIMEOUT, "out of lane": OUT.LANE, "reversing": OUT.LANE, "not staged": OUT.NOT_STAGED, "red light": OUT.RED_LIGHT,
   "wall": OUT.LANE,
+  // Community Patch 4 beta 0.55 (CP4_EXE_ANALYSIS.md 24): the truck tipped past its side, code 100.
+  "rolled": OUT.ROLLED,
 });
 /** The tree's lamp bits (0x548cb0), and the labels the HUD draws beside them (0x651700). */
 export const LAMP = Object.freeze({ PRESTAGE: 1, STAGE: 2, AMBER1: 4, AMBER2: 8, AMBER3: 16, GO: 32, DQ: 64 });
@@ -195,6 +197,9 @@ export function dragTick(drag, trucks, dt) {
     const gate = lane.next < b.gates.length ? any(`gate${lane.next}`, b.gates[lane.next]) : null;
     const finish = lane.next >= b.gates.length ? any("finish", b.finish) : null;
     if (settled(lane)) return;
+    // Community Patch 4 beta 0.55's sideways rule (CP4_EXE_ANALYSIS.md 24): a truck whose up axis points below the
+    // horizon, at any time of the pass, is out. The caller sets `rolled` only when the rule is on.
+    if (truck.rolled) { lane.dq = "rolled"; return; }
     if (pre !== null && lane.state < STAGED.PRESTAGED) lane.state = STAGED.PRESTAGED;
     if (stage !== null && lane.state < STAGED.STAGED) { lane.state = STAGED.STAGED; lane.stagedAt = drag.clock; }
     if (start !== null && lane.state < STAGED.LAUNCHED) {

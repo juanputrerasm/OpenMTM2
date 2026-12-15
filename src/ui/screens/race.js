@@ -913,6 +913,11 @@ async function mountRace(container, context, params, owned = []) {
     autoShift: context.settings.autoShift !== false,
     shiftInAuto: raceRules.shiftInAuto !== false,
     checkpointHeli: !!raceRules.checkpointHeli,
+    // Community Patch 4 beta 0.55's race rules (docs/CP4_EXE_ANALYSIS.md 24), each off unless switched on.
+    cp4Rules055: {
+      dragNoHeli: !!raceRules.cp4DragNoHeli, dragStayCrashed: !!raceRules.cp4DragStayCrashed, dragSidewaysDq: !!raceRules.cp4DragSidewaysDq,
+      heliSegmentStart: !!raceRules.cp4HeliSegmentStart, cpuSelfRight: !!raceRules.cp4CpuSelfRight, lowSpeedNeutral: !!raceRules.cp4LowSpeedNeutral,
+    },
     // How the computer trucks drive (Advanced, Computer trucks), and the AI line the EVO drivers follow.
     aiBehaviour: resolveAiBehaviour(raceRules.aiBehaviour, physics),
     evoLine: build.sim.evoLine ?? null,
@@ -2143,6 +2148,7 @@ async function mountRace(container, context, params, owned = []) {
   const DRAG_OUT = {
     "red light": msg("Red light! Disqualified."), "out of lane": msg("Out of your lane! Disqualified."), "reversing": msg("Backing up! Disqualified."),
     "not staged": msg("Not staged in time! Disqualified."), "timeout": msg("Out of time! Disqualified."),
+    "rolled": msg("Landed on its side! Disqualified."),
   };
   const showExtension = (race, state, now) => {
     const watched = watching ? cameraTarget : 0;

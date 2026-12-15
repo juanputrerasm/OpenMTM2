@@ -11,10 +11,14 @@
   The free pack's archives (worker/free-pack-store.js) are listed first and stay first: OpenMTM2's own content
   answers before any other archive. Files dropped on the menus (`installPodDrop`) open the manager and are added at once; mtm2.com's
   track and truck pages, where the community's downloads are (behind a free login), are linked from the footer.
+
+  Its mtm2.com tab (ui/pod-browser.js) browses mtm2.com's catalog of tracks and trucks and installs them, as Community
+  Patch 4 beta 0.55's Pod Manager does.
 */
 import { el } from "./dom.js";
 import { isZipName, podsInZip } from "../shared/zip.js";
 import { refreshAfterPodChange } from "./pod-refresh.js";
+import { mountPodBrowser } from "./pod-browser.js";
 
 /** The community's download pages (a free account is needed to download). */
 export const COMMUNITY_PAGES = Object.freeze({
@@ -62,8 +66,8 @@ export function installPodDrop(context, { target = document, active = () => true
   return () => { target.removeEventListener("dragover", over); target.removeEventListener("drop", drop); };
 }
 
-/** `files`, when given, are added as the manager opens (a drop on the menus). */
-export async function openPodManager(context, { files: dropped = null } = {}) {
+/** `files`, when given, are added as the manager opens (a drop on the menus); `tab: "mtm2"` opens the mtm2.com tab. */
+export async function openPodManager(context, { files: dropped = null, tab = "mounted" } = {}) {
   const { t } = context;
   let pods = [];
   let changed = false;
@@ -71,9 +75,15 @@ export async function openPodManager(context, { files: dropped = null } = {}) {
   const body = el("tbody");
   const status = el("span", { class: "muted options-status" });
   const addButton = el("button", { "data-menu-sound": "STARTOFF", onclick: add, title: t("Add POD files, ZIP files (every POD a ZIP holds is added) or 4x4 Evolution Lite tracks (.LTE)") }, t("Add PODs"));
-  const dialog = el("dialog", { class: "options-modal pod-manager", "aria-label": t("POD manager") },
-    el("div", { class: "options-modal-title" }, el("h1", {}, t("POD manager"))),
-    el("div", { class: "options-modal-panel" },
+  const browserView = el("div", { class: "pod-browser", hidden: true });
+  let browser = null;
+  const tabButton = (id, label) => el("button", { role: "tab", class: "pod-manager-tab", "data-tab": id, onclick: () => showTab(id) }, label);
+  const tabs = [tabButton("mounted", t("Mounted")), tabButton("mtm2", t("mtm2.com"))];
+  // mtm2.com sends no CORS headers yet (docs/CP4_EXE_ANALYSIS.md 22.4): the tab stays off until it does. The tooltip is
+  // on a wrapper, since a disabled button shows none in every browser.
+  tabs[1].disabled = true;
+  const mtm2Tab = el("span", { class: "pod-manager-tab-wrap", title: t("Due to mtm2.com's CORS policy, OpenMTM2 cannot download tracks or trucks directly.") }, tabs[1]);
+  const mountedView = el("div", { class: "pod-mounted" },
       el("p", { class: "muted" }, t("Mounted archives, first mounted first: among archives of one game, a file is taken from the first that has it.")),
       el("div", { class: "pod-manager-list" }, el("table", {},
         el("thead", {}, el("tr", {},
@@ -82,7 +92,11 @@ export async function openPodManager(context, { files: dropped = null } = {}) {
           el("th", { class: "num" }, t("Size")), el("th", {}))),
         body)),
       el("p", { class: "muted" }, withLinks(t("More tracks and trucks: <<1>> and <<2>> at mtm2.com (free account). Drop the downloaded ZIP files here or on the menus."),
-        [t("tracks"), COMMUNITY_PAGES.tracks], [t("trucks"), COMMUNITY_PAGES.trucks])),
+        [t("tracks"), COMMUNITY_PAGES.tracks], [t("trucks"), COMMUNITY_PAGES.trucks])));
+  const dialog = el("dialog", { class: "options-modal pod-manager", "aria-label": t("POD manager") },
+    el("div", { class: "options-modal-title" }, el("h1", {}, t("POD manager")), el("div", { role: "tablist", class: "pod-manager-tabs" }, tabs[0], mtm2Tab)),
+    el("div", { class: "options-modal-panel" },
+      mountedView, browserView,
       el("div", { class: "options-footer" }, status, addButton,
         el("button", { class: "primary", onclick: () => dialog.close() }, t("Close")))));
 
@@ -174,7 +188,22 @@ export async function openPodManager(context, { files: dropped = null } = {}) {
     off();
   }
 
-  dialog.addEventListener("cancel", (event) => { if (busy) event.preventDefault(); });
+  /** Show a tab; the mtm2.com one is built the first time it is shown. */
+  function showTab(id) {
+    if (tabs.find((button) => button.dataset.tab === id)?.disabled) id = "mounted";
+    for (const button of tabs) button.setAttribute("aria-selected", String(button.dataset.tab === id));
+    mountedView.hidden = id !== "mounted";
+    browserView.hidden = id !== "mtm2";
+    addButton.hidden = id !== "mounted";
+    if (id === "mtm2" && !browser) {
+      browser = mountPodBrowser(browserView, context, {
+        installed: async () => (await context.assets.call("podList")).map((pod) => pod.origin),
+        onInstalled: async () => { changed = true; await refresh(); },
+      });
+    }
+  }
+
+  dialog.addEventListener("cancel", (event) => { if (busy || browser?.busy()) event.preventDefault(); });
   dialog.addEventListener("close", () => {
     dialog.remove();
     // The catalogue is rebuilt and the screen under the dialog reads it again. Only a refresh
@@ -190,6 +219,7 @@ export async function openPodManager(context, { files: dropped = null } = {}) {
     if (files.length && !busy) addFiles(files);
   });
   document.body.append(dialog);
+  showTab(dropped?.length ? "mounted" : tab);
   if (dropped?.length) queueMicrotask(() => addFiles(dropped));
   dialog.showModal();
   await refresh();

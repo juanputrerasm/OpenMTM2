@@ -7720,6 +7720,10 @@
   "text": "El normalStrength de Community Patch 4: cuánto relieve dan los mapas de normales de Community Patch 3 a los modelos y camiones. CP4 usa 220% (120% antes del hotfix 4 de la beta 0.53); OpenMTM2 mantiene 100%. Desde la próxima carrera"
  },
  {
+  "tag": "Due to mtm2.com's CORS policy, OpenMTM2 cannot download tracks or trucks directly.",
+  "text": "Por la política CORS de mtm2.com, OpenMTM2 no puede descargar pistas ni camiones directamente."
+ },
+ {
   "tag": "More tracks and trucks: <<1>> and <<2>> at mtm2.com (free account). Drop the downloaded ZIP files here or on the menus.",
   "text": "Más pistas y camiones: <<1>> y <<2>> en mtm2.com (cuenta gratuita). Suelta aquí o en los menús los archivos ZIP descargados."
  },
@@ -8090,5 +8094,213 @@
  {
   "tag": "The Camera key, or a digit, picks a view. The Camera direction keys and right stick rotate the external camera; releasing them keeps the selected angle. View Forward and View Backward switch directions, and Recenter Camera resets the angle for that camera mode.",
   "text": "La tecla Cámara, o un dígito, elige una vista. Las teclas de dirección de cámara y el stick derecho giran la cámara exterior; al soltarlos se mantiene el ángulo elegido. Vista adelante y Vista atrás cambian de dirección, y Centrar cámara restablece el ángulo de ese modo de cámara."
+ },
+ {
+  "tag": "The download was damaged - try again.",
+  "text": "La descarga llegó dañada; vuelve a intentarlo."
+ },
+ {
+  "tag": "This download is an MTM2 Pack archive, which this version cannot unpack yet - open it on mtm2.com.",
+  "text": "Esta descarga es un archivo de MTM2 Pack, que esta versión aún no puede desempaquetar; ábrela en mtm2.com."
+ },
+ {
+  "tag": "The game can't install this one - open it on mtm2.com.",
+  "text": "El juego no puede instalar este; ábrelo en mtm2.com."
+ },
+ {
+  "tag": "The mtm2.com catalog is newer than this game - update the game to browse it.",
+  "text": "El catálogo de mtm2.com es más nuevo que este juego; actualiza el juego para explorarlo."
+ },
+ {
+  "tag": "This one needs a newer version of the game.",
+  "text": "Este necesita una versión más nueva del juego."
+ },
+ {
+  "tag": "This item's size is unknown - open it on mtm2.com.",
+  "text": "Se desconoce el tamaño de este; ábrelo en mtm2.com."
+ },
+ {
+  "tag": "The catalog lists no .POD for this item.",
+  "text": "El catálogo no indica ningún .POD para este."
+ },
+ {
+  "tag": "The catalog's .POD name cannot be installed.",
+  "text": "El nombre del .POD del catálogo no se puede instalar."
+ },
+ {
+  "tag": "That is a game file - this download cannot replace it.",
+  "text": "Es un archivo del juego; esta descarga no puede reemplazarlo."
+ },
+ {
+  "tag": "No helicopter in drags",
+  "text": "Sin helicóptero en carreras de aceleración"
+ },
+ {
+  "tag": "Community Patch 4 beta 0.55: no helicopter in a drag race, for you or the computer trucks. From the next race",
+  "text": "Community Patch 4 beta 0.55: no hay helicóptero en una carrera de aceleración, ni para ti ni para los camiones de la computadora. Desde la próxima carrera"
+ },
+ {
+  "tag": "Crashed drag trucks stay crashed",
+  "text": "Los camiones volcados en aceleración quedan volcados"
+ },
+ {
+  "tag": "Community Patch 4 beta 0.55: a truck that crashes in a drag race is not flipped back onto its wheels; its pass is over. From the next race",
+  "text": "Community Patch 4 beta 0.55: un camión que vuelca en una carrera de aceleración no se vuelve a poner sobre sus ruedas; su pasada termina. Desde la próxima carrera"
+ },
+ {
+  "tag": "Sideways drag landing disqualifies",
+  "text": "Caer de lado en aceleración descalifica"
+ },
+ {
+  "tag": "Community Patch 4 beta 0.55: a truck that lands sideways in a drag race is disqualified. From the next race",
+  "text": "Community Patch 4 beta 0.55: un camión que cae de lado en una carrera de aceleración queda descalificado. Desde la próxima carrera"
+ },
+ {
+  "tag": "Helicopter to the segment start",
+  "text": "Helicóptero al inicio del tramo"
+ },
+ {
+  "tag": "Community Patch 4 beta 0.55: the Helicopter key sets your truck down near the start of the stretch of course it is on, as in the original game's computer trucks, not at the nearest point of the course. Helicopter to the last checkpoint (EVO) wins when both are on. From the next race",
+  "text": "Community Patch 4 beta 0.55: la tecla del helicóptero deja tu camión cerca del inicio del tramo del recorrido en que está, como a los camiones de la computadora en el juego original, no en el punto más cercano del recorrido. Si también está activo Helicóptero al último punto de control (EVO), manda ese. Desde la próxima carrera"
+ },
+ {
+  "tag": "Computer trucks right themselves",
+  "text": "Los camiones de la computadora se enderezan solos"
+ },
+ {
+  "tag": "Community Patch 4 beta 0.55: a computer truck lying over flips back onto its wheels and drives on; it calls the helicopter only when that does not free it. From the next race",
+  "text": "Community Patch 4 beta 0.55: un camión de la computadora volcado vuelve a ponerse sobre sus ruedas y sigue; solo llama al helicóptero si así no se libera. Desde la próxima carrera"
+ },
+ {
+  "tag": "Neutral from 1st only when slow",
+  "text": "Neutro desde 1ª solo a baja velocidad"
+ },
+ {
+  "tag": "Community Patch 4 beta 0.55's shifting: in 1st gear and rolling forward, Neutral and Reverse can be picked only at 30 mph or slower. From the next race",
+  "text": "Cambios de Community Patch 4 beta 0.55: en 1ª y avanzando, el Neutro y la Reversa solo se pueden elegir a 30 mph o menos. Desde la próxima carrera"
+ },
+ {
+  "tag": "Tracks or trucks",
+  "text": "Pistas o camiones"
+ },
+ {
+  "tag": "Search name, maker or POD",
+  "text": "Buscar nombre, autor o POD"
+ },
+ {
+  "tag": "Search",
+  "text": "Buscar"
+ },
+ {
+  "tag": "Sort",
+  "text": "Ordenar"
+ },
+ {
+  "tag": "Newest",
+  "text": "Más nuevos"
+ },
+ {
+  "tag": "Most downloaded",
+  "text": "Más descargados"
+ },
+ {
+  "tag": "Maker",
+  "text": "Autor"
+ },
+ {
+  "tag": "Ask mtm2.com for its newest list",
+  "text": "Pedir a mtm2.com su lista más nueva"
+ },
+ {
+  "tag": "Show more",
+  "text": "Mostrar más"
+ },
+ {
+  "tag": "Installable only",
+  "text": "Solo instalables"
+ },
+ {
+  "tag": "Date",
+  "text": "Fecha"
+ },
+ {
+  "tag": "Downloads",
+  "text": "Descargas"
+ },
+ {
+  "tag": "Getting the list from mtm2.com",
+  "text": "Obteniendo la lista de mtm2.com"
+ },
+ {
+  "tag": "All types",
+  "text": "Todos los tipos"
+ },
+ {
+  "tag": "Can't reach mtm2.com - this is the list from the last visit.",
+  "text": "No se puede conectar con mtm2.com; esta es la lista de la última visita."
+ },
+ {
+  "tag": "mtm2.com did not answer - this is the list from the last visit.",
+  "text": "mtm2.com no respondió; esta es la lista de la última visita."
+ },
+ {
+  "tag": "Can't reach mtm2.com from the browser. mtm2.com does not yet let other sites read its files; until it does, download on ",
+  "text": "No se puede leer mtm2.com desde el navegador. mtm2.com aún no permite que otros sitios lean sus archivos; mientras tanto, descarga en "
+ },
+ {
+  "tag": " and drop the ZIP file here.",
+  "text": " y suelta aquí el archivo ZIP."
+ },
+ {
+  "tag": "Open on mtm2.com",
+  "text": "Abrir en mtm2.com"
+ },
+ {
+  "tag": "Not here",
+  "text": "No aquí"
+ },
+ {
+  "tag": "Installed",
+  "text": "Instalado"
+ },
+ {
+  "tag": "Update",
+  "text": "Actualizar"
+ },
+ {
+  "tag": "Download",
+  "text": "Descargar"
+ },
+ {
+  "tag": "Not installed. Download gets it and switches it on.",
+  "text": "No instalado. Descargar lo obtiene y lo activa."
+ },
+ {
+  "tag": "Downloading <<1>>",
+  "text": "Descargando <<1>>"
+ },
+ {
+  "tag": "Downloading <<1>> - <<2>>% (<<3>> of <<4>>)",
+  "text": "Descargando <<1>>: <<2>>% (<<3>> de <<4>>)"
+ },
+ {
+  "tag": "Downloading <<1>> - <<2>>",
+  "text": "Descargando <<1>>: <<2>>"
+ },
+ {
+  "tag": "Checking the download",
+  "text": "Comprobando la descarga"
+ },
+ {
+  "tag": "<<1>> installed: <<2>>.",
+  "text": "<<1>> instalado: <<2>>."
+ },
+ {
+  "tag": "Mounted",
+  "text": "Montados"
+ },
+ {
+  "tag": "mtm2.com",
+  "text": "mtm2.com"
  }
 ]

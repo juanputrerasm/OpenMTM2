@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { APPROACH_S, CARRY_S, SET_DOWN_S, createFlight, departVisual, flightVisual, nearestCourseSpot, stepFlight, timerVisual, wrapPi } from "../src/game/heli-flight.js";
+import { APPROACH_S, CARRY_S, SET_DOWN_S, courseLookAhead, createFlight, departVisual, flightVisual, nearestCourseSpot, stepFlight, timerVisual, wrapPi } from "../src/game/heli-flight.js";
 
 const flat = () => 0;
 const straight = { ctype: 1, start: [0, 0, 0], end: [0, 0, 100] };
@@ -104,4 +104,20 @@ test("the worker sets a truck down on the course's surface on a track of meshes,
   assert.match(worker, /const courseGround = \(x, z, y\) => \(triMeshes && Number\.isFinite\(y\) \? triMeshes\.surfaceBelow\(x, y \+ 6, z, 80\) : null\) \?\? ground\.height\(x, z\);/);
   assert.match(worker, /const LYING_FT_S = 10, LYING_S = 0\.5;/);
   assert.match(worker, /if \(triMeshes\) resetLying\(t\);/);
+});
+
+test("CP4 beta 0.55: the look-ahead point is 100 ft on along the course from its nearest point, into the next segment", () => {
+  const straight = (start, end) => ({ ctype: 1, start, end });
+  // North 200 ft, a quarter arc of radius 50 turning east, then east.
+  const arc = { ctype: 2, centre: [50, 0, 200], radius: 50, entryAngle: -Math.PI / 2, exitAngle: 0 };
+  const course = [straight([0, 0, 0], [0, 0, 200]), arc, straight([50, 0, 250], [300, 0, 250])];
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+  // From beside the straight at z 50: 100 ft on is z 150, on the same straight; y is the truck's own.
+  const a = courseLookAhead(course, [10, 7, 50], 100);
+  near(a[0], 0); near(a[1], 7); near(a[2], 150);
+  // From z 180: 20 ft of straight, then 80 ft round the arc (78.5 ft long), then 1.46 ft east.
+  const b = courseLookAhead(course, [0, 0, 180], 100);
+  near(b[2], 250);
+  near(b[0], 50 + (100 - 20 - Math.PI * 25));
+  assert.equal(courseLookAhead([], [0, 0, 0], 100), null);
 });

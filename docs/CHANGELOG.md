@@ -9,6 +9,22 @@ as it stood when it was written, and the plan's open items list is the one kept 
 OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its own content (docs/STANDALONE_ASSETS.md,
 "Free pack"), and another game's archives add to it without taking its place.
 
+- **The POD manager's mtm2.com tab** (Community Patch 4 beta 0.55's Pod Manager, docs/CP4_EXE_ANALYSIS.md 22;
+  `game/pod-catalog.js`, `app/pod-downloads.js`, `ui/pod-browser.js`): mtm2.com's tracks and trucks from its public
+  catalog (`https://mtm2.com/api/`), searched, filtered by type and sorted, with their pictures. Download checks the
+  file's SHA-256, takes the PODs the catalog lists out of the ZIP and adds them as a dropped ZIP is added, keeping where
+  they came from (`addPods`' `origin`), so an item shows as installed or as having a newer download; mtm2.com's download
+  counter is told as CP4 tells it (a form POST with a kept install id). The catalog is kept in OPFS `podmgr/` by etag
+  and asked at most every five minutes. mtm2.com does
+  not send CORS headers yet, so the tab is built but switched off, its tooltip saying why; the Mounted tab keeps the
+  links to mtm2.com's pages.
+- **Community Patch 4 beta 0.55's race rules** (docs/CP4_EXE_ANALYSIS.md 24), each its own switch under Options,
+  Advanced, CP4, off by default, a host rule online and off in the MTM2 Classic preset (`NO_CP4_RULES`): No helicopter in
+  drags, Crashed drag trucks stay crashed (no reset, stuck count or lift in a drag), Helicopter to the segment start
+  (`segmentStartSpot`, where the game's own helicopter takes a computer truck), Sideways drag landing disqualifies
+  (state 100 once the body's up axis points below the horizon), Computer trucks right themselves (OpenPhotex's recovery:
+  righted in place at rest on every difficulty, facing the course 100 ft on; the helicopter only after 5 s within 30 ft),
+  and Neutral from 1st only when slow (`game/cp4-shift.js`: 1st to Neutral and Neutral to Reverse at up to 44 ft/s).
 - **The free pack** (`assets/free/`, built from `content/` by `tools/content/build.mjs`, audited by
   `tools/content/audit.mjs`): OSTARTUP, OCOCKPIT, OSOUND, OMUSIC and OTRUCKS2 plus seven community tracks, one POD
   each. Eight of Cale's HD trucks repainted with schemes of their own, the community tracks with their retail and

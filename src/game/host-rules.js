@@ -12,6 +12,8 @@ export const HOST_RULE_KEYS = Object.freeze([
   "physics", "aiBehaviour", "aiSpeed", "opponentFps", "sonicTrucks", "shiftInAuto", "checkpointHeli", "difficulty",
   // The CommPatch4 physics' collisions, so a room's trucks meet the props the same way (docs/CP4_EXE_ANALYSIS.md 11).
   "cp4Collision",
+  // Community Patch 4 beta 0.55's race rules (docs/CP4_EXE_ANALYSIS.md 24).
+  "cp4DragNoHeli", "cp4DragStayCrashed", "cp4DragSidewaysDq", "cp4HeliSegmentStart", "cp4CpuSelfRight", "cp4LowSpeedNeutral",
 ]);
 
 const ruleValue = (v) => (typeof v === "boolean" || typeof v === "string" || (typeof v === "number" && Number.isFinite(v)) ? v : undefined);

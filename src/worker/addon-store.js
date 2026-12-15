@@ -164,11 +164,13 @@ export async function addGameFolder({ label, files }, onProgress = () => {}) {
 }
 
 /**
- * Add archives picked by hand. One added by hand before under the same name is replaced, read afresh whatever its size
- * and date (a POD rebuilt under the same name), and keeps its place in the mount order.
- * @param {{ files: File[] }} request
+ * Add archives picked by hand, or downloaded by the POD manager from mtm2.com (`origin`: `{ site: "mtm2.com", kind, id,
+ * sha256, title }`, kept with each archive so the manager knows what is installed and what has a newer download). One
+ * added this way before under the same name is replaced, read afresh whatever its size and date (a POD rebuilt under
+ * the same name), and keeps its place in the mount order.
+ * @param {{ files: File[], origin?: object }} request
  */
-export async function addPods({ files }, onProgress = () => {}) {
+export async function addPods({ files, origin = null }, onProgress = () => {}) {
   const manifest = await readAddons();
   const fresh = files.map((file) => ({ name: file.name.toUpperCase(), file }));
   const replaced = new Map();
@@ -185,7 +187,7 @@ export async function addPods({ files }, onProgress = () => {}) {
     const slot = `m${manifest.next++}`;
     try {
       const key = `${slot}:${name}`;
-      added.push({ ...(await store(file, `${ADDON_DIR}/${slot}/${name}`, name, chunk(name))), key, source: "manual", label: "" });
+      added.push({ ...(await store(file, `${ADDON_DIR}/${slot}/${name}`, name, chunk(name))), key, source: "manual", label: "", ...(origin ? { origin: cleanOrigin(origin) } : {}) });
       // The archive it replaces keeps its place in the order.
       const before = replaced.get(name);
       if (before) manifest.order = manifest.order.map((k) => (k === before ? key : k));
@@ -196,6 +198,11 @@ export async function addPods({ files }, onProgress = () => {}) {
   manifest.archives.push(...added);
   await writeAddons(manifest);
   return { added: added.map((a) => a.name), replaced: [...replaced.keys()], skipped: 0, failed };
+}
+
+/** An archive's download origin as stored: only the fields the POD manager reads. */
+function cleanOrigin(o) {
+  return { site: String(o.site ?? ""), kind: String(o.kind ?? ""), id: Number(o.id) || 0, sha256: String(o.sha256 ?? ""), title: String(o.title ?? "") };
 }
 
 /**
@@ -268,7 +275,8 @@ export async function mountAll(installManifest, freeManifest = null) {
       }
       return {
         key: a.key, name: a.name, archive, readEntry: (entry) => readPodEntryBytes(file, entry), blob: () => file,
-        family: gameFamily(a.game), game: a.game, source: a.source === "folder" ? `${a.label} folder` : "Added by hand", size: a.size, removable: true,
+        family: gameFamily(a.game), game: a.game, source: a.source === "folder" ? `${a.label} folder` : a.origin?.site ? `${a.origin.site}` : "Added by hand", size: a.size, removable: true,
+        origin: a.origin ?? null,
       };
     } catch { return null; /* an archive that no longer opens is left out */ }
   }));
@@ -283,5 +291,6 @@ export function describeMounts(vfs) {
     key: m.key, name: m.name, game: m.game ?? null, source: m.source ?? "", format: m.archive.format ?? "",
     entries: m.archive.entries.length, tracks: m.archive.entries.filter((e) => isTrackScript(e) || isLiteName(e.normalizedName)).length,
     trucks: m.archive.entries.filter(isVehicle).length, size: m.size ?? null, removable: !!m.removable, install: !!m.install, free: !!m.free,
+    origin: m.origin ?? null,
   }));
 }

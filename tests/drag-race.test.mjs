@@ -303,3 +303,13 @@ test("a lane another machine judges (a CP4 room): no beam, red light or staging 
   assert.equal(late.lanes[1].dq, null);
   assert.equal(late.lanes[0].dq, null);
 });
+
+test("CP4 beta 0.55: a truck on its side is out (100) at once, staging or running; the other runs on", () => {
+  const { drag } = staged();
+  const trucks = at([2147.5, 2147.5]);
+  trucks[1].rolled = true;
+  dragTick(drag, trucks, DT);
+  assert.equal(drag.lanes[1].dq, "rolled");
+  assert.equal(drag.lanes[0].dq ?? null, null);
+  assert.equal(OUT.ROLLED, 100);
+});

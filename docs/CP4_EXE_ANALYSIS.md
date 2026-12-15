@@ -23,6 +23,7 @@ addresses (`FUN_...` or bare hex) and globals are for this exact build. World co
 | Beta 0.53 hotfix 3 build (sections 15 and 16) | `monster.exe`, 13,360,128 bytes, MD5 `824016242dec6b0ff3af464c71a7f976`, built Nov 15 2026, still "Version 2.0.52.2"; renderer `trid3d11.dll` 1,853,440 bytes, MD5 `8f355a861c661952f58b795029a7bdf3`; supersedes hotfix 2 (not analysed separately) |
 | Beta 0.54 build (section 18) | `monster.exe`, 14,976,000 bytes, MD5 `d863d8143aff145b549693919c07595d`, built Nov 24 2026, "Version 2.0.52.4", join version 0x3404; renderers `trid3d11.dll` 1,972,736 bytes and `trivk.dll` 3,270,144 bytes; with `MTM2_LevelCacher.exe` |
 | Beta 0.54 hotfix 2 build (section 19) | `monster.exe`, 15,322,624 bytes, MD5 `1f7a1ecc8481b0aa71e967bdd079e8ae`, built Nov 29 2026, from `Beta0.54_hotfix2.zip` as downloaded 2026-12-01; renderers `trid3d11.dll` 1,991,168 bytes and `trivk.dll` 3,462,656 bytes |
+| Beta 0.55 build (sections 22 to 24) | `monster.exe`, 17,660,928 bytes, MD5 `c664eb04b27c05d140c42a236fc35165`, "Version 2.0.52.6", from `Beta0.55.zip` as downloaded 2026-12-15 (needs CP3 and beta 0.52); renderers `trid3d11.dll` 2,391,040 bytes and `trivk.dll` 4,504,576 bytes; with `mtm2pack.exe` 1,639,936 bytes, MD5 `6271c2bea29a49495e0cb098dac598ae` (MTM2 Pack v1.0.0, GPLv3) and `MTM2_LevelCacher.exe` |
 | Beta 0.54 hotfix 4 build (section 21) | `monster.exe`, 15,336,960 bytes, MD5 `ba2dee474bddb109ca055c61b972b9e4`, built Dec 1 2026, from `Beta0.54_hotfix4.zip` (forum.mtm2.com t=7573, 2026-12-02); renderers `trid3d11.dll` 1,991,168 bytes (MD5 `8d286d5b039f6aa6a875beb44ca081ff`) and `trivk.dll` 3,462,656 bytes (MD5 `1dac4bceea9735a1120baa177d0000c0`), the sizes of hotfix 2's; `MTM2_LevelCacher.exe` 356,352 bytes; supersedes hotfix 3 (not analysed separately); decompiled with `tools/re/decompile.sh cp4b7`, hotfix 2 with `cp4b6` |
 
 ---
@@ -3391,3 +3392,180 @@ props with a `.SRF`, the same ones 21.1 registers) collide by their triangles un
 `meshFullSupport`, unless CP4 collisions is "Classic boxes" (worker/sim-worker.js `surfaceTriangles`); every other prop
 keeps the game's box. So a loop built of surface models is driven round under the OpenMTM2 physics on any track, and
 the cameras and the racing line meet the same models.
+
+## 22. Beta 0.55 (2.0.52.6): the Pod Manager and mtm2.com's catalog
+
+Beta 0.55 (forum thread 7580, 2026-12-15) adds an in-game Pod Manager that lists mtm2.com's tracks and trucks and
+installs them. Its developer's post says downloads still count on mtm2.com, `.zip` and `.m2pod` archives are read, new
+PODs go to a `NewDownloads` folder and are added at the end of `pod.ini`, and the folder can be changed. The rest of this
+section comes from mtm2.com's public files and from our own reading of `monster.exe` 2.0.52.6 with Ghidra. Fila published
+no source code for CP4; nothing here is his code, only the facts it shows (conditions, figures, file names, strings).
+
+### 22.1 The catalog (CONFIRMED, read from mtm2.com 2026-12-15)
+
+Three JSON files under `https://mtm2.com/api/`, public, with no login. None sends CORS headers, so a web page on
+another site cannot read them (section 22.4).
+
+| File | Content |
+|---|---|
+| `catalog-version.json` (274 bytes, `max-age=300`) | `{ "schema": 1, "generated": "<ISO time>", "tracks": { "etag", "count", "bytes" }, "trucks": { ... } }` |
+| `catalog-tracks.json` (3.0 MB, 5,313 items) | `{ "schema": 1, "kind": "track", "generated", "count", "items": [...] }` |
+| `catalog-trucks.json` (3.8 MB, 6,535 items) | the same with `"kind": "truck"` |
+
+Each item:
+
+| Field | Meaning |
+|---|---|
+| `id` | the item's number within its kind |
+| `kind` | `"track"` or `"truck"` |
+| `name`, `maker`, `type`, `date`, `year`, `description` | the listing; `type` is the site's category ("Circuit", "Drag", "Rumble", "Rally"... for tracks, "Custom", "Replica", "Repaint"... for trucks) |
+| `dl` | the download count |
+| `minbuild` | what the item needs: 0 any game (most items), 1 MTM2 2.1 packs, 2 Community Patch 3 and 4x4 Evolution 2 conversions, 3 Community Patch 4 (version 6 worlds). INFERRED from the items marked |
+| `size` | the file's size in bytes |
+| `format` | `"zip"` (5,306 tracks, 6,534 trucks), `"rar"`, `"exe"`; the game also knows `"m2pod"` (section 23) |
+| `url`, `page`, `thumb`, `pic` | the file, its page on mtm2.com, a small and a large picture |
+| `sha256` | the file's SHA-256, lowercase hex |
+| `pods` | the POD names the item installs (null for a few) |
+| `m2mode`, `m2hint` | null on every item so far. The game reads `m2mode` (default -1) but uses it nowhere found; `m2hint` is an `.m2pod`'s unpacking time (22.2) |
+
+### 22.2 What the game does (CONFIRMED from the code unless marked)
+
+- The version file is read first. `schema` must be exactly 1, in it and in each catalog; another stops the browser ("The
+  mtm2.com catalog is newer than this game - update the game to browse it."). A version file without the `tracks.etag` and
+  `trucks.etag` strings, or a catalog whose `kind` does not match or without an `items` array, is refused.
+- An item is listed only when its `minbuild` is under 4 (a missing one counts as 0): the game's own level is 3.
+- A catalog is kept in `system\podmgr\` with its etag (`catalog-<kind>.json`, `.etag`, pictures in `thumbs\`) and is
+  downloaded again only when the etag changes; no `If-None-Match` header is sent. mtm2.com is not asked again within 5
+  minutes of the last version check ("mtm2.com was asked recently - try again in a few minutes").
+- Requests go through WinHTTP with the User-Agent `MTM2-CP4/2.0.52.6 PodManager`; timeouts 10, 10, 15 and 30 s (resolve,
+  connect, send, receive); an answer read into memory is capped at 64 MiB.
+- The catalog's base address can be changed (`catalogBase`, default `https://mtm2.com/api/`); a link that leaves
+  mtm2.com is not opened.
+- A download goes to `Downloads\_partial\` (`.part`), is checked against the catalog ("This download does not match the
+  catalog", "The download was damaged - try again."), and is kept as `Downloads\Archives\<id>.zip` or `<id>.m2pod`.
+- An item installs when its `format` is `zip` (or `m2pod` with `mtm2pack.exe` present), `pods` is a non-empty list with
+  no name twice (case ignored), `size` is above 0, `sha256` is 64 hex digits, the address starts with `http://` or
+  `https://`, and `pod.ini` would still hold fewer than 500 PODs ("at most 499"). Others are sent to their page.
+- An `.m2pod` item with `m2hint` shows how long unpacking takes: none or 0 "Packed with MTM2 Pack: unpacking may take a
+  few minutes."; 1 to 11 no note; 12 to 254 "Unpacking can take up to about N min" with N = (m2hint x 5 + 59) / 60;
+  255 "20 min or more". INFERRED: `m2hint` counts 5 s steps. Unpacking is given 40 minutes.
+- Unpacking refuses ZIP64, more than 2 GB, unsafe names, links, folders nested too deep, two different copies of one
+  POD, and POD names `pod.ini` cannot hold (spaces, more than 79 characters). The game's own archives (`startup.pod`,
+  `ui.pod`, `game.pod`, `truck.pod`, `truck2.pod`, `sound.pod`, `cockpit.pod`, `fixmore4.pod`) cannot be replaced.
+- PODs are moved into the download folder (default `NewDownloads`, which must be inside the game folder and not in
+  `Downloads`, `PodBackup` or `system`) and added at the end of `pod.ini`. A POD it replaces goes to `PodBackup\`. Each
+  install writes `Downloads\_partial\install.journal` (first line `PODSTAGE-JOURNAL 1`, then one step a line, its
+  fields split by tabs: `M` or `O` with two paths, `D` or `C` with one; INFERRED move, overwrite, delete, copy) so a
+  failed one is undone. A replaced POD is kept with the suffix `.podstage-old`.
+- `pod.ini` is copied to `pod.ini.bak` first, keeps its line endings (CRLF if it had them) and any text after the list.
+- After an install from a fresh download that passed its SHA-256 check (not one from a kept archive), the game POSTs a
+  form (`application/x-www-form-urlencoded`) to `https://mtm2.com/api/count.php`:
+  `kind=<track|truck>&id=<id>&sha256=<lowercase sha256>&install=<install id>`. The install id is 32 lowercase hex digits
+  from 16 random bytes, kept in `system\podmgr.ini` (`[Install]`, `id=`) and made again when the kept one is not valid;
+  without one nothing is sent. The POST has a 5 s timeout and is tried once more on a network failure.
+- An `.m2pod` is unpacked by running `mtm2pack.exe --normal --out <folder> --progress <file>` and reading its
+  `PROGRESS <n> 1000` lines (section 23).
+
+### 22.3 How OpenMTM2 takes it
+
+The POD manager's mtm2.com tab (`src/ui/pod-browser.js`) reads the same catalog (`src/game/pod-catalog.js`,
+`src/app/pod-downloads.js`): kept in OPFS `podmgr/` by etag, asked at most every five minutes, searched, filtered by
+type and sorted. Download checks the SHA-256, opens the ZIP (`src/shared/zip.js`), takes the PODs the catalog lists, adds
+them as the manager adds a dropped ZIP (with the item's kind, id and SHA-256 kept, so it shows as installed or as having
+a newer download), and tells `count.php` as the game does (a form POST; the install id is kept in the browser's local
+storage, `openmtm2.podmgr.install`). OpenMTM2 reads every `minbuild` up to 3 and takes POD names with spaces (it has
+no `pod.ini`); the game's own archives still cannot be replaced. It cannot set the User-Agent (the browser sends its own).
+
+### 22.4 The browser and CORS
+
+mtm2.com's files carry no `Access-Control-Allow-Origin` header, so the browser lets OpenMTM2's page send the requests
+but not read the answers. Until mtm2.com adds the header for `/api/*`, `~tracks/*` and `~trucks/*`, the tab shows the
+last catalog it kept (none on a first visit) and sends the player to the item's page, whose download can be dropped on the
+manager. The pictures load as plain images, which need no header, and `count.php` is sent without reading its answer
+(a form POST needs no header to be sent).
+
+## 23. Beta 0.55: MTM2 Pack archives (.m2pod)
+
+`mtm2pack.exe` (MTM2 Pack v1.0.0, "Monster Truck Madness 2 content compressor", GNU GPL v3, source not published) packs
+POD files and folders into one `.m2pod` and unpacks it. It has two modes. Normal is an LZMA2 coder in a 7-Zip-like layout
+with deflate streams (PNG and ZIP data) rebuilt bit for bit (preflate). Best is paq8px, a context-mixing coder with an LSTM
+model; unpacking can take 20 minutes or more and needs about 2.2 GB of memory. Every archive is checked after it is written
+and again when it is unpacked. The container layout is documented in OpenPhotex (`docs/M2POD_FORMAT.md`), where the
+reader lives.
+
+## 24. Beta 0.55: drag races, the helicopter and shifting
+
+The developer's post lists these changes: in drags no helicopter, a crashed truck stays crashed and landing sideways
+disqualifies; computer trucks flip back onto their wheels before calling the helicopter; the helicopter sets a truck down
+near the start of its segment, not at the next checkpoint; from 1st, Neutral and Reverse can be picked while rolling
+forward only at 30 mph or slower; the AI's race position between checkpoints is read more precisely, and the tournament
+screen's buttons no longer overlap. The figures below are CONFIRMED from our reading of `monster.exe` 2.0.52.6 against
+beta 0.54 hotfix 4, unless marked. Fila published no source code for CP4.
+
+### 24.1 Drags: landing sideways
+
+New in 0.55 (the drag pass, 0x14065c4a0). While a truck's drag state is under 90, a truck whose body's up axis points
+below the horizon (matrix element m[1][1] under 0) gets state **100**, every tick, with no airtime or landing test.
+INFERRED: any tilt past 90 degrees, onto its side, roof, nose or tail. Only a truck this machine owns is judged; the new
+state is sent to the room. There is no message and no setting. 0.54 had no state 100; the others (96 the 33 s time-out,
+97, 98, 99 fouls) are unchanged.
+
+### 24.2 Drags: a crashed truck stays crashed
+
+- The player's stuck count: past -5 s 0.54 flipped the truck upright in every race; 0.55 does not in a drag. Past -5 s a
+  drag truck is not lifted either: the count goes back to 0 and starts again, so it never recovers.
+- At rest in a drag: no flip. A computer truck only has its course segment chosen again.
+- The Helicopter key does nothing in a drag or in Summit Rumble, as in the original game.
+- There is no message for a crashed truck: its pass ends by state 100 (24.1) or the 33 s time-out (96).
+
+### 24.3 Computer trucks right themselves
+
+- **At rest** (speed under 0.1 ft/s, or under 0.5 ft/s with 3 or more contacts; CP4's contact rule, 10.3, still applies)
+  in any race but a drag, every truck on every difficulty is righted in place, where 0.54 sent the helicopter (Rookie,
+  Intermediate) or put a Professional computer truck back on its segment. The flip needs the truck racing, at least one
+  hull contact and no tire down. It zeroes the stuck count, the velocities, pitch and roll, and raises the truck 10 ft.
+  A computer truck then faces the course's point nearest to it plus 100 ft on along the course (its segment chosen
+  again); the player faces the end of its segment, as before; in Summit Rumble the heading stays.
+- **Stuck** (trucks under the autopilot, the player's on Full Autopilot too), in place of 0.54's count under 15 ft/s: a
+  truck that leaves a 30 ft circle (in x and z) round its anchor is anchored again there, and a count not yet due is
+  cleared; one that stays inside it for 5.0 s has its count set to -5.01, so the helicopter lifts it at once (not in a
+  drag, 24.2). A flip, or a flight, anchors it again. There is no count of tries.
+- INFERRED: the order is "flip first, then the helicopter": a righted truck that still cannot get 30 ft away in 5 s is
+  lifted.
+- The AI driver's own checks (logged as FREEZE, WEDGE, CPMISS) can still call the helicopter (count -6). 0.54's UNWEDGE
+  block, which cancelled a pending helicopter when a tire was down, the truck had moved 24 ft or a timer was under 20,
+  is gone.
+
+### 24.4 The helicopter's target
+
+Unchanged: the flight lasts 15 s and takes the truck to the start of its current segment (a straight's start, an arc's
+point at its start angle, the heading along the segment or the straight before an arc; 10.3). The segment is kept at
+lift-off and restored on landing. New in 0.55: a computer truck that missed a checkpoint is set down on the course 100 ft
+before that checkpoint (or 100 ft back along the checkpoint's heading), and the AI driver sends a truck more than 150 ft
+past a gate it missed to the start of the next checkpoint's segment, at most 3 times a gate. INFERRED: the post's "not the
+next checkpoint" means these paths; an ordinary rescue still goes to the segment's start.
+
+### 24.5 Shifting
+
+With manual shifting, 1st to Neutral and Neutral to Reverse are refused above 44.0 ft/s forward (30 mph); at 44 or under,
+and backing up, they are taken. 0.54 took them only at 0 or under. Reverse to Park still needs 0 or under; 2nd to 1st and
+3rd to 2nd have no speed test. In automatic, shift requests down are ignored. On a drag's prestage, Park and Neutral swap
+as before.
+
+### 24.6 How OpenMTM2 takes it
+
+Each rule is its own switch under Options, Advanced, CP4, off by default and decided by the room's owner online
+(`src/game/host-rules.js`):
+
+- No helicopter in drags (`cp4DragNoHeli`): the player's key and the computer trucks' no-headway call (OpenMTM2's own
+  key works in any race, an addition).
+- Crashed drag trucks stay crashed (`cp4DragStayCrashed`): in a drag no truck is reset, counted as stuck or lifted.
+- Sideways drag landing disqualifies (`cp4DragSidewaysDq`): state 100 (`src/game/drag-race.js`, "Landed on its side!
+  Disqualified."), this machine's trucks only.
+- Helicopter to the segment start (`cp4HeliSegmentStart`): the player's key sets the truck down where the game's own
+  helicopter takes a computer truck (OpenPhotex `liftOff`), in place of OpenMTM2's nearest-course point.
+- Computer trucks right themselves (`cp4CpuSelfRight`): OpenPhotex's recovery (`cpuSelfRight`, `faceTarget`,
+  `stuckAnchor`) rights a computer truck at rest and runs the 30 ft / 5 s test; the worker gives it the point to face
+  (`courseLookAhead`, `src/game/heli-flight.js`). Not in drags. The missed-checkpoint drops of 24.4 are not taken.
+- Neutral from 1st only when slow (`cp4LowSpeedNeutral`): `src/game/cp4-shift.js` takes 1st to Neutral and Neutral to
+  Reverse at up to 44 ft/s before the truck step, whose gearbox would refuse them while rolling.
