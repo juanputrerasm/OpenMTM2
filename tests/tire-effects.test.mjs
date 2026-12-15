@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CLASSIC_SPARK_MIN_SPEED, CLASSIC_TRACK_POOL, SPARK_HIT_SPEED, SPARK_MIN_SPEED, TRACK_FADE_PIECES, TRACK_FADE_S, TRACK_LIFE_S, TRACK_FADE_SHARE, TRACK_LEDGE_FT, TRACK_LONGEST_FT, TRACK_ORDER, TRACK_POOL, TRACK_PRESS_SAME, TRACK_STEP_FT, TRACK_TRUE_FT,
-  dustPuffs, dustShare, edgeHolds, greyDustOn, keepsTread, puffFrame, puffHalfSize, puffProgress, puffLife, puffSize, raisesDust, scrapeSparks, sparksForHit, sparkLevel, sparkRules, manySparksForHit, dustLevel, CLASSIC_DUST, RICH_DUST, trackLevel, trackOpacity, trackShown,
+  dustPuffs, dustShare, edgeHolds, greyDustOn, keepsTread, puffFrame, puffHalfSize, puffProgress, puffLife, puffSize, raisesDust, scrapeSparks, sparksForHit, sparkLevel, sparkRules, manySparksForHit, dustLevel, CLASSIC_DUST, RICH_DUST, trackLevel, trackContact, trackOpacity, trackShown,
 } from "../src/game/tire-effects.js";
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
@@ -233,4 +233,14 @@ test("a pack raises less dust than its trucks would apart, and pavement shows on
   // A tire whose tread runs 15 ft/s faster than the road at 60 mph: no dust off pavement.
   const driven = { onGround: true, grip: 1000, force: [0, 0, 400], spin: (88 + 15) / 3, rolls: 3 };
   assert.equal(gripDemand({ tire: driven, forwardFtS: 88 }), 0);
+});
+
+test("a tire lays a track only on the floor under its hub: not on a loop's wall or roof", () => {
+  // On level ground the tread is a radius under the hub, the tire a little squashed or not.
+  assert.equal(trackContact(12.75, 2.75, 10), true);
+  assert.equal(trackContact(12.2, 2.75, 10), true);
+  // Upside down on a loop's roof at 220 ft: the floor under the hub is the deck at 10 ft.
+  assert.equal(trackContact(217, 2.75, 10), false);
+  // On a wall: the floor under the hub is the loop's lower curve, well under the tread.
+  assert.equal(trackContact(60, 2.75, 52), false);
 });

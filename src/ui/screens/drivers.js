@@ -6,6 +6,7 @@ import { MAX_NAME_LENGTH, selectOrAddDriver } from "../../game/profile.js";
 import { frame } from "../frame.js";
 import { createTruckPreview } from "../../render/truck-preview.js";
 import { msg } from "../../game/strings.js";
+import { truckNotices } from "../../game/truck-missing.js";
 
 const DIFFICULTIES = [msg("Rookie"), msg("Intermediate"), msg("Professional")];
 
@@ -61,6 +62,8 @@ export default async function mount(container, context) {
     try {
       if (!builds.has(truck.value)) builds.set(truck.value, context.assets.call("truckPreview", { file: truck.value }));
       const build = await builds.get(truck.value);
+      // A truck built without some of the files it names is logged, once per truck (game/truck-missing.js).
+      if (build?.truck) truckNotices([build.truck], t, "preview");
       if (mine === previewRequest) preview.show(build);
     } catch { builds.delete(truck.value); }
   };

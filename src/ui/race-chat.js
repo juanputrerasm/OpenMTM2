@@ -23,7 +23,7 @@ import { choosePad } from "../game/input/gamepad.js";
 import { saveSettings } from "../app/settings.js";
 import { TEAM_COLOURS } from "../game/extensions/teams.js";
 import {
-  CHAT_HELP, CHAT_HISTORY, CHAT_MAX, QUICK_MESSAGES, chatChannels, chatSettings, chatShown, feedAdd, feedLive, feedOpacity,
+  CHAT_HELP, CHAT_HISTORY, chatMaxFor, QUICK_MESSAGES, chatChannels, chatSettings, chatShown, feedAdd, feedLive, feedOpacity,
   nextChannel, parseChat, setMuted, wheelSlot,
 } from "../game/chat.js";
 import { msg } from "../game/strings.js";
@@ -52,7 +52,8 @@ export function createRaceChat({ context, view, entrants, teamOf = () => null, c
   const localLog = [];
   // A single-player box always shows its lines: the network chat's "off" is for other players.
   const options = () => { const o = chatSettings(context.settings.net); return local ? { ...o, mode: "all" } : o; };
-  const maxLength = CHAT_MAX[net?.kind === "rooms" ? "rooms" : "classic"];
+  // The session's own limit, not the game's kind: a CP4 relay room runs the classic session, which cuts a line to 81.
+  const maxLength = chatMaxFor(net?.session.state().kind);
 
   const feedBox = el("div", { class: "race-chat", "aria-live": "polite" });
   const history = el("div", { class: "race-chat-history" });

@@ -150,3 +150,29 @@ export function collisionSoupOfModel(model) {
   }
   return { positions, textureIndex, textures };
 }
+
+/** The frames Community Patch 4 takes from an ANIMATED_BIN record (type 0x20): the first 16 (CP4_EXE_ANALYSIS.md 20.2). */
+export const KEYFRAMED_COLLISION_FRAMES = 16;
+
+/**
+ * An animated model's key frames as collision soups, for Community Patch 4 beta 0.54 hotfix 2's keyframed shapes
+ * (OpenPhotex sim/cp4/kf-shape.ts, docs/CP4_EXE_ANALYSIS.md 20): each frame's triangles in the order and frame of
+ * `collisionSoupOfModel`, the first 16 frames, and the time one frame lasts as CP4's 16.16 clock counts it. Null for a
+ * model that is not animated, has a frame missing or unlike the first (`resolveKeyframeModel` drops those), or no frame
+ * time; CP4 then keeps its static shape.
+ */
+export function keyframedCollisionSoup(model) {
+  const frames = model?.keyframes;
+  const seconds = model?.frameSeconds;
+  if (!frames?.length || !(seconds > 0) || frames.length !== (model.frameNames?.length ?? 0)) return null;
+  const frameTicks = Math.round(seconds * 65536);
+  const used = frames.slice(0, KEYFRAMED_COLLISION_FRAMES);
+  if (!(frameTicks > 0) || used.length * frameTicks >= 0x80000000) return null;
+  const soups = [];
+  for (const frame of used) {
+    const soup = collisionSoupOfModel({ meshes: model.meshes.map((m, i) => ({ ...m, positions: frame.meshes[i].positions })) });
+    if (!soup || (soups.length && soup.positions.length !== soups[0].length)) return null;
+    soups.push(soup.positions);
+  }
+  return { frames: soups, frameTicks };
+}

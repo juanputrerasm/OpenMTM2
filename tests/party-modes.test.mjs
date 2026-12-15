@@ -358,3 +358,15 @@ test("Chase's labels, colours and arrow: the suspect red with the arrow, the cop
     { teams: [0, 1, 1], roles: [0, 1, 1], variant: "chase", events: 2, busts: [0, 1, 1], coolUntil: 7 }, (i) => i + 1), (v) => v - 1, 3);
   assert.deepEqual([wire.busts, wire.coolUntil, wire.variant], [[0, 1, 1], 7, "chase"]);
 });
+
+test("Cops & Robbers' labels add the role as a line of its own, as Hockey's and Race & Rumble's do", () => {
+  const entrants = [{ name: "You", file: "A" }, { name: "Mark", file: "B" }];
+  const state = { mode: "cops-robbers", robber: 1 };
+  const labels = extensionTruckLabels(state, entrants, (entrant) => entrant.name);
+  assert.deepEqual(labels, [["You", "Cop"], ["Mark", "Robber"]]);
+  // The Names key's two lines (the driver and the truck): the role a third line, not joined with a comma.
+  const both = extensionTruckLabels(state, entrants, (entrant) => [entrant.name, entrant.file]);
+  assert.deepEqual(both[1], ["Mark", "B", "Robber"]);
+  // No label (the Names key off): the entrant's name, as before.
+  assert.deepEqual(extensionTruckLabels(state, entrants, () => null), ["You", "Mark"]);
+});

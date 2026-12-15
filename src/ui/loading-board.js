@@ -7,7 +7,8 @@
   One canvas over the whole view in device pixels, as the HUD is drawn: the art fitted inside it, the bar placed on the
   art in its 640 x 480 terms, and the text at the timing board's whole-number scale (render/bitmap-text.js
   `hudFontScale`), so each font pixel is the same size as the board's and sits on whole device pixels. The lines at the
-  top left start where the timing board's first letter does (3/640 of the width, 16/480 of the height).
+  top left start where the timing board's first letter does (3/640 of the width, 16/480 of the height). The race's end
+  board takes Options' HUD text size on top (`setTextScale`, render/bitmap-text.js `hudTextScale`).
 */
 import { el } from "./dom.js";
 import { drawText, hudFontScale, textWidth } from "../render/bitmap-text.js";
@@ -22,7 +23,7 @@ const SHADOW = "#000";
 export function createLoadingBoard(font = null) {
   const canvas = el("canvas", { class: "race-loading-board" });
   const g = canvas.getContext("2d");
-  let art = null, info = [], race = "", skill = "", steps = 0, count = 0, message = "", shown = false;
+  let art = null, info = [], race = "", skill = "", steps = 0, count = 0, message = "", shown = false, textScale = 1;
 
   const write = (text, x, y, s) => {
     if (font) {
@@ -49,7 +50,7 @@ export function createLoadingBoard(font = null) {
   function draw() {
     if (!fitCanvas()) return;
     const W = canvas.width, H = canvas.height;
-    const s = hudFontScale(H);
+    const s = hudFontScale(H) * textScale;
     const lineH = (font?.lineHeight ?? 14) * s;
     g.imageSmoothingEnabled = false;
     g.fillStyle = "#000";
@@ -82,6 +83,8 @@ export function createLoadingBoard(font = null) {
   return {
     element: canvas,
     setFont(f) { font = f; draw(); },
+    /** Options' HUD text size (render/bitmap-text.js `hudTextScale`), 1 the game's: the race's end board takes it. */
+    setTextScale(k) { textScale = Number.isFinite(k) && k > 0 ? k : 1; draw(); },
     /** The loading screen's art: `{ width, height, rgba }` from the asset worker. */
     setArt(image) {
       const c = document.createElement("canvas");

@@ -41,3 +41,19 @@ test("it moves on to the next straight when within 100 ft, and round to the firs
   blimp.update(1 / 30);
   assert.equal(blimp.state.target, 0);
 });
+
+test("the blimp keeps over the highest drivable surface model under a point, not only the ground", async () => {
+  const { blimpGround, BLIMP_SURFACE_PROBE_FT } = await import("../src/game/blimp.js");
+  const ground = () => 10;
+  assert.equal(blimpGround(ground, null), ground, "no surface models: the ground alone");
+  const asked = [];
+  // A raised road 60 ft up over x > 0 (createMeshGround's surfaceBelow: the face or the terrain, whichever is higher).
+  const surfaces = { surfaceBelow: (x, y, z, depth) => { asked.push([y, depth]); return x > 0 ? 60 : null; } };
+  const height = blimpGround(ground, surfaces);
+  assert.equal(height(100, 0), 60, "over the road");
+  assert.equal(height(-100, 0), 10, "off it: the ground");
+  assert.deepEqual(asked[0], [BLIMP_SURFACE_PROBE_FT, 2 * BLIMP_SURFACE_PROBE_FT], "looked for from far over the world");
+  assert.equal(blimpGround(ground, { surfaceBelow: () => -5 })(0, 0), 10, "a face under the ground: the ground");
+  const blimp = createBlimp(straights, height);
+  assert.equal(blimp.state.pos[1], 10 + BLIMP_CLEARANCE_FT, "the first straight's start is off the road");
+});

@@ -30,11 +30,13 @@ const GEAR_X = 321, GEAR_Y = 461, GEAR_PITCH = 10;
 /**
  * Where everything goes on a `width` x `height` canvas with the font drawn `scale` times its
  * size: the dial centres, the radii of the numbers, ticks and needle, and the gear strip.
+ * `textScale`: the figures' own scale, `scale` times Options' HUD text size (render/bitmap-text.js
+ * `hudTextScale`); the dials and the gear strip's spacing keep `scale`.
  */
-export function gaugeLayout(width = 640, height = 480, scale = 1) {
+export function gaugeLayout(width = 640, height = 480, scale = 1, textScale = scale) {
   const sx = width / 640, sy = height / 480;
   return {
-    width, height, scale,
+    width, height, scale, textScale,
     speedo: { x: SPEEDO.x * sx, y: SPEEDO.y * sy },
     tacho: { x: TACHO.x * sx, y: TACHO.y * sy },
     labelR: LABEL_R * sy, tickFrom: TICK_FROM * sy, tickTo: TICK_TO * sy, needleR: NEEDLE_R * sy,
@@ -97,7 +99,7 @@ export function createRaceGauges(font, { needle = null, units = "mph" } = {}) {
 
   /** Text centred on (x, y) with the game's shadow, on `g` (the gauges' canvas, or their face's). */
   const labelOn = (g, text, x, y, color = GREY) => {
-    const { scale } = layout;
+    const { textScale: scale } = layout;
     if (font) {
       const w = textWidth(font, text, scale), left = Math.round(x - w / 2), top = Math.round(y - 8 * scale);
       drawText(g, font, text, left + scale, top + scale, { color: "#000", scale });
@@ -133,7 +135,7 @@ export function createRaceGauges(font, { needle = null, units = "mph" } = {}) {
 
   /** Both dials' faces for the unit and size in use, made when either changes. */
   const faces = () => {
-    const key = `${unit}|${layout.width}|${layout.height}|${layout.scale}`;
+    const key = `${unit}|${layout.width}|${layout.height}|${layout.scale}|${layout.textScale}`;
     if (face && faceKey === key) return face;
     face ??= document.createElement("canvas");
     face.width = layout.width;
@@ -154,10 +156,10 @@ export function createRaceGauges(font, { needle = null, units = "mph" } = {}) {
     setVisible(on) { shown = !!on; canvas.hidden = !shown; },
     get visible() { return shown; },
     setUnits(next) { unit = next === "kph" ? "kph" : "mph"; last = ""; },
-    /** Lay the gauges out on a `width` x `height` canvas (device pixels), the font `scale` times its size. */
-    setSize(width, height, scale = 1) {
-      if (width === layout.width && height === layout.height && scale === layout.scale) return;
-      layout = gaugeLayout(width, height, scale);
+    /** Lay the gauges out on a `width` x `height` canvas (device pixels), the font `scale` times its size, the figures `textScale`. */
+    setSize(width, height, scale = 1, textScale = scale) {
+      if (width === layout.width && height === layout.height && scale === layout.scale && textScale === layout.textScale) return;
+      layout = gaugeLayout(width, height, scale, textScale);
       canvas.width = width;
       canvas.height = height;
       last = "";

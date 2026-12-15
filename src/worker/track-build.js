@@ -6,7 +6,6 @@
   turns each SIT box into a scene transform. Pure apart from the VFS reads; the result is
   plain data with typed arrays, listed by `transferablesOf` for postMessage.
 */
-import { CP4_LIMITS } from "../game/cp4-limits.js";
 import { TREE_FACE_INDICES } from "../game/drag-tree-face.js";
 import { msg } from "../game/strings.js";
 import { rumbleGrid } from "../game/race-setup.js";
@@ -15,6 +14,7 @@ import { ambientSky } from "../game/ambience.js";
 import { weatherSkyStem } from "../game/weather.js";
 import { BOX_FOG, BOX_LIGHT, BOX_MOVING } from "../vendor/openphotex/mtm/sit.js";
 import { buildLakeSheets, buildShadowShells, buildVegetation, vegetationWalls } from "./cp4-world.js";
+import { twinPropsHidden } from "./twin-props.js";
 import { buildTrackFalls, fallHeights, trackAnimations } from "./cp4-falls.js";
 import { loadWaterFrames } from "./effects-art.js";
 import { fogVolumesOf, withFogGround } from "../game/fog-volumes.js";
@@ -33,10 +33,10 @@ import { buildReliefMesh } from "./relief-mesh.js";
 import { buildReliefData, createRelief } from "../game/terrain-relief.js";
 import { COVER_MIN_WIDTH_FT, GROUND_MAP_SIDE, buildCoverMap, buildGroundMap, buildPuddleMap, buildShelterMap } from "../game/ground-maps.js";
 import { createSnowCover } from "../game/snow-cover.js";
-import { collisionSoupOfModel, decodeModel } from "./models.js";
+import { collisionSoupOfModel, decodeModel, keyframedCollisionSoup } from "./models.js";
 import { parseSrf, srfTypeCode, srfTypeOf } from "../vendor/openphotex/mtm/srf.js";
 import { resolveKeyframeModel } from "./keyframes.js";
-import { buildGroundBoxMesh, groundBoxSlots } from "./ground-box-mesh.js";
+import { buildGroundBoxMesh, groundBoxSlots, terrainCellsInBoxes } from "./ground-box-mesh.js";
 import { buildTvSky, buildTvTrackRender } from "./tv-track-build.js";
 import { buildTruckRender, buildTrucks, cachedTruckRender } from "./truck-build.js";
 import { loadVehicleModels } from "./vehicle-models.js";
@@ -44,28 +44,59 @@ import { artStem, hdTextureLimit, loadAoMap, loadArtTexture, loadDetailImage, lo
 import { averageColor, defaultTerrainMask } from "../shared/terrain-mask.js";
 
 /**
- * A level's usable Community Patch 4 lakes (docs/CP4_EXE_ANALYSIS.md 2): those with a height in 1..4096 half-feet and
- * a surface above the track's own water, as the engine keeps them (it skips the rest with BELOW_BODY0 / HEIGHT_RANGE).
- * A .WTR version 2 (a track format version 6 track's) takes the terrain's own range instead (`level.lakeHeightRange`).
+ * The lowest ground of a tile, feet: its four 32 ft corners, or on a Spline or Full Map track the lowest of its 25
+ * points on the 8 ft grid (CP4_ENGINE_UPDATES.md 5, "wet").
  */
-function lakesOf(level) {
+export function tileLowFt(level, x, z) {
+  const cells = level.cells ?? 256;
+  if (level.fineFt) {
+    const side = 4 * cells;
+    let low = Infinity;
+    for (let dz = 0; dz <= 4; dz++) for (let dx = 0; dx <= 4; dx++) {
+      low = Math.min(low, level.fineFt[((4 * z + dz) % side) * side + ((4 * x + dx) % side)]);
+    }
+    return low;
+  }
+  const at = (cx, cz) => {
+    const i = (cz % cells) * cells + (cx % cells);
+    return level.heightsFt ? level.heightsFt[i] : level.heights[i] * 2;
+  };
+  return Math.min(at(x, z), at(x + 1, z), at(x, z + 1), at(x + 1, z + 1));
+}
+
+/**
+ * A level's usable Community Patch 4 lakes (docs/CP4_ENGINE_UPDATES.md 5): a body is left out when its height is outside
+ * the track's window (`level.lakeHeightOk`), at or below the track's own water, or when any of its tiles is already wet
+ * under that water (judged against its mean level). Bad records the .WTR reader already left out (`wtr.skipped`).
+ */
+export function lakesOf(level) {
   const wtr = level.lakes;
   if (!wtr?.tileMap) return null;
   const levelFt = new Float32Array(256);
   const tileMap = new Uint8Array(wtr.tileMap);
+  const cells = Math.round(Math.sqrt(tileMap.length));
   const bodies = [];
-  const [low, high] = level.lakeHeightRange?.(wtr.major ?? 1) ?? [1, 4096];
+  const heightOk = level.lakeHeightOk ?? ((h) => h >= 1 && h <= 4096);
+  const water = level.waterLevelFt ?? null;
+  // Bodies with a tile under the track's water.
+  const drowned = new Set();
+  if (water !== null && (level.heights || level.heightsFt)) {
+    for (let i = 0; i < tileMap.length; i++) {
+      const id = tileMap[i];
+      if (id && !drowned.has(id) && tileLowFt(level, i % cells, Math.floor(i / cells)) < water) drowned.add(id);
+    }
+  }
   const kept = new Set();
   for (const lake of wtr.lakes) {
-    const ok = lake.height >= low && lake.height <= high && (level.waterLevelFt === null || lake.heightFt > level.waterLevelFt);
+    const ok = heightOk(lake.height, wtr.major ?? 1) && (water === null || lake.heightFt > water) && !drowned.has(lake.id);
     if (ok) {
       levelFt[lake.id] = lake.heightFt;
       kept.add(lake.id);
       bodies.push({ id: lake.id, levelFt: lake.heightFt, reflective: lake.reflective, box: lake.box });
-    }
+    } else console.info(`Lake ${lake.id} skipped`);
   }
   for (let i = 0; i < tileMap.length; i++) if (tileMap[i] && !kept.has(tileMap[i])) tileMap[i] = 0;
-  return bodies.length ? { tileMap, levelFt, bodies, cells: Math.round(Math.sqrt(tileMap.length)) } : null;
+  return bodies.length ? { tileMap, levelFt, bodies, cells } : null;
 }
 
 /** A level's lakes with each body's water sheet (worker/cp4-world.js `buildLakeSheets`). */
@@ -478,6 +509,20 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   const groundBoxes = cpr ? null : buildGroundBoxMesh(level.groundBoxes, atlas, level.lte, level.heights, cells,
     { drawn: sit.origin === "MTM1" && !cells ? mtm1EdgeBoxDrawn() : null, tileInset, heightsFt: level.heights ? null : level.heightsFt,
       stepFt: level.groundBoxes.stepFt ?? 2, baseFt: level.groundBoxes.baseFt ?? 0, grid: level.cells });
+  // The terrain cells the drawn boxes hold, which the game leaves out (MONSTER.EXE 0x4fc370, `terrainCellsInBoxes`).
+  // Drawing only: the simulation's ground is as before.
+  const boxHeld = !groundBoxes ? null : terrainCellsInBoxes(level.groundBoxes, level.heights, {
+    heightsFt: level.heights ? null : level.heightsFt, stepFt: level.groundBoxes.stepFt ?? 2, baseFt: level.groundBoxes.baseFt ?? 0,
+    grid: level.cells ?? 256,
+  });
+  // An MTM1 track's edge boxes are never drawn (`mtm1EdgeBoxDrawn`), so the terrain under them stays.
+  if (boxHeld && sit.origin === "MTM1" && !cells) {
+    const n = level.cells ?? 256;
+    for (let i = 0; i < boxHeld.length; i++) {
+      const x = i % n, y = Math.floor(i / n);
+      if (x <= 1 || y <= 1 || x >= 254 || y >= 254) boxHeld[i] = 0;
+    }
+  }
   const road = cpr ? await buildCprRoadLayer(vfs, level) : null;
   // The ground of a CPR track as the simulation has it: the terrain, and the road layer over it.
   const cprTerrain = cpr ? mtm2Sim.createTerrainGround(mtm2Sim.createTerrainFt(level.heightsFt), null, 0, null) : null;
@@ -554,6 +599,22 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     });
   }
 
+  // Community Patch 4 2.0.52.4's twin props (worker/twin-props.js, CP4_ENGINE_UPDATES.md 12): at Normal and Complex
+  // detail (Medium and High) the higher-priority copy of a doubled building shell is not drawn; it still collides.
+  if (detailLevel >= 1 && !cpr && !mtm1Track) {
+    const candidates = objects.flatMap((o, i) => {
+      const box = sit.boxes[o.sitIndex];
+      if (o.billboard || o.crushCar !== undefined || !box || box.bvel || box.mass > 0 || !models[o.model]?.meshes?.length) return [];
+      return [{ i, meshes: models[o.model].meshes, matrix: mtm2Sim.eulerToMatrix(box.theta, box.phi, box.psi, new Array(9)), pos: box.positionFt, priority: box.priority ?? 0 }];
+    });
+    const hidden = twinPropsHidden(candidates);
+    if (hidden.size) {
+      const drop = new Set([...hidden].map((k) => candidates[k].i));
+      console.info(`Twin props: ${drop.size} not drawn`);
+      for (let i = objects.length - 1; i >= 0; i--) if (drop.has(i)) objects.splice(i, 1);
+    }
+  }
+
   // Community Patch 4 beta 0.53's shadow shells (docs/CP4_EXE_ANALYSIS.md 13): the roofed buildings whose model the sun's
   // shadows leave out while the camera is inside one. Measured here, once a level, before the stadium joins the objects.
   const shadowShells = buildShadowShells(objects, sit.boxes, models, (box) => mtm2Sim.eulerToMatrix(box.theta, box.phi, box.psi, new Array(9)));
@@ -613,7 +674,10 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   for (const name of new Set(collisionBoxes.map((b) => b.modelName).filter(Boolean))) {
     const soup = collisionSoupOfModel(models[name]);
     if (!soup) continue;
-    const srfBytes = await vfs.read(`MODELS\\${name.replace(/\.[^.\\]*$/, "")}.SRF`);
+    // A .SRF counts only in the archive of the model's .BIN (CP4_ENGINE_UPDATES.md 5).
+    const srfPath = `MODELS\\${name.replace(/\.[^.\\]*$/, "")}.SRF`;
+    const srfHit = vfs.find?.(srfPath), binHit = vfs.find?.(`MODELS\\${name}`);
+    const srfBytes = srfHit && binHit && srfHit.mount !== binHit.mount ? null : await vfs.read(srfPath);
     let surfaceTypes = null;
     if (srfBytes && srfBytes.length >= 1 && srfBytes.length <= 65535) {
       const srf = parseSrf(srfBytes);
@@ -621,6 +685,16 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       surfaceTypes = Int16Array.from(soup.textureIndex, (ti) => (ti < 0 ? (srf.fallback ? srfTypeCode(srf.fallback) : -2) : codes[ti]));
     }
     collisionSoups[name] = { positions: soup.positions, surfaceTypes };
+  }
+  // Community Patch 4 beta 0.54 hotfix 2 (docs/CP4_EXE_ANALYSIS.md 20): an animated collision model collides by its
+  // triangles where its frames put them, unless it is also a top-crush car's body or cab. Its key frames' soups; the
+  // session poses them on the race clock (worker/sim-worker.js).
+  const crushModels = new Set((sit.topCrush ?? []).flatMap((car) => [car.modelName, car.cabModelName]).filter(Boolean).map(podPathTitle));
+  const keyframedSoups = {};
+  for (const name of new Set(collisionBoxes.map((b) => b.modelName).filter(Boolean))) {
+    if (crushModels.has(name)) continue;
+    const kf = keyframedCollisionSoup(models[name]);
+    if (kf) keyframedSoups[name] = kf;
   }
 
   // An MTM1 checkpoint's banner stands on two solid poles (as MTM1 plays; MTM2 makes a checkpoint no collision box at
@@ -692,10 +766,9 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
 
   // Ramps (MTM2_PHYSICS.md 14.19): wedges whose tops the height query knows.
   const ramps = [];
-  // The first CP4_LIMITS.ramps of the SIT's ramp section only (Community Patch 4 beta 0.53 hotfix 4, game/cp4-limits.js).
+  // Every ramp of the SIT's ramp section (more than CP4 holds only warns: game/cp4-limits.js).
   const rampBoxes = sit.boxes.filter((box) => box.type === RAMP_TYPE);
-  if (rampBoxes.length > CP4_LIMITS.ramps) console.info(`This track places ${rampBoxes.length} ramps; this build holds ${CP4_LIMITS.ramps}.`);
-  for (const box of rampBoxes.slice(0, CP4_LIMITS.ramps)) {
+  for (const box of rampBoxes) {
     if (!box.positionFt) continue;
     const name = box.modelName ? podPathTitle(box.modelName) : "";
     if (name && !(name in boundsOf)) {
@@ -757,7 +830,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     }
     if (visuals.snow) snowData = { calm: data.calm, held: data.smooth, shelter: cover?.shelter ?? null };
     const snow = snowData ? createSnowCover({ relief: drawnGround, ...snowData }) : null;
-    const relief = buildReliefMesh({ heights: level.heights ?? level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, relief: drawnGround, snow, sunVector: level.lvl.sunVector, courses, tileInset });
+    const relief = buildReliefMesh({ heights: level.heights ?? level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, hidden: boxHeld, relief: drawnGround, snow, sunVector: level.lvl.sunVector, courses, tileInset });
     mesh = { relief: { fine: relief.fine, coarse: relief.coarse }, hasLte: relief.hasLte };
     // The ground map's samples lie on the mesh's own: it reads the heights the mesh was cut from.
     sampledGround = relief.heightAtSample;
@@ -765,9 +838,9 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     // Community Patch 4 lights each 8 ft point of its own (game/cp4-fine-shade.js); a track format version 6 world, which
     // the engine does not load, keeps the .LTE between the corners.
     const fineShade = level.v6 ? null : cp4FineShade({ fineFt: level.fineFt, lte: level.lte, light: cp4GroundLight(weather, level.lvl.sunVector, level.lvl.shadowIntensity) });
-    mesh = buildFineTerrainMesh({ fineFt: level.fineFt, sub: 4, clr: level.clr, lte: level.lte, fineShade, atlas, tileInset, grid: level.cells ?? 256 });
+    mesh = buildFineTerrainMesh({ fineFt: level.fineFt, sub: 4, clr: level.clr, lte: level.lte, fineShade, atlas, hidden: boxHeld, tileInset, grid: level.cells ?? 256 });
   } else {
-    mesh = buildTerrainMesh({ heights: level.heights, heightsFt: level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, tileInset, grid: level.cells ?? 256 });
+    mesh = buildTerrainMesh({ heights: level.heights, heightsFt: level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, hidden: boxHeld, tileInset, grid: level.cells ?? 256 });
   }
   const groundMap = visuals.groundMap || visuals.puddles ? buildGroundMap(sampledGround ?? drawnGround.heightAt, GROUND_MAP_SIDE) : null;
   // The driven line holds the deepest puddles: the trucks have churned it into potholes.
@@ -868,7 +941,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     problems: [...missing].sort(),
     /** Messages to show as the race begins, `{ text, args }` (an arg `{ tag }` is translated too): the waterfalls' (CP4_EXE_ANALYSIS.md 12.1.3). */
     // A version 6 track's .TXV warnings (a formatVersion above 6 may need a newer build: the specification's 5.2).
-    notices: [...(level.v6?.warnings ?? []).map((w) => ({ text: msg("Track format: <<1>>"), args: [w] })), ...trackFalls.notices],
+    notices: [...(level.v6?.warnings ?? []).map((w) => ({ text: msg("Track format: <<1>>"), args: [w] })), ...(level.notices ?? []), ...trackFalls.notices],
     title: level.title,
     /** The level's music file in MUSIC.POD (the LVL names it), e.g. "farm.wav"; null when it names none. */
     musicName: level.lvl.musicName ?? null,
@@ -973,6 +1046,8 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       boxes: collisionBoxes,
       /** Each collidable model's triangles and .SRF surface types, for the CommPatch4 physics (`collisionSoups` above). */
       collisionSoups,
+      /** Each animated collision model's key frames as soups and its frame time (16.16 s), for the CommPatch4 physics. */
+      keyframedSoups,
       /**
        * A track made for Community Patch 4: it has a DATA\<stem>.TXV record (worker/level-load.js). Its placed models
        * collide by their triangles under the OpenMTM2 physics too (ui/screens/race.js), not only under CommPatch4.
@@ -1012,6 +1087,8 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       grid: sit.trackTypeCode === 4 && !cpr ? rumbleGrid(grid, checkpoints[0]?.gate) : grid,
       /** The checkpoints, gate and detector (MONSTER_EXE_ANALYSIS.md 6.2), sized by their models. */
       checkpoints,
+      /** Community Patch 4 2.0.52.4's checked race rules (worker/level-load.js, game/cpx-rules.js), or null. */
+      raceRules: level.raceRules ?? null,
       start: trucks.length ? {
         file: trucks[0].file,
         pos: sit.trucks.find((t) => !t.playerSlot && t.positionFt)?.positionFt ?? null,

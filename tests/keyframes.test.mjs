@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { keyframeMorphs, resolveKeyframeModel } from "../src/worker/keyframes.js";
-import { keyframeWeights, splineWeights } from "../src/shared/keyframe-spline.js";
+import { DEFAULT_FRAME_SECONDS, keyframeWeights, placedFrameSeconds, splineWeights } from "../src/shared/keyframe-spline.js";
 
 const frame = (positions) => ({
   name: "FRAME.BIN", bounds: { min: [0, 0, 0], max: [1, 1, 1] }, textureNames: ["FRAME.RAW"],
@@ -44,4 +44,15 @@ test("frames loop on the clock, each lasting the control file's frame time", () 
   close(w.reduce((a, b) => a + b, 0), 1);
   // Two frames: the neighbours fold onto the same two.
   close(keyframeWeights(0.5, 2, 1)[0] + keyframeWeights(0.5, 2, 1)[1], 1);
+});
+
+test("a placed animated model is drawn at its control file's frame time unless its placement gives one", () => {
+  // Outback's PUMPJACK.BIN: 0.5 s a frame, the time keyframedCollisionSoup poses its collision by.
+  assert.equal(placedFrameSeconds(undefined, 0.5), 0.5);
+  // A 4x4 Evolution placement's own time wins.
+  assert.equal(placedFrameSeconds(2, 0.5), 2);
+  // Neither: the caller's default.
+  assert.equal(placedFrameSeconds(undefined, null), null);
+  assert.equal(placedFrameSeconds(0, 0), null);
+  assert.equal(DEFAULT_FRAME_SECONDS, 1);
 });

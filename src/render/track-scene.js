@@ -33,9 +33,10 @@
 import * as THREE from "three";
 import { createEvoGrass, updateEvoGrass } from "./evo-grass.js";
 import { terrainOfBuild } from "../shared/build-terrain.js";
-import { DEFAULT_FRAME_SECONDS, keyframeWeights } from "../shared/keyframe-spline.js";
-import { cp4MipChain } from "../shared/cp4-mips.js";
+import { DEFAULT_FRAME_SECONDS, keyframeWeights, placedFrameSeconds } from "../shared/keyframe-spline.js";
+import { backdropMipChain, cp4MipChain } from "../shared/cp4-mips.js";
 import { blockShift, chunkTriangles, indexedBounds } from "../shared/object-chunks.js";
+import { overlayLayers } from "../shared/coplanar-overlays.js";
 import { WORLD_FT, worldFtOf } from "../shared/scene-frame.js";
 import { bleedCutout } from "../game/cutouts.js";
 import { fadesToBackdrop, installAtmosphere, screenColor, solidWhenNear, veilBackdropShader, veilSky } from "./atmosphere.js";
@@ -85,10 +86,13 @@ export function dataTexture({ rgba, width, height }, look, repeat = false) {
   return texture;
 }
 
-/** A model's picture as a texture: in the enhanced look a see-through one takes Community Patch 4's mipmaps (`cp4MipChain`). */
+/**
+ * A model's picture as a texture: in the enhanced look a see-through one takes Community Patch 4's mipmaps (`cp4MipChain`).
+ * A picture that brings its own (`mips`: an HD backdrop's, `createBackdrops`) takes those in either look.
+ */
 function modelTexture(image, look) {
   const texture = dataTexture(image, look, true);
-  const chain = look === "classic" ? null : cp4MipChain(image);
+  const chain = image.mips ?? (look === "classic" ? null : cp4MipChain(image));
   if (chain) {
     texture.mipmaps = chain;
     texture.generateMipmaps = false;
@@ -620,6 +624,17 @@ function modelMaterial(mesh, map, normalMap, aoMap = null, look = "enhanced") {
 
 /** A texel at least this opaque is solid in a blended part's solid pass (`createModelLibrary`). */
 const SOLID_TEXEL = 0.98;
+/** The depth offset a part lying on another of its model takes, per layer (shared/coplanar-overlays.js). */
+const OVERLAY_OFFSET = Object.freeze({ factor: -1, units: -2 });
+
+/** Draw a part `layer` layers over the faces it lies on in the same plane (`overlayLayers`), so the two do not fight. */
+function liftOverlay(material, layer) {
+  if (!(layer > 0)) return material;
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = OVERLAY_OFFSET.factor * layer;
+  material.polygonOffsetUnits = OVERLAY_OFFSET.units * layer;
+  return material;
+}
 /** When a blended part is drawn among the see-through things: after the water (2), the dust and spray (3). */
 export const TRUCK_GLASS_ORDER = 4;
 
@@ -660,6 +675,8 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
   const library = new Map();
   for (const [name, model] of Object.entries(models)) {
     if (!model?.meshes?.length) continue;
+    // The parts lying on another of the model in the same plane (lane marks on a road), drawn a little nearer.
+    const layers = overlayLayers(model.meshes.map((mesh) => mesh.positions));
     const parts = model.meshes.map((mesh, meshIndex) => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
@@ -675,7 +692,7 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
       const cycleKey = frames.length > 1 ? `cycle:${mesh.textureFrames.join(",")}` : null;
       if (cycleKey && !textures.has(cycleKey)) textures.set(cycleKey, cycleTexture(frames, look, true));
       const map = cycleKey ? textures.get(cycleKey) : mesh.textureName ? textureFor(mesh.textureName) : null;
-      const material = modelMaterial(mesh, map, normalFor(mesh), normalFor(mesh, "_AO"), look);
+      const material = liftOverlay(modelMaterial(mesh, map, normalFor(mesh), normalFor(mesh, "_AO"), look), layers[meshIndex]);
       // A cut-out's edge is spread over the samples of an antialiased picture instead of being a stair of whole pixels.
       if (cleanEdges && material.alphaTest > 0) material.alphaToCoverage = true;
       material.userData.textureName = mesh.textureName?.toUpperCase() ?? null;
@@ -688,13 +705,14 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
       const tint = mesh.material.flags & 0x0400 && mesh.material.tint ? mesh.material.tint : [0.85, 0.9, 1];
       parts.push({
         geometry: parts[meshIndex].geometry,
-        material: new THREE.MeshPhongMaterial({
+        material: liftOverlay(new THREE.MeshPhongMaterial({
           color: new THREE.Color(tint[0], tint[1], tint[2]), transparent: true, opacity: Math.min(0.6, Math.max(0.15, mesh.material.baseAlpha ?? 0.3)),
           depthWrite: false, shininess: Math.max(30, mesh.material.specPower ?? 60), side: mesh.material.flags & 0x0080 ? THREE.DoubleSide : THREE.FrontSide,
           // Glass shows the sky when reflections are on.
           ...(reflectionMap ? { envMap: reflectionMap, combine: THREE.MixOperation, reflectivity: 0.35 } : {}),
-        }),
+        }), layers[meshIndex]),
         frameCount: parts[meshIndex].frameCount,
+        frameSeconds: parts[meshIndex].frameSeconds,
       });
     });
     // A blended part of an Evolution truck (its GLASSE: the windows, and the roof and pillars in the same group, opaque in
@@ -708,6 +726,7 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
       blendedPart.renderOrder = TRUCK_GLASS_ORDER;
       const solid = modelMaterial({ ...mesh, blended: false, cutout: false }, blendedPart.material.map, normalFor(mesh), normalFor(mesh, "_AO"), look);
       solid.alphaTest = SOLID_TEXEL;
+      liftOverlay(solid, layers[meshIndex]);
       solid.userData.textureName = blendedPart.material.userData.textureName;
       parts.push({ geometry: blendedPart.geometry.clone(), material: solid, frameCount: blendedPart.frameCount, frameSeconds: blendedPart.frameSeconds });
     });
@@ -1154,8 +1173,10 @@ export function placeAnimatedObjects(library, objects) {
       if (part.frameCount > 1) {
         mesh.updateMorphTargets();
         mesh.userData.frameCount = part.frameCount;
-        // A 4x4 Evolution placement's own time a frame (worker/evo-track-build.js).
-        if (object.frameSeconds) mesh.userData.frameSeconds = object.frameSeconds;
+        // A 4x4 Evolution placement's own time a frame (worker/evo-track-build.js), else the model's control file's, as
+        // the keyframed collision takes it (worker/models.js keyframedCollisionSoup).
+        const frameSeconds = placedFrameSeconds(object.frameSeconds, part.frameSeconds);
+        if (frameSeconds) mesh.userData.frameSeconds = frameSeconds;
         // A top-crush car's cab stands at its crush, not played in time (`crushFrame`).
         if (object.crushCar !== undefined) mesh.userData.crushCar = object.crushCar;
       }
@@ -1526,7 +1547,12 @@ export function createBackdrops(build, look) {
         const copy = { ...image, rgba: new Uint8Array(image.rgba) };
         bleedCutout(copy);
         sealed[mesh.textureName] = copy;
-      } else sealed[mesh.textureName] = sealPanels(image);
+      } else {
+        // Its mipmaps made from the sealed picture with the see-through (white) texels left out of the colour, so a panel
+        // drawn small shows no light line at its joins nor a light fringe on the skyline (shared/cp4-mips.js).
+        const panels = sealPanels(image);
+        sealed[mesh.textureName] = { ...panels, mips: backdropMipChain(panels) };
+      }
     }
   }
   const library = createModelLibrary(build.models, sealed, look);
@@ -1740,6 +1766,7 @@ export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fine
         for (let k = 1; k < n; k++) mesh.morphTargetInfluences[k - 1] = Math.max(0, 1 - Math.abs(at - k));
         continue;
       }
+      if (keyframedOnClock(mesh, n, world.userData.keyframeClock)) continue;
       const p = (world.userData.animationTime / (mesh.userData.frameSeconds || 0.5)) % n, from = Math.floor(p), to = (from + 1) % n, t = p - from;
       mesh.morphTargetInfluences.fill(0);
       if (from > 0) mesh.morphTargetInfluences[from - 1] += 1 - t;
@@ -1790,10 +1817,25 @@ export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fine
       for (let k = 1; k < n; k++) object.morphTargetInfluences[k - 1] = Math.max(0, 1 - Math.abs(at - k));
       return;
     }
+    if (keyframedOnClock(object, n, world.userData.keyframeClock)) return;
     // As the game plays it (shared/keyframe-spline.js). Frame 0 is the mesh itself: it takes what the targets leave of 1.
     const weights = keyframeWeights(world.userData.animationTime, n, object.userData.frameSeconds || DEFAULT_FRAME_SECONDS);
     for (let k = 1; k < n; k++) object.morphTargetInfluences[k - 1] = weights[k];
   });
+}
+
+/**
+ * Under the CommPatch4 physics with keyframed collision (docs/CP4_EXE_ANALYSIS.md 20.3), every animated model runs on the
+ * session's race clock (`keyframeClock`, seconds, ui/screens/race.js), on the spline and the first 16 frames the
+ * collision poses: what is drawn is where the trucks meet it, and it stands at frame 0 until the green flag. Returns
+ * whether it set the mesh's pose (false without that clock).
+ */
+function keyframedOnClock(mesh, n, clock) {
+  if (!Number.isFinite(clock)) return false;
+  const frames = Math.min(n, 16);
+  const weights = keyframeWeights(clock, frames, mesh.userData.frameSeconds || DEFAULT_FRAME_SECONDS);
+  for (let k = 1; k < n; k++) mesh.morphTargetInfluences[k - 1] = k < frames ? weights[k] : 0;
+  return true;
 }
 
 /** Sixteen sides, four rings (MONSTER_EXE_ANALYSIS.md 11c, 0x42bca0). */

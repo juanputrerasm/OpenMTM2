@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createEmitter } from "../src/net/transport.js";
 import { createRoomSession } from "../src/net/room-session.js";
+import { netRoom } from "../src/app/net.js";
 import { roomServerUrl } from "../src/net/room-transport.js";
 import { LOCATION, statusText } from "../src/net/legacy-session.js";
 import { decodeState, encodeState } from "../src/net/vendor/mtmnet/room-messages.js";
@@ -163,4 +164,26 @@ test("the owner cannot start while a member reported not having the track", () =
   assert.equal(s.state().players.find((p) => p.dpid === 2).missingTrack, true);
   server.emit("member", { member: { id: 2, name: "Ben", ready: true, content: { sit: "TPARK.SIT", crc: 5 } } });
   assert.equal(s.canStart(), true);
+});
+
+test("joining a room whose track we lack: the notice reaches a listener attached after the session is made", async () => {
+  const server = fakeServer(1);
+  const track = { sit: "TPARK.SIT", name: "Farm Road 29", crc: 5 };
+  const s = createRoomSession({ server, room: room({ settings: { ...room().settings, track } }), me: { name: "Ann" }, hasTrack: () => false });
+  // The room is told at once.
+  assert.deepEqual(server.sent.find((m) => m.content), { type: "profile", content: { sit: "TPARK.SIT", crc: -1 } });
+  const heard = [];
+  s.on("notice", (n) => heard.push(n));
+  await tick();
+  assert.deepEqual(heard.map((n) => [n.code, n.text]), [["noTrack", "You do not have this track: Farm Road 29."]]);
+});
+
+test("the room a game is in: the room session's own, a CP4 relay room's as entered, none in a classic game", () => {
+  const s = createRoomSession({ server: fakeServer(1), room: room(), me: { name: "Ann" } });
+  assert.equal(netRoom({ session: s }).code, "ABC234");
+  // A relay room runs the classic session, whose state() has neither kind nor room (app/net.js attachRoom keeps it).
+  const classic = { state: () => ({ isHost: false, players: [], game: {} }) };
+  assert.equal(netRoom({ session: classic, room: { code: "XYZ567", relay: true } }).code, "XYZ567");
+  assert.equal(netRoom({ session: classic }), null);
+  assert.equal(netRoom(null), null);
 });

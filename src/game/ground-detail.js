@@ -49,3 +49,23 @@ export const CLIFF_NORMAL = Object.freeze({ level: 0.82, cliff: 0.5 });
  * as strong.
  */
 export const PATCHES = Object.freeze({ broadFt: 8192 / 4, mediumFt: 8192 / 13, smallFt: 8192 / 47, amount: 0.15, farFromFt: 500, farToFt: 2600, farFlat: 0.75 });
+
+/**
+ * The grain's share over the ground, a value a 32 ft cell, so the shader blends it across a cell between two kinds of
+ * ground (snow beside dirt) instead of changing it in a staircase along the cells' edges. `cells` is the drawn tile
+ * grid (`.CLR` words, the slot in the low 12 bits: game/particles.js `drawnTileGrid`), square; `textureValues` each
+ * slot's `.TTY` value. A byte a cell, the cell's share times 255, rows as the grid's; null without a square grid.
+ */
+export function grainShareMap(cells, textureValues) {
+  const grid = Math.round(Math.sqrt(cells?.length ?? 0));
+  if (!grid || grid * grid !== cells.length) return null;
+  const bySlot = new Map();
+  const out = new Uint8Array(cells.length);
+  for (let i = 0; i < cells.length; i++) {
+    const slot = cells[i] & 0x0fff;
+    let share = bySlot.get(slot);
+    if (share === undefined) bySlot.set(slot, share = Math.round(grainShare(textureValues?.[slot] ?? 0) * 255));
+    out[i] = share;
+  }
+  return { grid, shares: out };
+}

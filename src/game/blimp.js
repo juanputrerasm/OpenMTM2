@@ -18,6 +18,23 @@ const wrap = (a) => {
   return w > Math.PI ? w - 2 * Math.PI : w < -Math.PI ? w + 2 * Math.PI : w;
 };
 
+/** How high over the world the blimp's ground is looked down for from, feet: over any model a track stands. */
+export const BLIMP_SURFACE_PROBE_FT = 100000;
+
+/**
+ * The ground the blimp keeps its 100 ft over: the higher of `ground(x, z)` and the highest drivable face under the point
+ * of the race's surface models (`surfaces`, game/surface-models.js `surfaceModelsFromBuild`: a version 6 track's raised
+ * roads, CP4 .SRF meshes), looked for from far over the world. `ground` alone without surface models.
+ */
+export function blimpGround(ground, surfaces) {
+  if (!surfaces) return ground;
+  return (x, z) => {
+    const g = ground(x, z);
+    const h = surfaces.surfaceBelow(x, BLIMP_SURFACE_PROBE_FT, z, 2 * BLIMP_SURFACE_PROBE_FT);
+    return h === null || h === undefined ? g : Math.max(g, h);
+  };
+}
+
 /** `straights`: the course's straights (`startFt`); `height(x, z)` the ground. */
 export function createBlimp(straights, height) {
   const first = straights[0]?.startFt ?? [0, 0, 0];

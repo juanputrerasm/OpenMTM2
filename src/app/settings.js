@@ -93,7 +93,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   opponents: 3,               // MONSTER.INI defaultOpponents (built-in default 3)
   // Multiplayer (docs/MULTIPLAYER.md): the classic helper's port and pairing token, the last host typed, the room server and
   // the room servers used before.
-  net: Object.freeze({ helperPort: 47650, helperToken: "", lastHost: "", serverUrl: "", recentServers: Object.freeze([]), latencyDisplay: true, chat: "all", chatLines: 6, chatFadeS: 8, muted: Object.freeze([]), allowMissingTrucks: false, classicKind: "dplay", cp3Port: 2350, cp4CrossPlay: false }),
+  net: Object.freeze({ helperPort: 47650, helperToken: "", lastHost: "", serverUrl: "", recentServers: Object.freeze([]), latencyDisplay: true, chat: "all", chatLines: 6, chatFadeS: 8, muted: Object.freeze([]), allowMissingTrucks: true, classicKind: "dplay", cp3Port: 2350, cp4CrossPlay: false }),
   opponentTrucks: Object.freeze([]), // explicitly selected CPU truck files from the Races dialog
   gameMode: "default",        // a core mode id, or an id registered by the extension loader
   extensions: Object.freeze(extensionSettingDefaults()), // settings owned by shipped extensions
@@ -142,6 +142,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   names: 0,                   // the Names key's mode, kept for the next races: 0 off, 1 trucks, 2 drivers, 3 both (game/names.js)
   nameTransparency: 0.5,      // how see-through the names over the trucks and on the map are, 0 to 0.9 (render/name-tag-style.js; the port's)
   systemFont: true,           // every in-game text in OpenMTM2's own font (Russo One) instead of an installed game's bitmap fonts (render/bitmap-text.js useSystemFont)
+  hudTextSize: 100,           // the race HUD's text size, percent, 50 to 150 (render/bitmap-text.js hudTextScale; the port's): the timing board, gauge figures, drive mode, end loading board
   soloChat: true,             // a single-player race's chat box: the log of the commentary and the race's messages (game/chat.js soloChatOn)
   captionBar: false,          // MTM2 caption bar: the race's messages in the game's caption bar, and no chat box alone (Advanced, MTM2)
   shiftInAuto: true,          // the automatic box takes the shift keys and LB / RB too, holding the gear to the redline (OpenPhotex autoOverride; the port's)
@@ -165,6 +166,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   shortViewCycle: false,      // the Camera key steps through `shortViews` only
   shortViews: Object.freeze([0, 1, 2]), // the short cycle's views (game/cameras.js `shortViews`): the cockpit, Chase Near and Chase Far
   cameraClearance: true,      // the chase camera keeps a few feet over the ground, where the game lets it touch it (game/cameras.js)
+  cameraFollowSlope: true,    // the chase camera keeps its angle to the truck up and down hills, where the game's stays level (game/cameras.js `truckSlope`)
   dragRoster: Object.freeze([]), // the Drag weekend's computer drivers by place, [{ name, truck }], "" for the default (app/drag-weekend.js)
   dragRosterSize: 8,          // the Drag weekend's field, 2 to 16
   aiNames: Object.freeze([]), // the computer drivers' own names, by place; an empty one is the game's (game/race-setup.js `cpuNames`)
@@ -195,11 +197,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   cp4WaterNormalStrength: 100, // CP4's "Normal-Water Strength" ([Graphics] waterNormalStrength), 0 to 300 %: the default mask's detail only
   raceLine: false,            // Community Patch 3's racing line drawn on the ground (render/race-line.js)
   dragBeams: true,            // the drag strip's lines on the ground, as MTM1 draws them: beams and lane lines (render/drag-beams.js)
+  cpxWalls: false,            // a .CPX track's walls drawn see-through (render/cpx-walls.js); CP4 does not say it draws them
   dragSplitScreen: false,     // Community Patch 3's drag split screen: both lanes at once      // keypad plus raises the chase camera and minus lowers it (the game's keys do the opposite)
   aiHorn: true,               // Community Patch 3: computer trucks high in the air may honk (game/air-calls.js)
   aiYeeHaw: true,             // ... or whoop
   aiSfxReduce: false,         // ... 6 to 10 times less often
   cameraTilt: Object.freeze({}), // the Camera up and down keys' tilt of each chase view, kept for the next races
+  cameraTurn: Object.freeze({}), // the View Left and Right keys' turn of each chase view round the truck (radians), kept for the next races
   zModeZoom: 0x10000,         // the Z-mode cameras option's zoom, kept for the next races (ui/gold-mode.js)
   cameraZoom: Object.freeze({}), // the mouse wheel's zoom on each external view, kept for the next games (game/camera-look.js)
   autoStage: true,            // drag races: the player's truck stages itself (off: stage it by hand, or press the Auto Stage key)
@@ -214,10 +218,18 @@ export const DEFAULT_SETTINGS = Object.freeze({
   sparkAmount: 2,             // the Sparks slider, both pictures: 0 None, 1 Few, 2 Normal, 3 Many (game/tire-effects.js)
   sonicTrucks: false,         // Professional only: the computer trucks drive as on a Sonic track, whatever the SIT's fly-by line says
   defaultOpponents: 3,        // computer trucks in a race until the player picks their own (MONSTER.INI defaultOpponents)
+  // Options, Advanced, MTM2's own length for each kind of race, used in place of the track's while its switch is on
+  // (`raceLength`; the port's): a Circuit's laps, a Rally's laps and a Summit Rumble's minutes, 1 to 99.
+  defaultCircuitLapsOn: false,
+  defaultCircuitLaps: 3,
+  defaultRallyLapsOn: false,
+  defaultRallyLaps: 1,
+  defaultSummitMinutesOn: false,
+  defaultSummitMinutes: 5,
   startPlace: 0,              // the player's grid place in a single-player race: 0 at random (the game's), 1 the pole to 8
   renderScale: 1,             // the share of the screen's points a race is drawn at, each way: 1, 0.85, 0.75, 0.66 or 0.5 (game/graphics.js `drawnPixelRatio`)
   occlusionCulling: true,    // leave out of the picture what is wholly behind something else (render/occlusion.js)
-  textureSize: 1024,          // the largest side HD art keeps, 1024 (full), 512 or 256: for low-memory graphics (worker/art-texture.js)
+  textureSize: 2048,          // the largest side HD art keeps, 2048 (full, CP4 2.0.52.4), 1024, 512 or 256: for low-memory graphics (worker/art-texture.js)
   drawCells: 128,             // terrain cells (32 ft each): how far the world is drawn (the camera's far plane and the fog)
   backdrops: false,           // the SIT's backdrop models behind the world (off by default)
   sunFlare: true,             // the sun's lens flare with Smooth textures (render/sun-flare.js); off keeps the sun and moon discs
@@ -291,6 +303,23 @@ export function loadSettings() {
   } catch {
     return { ...DEFAULT_SETTINGS, extensions: extensionSettingDefaults() };
   }
+}
+
+/** A race length's range: laps, or a Summit Rumble's minutes (the Races screen's box). */
+export const RACE_LENGTH_MIN = 1, RACE_LENGTH_MAX = 99;
+
+/**
+ * A race's length on a track of `raceType` whose own is `trackDefault` (laps, or a Summit Rumble's minutes): the one
+ * Options, Advanced, MTM2 sets for that kind of race while its switch is on (1 to 99), else the track's.
+ */
+export function raceLength(settings, raceType, trackDefault) {
+  const own = {
+    circuit: settings?.defaultCircuitLapsOn ? settings.defaultCircuitLaps : null,
+    rally: settings?.defaultRallyLapsOn ? settings.defaultRallyLaps : null,
+    summit: settings?.defaultSummitMinutesOn ? settings.defaultSummitMinutes : null,
+  }[raceType] ?? null;
+  const n = Math.trunc(Number(own));
+  return own === null || !Number.isFinite(n) ? trackDefault : Math.max(RACE_LENGTH_MIN, Math.min(RACE_LENGTH_MAX, n));
 }
 
 /**
@@ -413,7 +442,7 @@ export function applyMtm1Classic(settings) {
   Object.assign(settings, {
     mtm1EarthSky: true, terrainOverlap: false, mtm1TrucksApart: true, originalBackdrops: true, mtm1Particles: true, mtm1Sounds: true,
     backdrops: true, dustAmount: 0, dustEffects: false, sparkAmount: 0, sparks: false,
-    physics: "mtm1", graphics: "off", look: "enhanced", hdWeather: false, cameraClearance: true,
+    physics: "mtm1", graphics: "off", look: "enhanced", hdWeather: false, cameraClearance: true, cameraFollowSlope: false,
     cameraSystem: "mtm1", aiBehaviour: "mtm1", shiftInAuto: false, mapCheckpoint: false, mapTransparency: 0, captionBar: true,
     mapStyle: "classic", nameTransparency: 0, systemFont: false,
   });
@@ -434,7 +463,7 @@ export function applyMtm2Classic(settings) {
   Object.assign(settings, NO_MTM1, {
     physics: "mtm2", originalBackdrops: true, greyDust: true, hdWeather: false, reflections: false, waterSplash: false,
     dustAmount: 1, dustEffects: true, sparkAmount: 0, sparks: false,
-    waterReflections: true, truckReflections: true, backdrops: true, graphics: "off", cameraClearance: true,
+    waterReflections: true, truckReflections: true, backdrops: true, graphics: "off", cameraClearance: true, cameraFollowSlope: false,
     cameraSystem: "mtm2", aiBehaviour: "mtm2", shiftInAuto: false, mapCheckpoint: false, commentaryTruckNames: true,
     mapTransparency: 0, captionBar: true, mapStyle: "classic", nameTransparency: 0, systemFont: false,
   });
@@ -451,7 +480,7 @@ export function applyOpenMtm2(settings) {
     mtm1TrucksApart: true, originalBackdrops: false, greyDust: false, waterReflections: false, truckReflections: false, backdrops: true,
     tireTracks: true, waterSplash: true, dustAmount: 1, dustEffects: true, sparkAmount: 2, sparks: true,
     ...GRAPHICS_FLAGS.max, glossyPaint: true, graphics: "max", look: "enhanced",
-    terrainDetail: true, hdWeather: true, reflections: true, cameraClearance: true, groundBoxGrain: false,
+    terrainDetail: true, hdWeather: true, reflections: true, cameraClearance: true, cameraFollowSlope: true, groundBoxGrain: false,
     cameraSystem: "omtm2", aiBehaviour: "omtm2", shiftInAuto: true, mapCheckpoint: true, commentaryTruckNames: false,
     mapTransparency: 0.5, captionBar: false, soloChat: true, mapStyle: "openmtm2", nameTransparency: 0.5, systemFont: true,
   });

@@ -20,7 +20,7 @@ export function touched(touch, s, box, normalWorld) {
  * The pushable force law (§14.17) at a truck point `body` (truck axes) that is `depth` inside the
  * face with outward normal `n`, at `cur` (both box axes). Returns whether the box was pushed.
  */
-export function pushPoint(s, box, body, cur, n, depth, pair, dt) {
+export function pushPoint(s, box, body, cur, n, depth, pair, dt, surface) {
     const m = s.matrix, bm = box.matrix;
     const [p, q, r] = s.rates;
     const vt = [s.bvel[0] + (r * body[2] - p * body[1]), s.bvel[1] + (p * body[0] - q * body[2]), s.bvel[2] + (q * body[1] - r * body[0])];
@@ -28,6 +28,10 @@ export function pushPoint(s, box, body, cur, n, depth, pair, dt) {
     const vtb = toBody(bm, vw[0], vw[1], vw[2]);
     const [pb, qb, rb] = box.rates;
     const vb = [box.bvel[0] + (rb * cur[2] - pb * cur[1]), box.bvel[1] + (pb * cur[0] - qb * cur[2]), box.bvel[2] + (qb * cur[1] - rb * cur[0])];
+    // Community Patch 4 beta 0.54 hotfix 2: a keyframed prop's own surface moves too (box axes; CP4_EXE_ANALYSIS.md 20.5).
+    if (surface)
+        for (let k = 0; k < 3; k++)
+            vb[k] += surface[k];
     const closing = -(n[0] * (vtb[0] - vb[0]) + n[1] * (vtb[1] - vb[1]) + n[2] * (vtb[2] - vb[2]));
     if (!(closing >= 0))
         return false;

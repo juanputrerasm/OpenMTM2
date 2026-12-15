@@ -5,12 +5,13 @@
   The camera is any of the ten views on any truck. Damage is replayed from the damage codes.
 */
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
+import { surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
 import { terrainOfBuild } from "../../shared/build-terrain.js";
 import * as THREE from "three";
 import { el } from "../dom.js";
 import { mergeBindings } from "../../game/input/bindings.js";
-import { DENT_STEPS, FRAME_SECONDS, RATES, createPlayback, damageZones, levelPath, ringReplay } from "../../game/replay.js";
+import { DENT_STEPS, FRAME_SECONDS, RATES, createPlayback, damageZones, replayTrack, ringReplay } from "../../game/replay.js";
 import { parseMtmReplay, writeMtmReplay } from "../../vendor/openphotex/mtm/replay.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
 import { COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, modeForShortcut, blimpCamera, blimpCameraNoCourse, courseCentroid, createChaseCamera, fovBase, fovFor, groundHeightFn, nextMode, raceCamera, zoomToFov, distanceZoom } from "../../game/cameras.js";
@@ -78,8 +79,9 @@ export default async function mount(container, context, { replay, namesMode: sta
   view.append(loading);
 
   const catalog = await context.assets.call("catalog").catch(() => ({ tracks: [], trucks: [] }));
-  const path = levelPath(replay.level);
-  const trackInfo = catalog.tracks.find((x) => x.path?.toUpperCase() === path) ?? { name: replay.level, path, raceType: "circuit" };
+  // The track by its WORLD\ path, or by its file (a Terminal Velocity, Fury3 or Hellbender level is under LEVELS\).
+  const trackInfo = replayTrack(catalog.tracks, replay.level);
+  const path = trackInfo.path;
   const truckFiles = replay.vehicles.map((v) => v.truck.toUpperCase());
   // Auto picks again for this machine. A stored preset writes its own switches (game/graphics.js).
   applyGraphics(context.settings, graphicsHardware());
@@ -229,6 +231,12 @@ export default async function mount(container, context, { replay, namesMode: sta
   const viewGround = viewGroundOn(viewMesh, ground, () => viewRefY);
   // What the external views see through on meshes: nothing (game/mesh-ground.js `viewBlocked`).
   const viewSight = viewBlocked(viewMesh);
+  // The race's surface models (CP4 beta 0.54 hotfix 4's chase cameras, game/surface-models.js), when the replay was made
+  // here and kept them (a .rpl file does not carry them).
+  const surfaceModels = surfaceModelsFromBuild(build, replay.surfaceBoxes, {
+    terrainHeight: (x, z) => ground(x, z), wrapDelta: (d) => d - worldFt * Math.round(d / worldFt), worldFt,
+  });
+  const surfaceSight = surfaceModels ? (from, to) => surfaceModels.segmentHit(from, to) : null;
   const trackLights = createTrackLights(scene, build.trackLights, ground, { shafts: visualSettings(context.settings).lamps, worldFt });
   if (trackLights) cleanups.push(() => trackLights.dispose());
   // The start gantry's lamps, with "Truck lamps" (render/start-lamps.js): a replay is of the race, so the green is lit.
@@ -309,6 +317,8 @@ export default async function mount(container, context, { replay, namesMode: sta
   // The Names key (N, game/names.js) writes the trucks' and drivers' names over the trucks, as in the race.
   const nameTags = createNameTags(replay.vehicles.length, hudFont);
   view.append(nameTags.element);
+  // A truck behind a hill or a building has no name tag (game/name-sight.js).
+  nameTags.setSight({ height: ground, worldFt, boxes: build.sim.boxes });
   const replayEntrants = replay.vehicles.map((x) => ({ file: x.truck, name: x.driver }));
   let namesMode = startNames;
   let focus = Math.max(0, Math.min(drawn.length - 1, 0));
@@ -519,6 +529,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     const result = special ?? chase.update(viewMode, pose.pos, yaw, viewGround, dt, {
       turn, scale: zoom * mouseLook.zoom(viewMode), look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch },
       clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
+      surfaces: surfaceSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope,
     });
     if (special) {
       const fov = zoomToFov(special.zoom, fovBase(context.settings));

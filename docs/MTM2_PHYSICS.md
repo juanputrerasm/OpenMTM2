@@ -1511,6 +1511,48 @@ Angles are headings `atan2(dx, dz)`; `wrap` takes an angle into [-pi, pi]
 (`a - trunc(a / 2 pi) 2 pi`, then +-2 pi). `H(x, z)` is the height query with box and ramp tops
 (`0x550090`).
 
+OpenMTM2's own rule, not the game's (`src/game/course-ground.js`): on a track built of meshes
+(triangle collisions), `H` and the ground the course's arcs are built over are the drivable
+surface at the course's own height. The reference is the nearest SIT straight in x and z, its
+height read along it. The answer is the surface under it (a mesh face or the terrain, from 6 ft
+over it down 80 ft, as the helicopter's course ground), else the reference itself (an arc's centre
+over open air), and never below the terrain. Without it a road made of meshes high over the
+terrain (a sky track) is read as the terrain under it: every straight's target speed comes out 0,
+the arcs' line collapses toward their centres and the cross-track error is read many times too
+large.
+
+**14.22a Joins the arc rule cannot drive.** This is OpenMTM2's own rule, not the game's
+(`src/game/course-repair.js`). It applies under the OMTM2 computer drivers only; the MTM2, MTM1
+and EVO behaviours keep the game's arcs. The game's fillet (section 12, `0x487c60`) touches both
+lines at the *longer* leg's distance from where they cross. On a course traced as many short
+straights close together (a converted track's road), two of its joins cannot be driven:
+
+- **A loop the wrong way round.** Two nearly parallel straights offset sideways (an S-bend)
+  cross behind the first one's end or past the next one's start. The fillet then turns the other
+  way: on Carmageddon II's Piste Off, a 10 degree bend becomes a 170 degree loop of 41 ft radius.
+  The test is an arc whose span differs from its straights' turn by more than 5 degrees.
+- **An end line the truck never meets.** A straight is left within its `decPoint` of the line at
+  the foot of the next arc's centre (14.23). When the tangent lies further back than a short
+  straight is long, that line falls behind where the truck comes onto the straight (the previous
+  arc's exit, or the straight's start), by up to 70 ft on 40 to 60 ft straights. The truck then
+  drives away from the line for ever. The test is the end line lying more than `decPoint` behind
+  the entry.
+
+Repairs keep the number and order of segments, because the segment index is sent online as
+`cnumber` and kept in replays. For a straight whose end line is unreachable, both joins at it
+become fillets of equal legs, each using at most half of each straight beside it. They are built
+by the game's own `buildArc`, which gives the bank, speed and `decPoint`. A join one arc cannot
+make (the loop, or a fillet that still fails) becomes a straight from the first straight's end to
+the next one's start. Its corners take the speed of the game's touching-straights rule (the 30 ft
+default). No stock course 1 or 2 has either fault (`tests/course-repair.test.mjs`), so every stock
+course is left exactly as the game builds it.
+
+The mesh fall rule (`sim-worker.js` `fellOffCourse`: 15 ft under for 3 s, then the helicopter) is
+also OpenMTM2's own. It measures against the drivable surface at the course line (the ground
+above), not the straight's own height. A converted course's straight is a chord over the ground it
+crosses: Bob Slay's first straight runs 40 to 50 ft over the road on a hill, so every truck was
+lifted back 3 s after the start.
+
 **Segment to line** (`0x481a70`, `0x483070`). The autopilot steers along a line `S -> E`:
 
 - a **straight**: `S` its start, `E` its end;
@@ -1705,6 +1747,25 @@ where another truck is ahead when:
   smaller race time;
 - otherwise: the other has finished; or has passed more checkpoints (`+0xfac`); or as many and
   more segments (`+0x8f0`); or as many of both and more progress (`+0x8c8`).
+
+**14.24a A miss held while the truck is near the checkpoint.** This is OpenMTM2's own rule, not the
+game's (`src/game/miss-hold.js`, applied by the session in `src/worker/sim-worker.js`; the race rules
+above, in OpenPhotex, are unchanged). The game decides on the first tick a hull point crosses the
+detector: a miss unless the gate is crossed that same tick. When the leading point is one the gate
+does not cover (a low car's nose under a raised gate, a nose corner just past a gate's side), the
+next tick is a pass, but the miss has already been acted on. OpenMTM2 holds every checkpoint's miss
+as Community Patch 4 2.0.52.4 holds a split checkpoint's (CP4_ENGINE_UPDATES.md 8.2), for every
+checkpoint, vehicle and physics:
+
+- a miss **stands** only once the truck has left the checkpoint's reach (the sphere pretest of step
+  1, `|pos - c| < (r_c + r_truck) * 2`; for a split slot, any copy's) without passing it;
+- a pass meanwhile clears it, and nothing is acted on;
+- only a standing miss is acted on: a computer truck's helicopter (toward the segment it was on
+  the tick it first missed), its drive back through the gate, its pace learning, and the player's
+  "Missed checkpoint!" warning and announcer.
+
+The cost is that a real miss is acted on later than in the game, once the truck has driven out of
+the checkpoint's reach (3 to 7 s on the tracks measured).
 
 ### 14.25 Autopilot: traffic (`0x483600`)
 

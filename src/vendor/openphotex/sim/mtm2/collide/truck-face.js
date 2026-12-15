@@ -1,3 +1,4 @@
+import { setContactVel } from "../truck/state.js";
 import { truckRadius } from "../truck/recovery.js";
 /** How far behind a face it is solid, feet. */
 export const FACE_DEPTH_FT = 2;
@@ -80,6 +81,7 @@ export function collideTruckFace(s, p, f, dt) {
         if (!(depth > s.depths[j]))
             continue;
         s.depths[j] = depth;
+        setContactVel(s, j, null);
         s.normals.set(n, j * 3);
     }
     // Tire contact points 13 to 16: the point of each tire toward the face, as for a box's side (truck-box.ts).
@@ -97,6 +99,7 @@ export function collideTruckFace(s, p, f, dt) {
         if (!(depth > s.depths[j]))
             continue;
         s.depths[j] = depth;
+        setContactVel(s, j, null);
         s.normals.set(n, j * 3);
         s.points.set(point, j * 3);
     }

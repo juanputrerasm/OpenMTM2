@@ -1,7 +1,8 @@
 /*
   Truck previews on small canvases of their own (MONSTER_EXE_ANALYSIS.md, "Truck previews"):
   - "orbit" (Driver Check-in): the camera circles the truck standing in the mini garage (`MODELS\GARAGE.BIN`,
-    ART\GARAGE1 to GARAGE4), with the truck's shadow on the floor.
+    ART\GARAGE1 to GARAGE4), with the truck's shadow on the floor. A drag turns it round the truck and the wheel zooms
+    (game/preview-camera.js); the zoom is kept for every truck shown until the preview goes.
   - "still" (the Winner's Circle's second place): the same garage seen from one fixed place, drawn once.
   - "crown" (first place and the Hall of Fame): the truck on top of the globe with the crown over it
     (`MODELS\WINNER.BIN`), turning slowly, on black.
@@ -9,15 +10,15 @@
 import * as THREE from "three";
 import { createTruckObject } from "./truck-object.js";
 import { createModelLibrary, disposeObject } from "./track-scene.js";
+import { createPreviewCamera, wheelLines } from "../game/preview-camera.js";
 
-/** Radians a second the camera goes round the truck, or the crowned stage turns. */
-const ORBIT_RATE = 0.3;
+/** Radians a second the crowned stage turns (the orbit's circling is game/preview-camera.js's). */
 const TURN_RATE = 0.5;
 /** The truck stands here in the garage's own (game) axes; the camera circles it inside the room. */
 const STAND = [2, 0, 3];
 const ORBIT_RADIUS_FT = 20;
 const CAMERA_HEIGHT_FT = 11.5;
-/** The still shot's camera angle round the truck. */
+/** The still shot's camera (the orbit's is game/preview-camera.js's, higher). */
 /** The still shot looks at the truck's side, a little from the front: the truck faces -z, the camera stands on +x. */
 const STILL_ANGLE = Math.PI / 2 + 0.4;
 
@@ -28,10 +29,11 @@ function tireRadius(truck) {
 }
 
 /**
- * @param {{ width: number, height: number, look: "classic"|"enhanced", mode?: "orbit"|"still"|"crown" }} options canvas size in pixels
+ * @param {{ width: number, height: number, look: "classic"|"enhanced", mode?: "orbit"|"still"|"crown", stageWidth?: number }} options
+ *   canvas size in pixels; `stageWidth`: the preview's width on the 640 x 480 menu stage, for the drag's turn
  * @returns {{ canvas: HTMLCanvasElement, show(build: object|null): void, dispose(): void }}
  */
-export function createTruckPreview({ width, height, look, mode = "orbit" }) {
+export function createTruckPreview({ width, height, look, mode = "orbit", stageWidth = 242 }) {
   const canvas = document.createElement("canvas");
   canvas.className = "truck-preview-canvas";
   canvas.width = width;
@@ -68,7 +70,51 @@ export function createTruckPreview({ width, height, look, mode = "orbit" }) {
 
   const stage = new THREE.Group();
   scene.add(stage);
-  let truck = null, pose = null, orbit = 0.8, turn = 0.6, request = 0, disposed = false, last = performance.now();
+  let truck = null, pose = null, turn = 0.6, request = 0, disposed = false, last = performance.now();
+  // Driver Check-in's camera, in the player's hands: a drag turns it, the wheel zooms (game/preview-camera.js).
+  const control = mode === "orbit" ? createPreviewCamera() : null;
+  const offPointer = control ? listenToPointer() : () => {};
+
+  function listenToPointer() {
+    let lastX = 0, pointer = null;
+    const down = (event) => {
+      if (event.button !== 0) return;
+      pointer = event.pointerId;
+      lastX = event.clientX;
+      canvas.setPointerCapture?.(pointer);
+      control.press();
+      event.preventDefault();
+    };
+    const move = (event) => {
+      if (event.pointerId !== pointer) return;
+      const dx = event.clientX - lastX;
+      lastX = event.clientX;
+      control.drag((dx * stageWidth) / Math.max(1, canvas.clientWidth));
+    };
+    const up = (event) => {
+      if (event.pointerId !== pointer) return;
+      pointer = null;
+      control.release();
+    };
+    const wheel = (event) => {
+      event.preventDefault();
+      control.wheel(wheelLines(event.deltaY, event.deltaMode));
+    };
+    canvas.style.touchAction = "none";
+    canvas.style.cursor = "grab";
+    canvas.addEventListener("pointerdown", down);
+    canvas.addEventListener("pointermove", move);
+    canvas.addEventListener("pointerup", up);
+    canvas.addEventListener("pointercancel", up);
+    canvas.addEventListener("wheel", wheel, { passive: false });
+    return () => {
+      canvas.removeEventListener("pointerdown", down);
+      canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerup", up);
+      canvas.removeEventListener("pointercancel", up);
+      canvas.removeEventListener("wheel", wheel);
+    };
+  }
 
   function clear() {
     for (const child of [...stage.children]) { stage.remove(child); disposeObject(child); }
@@ -79,8 +125,14 @@ export function createTruckPreview({ width, height, look, mode = "orbit" }) {
     if (crown) {
       camera.position.set(0, 12, 40);
       camera.lookAt(0, 7.5, 0);
+    } else if (control) {
+      // The garage's game feet, z forward, as the scene's -z.
+      const { eye, at, fov } = control.camera();
+      if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+      camera.position.set(eye[0], eye[1], -eye[2]);
+      camera.lookAt(at[0], at[1], -at[2]);
     } else {
-      const a = mode === "still" ? STILL_ANGLE : orbit;
+      const a = STILL_ANGLE;
       camera.position.set(STAND[0] + Math.sin(a) * ORBIT_RADIUS_FT, CAMERA_HEIGHT_FT, -STAND[2] + Math.cos(a) * ORBIT_RADIUS_FT);
       camera.lookAt(STAND[0], 2.5, -STAND[2]);
     }
@@ -97,7 +149,7 @@ export function createTruckPreview({ width, height, look, mode = "orbit" }) {
     if (disposed) return;
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    orbit += dt * ORBIT_RATE;
+    control?.step(dt);
     turn += dt * TURN_RATE;
     draw();
     requestAnimationFrame(frame);
@@ -122,7 +174,12 @@ export function createTruckPreview({ width, height, look, mode = "orbit" }) {
       };
       if (crown) {
         if (build.winner) addModel(build.winner.model, build.winner.textures);
-      } else if (build.garage) addModel(build.garage.model, build.garage.textures);
+      } else if (build.garage) {
+        const garage = addModel(build.garage.model, build.garage.textures);
+        // The room's walls bound the zoom: its box in the garage's game feet (the scene's -z is the game's z).
+        const box = new THREE.Box3().setFromObject(garage);
+        if (control && !box.isEmpty()) control.setRoom([[box.min.x, box.min.y, -box.max.z], [box.max.x, box.max.y, -box.min.z]]);
+      }
       if (build.truck) {
         truck = createTruckObject(build.truck, build.truck.anchors, look);
         truck.object.traverse((o) => { if (o.isMesh) o.castShadow = !crown; });
@@ -142,6 +199,7 @@ export function createTruckPreview({ width, height, look, mode = "orbit" }) {
     },
     dispose() {
       disposed = true;
+      offPointer();
       request++;
       clear();
       renderer.dispose();

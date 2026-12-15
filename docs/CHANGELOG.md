@@ -28,6 +28,191 @@ OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its 
 - **The Driver Check-in garage**: a dark workshop lit by its lamps, with CC0 props and posters of the pack's trucks.
 - Camera-facing trees keep the tilt their level gives them and no longer take shadows.
 
+## v0.7.5
+
+Community Patch 4 2.0.52.4 (its developer's notes) and beta 0.54 (its executable read for the network): CP4's new
+race rules, Parallel Race, Time Attack, tournament series and caps; CP4 rooms with CP4's own netcode; online modes
+kept out of CP4 rooms. OpenPhotex 1.7.6 and server protocol 0.4.3 vendored.
+
+- **Community Patch 4 2.0.52.4** (docs/CP4_ENGINE_UPDATES.md, from its developer's notes of 2026-11-24; he provided
+  no source code):
+  - Tracks: one list in POD.INI's order with `.SIT`, `.SI2` and `.SI3` as they come and no merging by stem, every
+    track listed; the `.TXV` read as the engine reads it (the last repeated key, 255-character lines, 64 KB, the UI keys
+    `uiSmall`, `uiLarge`, `logo`); version 6 keys refused on a `.SIT`/`.SI2`, a negative `terrainHeightBase`, a
+    version 6 level shared with a classic track and a `!waterHeight` out of range refused; `.RA2` to `.RA5`, `.CL1`,
+    `.CL2` no longer read; a `.RA0` without `.RA1` refused; a missing `.CLR` or `.RA1` on a `.SI3` stops the race; a
+    missing or wrong-sized `.CL0` only warns at the start, the ground boxes on their default faces (a departure kept
+    for existing tracks; tools should still write it); refusals say "Race not started: ...".
+  - Sidecars from the level's own archive only (`.WTR`, `.VEG`, `.WFL`, `.CPX`; `.SRF` from its model's); one bad
+    lake left out, not the file; a lake with a tile under the track's water left out; a 256-cell `.SI3`'s version 1
+    lakes and falls also in the track's own height window.
+  - No CP4 capacity limits: a track with more objects, checkpoints, top-crush cars, movers, ramps, trees or
+    ground cover than CP4 holds plays whole, with a warning on the race screen (silent update 2026-12-01; the first
+    build had kept CP4's first N). HD art up to 2,048 px.
+  - Tree trunks as CP4 sizes them, every one near a truck colliding under CP4 physics, unseen by
+    the computer trucks; the twin-props rule (a doubled shell's higher-priority copy not drawn at Medium and High).
+  - CP4 physics: the tide stepped per tick from the green flag, Summit Rumble counted in ticks, "Classic boxes" as
+    CP4's Original Physics (the impulse cap and bottoming share off too), boxes without a model and scenery beside a
+    checkpoint solid for every truck on rumbles and drags, a smooth-terrain start under the ground lifted 6 ft above
+    it, computer trucks shifting for themselves in drags, coasting 1.5 s after the finish then holding, and a
+    disqualified one running on to its would-be finish.
+  - Race rules (`WORLD\<level>.CPX`, OpenPhotex `readCpx`; game/cpx-rules.js): new-style drags (per-lane beams, the
+    hub-height band, gates every lap, looped drags, the rules' time-out, walls that disqualify), the **Parallel Race**
+    (a lane each, 5 s a wall touch with a 1 s re-arm, results by time plus penalties, "loses on penalties"), races with
+    split checkpoints (any copy, per lane, a miss held while near a copy) and lead-in courses; the penalties in replays,
+    saved games' `*** CPX Race State ***` block and `@si3` line; a Parallel race's lane 2 in palette colour 253
+    (magenta) on the course map; the walls drawn see-through with Options, Advanced, "Race rule walls" (off by default).
+  - Computer trucks drive the player's whole Garage setup and are named after their truck on the Rumble board; the
+    drag bracket's standard draw (1 v 8, 4 v 5, 3 v 6, 2 v 7); a disqualification's run time 3,600 s.
+  - **Time Attack**: hot laps against the best lap's ghost (`MTM2GHOST 1`, kept by track), the gap at each checkpoint,
+    the best lap banked to the Hall of Fame at End Race; an extension, in the Races screen's Mode list on a circuit or a
+    rally.
+  - Tournaments: `MTM2 Series 1.0` presets read and written (classic scoring to 16 places, championship 10-8-6-... and
+    25-20-15-... for 16-truck drags, drags-only series of up to 16 trucks, each round's weather, the series' AI
+    Speed); Parallel tracks as drag weekend tracks; bracket passes run the chosen laps.
+  - Network: CP4 2.0.52.4's version 0x3404 (beta 0.52's 0x3402 still read), packets 0x2a Original Physics and 0x2b
+    Parallel race penalty, a missing truck no longer blocking the start, relay rooms of at most 8 racers, a Community
+    Patch race ended with a message when a racer leaves, every network race waiting for each human's own finish
+    (the 10 s guard for computer trucks only), a Rumble's places following its owners' reported scores (OpenMTM2
+    Server protocol updated and vendored).
+  - **CP4 rooms play as CP4 beta 0.54 does** (CP4_EXE_ANALYSIS.md 18, read from its executable; the room
+    server's relay rooms only): remote trucks played back from a buffer by their senders' ticks (the 97th-percentile
+    delay, the slewed playback clock, the collision lead, the fading correction) and pinned there before every step,
+    one state a 25 Hz tick; hits between our trucks and the others' copies sent and judged as packet 0x27 (the mirror
+    rule, the hit check, the caps and the budget, fed in over 0.12 s); each truck's progress from its own machine as
+    packet 0x26 (passes counted only by the owner, a remote drag lane judged by its owner); packet 0x2b's truck
+    numbered from 0 as CP4 numbers it. Questions for the CP4 developers in docs/CP4_INTEROP_QUESTIONS.md.
+  - **CP4 rooms play only what CP4 plays:** the track's own race type (circuit, rally, drag, Summit, Parallel); the
+    Races screen's Mode list offers no extension in a CP4 room (race-select.js) and none is sent. OpenMTM2 declares
+    the room server's `room-race/1`, so a CP4 client cannot join an ordinary room, where the extension modes are
+    played (OpenMTM2 Server 0.4.3, docs/PROTOCOL.md; CP4_INTEROP_QUESTIONS.md 11).
+  - **Online modes wait for two trucks:** in a room, a mode with a minimum (Tag, Hockey, Soccer, Cops & Robbers,
+    Race & Rumble, Combat, Deathmatch: two) cannot be started by the owner alone; the GO button says so until a
+    player joins or a computer truck is added, as the Races screen does offline (app/net.js `startProblem`,
+    tests/net-console.test.mjs; Soccer, Cops & Robbers and Race & Rumble online states tested in
+    tests/net-extension.test.mjs).
+- **OpenPhotex 1.7.5** vendored (`.CPX` race rules, `MTM2 Series 1.0`, `MTM2GHOST 1`, the engine's `.TXV` reading,
+  passes counted by a truck's owner) and **server protocol 0.4.3** (version 0x3404, packets 0x2a and 0x2b,
+  `room-race/1`).
+- **Computer trucks finish converted courses** (MTM2_PHYSICS.md 14.22a; game/course-repair.js,
+  tests/course-repair.test.mjs; the OMTM2 drivers only). Where short straights sit close together, the game's arc
+  rule builds joins that cannot be driven: a loop the wrong way round at an S-bend, or a straight whose end line lies
+  behind where it is entered, so the truck never moves on. These joins are rebuilt with the segment count kept. No
+  stock course changes.
+- **The mesh fall rule reads the road, not the straight** (worker/sim-worker.js `fellOffCourse`): a computer truck
+  counts as fallen when it is 15 ft under the drivable surface at the course line. A converted course's straight over
+  a hill runs tens of feet above the road, so every truck had been lifted back 3 s after the start.
+- **Computer trucks climb steep mesh roads without swerving** (game/mesh-ground.js `meshObstacles`,
+  tests/mesh-ground.test.mjs). The look for drops cast down from 4 ft over the last sample, every 16 ft, so a road
+  climbing more than about 14 degrees started the ray under the road and read as a drop. The truck steered away from
+  it, left and right, before every climb (the wheels twitching on Carmageddon II's mountain). A sample found nothing:
+  it is looked for again from as high as the steepest drivable face (`wallUp`) rises in one sample.
+- **CP4 beta 0.54 hotfix 4** (2026-12-02, docs/CP4_EXE_ANALYSIS.md 21, from our decompile of its `monster.exe`; its
+  developer provided no source code; tests/cp4-054-hotfix4.test.mjs):
+  - **Loops on surface models** (OpenPhotex `meshFullSupport`): under the CP4 physics with CP4 collisions a tire held up
+    by a surface model (a static model with a `.SRF`) presses with its whole load along the face, so a truck can drive
+    round a loop-the-loop built of them. Terrain, classic boxes and models without a `.SRF` are unchanged. Under the
+    OpenMTM2 physics too (OpenMTM2's rule): on a CP4 track as before, and now on any other track its surface models
+    collide by their triangles unless CP4 collisions is Classic boxes, so the loop holds the truck; its other props
+    keep the game's boxes. A tire on a loop's wall or roof leaves no track: the track, laid on the floor under the
+    hub, had hung from the roof down to the deck in dark streaks (game/tire-effects.js `trackContact`).
+  - **Chase cameras and surface models**: the line from just over the watched truck to the camera stops 1.5 ft short of
+    a surface model on any track (they had sunk into converted tracks' roads and walls), and over a surface model with
+    the truck tipped past the vertical the view swings into the truck's own frame, so it follows it round a loop. In
+    races and in the race's own replays (a saved `.rpl` does not carry the surface models).
+  - **Racing line** (Options, Cameras): as hotfix 4 draws it, a closed line through the course's straights' ends (the
+    joins between straights were missing), at most 128 pieces a line, lying on the surface models under the course
+    and held near its last height, so it follows a converted track's roads and decks instead of the terrain under them.
+  - **CP4 rooms**: the host cancelling the game while the scores synchronize ends the wait and goes back to the lobby
+    without results, as hotfix 4 does. Its other network changes (the finish wait, the barrier's resets, the race
+    points' fastest lap and laps led) were already OpenMTM2's behaviour.
+  - CP4 counts 8,192 surface boxes now (64 before); OpenMTM2 counts them all, as before.
+- **Silent update (2026-12-01), CP4 beta 0.54 hotfix 2 physics and no CP4 capacity limits** (OpenPhotex 1.7.6):
+  - **No CP4 capacity limits** (game/cp4-limits.js, CP4_ENGINE_UPDATES.md 6): every track is listed (no 2,048 cap),
+    and a track with more objects, checkpoints, top-crush cars, movers, ramps, placed trucks, backdrops, AI courses or
+    segments, vegetation species, trees or ground cover than CP4's executable holds is played whole, with a warning
+    on the race screen. A `.CPX` with more than 100 slots or 8 copies, or a level name over 21 characters, is no
+    longer refused. Under the CP4 physics every surface box counts and every tree trunk near a truck collides (no 64,
+    24 or 128).
+  - **CP4 drag grip** (docs/CP4_EXE_ANALYSIS.md 19, from beta 0.54 and its hotfix 2): under the CP4 physics a computer
+    drag truck no longer grips 1.5 times harder offline on a `.SIT`/`.SI2` world, as CP4's new drag AI drives with the
+    player's grip. Online and on a `.SI3` world it still does (CP4's classic drag AI). 
+  - **CP4 keyframed collision** (docs/CP4_EXE_ANALYSIS.md 20, from beta 0.54 hotfix 2; its developer provided no source
+    code): under the CP4 physics with CP4 collisions an animated model (the T-Rex of Crazy 98, the PYR Pack's mech
+    feet) collides by its triangles where its frames put them, posed once a tick on the race clock and drawn on that
+    same clock, standing at frame 0 until the green flag. A contact on it carries the moving surface's velocity (the
+    hull solver's recovery, friction and impulse cap, the bottoming), and a truck that went into one of its closed parts
+    is pushed back out of the face it came in by. "Classic boxes", the OpenMTM2 and the classic physics are unchanged
+    (OpenPhotex `sim/cp4/kf-shape.ts`).
+- **Silent update (2026-11-30), CP4 rooms after the first mixed race:**
+  - **CP4 rooms: truck numbers as CP4 numbers them** (docs/MULTIPLAYER.md "Truck numbers in a CP4 room", from the first
+    mixed race of 2026-11-29 and CP4's developers' reply_to_kmaster_online_rooms_4.md): on the wire every truck is the
+    host's 0x87 slot less one, in 0x02's vehicle byte, 0x0b, 0x1d, 0x1e, 0x1f and 0x20 as already in 0x26, 0x27 and
+    0x2b. The first v0.7.5 build sent the slot itself in 0x02 and 0x0b, so a CP4 host never drew OpenMTM2's truck nor counted its
+    finish, and OpenMTM2 dropped the host's truck as its own. Retail and CP3 unchanged.
+  - **CP4 rooms follow CP4's fixed build** (its developers' answers, reply_to_kmaster_online_rooms_5.md; MULTIPLAYER.md
+    "CP4's developers' answers"): a racer leaving mid-race no longer ends the race (the host drives the truck and sends
+    its states, its laps stay, the finish wait and results skip it, a new host takes the departed trucks over); a second
+    0x26 after a lap closes; drag code 3 only once the lane is green, the re-run (95) the owner's and sent; 0x27's
+    rotation divided by the pitch, yaw and roll inertias (yaw no longer 1.5 times, roll no longer two thirds); a 0x2b for
+    our own truck ignored; 0x0b's checkpoint and lap bounds; 0x17's start positions by truck index (entry 0 the truck
+    in slot 1; reply_to_kmaster_online_rooms_6.md).
+- **Silent update (2026-12-02), smooth frames at 60 Hz:** a frame is timed by the display's refresh it is drawn for
+  (the animation frame's timestamp, render/frame-limit.js `frameTime`), not by the moment its code ran, which moved a
+  few milliseconds with whatever ran before it: the race, stepped to that time, moved the trucks by uneven amounts
+  between evenly spaced pictures, a small stutter plainest on a 60 Hz screen. The FPS graph takes a frame within 1 ms
+  of 60 or 30 FPS as under it, so a 60 Hz display's frames no longer read yellow.
+  A frame whose simulation answer came late (after the next frame had started) drew the answer before it again, so
+  the trucks stood still for a frame and then jumped two, seen in a turn as the picture jerking at a steady 60 FPS:
+  every frame now draws the race at the frame before's time, a late answer carried on along its last step, by one step
+  at most (game/draw-time.js).
+- **OpenMetalCrush's bug list (2026-12-07, OpenMetalCrush docs/OPENMTM2_BUGS.md):** the bugs found while porting
+  to OMC fixed here first, and OMC's added features ported:
+  - Cameras: "Follow the slope" (Options, Cameras; on by default and in the OpenMTM2 preset, off in the classic
+    presets; game/cameras.js `truckSlope`); each chase view's turn kept between races (`cameraTurn`); a view the
+    short camera cycle picked kept for the next race (`startView`).
+  - Race: a missed checkpoint stands only once the truck leaves its reach (game/miss-hold.js, MTM2_PHYSICS.md
+    14.24a); meshes count as ground down to the lowest wheel centre (`meshLimitDropFt`), so low 4x4 Evolution cars
+    stay on bridges; the hockey rink keeps the race's physics rules.
+  - Trucks: 4x4 Evolution 2 tires by the exe's three names and Evo vehicles at 4x42.exe's ride height under MTM2's
+    physics (`evoRestHubs`); a truck missing models or art says so once (game/truck-missing.js).
+  - Drawing: terrain cells held by a ground box not drawn (MONSTER_EXE_ANALYSIS.md); ground detail's grain blended
+    across cells; lens glow from 1.2 to 2.0; name tags hidden behind hills and fixed objects (game/name-sight.js);
+    HD backdrop mips without the see-through white (`backdropMipChain`); coplanar model overlays offset
+    (shared/coplanar-overlays.js); animated models at their own frame time; TV/Fury3/Hellbender dust by the drawn
+    tile; the 2D cockpit at night shaded in the level palette with the rebuilt light table (MONSTER_EXE_ANALYSIS.md
+    11), no speckle.
+  - Race screen: the wide gate's bar on the course line, no course on the map in Hockey and Soccer, the blimp over
+    raised drivable surfaces, Time Attack's ghost kept (`ghost-<file>`), TV/Fury3/Hellbender replays found by file,
+    Cops & Robbers' role on its own line, the fly-by console's camera position, the FPS graph counting a limited rate
+    the display does not divide as the limit (`countedFrameMs`).
+  - Options: default Circuit laps, Rally laps and Summit Rumble minutes; HUD text size 50% to 150%; the Garage takes
+    the race's truck; Driver Check-in's preview higher, turned by dragging and zoomed by the wheel.
+  - Network: a list as a room message's type refused (server protocol 0.4.4 vendored); the missing-track notice on
+    joining a room; a CP4 relay room shows its code and Copy invite, its chat at the classic 81 characters.
+- **CP4 rooms after mixed races 2 to 5 (2026-12-07, CP4's reply_to_kmaster_online_rooms_7.md; MULTIPLAYER.md "CP4's
+  mixed races 2 to 5"):**
+  - **0x0b's checkpoint is the one just crossed** (0 for the first, the lap's count less one for the finish line), as
+    MONSTER.EXE (0x485af0 sends `+0xfa8` before it advances) and CP4 send it. OpenMTM2 sent the checkpoint it heads for
+    next, so a CP4 machine kept only the finish line's, as checkpoint 0, and never closed a lap for our truck (wrong
+    rank, no fast lap, a race that never ended), and read CP4's one checkpoint late. Retail and CP3 games too.
+  - **The results barrier** sends our 0x18 `'rslt'` on every tick of the wait, the first at once, even when every
+    other result came before the wait; the tick on which the last one is in is the last copy. A machine that finished
+    first used to get nothing from us and wait its 30 s.
+  - **The CP4 host's End Race** (0x0e 9) during the race: back to the lobby at once, with no results and no waiting;
+    a results wait already running sends nothing more.
+  - **0x11 9 (Racing)** to everyone at the race release, so a CP4 machine waits at the first finish for our truck to
+    finish its lap; the screens send the menu location again after the race.
+  - **New rooms are CP4 rooms with cross-play on:** "A CP4 room" starts ticked when it is shown, so CP4 players can
+    join a room OpenMTM2 makes (it was unticked, and the room an ordinary one).
+- **No race with Community Patch 4's 3D cab (2026-12-07):** every race whose truck took the CP4 default 3D cockpit
+  stopped at "This track could not be loaded: Set maximum size exceeded". The coplanar overlay search
+  (shared/coplanar-overlays.js) put the whole cab (`_DEFAULT_CP.BIN`, 23,309 triangles in 6 ft) in one 8 ft cell and
+  kept every pair of its triangles across parts in a Set, some 271 million against the browser's 16,777,216. Its
+  cells are now the size of the model's middling triangle (no less than a 64th of the model), and a pair is compared
+  only in the first cell both triangles reach, with no record of the pairs seen. The same layers as before on every
+  model of CTARCADE, LIBCITY and FR01, in a third less time; the cab's own overlays now offset too.
+
 ## v0.7.4
 
 Community Patch 4 beta 0.53: its waterfalls and its roofed arenas lit as outdoors (the new monster.exe and its

@@ -4,7 +4,7 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clearStandingView, meshGroundFromBuild, meshObstacles, viewBlocked, viewGroundOn, VIEW_MARGIN_FT } from "../src/game/mesh-ground.js";
+import { clearStandingView, meshGroundFromBuild, meshLimitDropFt, meshObstacles, viewBlocked, viewGroundOn, VIEW_MARGIN_FT } from "../src/game/mesh-ground.js";
 import { createChaseCamera, distanceZoom } from "../src/game/cameras.js";
 
 /** A closed box's triangles, half sizes `h`, centred on the origin. */
@@ -116,4 +116,37 @@ test("the boxes found through the grid give the answers of trying every box, acr
     const heading = random() * Math.PI * 2;
     assert.deepEqual(meshObstacles(gridded, [pos[0], 127, pos[2]], 122, heading, 220, 11), meshObstacles(tried, [pos[0], 127, pos[2]], 122, heading, 220, 11));
   }
+});
+
+test("a steep road is followed, not taken for a drop, and its far end still is one", () => {
+  // A 20 degree ramp 400 ft long down z, 40 ft wide (it rises 5.8 ft every 16 ft sample), over terrain far below.
+  const rise = Math.tan((20 * Math.PI) / 180), y = (z) => z * rise;
+  const a = [-20, y(-200), -200], b = [-20, y(200), 200], c = [20, y(200), 200], d = [20, y(-200), -200];
+  const ramp = meshGroundFromBuild({
+    sim: {
+      cp4Track: true,
+      collisionSoups: { RAMP: { positions: Float32Array.from([...a, ...b, ...c, ...a, ...c, ...d]) } },
+      boxes: [placed("RAMP", [2000, 200, 2000], [20, y(200), 200])],
+    },
+  }, { terrainHeight: () => 0 });
+  const feet = 200 + y(-180);
+  const ahead = meshObstacles(ramp, [2000, feet + 5, 1820], feet, 0, 220, 11);
+  assert.ok(!ahead.some((o) => o.pos[2] < 2195), JSON.stringify(ahead));
+  // Near its top the look runs past the end: a drop there.
+  const top = 200 + y(150);
+  assert.ok(meshObstacles(ramp, [2000, top + 5, 2150], top, 0, 220, 11).some((o) => o.pos[2] > 2195));
+});
+
+test("4x4 Evolution's meshes count down to a foot under the origin or the lowest wheel centre, whichever is higher", () => {
+  const at = (y) => [[1, y, 2], [-1, y, 2], [1, y, -2], [-1, y, -2]];
+  // A 4x4 Evolution 1 rally car: hubs 0.5 ft over the origin, so a deck under its wheels, not under its origin, counts.
+  assert.equal(meshLimitDropFt(at(0.5)), -0.5);
+  // A stock 4x4 Evolution truck, hubs 0.7 ft under: the meshes count to its wheel centres.
+  assert.equal(meshLimitDropFt(at(-0.7)), 0.7);
+  // Hubs a foot or more under the origin (MTM2's trucks): the foot, as before.
+  assert.equal(meshLimitDropFt(at(-1.1)), 1);
+  assert.equal(meshLimitDropFt(at(-3.8)), 1);
+  // The lowest wheel decides.
+  assert.equal(meshLimitDropFt([[1, -0.4, 2], [-1, 0.2, 2], [1, 0.3, -2], [-1, 0.1, -2]]), 0.4);
+  assert.equal(meshLimitDropFt(undefined), 1, "no wheels: the foot");
 });

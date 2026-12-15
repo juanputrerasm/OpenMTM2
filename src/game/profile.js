@@ -76,6 +76,12 @@ export function normalizeProfiles(raw) {
 
 export const currentDriver = (profiles) => profiles.drivers[profiles.current];
 
+/**
+ * The truck `driver` races in, of the `trucks` shown: their last pick, or the first shown when it is gone (its archive
+ * removed). The race, the tournament, the network game and the Garage all take this one. Null without trucks.
+ */
+export const driverTruck = (trucks, driver) => trucks.find((t) => t.file === driver?.lastTruck) ?? trucks[0] ?? null;
+
 const indexOfName = (profiles, name) => profiles.drivers.findIndex((d) => d.name.toLowerCase() === name.toLowerCase());
 
 /** Add a driver and make them current. Returns an error message, or null. */

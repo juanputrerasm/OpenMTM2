@@ -85,7 +85,19 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
   players.set(self, local);
   let hostId = transport.host?.() ?? (transport.isHost?.() ? self : null);
   /** What the host set: the track `{ sit, name }`, laps, weather (-1 Random), team play, and the track's checksum. */
-  const game = { track: null, laps: 3, weather: 0, teamPlay: false, crc: null, open: true };
+  const game = { track: null, laps: 3, weather: 0, teamPlay: false, crc: null, open: true, originalPhysics: false };
+  /** A Parallel race's penalty totals by truck number (packet 0x2b), set (never added) as they come. */
+  const penalties = new Map();
+  /** Whether the session speaks CP4 2.0.52.4's layouts (packets 0x2a and 0x2b). */
+  const cp4 = () => sendProfile() === PROFILES.cp4;
+  /**
+   * A truck's number on the wire. CP4 numbers every truck by its 0-based index, the host's 0x87 slot less one, the same
+   * on every machine: 0x02's vehicle byte, 0x0b, 0x1d, 0x1e, 0x1f, 0x20 and 0x26, 0x27, 0x2b (CP4's developers,
+   * reply_to_kmaster_online_rooms_4.md; CP4_EXE_ANALYSIS.md 18.1). OpenMTM2's vehicle numbers are the 1-based slots.
+   * Retail and CP3 keep the slot as it is.
+   */
+  const toWire = (vehicle) => (cp4() ? vehicle - 1 : vehicle);
+  const fromWire = (n) => (cp4() ? n + 1 : n);
   let pingTurn = 0, lastPing = 0;
   let race = null;
   let closed = false;
@@ -137,6 +149,8 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     send(dpid, "weather", { weather: game.weather });
     send(dpid, "teamPlay", { on: game.teamPlay ? 1 : 0 });
     if (game.track && game.crc !== null) send(dpid, "checksum", { sit: game.track.sit, name: game.track.name, crc: game.crc });
+    // The host's Original Physics, in the late joiner's snapshot (CP4 2.0.52.4, CP4_ENGINE_UPDATES.md 10).
+    if (cp4()) send(dpid, "originalPhysics", { value: game.originalPhysics ? 1 : 0 });
   }
 
   // ---- Transport events ----
@@ -160,8 +174,10 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       const was = hostId;
       hostId = id;
       if (id === self && was !== self) {
-        // A new host (0x88), and in the lobby the game is cancelled (0x0e 9) and the list opened again.
+        // A new host (0x88), and in the lobby the game is cancelled (0x0e 9) and the list opened again. Mid-race the
+        // race goes on and the new host drives the departed trucks (CP4, reply_to_kmaster_online_rooms_5.md Q11).
         send(null, "host", { dpid: self });
+        if (race) race.becameHost();
         if (!race) {
           send(null, "exit", { code: EXIT_CANCELLED });
           for (const p of players.values()) p.ready = false;
@@ -186,14 +202,27 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
   ];
 
   function receive(from, p) {
+    // A packet of a kind this build does not read, from a player it does not know, adds no player.
+    if (!p.kind && !players.has(from)) return;
     const who = players.get(from) ?? newPlayer(from);
     switch (p.kind) {
+      case "originalPhysics":
+        // Only the host's counts; a joiner races on it and never keeps it.
+        if (from !== hostId || isHost()) return;
+        game.originalPhysics = p.value !== 0;
+        break;
+      case "parallelPenalty":
+        // The owner's running total: set, so a repeat cannot count twice; taken after the race loop has ended too.
+        // The packet's truck is the 0-based index (packet 0x26's numbering): the vehicle number less one.
+        penalties.set(p.truck + 1, p.totalMs);
+        events.emit("penalty", { truck: p.truck + 1, totalMs: p.totalMs });
+        return;
       case "info":
         Object.assign(who, { truck: p.truck, ready: !!p.status, version: p.version, location: p.location, skill: p.skill, setup: p.setup, team: p.team });
         // A patch version names exactly that build's layouts, with nothing negotiated: a build we have no layouts
         // for, or in a relay room any build but the room's, is refused rather than guessed at (CP4's developers,
         // reply_to_kmaster_online_rooms_2.md section 3). Its packets are dropped; a host we cannot read ends the session.
-        if (!knownVersion(p.version) || (profile && p.version !== profile.version)) {
+        if (!knownVersion(p.version) || (profile && profileForVersion(p.version) !== profile)) {
           who.unreadable = true;
           profiles.delete(from);
           notice("unknownVersion", `${who.name || "A player"} runs a version of the game this one cannot play with${versionText(p.version)}.`);
@@ -249,7 +278,7 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
         events.emit("sound", { kind: "ridicule", n: p.n, from, name: who.name });
         break;
       case "horn": case "yeehaw":
-        if (race && p.truck >= 0) race.incoming({ kind: p.kind, vehicle: p.truck });
+        if (race && p.truck >= 0) race.incoming({ kind: p.kind, vehicle: fromWire(p.truck) });
         else events.emit("sound", { kind: p.kind, from });
         break;
       case "ping":
@@ -304,11 +333,25 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     if (!p) return;
     players.delete(id);
     profiles.delete(id);
+    // The host's Original Physics is cleared with the host.
+    if (id === hostId) game.originalPhysics = false;
     if (race) race.leaver(p);
     notice("left", `${p.name} has left the game.`, { name: p.name });
   }
 
   // ---- What this player does ----
+
+  /** The host's Original Physics (CP4 2.0.52.4): sent on every change; a joiner's is the host's. */
+  function setOriginalPhysics(on) {
+    requireHost();
+    game.originalPhysics = !!on;
+    if (cp4()) send(null, "originalPhysics", { value: game.originalPhysics ? 1 : 0 });
+    changed();
+  }
+  /** A Parallel race: this machine's truck's running penalty total (packet 0x2b), `truck` its vehicle number. */
+  function sendPenalty(truck, totalMs) {
+    if (cp4()) send(null, "parallelPenalty", { truck: truck - 1, totalMs });
+  }
 
   function setLocation(location) {
     local.location = location;
@@ -409,6 +452,8 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     const resolved = weather < 0 ? resolveWeather() : weather;
     // A CP4 host's race id (CP4_EXE_ANALYSIS.md 9, FUN_1401f32b0): GetTickCount() ^ (id << 20) | 1, odd and never 0.
     const raceId = sendProfile() === PROFILES.cp4 ? ((Math.floor(now()) ^ (self << 20)) | 1) >>> 0 : null;
+    // CP4 2.0.52.4: the host's Original Physics again just before the start.
+    if (cp4()) send(null, "originalPhysics", { value: game.originalPhysics ? 1 : 0 });
     send(null, "start", { sit: game.track.sit, laps: game.laps, weather: resolved, ...(raceId ? { raceId } : {}) });
     startRace({ sit: game.track.sit, laps: game.laps, weather: resolved, host: self, raceId });
   }
@@ -433,6 +478,10 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     const vehicleOfDpid = (dpid) => byDpid.get(dpid)?.vehicle;
     let barrier = null;
     const results = new Map();
+    // CP4 beta 0.54 hotfix 4 (CP4_EXE_ANALYSIS.md 21.6): the host's 0x0e 9 cancels the race, during it or while the
+    // results barrier runs: no results (reply_to_kmaster_online_rooms_7.md 1c). Set by `hostEnded`, read by
+    // `exchangeResults`.
+    let resultsCancelled = false;
     // CP3 and CP4: this machine's 25 Hz tick, counted from the race start (never 0, which reads as "no tick"), and
     // the poses last sent per vehicle, for CP4's older poses.
     const tickStart = now();
@@ -444,7 +493,8 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     function outgoingState(e) {
       const prof = sendProfile();
       if (prof === PROFILES.retail) return stateFields(e);
-      const tick = tickNow();
+      // The simulation's own tick when it gives one (a CP4 room: the tick its pose belongs to), else the clock's.
+      const tick = Number.isInteger(e.tick) && e.tick > 0 ? e.tick : tickNow();
       const ring = sentPoses.get(e.vehicle) ?? [];
       // Newest first: the first two sent before this tick and less than 256 ticks old.
       const poses = ring.filter((q) => q.tick < tick && tick - q.tick < POSE_MAX_AGE).slice(-CP4_MAX_POSES).reverse()
@@ -535,27 +585,45 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
        * goes once, for a host that does wait for it.
        */
       async sync() {
-        if (sendProfile() !== PROFILES.cp4 || !raceId) return waitBarrier(BARRIER.SYNC, SYNC_WAIT_S);
-        const r = isHost() ? await hostLoadBarrier() : await loadBarrier();
-        local.barrier = BARRIER.SYNC;
-        send(null, "barrier", { code: BARRIER.SYNC });
+        let r;
+        if (sendProfile() !== PROFILES.cp4 || !raceId) r = await waitBarrier(BARRIER.SYNC, SYNC_WAIT_S);
+        else {
+          r = isHost() ? await hostLoadBarrier() : await loadBarrier();
+          local.barrier = BARRIER.SYNC;
+          send(null, "barrier", { code: BARRIER.SYNC });
+        }
+        // Released: everyone hears we are racing (0x11 9). A CP4 machine sends it at its race start and waits at the
+        // first finish for every truck racing (reply_to_kmaster_online_rooms_7.md 1d); the screens send the menu
+        // location again after the race (ui/frame.js).
+        local.location = LOCATION.RACING;
+        send(null, "location", { location: LOCATION.RACING });
         return r;
       },
       /** The CP4 race's id (from its 0x14), or null. */
       raceId,
-      /** The host's start positions, by vehicle number (0x17, index 0 unused). */
-      sendPositions(positions) { if (isHost()) send(null, "positions", { positions }); },
+      /** The host's start positions, by vehicle number (0x17; index 0 unused, on CP4's wire truck index 0 is slot 1). */
+      // CP4 indexes 0x17 by the 0-based truck index (index 0 the truck in slot 1, the rest zero; CP4's developers,
+      // reply_to_kmaster_online_rooms_6.md); ours are by vehicle number, index 0 unused.
+      sendPositions(positions) {
+        if (!isHost()) return;
+        send(null, "positions", { positions: cp4() ? [...positions.slice(1), [0, 0, 0]].slice(0, 9) : positions });
+      },
       /** One net-race.js event from this machine, as the game's packet. */
       outgoing(e) {
         switch (e.kind) {
-          case "state": send(null, "state", { ...outgoingState(e), vehicle: e.vehicle }); break;
-          case "split": send(null, "split", { truck: e.vehicle, next: e.next, split: e.split }); break;
-          case "damage": send(null, "damage", { vehicle: e.vehicle, code: e.code }); break;
-          case "lights": send(null, "lights", { vehicle: e.vehicle, lamps: e.lamps }); break;
-          case "horn": send(null, "horn", { truck: e.vehicle }); break;
-          case "yeehaw": send(null, "yeehaw", { truck: e.vehicle }); break;
+          case "state": send(null, "state", { ...outgoingState(e), vehicle: toWire(e.vehicle) }); break;
+          // 0x0b's checkpoint is the one just crossed, sent before the index advances (MONSTER.EXE's checkpoint pass, 0x485af0,
+          // sends `nextcheckpoint` +0xfa8 before advancing it, MONSTER_EXE_ANALYSIS.md 14.2; CP4's developers, reply_to_kmaster_online_rooms_7.md 1a).
+          case "split": send(null, "split", { truck: toWire(e.vehicle), next: e.crossed, split: e.split }); break;
+          case "damage": send(null, "damage", { vehicle: toWire(e.vehicle), code: e.code }); break;
+          case "lights": send(null, "lights", { vehicle: toWire(e.vehicle), lamps: e.lamps }); break;
+          case "horn": send(null, "horn", { truck: toWire(e.vehicle) }); break;
+          case "yeehaw": send(null, "yeehaw", { truck: toWire(e.vehicle) }); break;
           case "go": send(null, "go", { zero: 0 }); break;
           case "gone": send(null, "gone"); break;
+          // CP4 (CP4_EXE_ANALYSIS.md 18.1, 18.3): trucks by their 0-based index, the vehicle number less one.
+          case "progress": if (cp4()) send(null, "progress", { truck: e.vehicle - 1, segments: e.segments >>> 0, total: e.total }); break;
+          case "collision": if (cp4()) send(null, "collision", { target: e.target - 1, source: e.vehicle - 1, linear: e.linear, angular: e.angular }); break;
           default: break;
         }
       },
@@ -563,18 +631,19 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       packet(from, p) {
         switch (p.kind) {
           case "barrier": { const q = players.get(from); if (q) q.barrier = p.code; break; }
-          case "positions": link.emit("event", { kind: "positions", positions: p.positions }); break;
+          case "positions": link.emit("event", { kind: "positions", positions: cp4() ? [[0, 0, 0], ...p.positions] : p.positions }); break;
           case "go": link.emit("event", { kind: "go" }); break;
           case "state": {
-            // The packet's own pose is the newest; the sim takes retail's fields (tick and older poses are not used yet).
-            const { tick, poses, ...s } = stateFromPacket(p, profileOf(from));
-            link.emit("event", { kind: "state", ...s });
+            // The packet's own pose is the newest; its sender's tick and older poses go with it (a CP4 room's playback,
+            // net/cp4-sync.js), and who sent it, whose clock the tick is.
+            const s = stateFromPacket(p, profileOf(from));
+            link.emit("event", { kind: "state", ...s, vehicle: fromWire(s.vehicle), sender: from });
             break;
           }
-          // CP3 and CP4: the owner's progress (0x26) and a hit on our truck (0x27). Passed on as is; net-race.js does
-          // not apply them yet (docs/MULTIPLAYER.md, "Packet profiles").
-          case "progress": link.emit("event", { kind: "progress", truck: p.truck, segments: p.segments, total: p.total }); break;
-          case "collision": link.emit("event", { kind: "collision", target: p.target, source: p.source, linear: p.linear, angular: p.angular }); break;
+          // CP3 and CP4: the owner's progress (0x26) and a hit on one of our trucks (0x27), trucks by 0-based index;
+          // a hit comes with its sender's latency for the hit check (CP4_EXE_ANALYSIS.md 18.3).
+          case "progress": link.emit("event", { kind: "progress", vehicle: p.truck + 1, segments: p.segments, total: p.total }); break;
+          case "collision": link.emit("event", { kind: "collision", vehicle: p.source + 1, target: p.target + 1, linear: p.linear, angular: p.angular, rtt: (players.get(from)?.latency ?? 0) / 1000 }); break;
           case "raceRelease":
             if (raceId && p.raceId === raceId) { released = raceId; releaseWait?.(); }
             break;
@@ -583,9 +652,10 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
             loadedFrom.add(from);
             if (isHost() && released === raceId) send(from, "raceRelease", { raceId });
             break;
-          case "split": link.emit("event", { kind: "split", vehicle: p.truck, next: p.next, split: p.split }); break;
-          case "damage": link.emit("event", { kind: "damage", vehicle: p.vehicle, code: p.code }); break;
-          case "lights": link.emit("event", { kind: "lights", vehicle: p.vehicle, lamps: p.lamps }); break;
+          // The checkpoint just crossed (the packet's field keeps its old name, `next`).
+          case "split": link.emit("event", { kind: "split", vehicle: fromWire(p.truck), crossed: p.next, split: p.split }); break;
+          case "damage": link.emit("event", { kind: "damage", vehicle: fromWire(p.vehicle), code: p.code }); break;
+          case "lights": link.emit("event", { kind: "lights", vehicle: fromWire(p.vehicle), lamps: p.lamps }); break;
           case "gone": { const v = vehicleOfDpid(from); if (v) link.emit("event", { kind: "gone", vehicle: v }); break; }
           case "result":
             results.set(from, p);
@@ -596,27 +666,40 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
       },
       incoming(e) { link.emit("event", e); },
       leaver(p) { const v = vehicleOfDpid(p.dpid); if (v) link.emit("event", { kind: "gone", vehicle: v }); },
-      hostEnded(code) { link.emit("hostEnded", { code }); },
+      hostEnded(code) {
+        if (cp4() && code === EXIT_CANCELLED) resultsCancelled = true;
+        link.emit("hostEnded", { code });
+      },
+      /** This machine became the host mid-race. */
+      becameHost() { link.emit("becameHost"); },
+      /** Whether this machine is the host now. */
+      isHost: () => isHost(),
       /**
-       * The results barrier: send ours (0x18) until every machine sent its own, up to 30 s. `mine`: `{ lapsLed, laps,
-       * total, best }`. Resolves to the results by vehicle number.
+       * The results barrier: send ours (0x18 'rslt') once a second until every machine's own came, then one last copy;
+       * up to 30 s. A 0x18 that came before the wait counts. Ours goes at least once, so a machine that finished first
+       * and is waiting on us hears from us. `mine`: `{ lapsLed, laps, total, best }`. Resolves to the results by vehicle
+       * number; in a CP4 session the map's `cancelled` is true when the host cancelled the game (0x0e 9), which CP4
+       * beta 0.54 hotfix 4 takes as no results (21.6); then nothing is sent.
        */
       async exchangeResults(mine) {
         const fields = { code: BARRIER.RESULTS, lapsLed: mine.lapsLed ?? 0, laps: mine.laps ?? 0, total: mine.total ?? 0, best: mine.best ?? 0 };
         local.barrier = BARRIER.RESULTS;
         const deadline = now() + RESULTS_WAIT_S * 1000;
         await new Promise((resolve) => {
+          const done = () => { clearInterval(barrier); barrier = null; resolve(); };
           const tick = () => {
+            if (closed || resultsCancelled) return done();
             const missing = [...players.values()].filter((p) => !p.local && !p.computer && byDpid.has(p.dpid) && !results.has(p.dpid));
             link.emit("waiting", { code: BARRIER.RESULTS, left: missing.map((p) => p.name) });
-            if (!missing.length || now() >= deadline || closed) { clearInterval(barrier); barrier = null; resolve(); return; }
+            // Sent on every tick: the one on which the last result is in is the last copy.
             send(null, "result", fields);
+            if (!missing.length || now() >= deadline) done();
           };
           clearInterval(barrier);
           barrier = setInterval(tick, 1000);
           tick();
         });
-        return new Map([...results].map(([dpid, r]) => [vehicleOfDpid(dpid), r]));
+        return Object.assign(new Map([...results].map(([dpid, r]) => [vehicleOfDpid(dpid), r])), { cancelled: resultsCancelled });
       },
       /** Leave the race early: our truck goes to the autopilot everywhere (0x1c). */
       leave() { send(null, "gone"); },
@@ -673,6 +756,7 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     on: events.on, state, update, leave,
     setLocation, setReady, setTruck, setSkill, chat, quick, canTeamChat: () => false, teamChat: () => {}, ridicule, horn, yeehaw, joinTeam,
     setTrack, setLaps, setWeather, setTeamPlay, kick, addComputer: () => null, removeComputer: () => {}, canStart, start,
+    setOriginalPhysics, sendPenalty, penalties: () => new Map(penalties),
     raceLink: () => race,
     isHost,
   };

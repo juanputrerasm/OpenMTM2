@@ -365,6 +365,9 @@ export async function buildTvTrackRender(vfs, lvlPath, { truckFiles = [], tileOv
     heights: heightsFt ? null : heights, heightsFt, waterLevelFt: null, stadium: null, sunVector: null,
     models, soundObjects: [], trackLights: [], modelTextures, objects, blimp, heli, originals,
     backdrops: [], truckModels, trucks: [],
+    // The tiles the ground is drawn with, for the dust and the ruts (game/particles.js `drawnTileGrid`): the simulation's
+    // grid below is all tile 0.
+    drawnClr: clr,
     sky, skyReachable: true,
     startLightColours: null,
     dragTreeColours: null,

@@ -15,24 +15,30 @@ import * as C4 from "../vendor/openphotex/sim/cp4/index.js";
 import * as S from "../vendor/openphotex/sim/mtm2/index.js";
 import { createCrossingLog, raceGap, recordCrossings } from "../game/timing.js";
 import { buildRumbleField, createRumbleDriver, rumbleControls } from "../game/rumble-ai.js";
-import { REVERSE_SPEED, TREE_S, createDrag, dragCollision, dragLamps, dragOver, dragPedals, dragPlaces, dragTick, mirrorCourse, stageSpeed, stagingDistance, stillStaging } from "../game/drag-race.js";
+import { CPU_FINISH_COAST_S, DQ_CODE, OUT, REVERSE_SPEED, STAGED, TREE_S, createDrag, pastFinish, dragCollision, dragLamps, dragOver, dragPedals, dragPlaces, dragTick, dragWallTouch, mirrorCourse, stageSpeed, stagingDistance, stillStaging } from "../game/drag-race.js";
+import { CPX_MODE, cpxTimeoutS } from "../game/cpx-rules.js";
+import { createPenalties, lostOnPenalties, parallelOrder, pointTouches, wallGrid, wallPieces } from "../game/cpx-walls.js";
 import { createExtensionSession, createMutatorSession, extensionSessionGround, extensionSimRules } from "../game/extensions/session-loader.js";
 import { createEvoPathRunner } from "../game/evo-paths.js";
 import { applyCprAids, cprAids, cprCarFigures, cprCourse, createCprDriver, createWidthLookup, spinCorrection } from "../game/cpr-driver.js";
-import { cprAnchorsForSag } from "../shared/cpr-anchors.js";
+import { cprAnchorsForSag, evoRestHubs } from "../shared/cpr-anchors.js";
 import { courseWindow, createFlight, departVisual, flightVisual, nearestCourseSpot, spotOnSegment, stepFlight, timerVisual } from "../game/heli-flight.js";
 import { CLOSE_FT, STOPPED_FT_S, joinedSegment, obstacleAhead, offCourse, pickRoute } from "../game/course-route.js";
 import { createRacerRecovery, racerRecovering, racerRecoveryBefore, racerRecoveryStep } from "../game/racer-recovery.js";
+import { MISS_CLEAR, missReported, nearNextCheckpoint, updateMissHold } from "../game/miss-hold.js";
 import { cpuAvoidStep, cpuControlBefore, cpuControlStep, createCpuControl } from "../game/cpu-control.js";
 import { cpuPaceFactor, cpuPaceObserve, createCpuPace, isSliding, isSpun, segmentCurvature, segmentHeading } from "../game/cpu-pace.js";
 import { createEvoDriver, evoAiLine, evoDriveStep } from "../game/evo-driver.js";
 import { AVOID, boxObstacles, groundBoxWalls } from "../game/obstacle-avoid.js";
-import { createMeshGround, meshObstacles } from "../game/mesh-ground.js";
+import { createMeshGround, meshLimitDropFt, meshObstacles } from "../game/mesh-ground.js";
+import { createCourseGround } from "../game/course-ground.js";
+import { repairCourse } from "../game/course-repair.js";
 import { replyError, sendWorkerFaults } from "../shared/worker-faults.js";
 import { aiSpeedFactor } from "../game/ai-speed.js";
 import { LOADING_BAR } from "../game/loading-bar.js";
 import { CRASH_APART_S, CRASH_MIN_FT_S } from "../game/sound-model.js";
 import { forEachBoxPair } from "./box-pairs.js";
+import { APPLY_S, MIRROR_S, SEND_GAP_S, SEND_MIN_DV, STALE_S, T as CP4_TICK_S, createCp4Sync, feedHit, hitHistory, judgeHit } from "../net/cp4-sync.js";
 
 export const STEP = 1 / 60;
 /** The presses that act once (a shift, Drive Mode, the helicopter): kept until a step takes them, and taken by one only. */
@@ -406,7 +412,12 @@ export function createSession(init) {
   // street read as the terrain under the city), and none of CP4's other rules. The MTM2 and MTM1 physics keep the
   // game's boxes.
   const trackTriangles = init.rules === "omtm2" && !!init.cp4TrackTriangles && !!init.collisionSoups;
-  const rules = trackTriangles ? { ...baseRules, collisionMode: 1, triangles: C4.CP4_TRIANGLES, surfaceAtPoint: true } : baseRules;
+  // Any other track under the OpenMTM2 physics (ui/screens/race.js `surfaceTriangles`, OpenMTM2's rule): its surface
+  // models (static props with a .SRF) collide by their triangles as on a CP4 track, so a loop built of them is driven
+  // round (CP4 beta 0.54 hotfix 4, docs/CP4_EXE_ANALYSIS.md 21.2); every other prop keeps the game's box.
+  const surfaceTriangles = init.rules === "omtm2" && !trackTriangles && !!init.surfaceTriangles && !!init.collisionSoups
+    && Object.values(init.collisionSoups).some((s) => s?.surfaceTypes);
+  const rules = trackTriangles || surfaceTriangles ? { ...baseRules, collisionMode: 1, triangles: C4.CP4_TRIANGLES, surfaceAtPoint: true } : baseRules;
   // CP4 steps every 40 ms tick once, or in 10 ms substeps online or with `cp4SubstepsOffline` ([Game] simSubstepOffline),
   // and catches up at most 160 ms (four ticks) a frame (CP4_EXE_ANALYSIS.md 10.2). Every other model steps at 1/60 s.
   const cp4Split = cp4Model && (!!init.net || !!init.cp4SubstepsOffline);
@@ -431,6 +442,10 @@ export function createSession(init) {
     if (w.matrix) { box.matrix.set(w.matrix); box.radius = Math.hypot(...box.half); }
     // A 4x4 Evolution tree (worker/evo-track-build.js): leaned when touched, not solid.
     if (w.tree) box.tree = w.tree;
+    // A Community Patch 4 tree trunk (worker/cp4-world.js `vegetationWalls`): computer trucks do not see it
+    // (CP4_ENGINE_UPDATES.md 7.1). Every trunk near a truck collides (CP4's executable takes the nearest 24 a truck and
+    // 128 at once, a limit of that program OpenMTM2 does not keep).
+    if (w.cp4Tree) box.cp4Tree = true;
     const reach = w.matrix ? Math.hypot(w.size[0], w.size[1], w.size[2]) * 0.5 : Math.hypot(w.size[0], w.size[2]) * 0.5;
     for (let cx = Math.floor((w.pos[0] - reach) / WALL_CELL_FT); cx <= Math.floor((w.pos[0] + reach) / WALL_CELL_FT); cx++) {
       for (let cz = Math.floor((w.pos[2] - reach) / WALL_CELL_FT); cz <= Math.floor((w.pos[2] + reach) / WALL_CELL_FT); cz++) {
@@ -518,9 +533,12 @@ export function createSession(init) {
   const movingBoxes = new Set();
   // CommPatch4's triangle collision (OpenPhotex sim/cp4; docs/CP4_EXE_ANALYSIS.md 11.2): each model's shape, built once
   // from the track build's triangles, and the static props whose .SRF types the tires grip by (section 5, 11.9).
-  const cp4Triangles = (cp4Model || trackTriangles) && rules.collisionMode === 1 && !!init.collisionSoups;
+  const cp4Triangles = (cp4Model || trackTriangles || surfaceTriangles) && rules.collisionMode === 1 && !!init.collisionSoups;
   const cp4Shapes = new Map();
   const surfaceBoxes = [];
+  // Where each surface box is in `init.boxes`: the page's cameras and racing line meet the same models (CP4 beta 0.54
+  // hotfix 4, docs/CP4_EXE_ANALYSIS.md 21; game/surface-models.js).
+  const surfaceBoxSources = [];
   const shapeOf = (name, shiftY) => {
     const key = `${name}|${shiftY}`;
     if (!cp4Shapes.has(key)) {
@@ -535,16 +553,45 @@ export function createSession(init) {
     }
     return cp4Shapes.get(key);
   };
+  /*
+    CP4 beta 0.54 hotfix 2's keyframed shapes (OpenPhotex sim/cp4/kf-shape.ts; docs/CP4_EXE_ANALYSIS.md 20): under the
+    CommPatch4 physics with CP4 collisions an animated model collides by its triangles where its frames put them, one
+    shape a model, posed once a tick on the race clock (`poseKeyframed`). It is no .SRF surface, and needs no solid hull.
+  */
+  const kfTriangles = cp4Model && cp4Triangles && !!init.keyframedSoups;
+  const kfShapes = new Map();
+  const kfShapeOf = (name, shiftY) => {
+    const soup = kfTriangles ? init.keyframedSoups[name] : null;
+    if (!soup) return null;
+    const key = `${name}|${shiftY}`;
+    if (!kfShapes.has(key)) {
+      const frames = soup.frames.map((f) => {
+        if (!shiftY) return f;
+        const pos = Float32Array.from(f);
+        for (let k = 1; k < pos.length; k += 3) pos[k] -= shiftY;
+        return pos;
+      });
+      const shape = C4.buildKeyframedShape(frames, soup.frameTicks);
+      if (shape) C4.poseKeyframedShape(shape, 0);
+      kfShapes.set(key, shape);
+    }
+    return kfShapes.get(key);
+  };
   // MTM2's and CP4's checkpoint footprints (OpenPhotex `checkpointFootprintType`; MTM2_PHYSICS.md 14.15): a type 0 box
   // inside a checkpoint gate's footprint becomes type 11, which a computer truck does not bring into the frame's object
   // list (`listBoxes`) and CP4 does not make a surface. Not in Summit Rumble (race mode 4). The gates are the track's
   // checkpoints whatever the race (the game loads them with the level).
   const mtm2Listing = rules.id === "mtm2" || rules.id === "cp4";
-  const footprintGates = mtm2Listing && init.race?.mode !== "summit" ? (init.checkpointGates ?? init.race?.checkpoints ?? []) : [];
+  // Community Patch 4 2.0.52.4 (CP4_ENGINE_UPDATES.md 7.3): on a rumble or a drag, boxes without a model and the scenery
+  // beside a checkpoint are solid for every truck: no footprint retype, and the computer trucks list every box.
+  const solidForAll = cp4Model && (init.race?.mode === "summit" || init.race?.mode === "drag");
+  const footprintGates = mtm2Listing && !solidForAll && init.race?.mode !== "summit" ? (init.checkpointGates ?? init.race?.checkpoints ?? []) : [];
   // The count at [0x646c40] + 0xc that lets a computer truck bring in every box: believed to be a network game's
   // other drivers (MONSTER_EXE_ANALYSIS.md 16), so 1 in a network race.
   const networkDrivers = init.net ? 1 : 0;
+  let boxSource = -1;
   for (const b0 of init.boxes ?? []) {
+    boxSource++;
     const type = footprintGates.length && !b0.checkpointPole ? S.checkpointFootprintType(b0, footprintGates) : b0.type;
     const b = type === b0.type ? b0 : { ...b0, type };
     const box = S.createLevelBox(b, b.mass >= 1 ? solidBounds(b.bounds) : b.bounds);
@@ -568,9 +615,16 @@ export function createSession(init) {
         }
       }
       if (cp4Triangles && b.modelName) {
-        box.shape = shapeOf(b.modelName, shiftY);
-        // Surfaces: static props only, not fog, moving or pushable boxes, nor types 6 to 13 (section 5).
-        if (box.shape?.surfaceTypes && !(b.mass > 0) && !(b.type >= 6 && b.type <= 14)) surfaceBoxes.push(box);
+        const kf = kfShapeOf(b.modelName, shiftY);
+        const shape = kf ?? shapeOf(b.modelName, shiftY);
+        // Surfaces: static props only, not fog, moving or pushable boxes, nor types 6 to 13 (section 5), nor keyframed (20.2).
+        const surface = !kf && !!shape?.surfaceTypes && !(b.mass > 0) && !(b.type >= 6 && b.type <= 14);
+        // `surfaceTriangles`: only the surface models take their triangles.
+        if (!surfaceTriangles || surface) box.shape = shape;
+        if (surface) {
+          surfaceBoxes.push(box);
+          surfaceBoxSources.push(boxSource);
+        }
       }
       // Moved by a 4x4 Evolution object path (game/evo-paths.js): the path's object, or what hangs from it (`attach`); a
       // `ghost` is moved but met by nothing (its class does not collide).
@@ -587,7 +641,8 @@ export function createSession(init) {
     to move.
   */
   for (const box of levelBoxes) box.inert = box.mass === 0 && !box.dynamic && !movingBoxes.has(box) && box.pathRoot === undefined;
-  // Every surface box counts: CP4 takes only the first 64 (CP4_EXE_ANALYSIS.md 5); OpenMTM2 has no such limit.
+  // Every surface box counts (CP4's executable takes the first 64, CP4_ENGINE_UPDATES.md 5: a limit of that program,
+  // not kept here; converted cities carry hundreds).
   if (surfaceBoxes.length) for (const g of new Set([ground, extensionGround])) C4.withSurfaceMeshes(g, surfaceBoxes, { limit: Infinity });
   // The meshes a computer racer drives on (game/mesh-ground.js): the static models that collide by their triangles.
   // Their boxes are no blocks to steer round; their walls and drops are read from the triangles.
@@ -595,24 +650,37 @@ export function createSession(init) {
     ? createMeshGround(levelBoxes.filter((b) => b.shape && !(b.mass > 0) && !movingBoxes.has(b)), { terrainHeight: (x, z) => ground.height(x, z), wrapDelta, worldFt })
     : null;
   const meshBoxes = new Set(triMeshes?.boxes ?? []);
+  // The ground the autopilot and its course read (game/course-ground.js, OpenMTM2's rule): on a track built of meshes,
+  // the drivable surface at the course's own height, so a road high over the terrain is not read as the terrain
+  // under it; elsewhere the ground the game's autopilot reads.
+  const apGround = (triMeshes && createCourseGround({
+    straightsLists: [init.course, ...(init.routeCourses ?? []), init.race?.laneCourse, ...(init.race?.cpxCourses ?? [])],
+    surfaceBelow: (x, y, z, depth) => triMeshes.surfaceBelow(x, y, z, depth),
+    terrain: (x, z) => ground.height(x, z),
+    wrapDelta,
+  })) || ((x, z) => ground.height(x, z));
   const allRamps = (init.ramps ?? []).map((r) => S.createRamp(r, r.bounds)).filter(Boolean);
   // The course's straights with the arcs built between them, over the ground the probes see
   // (MTM2_PHYSICS.md 12, 14.22).
   // A course the game cannot build (two straights in line give an arc of no finite size, as on F.S.R., a Summit
   // Rumble track) is no course: a mode that drives there without the Summit's rules (Tag) must not aim the autopilot or
   // the helicopter at it, which spreads the arc's NaNs into the truck's controls and wheels.
-  const course = usableCourse(S.buildCourse(init.course ?? [], (x, z) => ground.height(x, z), {
-    sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75,
-  }));
+  // Under the OMTM2 computer drivers, the joins the game's arc rule cannot drive (a loop the wrong way round, an end line
+  // behind where a short straight is entered) are rebuilt (game/course-repair.js, OpenMTM2's rule, MTM2_PHYSICS.md
+  // 14.22a); the other behaviours keep the game's arcs. Stock courses have none and stay as built.
+  const courseOptions = { sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75 };
+  const raceBuilt = (straights) => {
+    const built = S.buildCourse(straights, apGround, courseOptions);
+    return aiBehaviour === "omtm2" ? repairCourse(built, apGround, courseOptions).course : built;
+  };
+  const course = usableCourse(raceBuilt(init.course ?? []));
   // The SIT's other courses (game/course-route.js): a computer racer cut off from its own by an unmovable obstacle
   // takes one that passes within reach, to where it meets the one it races.
-  const routes = (init.routeCourses ?? []).map((c) => usableCourse(S.buildCourse(c, (x, z) => ground.height(x, z), {
-    sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75,
-  }))).filter((c) => c.length);
+  const routes = (init.routeCourses ?? []).map((c) => usableCourse(raceBuilt(c))).filter((c) => c.length);
   // The computer trucks steer by the game's frame time, not the simulation's step (OpenPhotex AUTOPILOT_FRAME_DT, 1/30 s):
   // `opponentFps` (Options, Advanced) is the frame rate they drive as if the game ran at.
   const opponentFps = Number(init.opponentFps);
-  const apCtx = { course, height: (x, z) => ground.height(x, z), dt: STEP, difficulty, sonicTrack, rules };
+  const apCtx = { course, height: apGround, dt: STEP, difficulty, sonicTrack, rules };
   if (opponentFps >= 10 && opponentFps <= 240) apCtx.frameDt = 1 / opponentFps;
   // CP4 runs the autopilot once a tick with the whole tick as its frame time (10.2).
   if (cp4Model) apCtx.frameDt = rules.tickS;
@@ -629,8 +697,9 @@ export function createSession(init) {
   const trucks = specs.map((spec, i) => {
     // The game copies the player's gearbox setting to every truck (MONSTER_EXE_ANALYSIS.md +0xfb0), which the MTM1 and
     // MTM2 computer drivers keep; the OMTM2 and EVO drivers always use the automatic box.
-    const cpuAuto = !!spec.autopilot && (aiBehaviour === "omtm2" || aiBehaviour === "evo");
-    const setup = { difficulty, autoShift: cpuAuto ? true : init.autoShift ?? true, ...spec.setup };
+    // Community Patch 4 2.0.52.4: computer trucks in drags shift for themselves (CP4_ENGINE_UPDATES.md 9.1).
+    const cpuAuto = !!spec.autopilot && (aiBehaviour === "omtm2" || aiBehaviour === "evo" || (cp4Model && init.race?.mode === "drag"));
+    const setup = { difficulty, ...spec.setup, autoShift: cpuAuto ? true : spec.setup?.autoShift ?? init.autoShift ?? true };
     let params, state, cprCar = false;
     if (cprModel && spec.truck.cpr) {
       // A CPR car on its own figures and the player's Garage setup (`setup.cpr`; the stock one for the others).
@@ -661,7 +730,18 @@ export function createSession(init) {
       params = S.createTruckParams(figures, setup);
       // A CPR car rests at its ride height on MTM2's softer springs too: its anchors for MTM2's sag.
       if (spec.truck.restHubs) params = S.createTruckParams({ ...figures, wheelAnchors: cprAnchorsForSag(spec.truck.restHubs, params.sagFt) }, setup);
+      // So does a 4x4 Evolution vehicle, at 4x42.exe's ride height: its anchors are full droop (shared/cpr-anchors.js).
+      else if (spec.truck.evo) {
+        const rest = evoRestHubs(spec.truck.evo, spec.truck.anchors);
+        if (rest) params = S.createTruckParams({ ...figures, wheelAnchors: cprAnchorsForSag(rest, params.sagFt) }, setup);
+      }
       state = S.createTruckState(spec.start.pos, spec.start.heading ?? 0, S.GEAR.FIRST, params);
+    }
+    // A Spline or Full Map track (CP4's 8 ft drive surface): a start found under the ground is lifted to 6 ft above it,
+    // the one thing CP4 2.0.52.4 moves at load (CP4_ENGINE_UPDATES.md 4).
+    if (init.fineFt && cp4Model) {
+      const ground = terrainGround.height(state.pos[0], state.pos[2]);
+      if (state.pos[1] < ground) state.pos[1] = ground + 6;
     }
     if (init.startOnNearestSegment) state.ap.segment = nearestStraight(course, spec.start.pos, spec.start.heading ?? 0);
     // A Rumble needs no course: its computer trucks drive to the zone (rumble-ai.js).
@@ -676,12 +756,14 @@ export function createSession(init) {
       // The OMTM2 drivers' choice; the MTM2 and EVO drivers keep the game's Professional reset, MTM1's always lifts a missed checkpoint.
       proLift: aiBehaviour === "omtm2", missedLift: aiBehaviour === "mtm1",
     };
-    // A foot under the body's origin: a step up to about a wheel's height is climbed, a taller face is not ground.
-    const ownGround = meshGround ? meshGround.below(() => state.pos[1] - 1) : extensionGround;
-    // `online`: CP4's computer-truck grip applies offline only (10.4).
+    // A foot under the body's origin, or the lowest wheel centre when that is higher (game/mesh-ground.js
+    // `meshLimitDropFt`, OpenMTM2's rule): a step up to about a wheel's height is climbed, a taller face is not ground.
+    const ownGround = meshGround ? meshGround.below(() => state.pos[1] - meshLimitDropFt(params.hubs)) : extensionGround;
+    // `online`: CP4's computer-truck grip applies offline only (10.4). `online` and `v6World`: in a drag only CP4's classic
+    // drag AI grips harder, and since beta 0.54 it drives only online and on a version 6 (.SI3) world.
     // `dryOnObjects`: OpenMTM2's own rule, not the game's (docs/MTM2_PHYSICS.md 2.4): a tire held up by a box, ramp, prop or car
     // never stands on the terrain's water under it (OpenPhotex truck/object-support.ts).
-    const ctx = { ground: ownGround, human: i === 0 && !autopilot && !remote, difficulty, sonicTrack, recovery, online: !!init.net, dryOnObjects: true };
+    const ctx = { ground: ownGround, human: i === 0 && !autopilot && !remote, difficulty, sonicTrack, recovery, online: !!init.net, v6World: !!init.v6World, dryOnObjects: true };
     // On meshes the helicopter flies over the mesh (`heliGround`), not the terrain under the city: in the air the
     // ground's height is the drivable surface under the course height it carries the truck to, so a truck set back on a
     // freeway is set down on its deck, not on the street below. Only in the air; the wheels never see it.
@@ -696,7 +778,7 @@ export function createSession(init) {
     if (ctx.human && init.shiftInAuto) state.controls.autoOverride = true;
     const aiSpeed = autopilot && i > 0 && cpuAiSpeed !== null ? cpuAiSpeed : undefined;
     if (aiSpeed !== undefined) ctx.aiSpeed = aiSpeed;
-    return { state, params, autopilot, remote, recovery, ctx, ownGround, heliGround, aiSpeed, evoVehicle: !!spec.truck.evo, cprCar, radius: S.truckRadius(params), nearBoxes: [], dmg: new Map(), snd: { impact: 0, bottoming: 0, collide: 0, crash: 0, hit: null, splash: false, surface: 1 }, safe: copyState(state), sinceSafe: 0 };
+    return { state, params, autopilot, remote, remoteComputer: remote && !!spec.remoteComputer, recovery, ctx, ownGround, heliGround, aiSpeed, evoVehicle: !!spec.truck.evo, cprCar, radius: S.truckRadius(params), nearBoxes: [], dmg: new Map(), snd: { impact: 0, bottoming: 0, collide: 0, crash: 0, hit: null, splash: false, surface: 1 }, safe: copyState(state), sinceSafe: 0 };
   });
   const player = trucks[0];
   // Under CPR physics a CPR car drives by CART.EXE's autopilot on the SIT course (game/cpr-driver.js, CPR_PHYSICS.md
@@ -719,29 +801,129 @@ export function createSession(init) {
   if (trucks.length > 1) apCtx.traffic = trucks.map((t) => ({ s: t.state, p: t.params }));
   // A drag race (game/drag-race.js) is one pass: staging and the tree in place of the countdown, the beams and the
   // times its own (the race's checkpoint test is left with nothing to do); each lane drives its own course.
-  const dragMode = init.race?.mode === "drag" && (init.race.checkpoints?.length ?? 0) >= 4;
-  const drag = dragMode ? createDrag(init.race.checkpoints, [0, 1].map((lane) => specs.some((spec, i) => (spec.lane ?? i) === lane)), rules.id === "mtm1" ? "mtm1" : "cp3") : null;
+  /*
+    Community Patch 4 2.0.52.4's race rules (`.CPX`, game/cpx-rules.js; CP4_ENGINE_UPDATES.md 8): mode 1 a new-style drag
+    (the drag pass with the rules' beams, laps and time-out), mode 2 a Parallel race (two trucks, a lane each, wall
+    touches cost time), mode 3 a race with split checkpoints. Without them every rule below is the old one.
+  */
+  const cpxRules = init.race?.raceRules ?? null;
+  const cpxMode = cpxRules?.mode ?? 0;
+  const dragMode = init.race?.mode === "drag" && (init.race.checkpoints?.length ?? 0) >= (cpxMode === CPX_MODE.DRAG ? 1 : 4);
+  const parallel = cpxMode === CPX_MODE.PARALLEL;
+  const drag = dragMode ? createDrag(init.race.checkpoints, [0, 1].map((lane) => specs.some((spec, i) => (spec.lane ?? i) === lane)), rules.id === "mtm1" ? "mtm1" : "cp3",
+    cpxMode === CPX_MODE.DRAG ? { cpx: cpxRules, laps: init.race.laps ?? 1 } : {}) : null;
+  // A Parallel race or a race with splits: a checkpoint a slot, split slots holding their copies.
+  const raceCps = dragMode ? [] : cpxRules && (parallel || cpxMode === CPX_MODE.RACE)
+    ? S.raceSlotCheckpoints(init.race.checkpoints, cpxRules.boxes) : S.raceCheckpoints(init.race?.checkpoints ?? []);
   const race = init.race
     ? S.createRace(trucks.map((t, i) => ({ s: t.state, p: t.params, player: (i === 0 && !t.autopilot) || t.remote })),
-      S.raceCheckpoints(dragMode ? [] : init.race.checkpoints), dragMode ? [] : course,
-      dragMode ? 1 : init.race.laps ?? 3, difficulty, dragMode ? "circuit" : init.race.mode ?? "circuit")
+      raceCps, dragMode ? [] : course,
+      dragMode ? 1 : init.race.laps ?? 3, difficulty, dragMode ? "circuit" : init.race.mode ?? "circuit",
+      // CP4 2.0.52.4 counts Summit Rumble in physics ticks (CP4_ENGINE_UPDATES.md 9.3), a tick being `substeps` steps.
+      cp4Model ? { tickClock: true, callsPerTick: C4.cp4Substeps(rules, cp4Split).n } : {})
     : null;
+  // Each truck's missed checkpoint as the session holds it (game/miss-hold.js, OpenMTM2's rule, MTM2_PHYSICS.md 14.24a):
+  // acted on only once the truck has left the checkpoint's reach without passing it.
+  const missHolds = [];
+  /** Whether truck `i`'s missed checkpoint stands: the race rules report a miss and the session's hold has let it stand. */
+  function missStands(i) {
+    return !!race && race.trucks[i]?.state === 3 && missReported(missHolds[i] ?? MISS_CLEAR);
+  }
+  /*
+    CP4 2.0.52.4's tide (CP4_ENGINE_UPDATES.md 7.4): the track's water steps once a physics tick from the green flag,
+    remainder carried, frozen in Snow; it restarts with the race and a saved race's load. The other models keep the
+    simulation's water still (the drawn water bobs by itself).
+  */
+  const tide = cp4Model && init.waterLevelFt != null ? S.createTide(Math.round(init.waterLevelFt * 2), rules.tickS, weather === S.WEATHER.SNOW) : null;
+  const tideSubsteps = cp4Model ? C4.cp4Substeps(rules, cp4Split).n : 1;
+  let tideCalls = 0;
+  /*
+    The keyframed shapes' clock (CP4_EXE_ANALYSIS.md 20.3), 16.16 s: 0 at the start and a saved race's load, one tick
+    more before each physics tick while the race runs, so the models stand at frame 0 through the countdown. `kfTickEnd`
+    is the simulated time the last whole tick ended, for the drawn pose (`keyframeClock` in the reply).
+  */
+  let kfClock = 0, kfCalls = 0, kfTickEnd = 0;
+  const poseKeyframed = (clock) => {
+    kfClock = clock;
+    for (const shape of new Set(kfShapes.values())) if (shape) C4.poseKeyframedShape(shape, clock);
+  };
   // 4x4 Evolution 2's physics: a checkpoint counts driven through either way (EVO2_PHYSICS.md 12).
   if (race && rules.twoWayCheckpoints) race.twoWay = true;
+  // A .CPX race's lanes: stored once at the start from the grid (lane 1 the first start slot); online the spawn slot's.
+  // Trucks past the second slot have none.
+  if (race && cpxRules) race.trucks.forEach((rt, i) => { const l = specs[i]?.lane ?? i; rt.lane = l === 0 ? 1 : l === 1 ? 2 : 0; });
+  // A CP4 room (18.1): only a truck's own machine counts its passes, and only it judges its drag lane; the others take
+  // them from its 0x0b and 0x26.
+  if (race && init.net?.policy === "cp4") race.trucks.forEach((rt, i) => { if (trucks[i].remote) rt.passesFromOwner = true; });
+  if (drag && init.net?.policy === "cp4") trucks.forEach((t) => { if (t.remote && drag.lanes[t.lane]) drag.lanes[t.lane].remote = true; });
+  // A Parallel race runs until every truck has finished (each its laps), or the time-out; the walls cost time.
+  if (race && parallel) race.allFinish = true;
+  const cpxWalls = cpxRules?.walls?.length ? wallGrid(wallPieces(cpxRules.walls), { worldFt }) : null;
+  const penalties = parallel ? createPenalties(trucks.length, { penaltyMs: cpxRules.penaltyMs || 5000, rearmMs: cpxRules.rearmMs || 1000 }) : null;
+  const cpxTimeout = parallel ? cpxTimeoutS(cpxRules, init.race.laps ?? 1) : null;
+  let firstFinishAt = null;
+  /** The penalty events of this race, oldest first: a replay's `penalties` block and the network's packet 43. */
+  const penaltyEvents = [];
+  /** Each truck's points the walls are tested with: its hull points and its tyres' hubs (body frame). */
+  const wallPointsOf = (t) => [...(t.params.scrapePoints ?? []), ...(t.params.hubs ?? [])];
+  const worldPoint = (t, q) => {
+    const m = t.state.matrix, p = t.state.pos;
+    return [p[0] + m[0] * q[0] + m[1] * q[1] + m[2] * q[2], p[1] + m[3] * q[0] + m[4] * q[1] + m[5] * q[2], p[2] + m[6] * q[0] + m[7] * q[1] + m[8] * q[2]];
+  };
+  /**
+   * The walls each of this machine's trucks touched this step (a remote truck is judged by its owner; nothing is judged
+   * while the truck is being put back). Drag: the truck is out. Parallel: a penalty for each armed wall.
+   */
+  function cpxWallStep() {
+    if (!cpxWalls || !race || (!S.raceStarted(race) && !drag)) return;
+    trucks.forEach((t, i) => {
+      if (t.remote || t.state.heliTimer > 0) { t.wallSeen = null; return; }
+      const now = wallPointsOf(t).map((q) => worldPoint(t, q));
+      const before = t.wallSeen ?? now;
+      t.wallSeen = now;
+      const touched = new Set();
+      now.forEach((p, k) => pointTouches(cpxWalls, before[k] ?? p, p, touched, wrapDelta));
+      if (drag) { if (touched.size) dragWallTouch(drag, t.lane); return; }
+      if (penalties && !race.trucks[i].finished) {
+        const added = penalties.touch(i, touched, Math.round((race.clock - race.startTime) * 1000));
+        if (added) penaltyEvents.push({ time: race.clock - race.startTime, truck: i, totalMs: penalties.totals[i] });
+      }
+    });
+  }
+  /** A Parallel race's end: every truck finished, or offline the time-out gone by since the first finish. */
+  function parallelStep() {
+    if (!parallel || !race || !S.raceStarted(race)) return;
+    const since = race.clock - race.startTime;
+    if (firstFinishAt === null && race.trucks.some((rt) => rt.finished)) firstFinishAt = since;
+    const timedOut = since >= cpxTimeout || (!init.net && firstFinishAt !== null && since - firstFinishAt >= cpxTimeout);
+    if (timedOut) for (const rt of race.trucks) if (!rt.finished) { rt.finished = true; rt.dq = "timeout"; }
+    if (race.trucks.every((rt) => rt.finished)) race.over = true;
+  }
+  /** A lead-in course (COUR first pass only): driven once to its last segment, then the lane's course for good. */
+  function leadInStep() {
+    for (const t of trucks) {
+      const lead = t.leadIn;
+      if (!lead || t.state.ap.segment < lead.length - 1) continue;
+      t.leadIn = null;
+      t.apCtx = { ...t.apCtx, course: lead.then };
+      t.state.ap.segment = nearestStraight(lead.then, t.state.pos, t.state.euler[2]);
+      t.course = lead.thenIndex;
+    }
+  }
   const raceAp = dragMode ? { ...apCtx, course: [] } : apCtx;
   if (drag) {
     race.startTime = Infinity;
     const beam = init.race.checkpoints[0].gate;
     // Lane 1 drives the SIT's course 2 (the lanes are the courses, 6.4); a strip without one gets lane 0's, mirrored.
     const other = init.race.laneCourse?.length ? init.race.laneCourse : mirrorCourse(init.course ?? [], beam.position, beam.angles[2]);
-    const mirrored = S.buildCourse(other, (x, z) => ground.height(x, z), {
+    const mirrored = S.buildCourse(other, apGround, {
       sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75,
     });
     specs.forEach((spec, i) => {
       const t = trucks[i];
       t.lane = spec.lane ?? i;
       t.apCtx = { ...apCtx, course: t.lane === 1 ? mirrored : course, dragMode: true, traffic: undefined };
-      // The step knows a drag pass too: CP4's computer trucks grip harder there (OpenPhotex `dragCpuGrip`; MTM2 ignores it).
+      // The step knows a drag pass too: CP4's classic drag AI grips harder there (OpenPhotex `dragCpuGrip`; MTM2 ignores it).
       t.ctx.dragMode = true;
       t.recovery.dragRace = true;
       // What breaks the beams: the front tyre's leading point (the bodywork never counts).
@@ -752,6 +934,28 @@ export function createSession(init) {
     specs.forEach((spec, i) => { trucks[i].stageDepth = spec.stageDepth; trucks[i].launch = Number.isFinite(spec.launch) ? spec.launch : null; });
     // Auto Stage (Options, Game, or its key during a pass): the player's truck stages itself.
     player.autoStage = !!init.race.autoStage;
+  }
+  // A .CPX drag or Parallel race's courses (CP4_ENGINE_UPDATES.md 8.3): lane 1 drives course 0, lane 2 course 1, and a
+  // lead-in (COUR first pass only) is driven once before its then-course.
+  if (cpxRules && (drag || parallel)) {
+    const built = (c) => (c?.length ? S.buildCourse(c, apGround, { sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75 }) : null);
+    const all = (init.race.cpxCourses ?? []).map(built);
+    specs.forEach((spec, i) => {
+      const t = trucks[i];
+      if (parallel) {
+        t.lane = spec.lane ?? i;
+        t.apCtx = { ...apCtx, course: t.lane === 1 ? (all[1] ?? course) : (all[0] ?? course), traffic: undefined };
+      }
+      const laneCourse = t.lane === 0 ? 0 : t.lane === 1 ? 1 : -1;
+      const lead = cpxRules.courses.find((c) => c.thenCourse === laneCourse);
+      const leadCourse = lead ? all[lead.course] : null;
+      if (leadCourse && t.apCtx) {
+        t.leadIn = { length: leadCourse.length, then: t.apCtx.course, thenIndex: laneCourse };
+        t.apCtx = { ...t.apCtx, course: leadCourse };
+        t.state.ap.segment = 0;
+        t.course = lead.course;
+      } else t.course = Math.max(0, laneCourse);
+    });
   }
   /**
    * The autopilot context a truck drives by: its lane's in a drag race. A computer truck with an AI Speed gets a view
@@ -984,7 +1188,7 @@ export function createSession(init) {
   // A truck that is not the player's own does not bring in a type 11 box or one with no model (MTM2 and CP4,
   // OpenPhotex `listedByComputerTruck`); the player's truck and the listed objects bring in every box.
   const bringsIn = (box, t, i) => nearListing(t.state.pos[0], t.state.pos[2], t.radius, box)
-    && (i === 0 || !mtm2Listing || S.listedByComputerTruck(box.type, box.hasModel, networkDrivers));
+    && (i === 0 || !mtm2Listing || solidForAll || S.listedByComputerTruck(box.type, box.hasModel, networkDrivers));
 
   /*
     The list without going through it (`chainFast`): which boxes listBoxes would list, asked only of the boxes that
@@ -1202,9 +1406,22 @@ export function createSession(init) {
       for (let j = i + 1; j < trucks.length; j++) {
         const a = trucks[i], b = trucks[j];
         const f = a.state.extForce, f0 = f[0], f1 = f[1], f2 = f[2];
+        // A CP4 room: one of this machine's trucks against a remote copy is a hit to report (0x27, 18.3).
+        const mixed = cp4Net && a.remote !== b.remote;
+        const copy = mixed ? (a.remote ? a : b) : null;
+        const copyBefore = copy ? [...copy.state.extForce, ...copy.state.extMoment] : null;
         // How fast they close on each other, along the line between them, before the pair's response.
         const closing = closingSpeedOf(a.state, b.state);
         const met = S.collideTrucks({ s: a.state, p: a.params }, { s: b.state, p: b.params }, STEP, rules, worldFt);
+        if (copy && Math.hypot(a.state.pos[0] - b.state.pos[0], a.state.pos[1] - b.state.pos[1], a.state.pos[2] - b.state.pos[2]) < S.truckRadius(a.params) + S.truckRadius(b.params)) {
+          const ci = copy === a ? i : j, h = hitNet[ci];
+          h.contactAt = wallNow;
+          if (wallNow - h.sentAt >= SEND_GAP_S) {
+            const cs = copy.state;
+            for (let k = 0; k < 3; k++) { h.lin[k] += (cs.extForce[k] - copyBefore[k]) * STEP; h.ang[k] += (cs.extMoment[k] - copyBefore[3 + k]) * STEP; }
+            h.source = copy === a ? j : i;
+          }
+        }
         // A hull against a hull: the pair's forces changed. Remember the hardest hit and where the trucks met.
         const force = Math.hypot(f[0] - f0, f[1] - f1, f[2] - f2);
         if (force > 0) {
@@ -1355,7 +1572,23 @@ export function createSession(init) {
    * position snapped at most once a second), or "smooth" (the error eased out over REMOTE_BLEND_S, snapped past
    * REMOTE_SNAP_FT, stale updates dropped).
    */
-  const remotePolicy = init.net?.policy === "smooth" ? "smooth" : "legacy";
+  const remotePolicy = init.net?.policy === "smooth" || init.net?.policy === "cp4" ? init.net.policy : "legacy";
+  /*
+    "cp4": a Community Patch 4 room (docs/CP4_EXE_ANALYSIS.md 18): remote trucks played back from a buffer by their
+    senders' ticks and pinned there before every step (net/cp4-sync.js), hits sent and judged as packet 0x27, each
+    truck's progress from its owner (0x26). `wallNow` is the race screen's clock for this frame, seconds.
+  */
+  const cp4Net = remotePolicy === "cp4";
+  const cp4Sync = cp4Net ? createCp4Sync({ worldFt }) : null;
+  let wallNow = 0, wallDt = 0;
+  const toBodyFrame = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
+  const toWorldFrame = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+  const massOf = (t) => S.truckWeight(t.params) * S.INV_G;
+  /** 0x27: per truck, when this machine last met it, the hits summed for it and when one was last sent to it. */
+  const hitNet = cp4Net ? trucks.map(() => ({ contactAt: -Infinity, sentAt: -Infinity, lin: [0, 0, 0], ang: [0, 0, 0], source: null, pending: null, budget: { used: 0, at: null }, history: [] })) : null;
+  /** 0x26: what was last sent for each truck this machine owns. */
+  const sentProgress = trucks.map(() => null);
+  let lastNetTick = null;
   /** Put a truck where it is said to be, at rest in its angles; the picture does not slide there. */
   function placeTruck(t, pos, euler) {
     const s = t.state;
@@ -1388,6 +1621,12 @@ export function createSession(init) {
     if (u.autoShift !== undefined) t.params.autoShift = !!u.autoShift;
     if (u.bvel) s.bvel.set(u.bvel);
     if (race?.summit && Number.isFinite(u.score)) race.summit.trucks[u.truck].score = u.score;
+    if (cp4Net) {
+      // The packet's body velocity until the pin's own takes over; the pose goes to the buffer.
+      if (u.bvel) t.netBvel = [...u.bvel];
+      if (u.pos && u.euler) cp4Sync.receive({ truck: u.truck, sender: u.sender ?? u.truck, tick: u.tick ?? 0, pos: u.pos, euler: u.euler, poses: u.poses ?? [] }, Number.isFinite(u.at) ? u.at / 1000 : wallNow);
+      return true;
+    }
     if (remotePolicy === "legacy") {
       if (u.euler) {
         for (let k = 0; k < 3; k++) s.euler[k] = wrapPi(u.euler[k]);
@@ -1420,6 +1659,156 @@ export function createSession(init) {
     for (let k = 0; k < 3; k++) { s.pos[k] += b.dp[k] * share; s.euler[k] += b.de[k] * share; }
     S.eulerToMatrix(s.euler[0], s.euler[1], s.euler[2], s.matrix);
   }
+  /**
+   * CP4's pin (18.2): before a step, a remote truck is put where its buffer says it is at playback + lead, its world
+   * velocity the buffer's, its body velocity the move over the next tick (or the packet's). A computer truck with no
+   * packet for STALE_S is left where it goes.
+   */
+  function pinRemote(t, i) {
+    if (!cp4Sync.has(i) || (t.remoteComputer && cp4Sync.age(i, wallNow) > STALE_S)) return;
+    const p = cp4Sync.pin(i, wallNow);
+    if (!p) return;
+    const s = t.state;
+    s.pos[0] = p.pos[0]; s.pos[1] = p.pos[1]; s.pos[2] = p.pos[2];
+    s.euler[0] = wrapPi(p.euler[0]); s.euler[1] = wrapPi(p.euler[1]); s.euler[2] = p.euler[2];
+    S.eulerToMatrix(s.euler[0], s.euler[1], s.euler[2], s.matrix);
+    s.prevPos.set(s.pos);
+    const bvel = p.pinVel ? toBodyFrame(s.matrix, p.pinVel) : t.netBvel;
+    if (bvel) s.bvel.set(bvel);
+  }
+  /** The pose a CP4 remote truck is drawn in (the playback time, with its correction), or null. */
+  function drawnRemote(i, snap) {
+    const d = cp4Sync.drawn(i, wallNow);
+    if (!d) return snap;
+    const matrix = S.eulerToMatrix(d.euler[0], d.euler[1], d.euler[2], new Array(9));
+    return { ...snap, pos: d.pos, euler: d.euler, matrix };
+  }
+  /** Each frame before the steps: the hits received (0x27) fed into their trucks over APPLY_S. */
+  function feedHits() {
+    hitNet.forEach((h, i) => {
+      if (!h.pending) return;
+      const { dv, w, done } = feedHit(h.pending, wallDt);
+      const s = trucks[i].state;
+      for (let k = 0; k < 3; k++) s.bvel[k] += dv[k];
+      // Body rates: x is q, y is r, z is p.
+      s.rates[1] += w[0]; s.rates[2] += w[1]; s.rates[0] += w[2];
+      if (done) h.pending = null;
+    });
+  }
+  /** After the steps: the hits this machine's trucks dealt the remote copies, one packet a victim (0x27). */
+  function flushHits() {
+    const out = [];
+    hitNet.forEach((h, i) => {
+      if (h.source === null) return;
+      const lin = h.lin, ang = h.ang, source = h.source;
+      h.lin = [0, 0, 0]; h.ang = [0, 0, 0]; h.source = null;
+      if (Math.hypot(lin[0], lin[1], lin[2]) / massOf(trucks[i]) < SEND_MIN_DV) return;
+      h.sentAt = wallNow;
+      out.push({ target: i, source, linear: lin, angular: ang });
+    });
+    return out;
+  }
+  /** The end-of-frame poses of this machine's trucks, the victim's side of the hit check (16 kept). */
+  function keepHitHistory() {
+    trucks.forEach((t, i) => {
+      if (t.remote) return;
+      const h = hitNet[i].history;
+      h.push({ at: wallNow, pos: Array.from(t.state.pos), vel: toWorldFrame(t.state.matrix, t.state.bvel) });
+      if (h.length > 16) h.shift();
+    });
+  }
+  /** A received hit (0x27) on one of this machine's trucks: the mirror rule, the hit check and the budget. */
+  function takeHit({ target, source, linear, angular, rtt = 0 }) {
+    const t = trucks[target], from = trucks[source];
+    if (!cp4Net || !t || t.remote || !from?.remote) return false;
+    const h = hitNet[target];
+    if (wallNow - hitNet[source].contactAt < MIRROR_S) return false;
+    const drawnTime = cp4Sync.playback(source, wallNow), lead = cp4Sync.lead(source);
+    const history = hitHistory({
+      ours: h.history, attacker: (time) => cp4Sync.at(source, time), span: cp4Sync.span(source), now: wallNow,
+      drawnTime, pinTime: drawnTime + lead, delay: cp4Sync.appliedDelay(source, wallNow), lead, rtt: rtt > 0 && rtt < 1 ? rtt : 0,
+      radii: [S.truckRadius(t.params), S.truckRadius(from.params)], worldFt,
+    });
+    const hit = judgeHit({ linear, angular, mass: massOf(t), inertia: t.params.inertia, history, check: true, budget: h.budget, now: wallNow });
+    if (!hit) return false;
+    const p = h.pending ?? (h.pending = { dv: [0, 0, 0], w: [0, 0, 0] });
+    for (let k = 0; k < 3; k++) { p.dv[k] += hit.dv[k]; p.w[k] += hit.w[k]; }
+    return true;
+  }
+  /**
+   * 0x26 out (18.1): for each truck this machine owns, what CP4 sends, when it changes. A race: at each pass, the
+   * passes (to 90) and the total of the laps closed before it, and on a pass that closes a lap a second 0x26 right after
+   * with that lap in the total (CP4 24f00f80, reply_to_kmaster_online_rooms_5.md Q2). A drag lane: 1 prestaged, 2 staged
+   * (through the 0.5 s tree), 3 its lane has gone green, 4 and on the beams after the start, the disqualification's
+   * code (95, the re-run, only for a truck this machine owns: Q4), and at the finish the elapsed time. Never in a Summit
+   * Rumble.
+   */
+  function progressOut() {
+    if (!race || race.summit || !S.raceStarted(race) && !drag) return null;
+    const out = [];
+    trucks.forEach((t, i) => {
+      if (t.remote) return;
+      const rt = race.trucks[i];
+      let now = null;
+      if (drag) {
+        const l = drag.lanes[t.lane];
+        if (!l || l.empty) return;
+        const code = l.dq ? DQ_CODE[l.dq] ?? OUT.LANE : l.rerun ? OUT.RERUN : null;
+        // Code 3 once the lane has gone green (the tree's 0.5 s run out; no lane offset online), not while it runs.
+        const segments = code ?? (l.state >= STAGED.LAUNCHED ? 4 + l.next + (l.et !== null ? 1 : 0)
+          : l.state >= STAGED.STAGED && drag.phase === "go" ? 3 : l.state);
+        now = { segments, total: l.et ?? 0 };
+      } else {
+        const last = sentProgress[i];
+        if (last && last.passCount === rt.passCount) return;
+        if (!last && !rt.passCount) { sentProgress[i] = { passCount: 0, laps: 0 }; return; }
+        // The total before this pass's lap closed: the lap the pass closed is left out, as CP4 sends it.
+        const closed = rt.laps > (last?.laps ?? 0);
+        now = { segments: Math.min(90, rt.passCount), total: closed ? rt.raceTime - (rt.lapTimes[rt.lapTimes.length - 1] ?? 0) : rt.raceTime, passCount: rt.passCount, laps: rt.laps };
+        sentProgress[i] = now;
+        out.push({ truck: i, segments: now.segments, total: now.total });
+        // Then the lap closes, and the total with it goes out at once (the receiver sets it, so it corrects the first).
+        if (closed) out.push({ truck: i, segments: now.segments, total: rt.raceTime });
+        return;
+      }
+      const last = sentProgress[i];
+      if (last && last.segments === now.segments && last.total === now.total) return;
+      if (!last && !now.segments && !now.total) { sentProgress[i] = now; return; }
+      sentProgress[i] = now;
+      out.push({ truck: i, ...now });
+    });
+    return out.length ? out : null;
+  }
+  /**
+   * 0x26 in (18.1): a remote truck's passes and total from its owner, set (not added). On a drag strip its lane's
+   * staging, launch, finish time or disqualification.
+   */
+  function takeProgress({ truck, segments, total }) {
+    const t = trucks[truck], rt = race?.trucks[truck];
+    if (!t?.remote || !rt || race.summit) return false;
+    const seg = Math.max(0, Math.trunc(Number(segments) || 0)), time = Number(total) || 0;
+    if (drag) {
+      const l = drag.lanes[t.lane];
+      if (!l) return false;
+      if (seg >= 91) {
+        l.dq = Object.keys(DQ_CODE).find((k) => DQ_CODE[k] === seg) ?? (seg === OUT.RERUN ? null : "out of lane");
+        if (seg === OUT.RERUN) l.rerun = true;
+      } else {
+        const state = seg >= 4 ? STAGED.LAUNCHED : seg >= 2 ? STAGED.STAGED : seg >= 1 ? STAGED.PRESTAGED : STAGED.NONE;
+        if (state >= STAGED.STAGED && l.stagedAt === null) l.stagedAt = drag.clock;
+        l.state = state;
+        if (seg >= 4) l.next = Math.max(0, Math.min(l.beams.gates.length, seg - 4));
+      }
+      if (time > 0) {
+        l.et = time;
+        if (!l.lapTimes.length) { l.lapTimes = [time]; l.best = time; }
+      }
+      return true;
+    }
+    rt.passCount = Math.min(90, seg);
+    if (time > 0) rt.raceTime = time;
+    return true;
+  }
   /** What a truck this machine owns sends (the 0x02 fields, game units). */
   function netState(i) {
     const t = trucks[i], s = t.state, c = s.controls;
@@ -1427,17 +1816,25 @@ export function createSession(init) {
       truck: i, pos: Array.from(s.pos), bvel: Array.from(s.bvel), euler: Array.from(s.euler), steer: c.steer, throttle: c.throttle,
       brakeRear: c.brakeRear, brakeFront: c.brakeFront, gear: c.gear, autoShift: !!t.params.autoShift,
       score: race?.summit ? race.summit.trucks[i].score : 0,
+      // CP3's and CP4's sender tick, 25 a second from the start of the session (never 0).
+      tick: Math.floor(time / CP4_TICK_S) + 1,
     };
   }
   /**
    * A remote truck's checkpoint report (packet 0x0b): `next`, its next checkpoint after the pass, and the split. A pass
    * this machine saw already is left alone; one it missed (the truck was snapped past the gate) is counted now.
    */
-  function remoteSplit({ truck, next, split }) {
+  function remoteSplit({ truck, next, crossed, split }) {
     const rt = race?.trucks[truck];
     if (!rt || rt.finished || rt.outOfRace || !trucks[truck]?.remote || race.summit) return false;
     const n = race.checkpoints.length;
-    if (!n || ((rt.checkpoint + 1) % n) !== ((next % n) + n) % n) return false;
+    // The classic 0x0b names the checkpoint just crossed (MONSTER.EXE and CP4, reply_to_kmaster_online_rooms_7.md 1a),
+    // the room protocol the one the truck heads for now; either way it must be this truck's next pass.
+    const classic = Number.isInteger(crossed);
+    const number = classic ? crossed : next;
+    // CP4's bounds (1e7a2579, reply_to_kmaster_online_rooms_5.md): a checkpoint below 100 and the truck's lap below 20.
+    if (!(number >= 0 && number < 100) || rt.laps >= 20) return false;
+    if (!n || (classic ? rt.checkpoint !== number : ((rt.checkpoint + 1) % n) !== ((number % n) + n) % n)) return false;
     rt.splits.push(Number.isFinite(split) ? split : 0);
     rt.checkpoint++;
     rt.passed = rt.laps * n + rt.checkpoint;
@@ -1457,6 +1854,8 @@ export function createSession(init) {
   function netCommand(name, value) {
     if (name === "remote") return (value ?? []).map(applyRemote);
     if (name === "split") return remoteSplit(value);
+    if (name === "collision") return takeHit(value);
+    if (name === "progress") return takeProgress(value);
     if (name === "startPositions") {
       // 0x17: every truck's start position from the host, headings kept.
       (value ?? []).forEach((pos, i) => { if (pos && trucks[i]) placeTruck(trucks[i], pos, null); });
@@ -1508,10 +1907,26 @@ export function createSession(init) {
           lapTimes: race.summit ? [race.summit.trucks[i].score] : [...rt.lapTimes],
         };
       }),
+      // A .CPX race's state (CP4 2.0.52.4's saved-game block): each truck's penalties and the course it follows.
+      ...(cpxRules ? { cpx: trucks.map((t, i) => ({ penaltyMs: penalties?.totals[i] ?? 0, course: t.course ?? 0 })) } : {}),
     };
   }
   /** Put a saved race (`savedRace`'s shape) back: each truck where it was, as fast, with its laps and times. */
   function restoreRace(saved) {
+    // A .CPX race's penalties and courses, as the saved game's block keeps them: a truck past its lead-in follows its lane.
+    for (const [i, c] of (saved?.cpx ?? []).entries()) {
+      penalties?.set(i, c.penaltyMs);
+      const t = trucks[i];
+      if (t?.leadIn && c.course === t.leadIn.thenIndex) {
+        t.apCtx = { ...t.apCtx, course: t.leadIn.then };
+        t.leadIn = null;
+        t.course = c.course;
+      }
+    }
+    // A saved race's load restarts the tide (CP4_ENGINE_UPDATES.md 7.4).
+    if (tide) { S.resetTide(tide); tideCalls = 0; terrainGround.waterLevelFt = S.tideLevelFt(tide); }
+    // And CP4's keyframed models' clock (20.3).
+    if (kfShapes.size) { kfCalls = 0; poseKeyframed(0); }
     if (!race || drag || !Array.isArray(saved?.trucks)) return false;
     const n = race.checkpoints.length;
     if (Number.isFinite(saved.clock)) race.clock = saved.clock;
@@ -1553,6 +1968,13 @@ export function createSession(init) {
   /** A debug command from the page; returns the new state of what it changed. */
   function command(name, value) {
     if (name === "savedRace") return savedRace();
+    // A Parallel race's penalty total for a truck another machine owns (packet 0x2b): set, never added.
+    // One naming a truck this machine owns is ignored (reply_to_kmaster_online_rooms_5.md Q8).
+    if (name === "penalty") {
+      if (!penalties || !trucks[value.truck]?.remote) return null;
+      penalties.set(value.truck, value.totalMs);
+      return penalties.totals[value.truck];
+    }
     if (name === "restoreRace") return restoreRace(value);
     const net = netCommand(name, value);
     if (net !== undefined) return net;
@@ -1580,6 +2002,20 @@ export function createSession(init) {
     throw new Error(`Unknown command "${name}"`);
   }
 
+  /** Whether a computer truck's drag is done: its finish, or (disqualified) its would-be finish; the time is kept. */
+  function cpuDragDone(t, i) {
+    if (t.dragDoneAt !== undefined) return true;
+    const lane = drag.lanes[t.lane];
+    const done = lane && (lane.et !== null || (lane.dq && pastFinish(drag, t.lane, frontOf(t))) || (race.trucks[i].finished && !lane.dq));
+    if (done) t.dragDoneAt = time;
+    return !!done;
+  }
+  /** A truck's front hub, in the world (the hub furthest forward). */
+  const hubOf = (t) => {
+    const hubs = t.params.hubs ?? [[0, 0, t.frontZ ?? 0]];
+    const front = hubs.reduce((a, b) => (b[2] > a[2] ? b : a), hubs[0]);
+    return worldPoint(t, front);
+  };
   /** A truck's front tyre, its leading point, in the world. */
   const frontOf = (t) => {
     const m = t.state.matrix, z = t.frontZ ?? 0;
@@ -1613,6 +2049,8 @@ export function createSession(init) {
     const lanes = drag.lanes.map((_, lane) => trucks.find((t) => t.lane === lane) ?? null);
     const event = dragTick(drag, lanes.map((t) => t && {
       front: frontOf(t), centre: t.state.pos, reversing: t.state.bvel[2] < -REVERSE_SPEED && (t.state.contactCount ?? 0) > 0,
+      // The front wheel's hub height, for a new-style drag's height band.
+      hubY: hubOf(t)[1],
     }), STEP);
     if (event === "go") {
       race.startTime = race.clock;
@@ -1625,7 +2063,9 @@ export function createSession(init) {
       const rt = t ? race.trucks[trucks.indexOf(t)] : null, l = drag.lanes[lane];
       if (!rt || rt.finished) return;
       if (l.et !== null) {
-        Object.assign(rt, { raceTime: l.et, lapTimes: [l.et], fastestLap: l.et, laps: 1, finished: true });
+        // A looped drag: its best lap is the fast lap and the total its run time.
+        const laps = l.lapTimes?.length ? l.lapTimes : [l.et];
+        Object.assign(rt, { raceTime: l.et, lapTimes: laps, fastestLap: l.best ?? l.et, laps: laps.length, finished: true });
       } else if (l.dq || l.rerun) {
         rt.finished = true;
         rt.dq = l.dq;
@@ -1776,7 +2216,7 @@ export function createSession(init) {
     const r = t.racerRecovery, s = t.state, rt = race.trucks[i];
     if (s.heliTimer > 0) return;
     if (fellOffCourse(t)) return;
-    const cp = rt.state === 3 && !rt.finished ? race.checkpoints[rt.checkpoint] : null;
+    const cp = missStands(i) && !rt.finished ? race.checkpoints[rt.checkpoint] : null;
     if (!cp) routeStep(t);
     if (s.heliTimer > 0) return;
     const verdict = racerRecoveryStep(r, {
@@ -1798,7 +2238,7 @@ export function createSession(init) {
 
   /**
    * A computer racer that has dropped off the meshes it races on (a deck's edge, a bridge into the river): more than
-   * FALL_FT under the course line beside it for FALL_S, it is lifted back to its segment, as there is seldom a way
+   * FALL_FT under the drivable surface at the course line beside it for FALL_S, it is lifted back to its segment, as there is seldom a way
    * back up from a river bed or the street under a freeway. The fall teaches the segment's pace as a spin does
    * (game/cpu-pace.js). Meshes only; not the game's. Returns whether the helicopter took it.
    */
@@ -1815,9 +2255,12 @@ export function createSession(init) {
       if (!(l2 > 1e-9)) continue;
       const u = Math.min(1, Math.max(0, ((s.pos[0] - seg.start[0]) * dx + (s.pos[2] - seg.start[2]) * dz) / l2));
       const d = Math.hypot(seg.start[0] + dx * u - s.pos[0], seg.start[2] + dz * u - s.pos[2]);
-      if (!best || d < best.d) best = { d, y: seg.start[1] + (seg.end[1] - seg.start[1]) * u };
+      if (!best || d < best.d) best = { d, x: seg.start[0] + dx * u, z: seg.start[2] + dz * u };
     }
-    if (!best || !(s.pos[1] < best.y - FALL_FT)) { t.fallenFor = 0; return false; }
+    // The drivable surface under the course line there (game/course-ground.js), not the straight's own height: a
+    // converted course's straight is a chord over the ground it crosses (over a hill it runs tens of feet above the
+    // road), so measured against it every truck on the road would have fallen.
+    if (!best || !(s.pos[1] < apGround(best.x, best.z) - FALL_FT)) { t.fallenFor = 0; return false; }
     if (!t.fallenFor && t.cpuPace) cpuPaceObserve(t.cpuPace, { segment: s.ap.segment, spin: true });
     t.fallenFor = (t.fallenFor ?? 0) + STEP;
     if (t.fallenFor < FALL_S) return false;
@@ -1896,7 +2339,7 @@ export function createSession(init) {
     if (driving) {
       cpuPaceObserve(m, {
         segment, slide: sliding && !t.wasSliding, spin: spun && !t.wasSpun,
-        missed: !!race && race.trucks[i].state === 3 && !race.trucks[i].finished,
+        missed: missStands(i) && !race.trucks[i].finished,
       });
     }
     t.wasSliding = sliding;
@@ -1958,7 +2401,7 @@ export function createSession(init) {
     const walls = [];
     wallsAround(s.pos[0], s.pos[2], reach, walls);
     for (const w of walls) {
-      if (w.tree) continue;
+      if (w.tree || (cp4Model && w.cp4Tree)) continue;
       boxObstacles(w, out, [s.pos[0] + wrapDelta(w.pos[0] - s.pos[0]) - w.pos[0], s.pos[2] + wrapDelta(w.pos[2] - s.pos[2]) - w.pos[2]]);
     }
     if (ra0 && ra1 && course.length) {
@@ -2039,29 +2482,43 @@ export function createSession(init) {
       const lapsBefore = race.trucks.map((rt) => rt.laps);
       // The missed-checkpoint helicopter is decided here (`missedCheckpoint`), not in the race rules, so a racer can
       // drive back through the gate; the segment each truck was on is the one the rules would lift it toward.
-      const missedBefore = race.trucks.map((rt) => rt.state === 3);
       const segmentBefore = trucks.map((t) => t.state.ap.segment);
       // Each truck's recovery context follows its segment, as the rules' own call kept it.
       if (S.raceStarted(race) && !race.summit) for (const t of trucks) recoveryOf(t);
       S.raceTick(race, STEP, raceAp);
       race.trucks.forEach((rt, i) => {
-        if (!rt.player && !missedBefore[i] && rt.state === 3) missedCheckpoint(trucks[i], segmentBefore[i]);
+        // A miss stands only once the truck has left the checkpoint's reach without passing it (game/miss-hold.js):
+        // then a computer truck is lifted or drives back, and the player is warned.
+        const near = rt.state === 3 && nearNextCheckpoint(race, rt, trucks[i].radius);
+        const { hold, report } = updateMissHold(missHolds[i] ?? MISS_CLEAR, rt.state === 3, rt.checkpoint, near, segmentBefore[i]);
+        missHolds[i] = hold;
+        if (report !== null && !rt.player) missedCheckpoint(trucks[i], report);
       });
       // The game's `bonusLaps` (0x485afc): a lap closed in first place is a lap led, for the points.
       race.trucks.forEach((rt, i) => { if (rt.laps > lapsBefore[i] && rt.place === 1) lapsLed[i]++; });
       if (drag) dragStep();
+      if (cpxRules) { cpxWallStep(); parallelStep(); leadInStep(); }
       if (extensionSession && S.raceStarted(race)) extensionSession.tick();
       recordCrossings(crossings, race.trucks);
     }
     const go = !race || S.raceStarted(race);
+    // CP4's keyframed models move one tick on before the tick's physics, while the race runs (20.3).
+    if (kfShapes.size && kfCalls === 0 && go) poseKeyframed(kfClock + C4.KF_TICK);
+    if (tide && go && ++tideCalls >= tideSubsteps) {
+      tideCalls = 0;
+      S.tideTick(tide);
+      terrainGround.waterLevelFt = S.tideLevelFt(tide);
+    }
     if (mutator && go) mutator.tick();
     // The at-rest reset and lift-off run only in the race state, not through the countdown (10.3).
     // A remote truck's resets and helicopter are its owner's; they arrive as position snaps.
     for (const t of trucks) t.recovery.racing = go && !t.remote;
     for (const [i, t] of trucks.entries()) {
       if (t.remote) {
-        // Its controls are the last ones it sent (applyRemote); a smoothed truck eases out its error.
-        easeRemote(t);
+        // Its controls are the last ones it sent (applyRemote); a smoothed truck eases out its error; a CP4 room's is
+        // pinned to its buffer.
+        if (cp4Net) pinRemote(t, i);
+        else easeRemote(t);
         continue;
       }
       if (t.autopilot && gold.cpuStopped && i > 0) {
@@ -2076,8 +2533,13 @@ export function createSession(init) {
         else if (go && t.rumble) {
           const rivals = trucks.filter((o) => o !== t && o.state.heliTimer <= 0).map((o) => o.state.pos);
           rumbleControls(t.state, t.rumble, race.summit.zone, rivals, S.GEAR, STEP, rumbleField);
-        } else if (go && drag && (drag.lanes[t.lane].dq || race.clock - race.startTime < (t.reaction ?? 0))) {
-          // A computer driver's reaction to the green; a disqualified truck stays where it is.
+        } else if (go && drag && cp4Model && t !== player && cpuDragDone(t, i)) {
+          // CP4 2.0.52.4: after its finish (a disqualified truck's would-be finish) it coasts 1.5 s, then brakes and holds.
+          const c = t.state.controls;
+          c.throttle = 0;
+          c.brakeFront = c.brakeRear = time - t.dragDoneAt >= CPU_FINISH_COAST_S ? 1 : 0;
+        } else if (go && drag && ((drag.lanes[t.lane].dq && !cp4Model) || race.clock - race.startTime < (t.reaction ?? 0))) {
+          // A computer driver's reaction to the green; a disqualified truck stays where it is (under CP4 it runs on).
           t.state.controls.throttle = 0;
           t.state.controls.brakeFront = t.state.controls.brakeRear = 1;
         } else if (go && t.cprDriver) {
@@ -2097,7 +2559,7 @@ export function createSession(init) {
           S.applyAutopilot(t.state, t.params, apOf(t));
           keepControl(t);
           // A drag pass: flat out to the finish beam (game/drag-race.js `dragPedals`); the autopilot steers and stops it after.
-          if (drag && !race.trucks[i].finished && t.state.bvel[2] > 1) dragPedals(t.state.controls, -t.state.euler[0], Math.atan2(t.state.bvel[0], t.state.bvel[2]));
+          if (drag && (!race.trucks[i].finished || (cp4Model && drag.lanes[t.lane].dq)) && t.state.bvel[2] > 1) dragPedals(t.state.controls, -t.state.euler[0], Math.atan2(t.state.bvel[0], t.state.bvel[2]));
           // The no-headway helicopter is the OMTM2 drivers' (the games' own check is the speed, in the recovery step).
           if (aiBehaviour === "omtm2" || drag) watchHeadway(t);
         } else t.state.controls.throttle = 0;
@@ -2247,6 +2709,7 @@ export function createSession(init) {
     });
     updateHeliVisuals();
     time += STEP;
+    if (kfShapes.size && ++kfCalls >= tideSubsteps) { kfCalls = 0; kfTickEnd = time; }
     if (race) handOverFinished();
   }
 
@@ -2363,7 +2826,10 @@ export function createSession(init) {
     if (!race) return null;
     const since = drag && drag.phase !== "go" ? -1 : race.clock - race.startTime;
     const laneOf = (i) => (drag ? drag.lanes[trucks[i].lane] : null);
-    const places = drag ? dragPlaces(race.trucks.map((rt, i) => ({ ...rt, dq: laneOf(i)?.dq || laneOf(i)?.rerun }))) : null;
+    // A Parallel race's order: finish time plus penalties (game/cpx-walls.js `parallelOrder`).
+    const parallelRows = penalties ? race.trucks.map((rt, i) => ({ i, finished: rt.finished && !rt.dq, time: rt.raceTime, penaltyMs: penalties.totals[i], progress: rt.passed + rt.progress })) : null;
+    const places = drag ? dragPlaces(race.trucks.map((rt, i) => ({ ...rt, dq: laneOf(i)?.dq || laneOf(i)?.rerun })))
+      : parallelRows ? (() => { const out = []; parallelOrder(parallelRows).forEach((r, k) => { out[r.i] = k + 1; }); return out; })() : null;
     return {
       started: since >= 0,
       countdown: drag && drag.phase !== "go" ? (drag.phase === "tree" ? TREE_S - drag.tree : 3) : Math.max(0, -since),
@@ -2376,6 +2842,12 @@ export function createSession(init) {
         lane: trucks.map((t) => t.lane),
       } : null,
       clock: Math.max(0, since),
+      /** A Parallel race: each truck's wall penalty total, ms, and the events so far; else null. */
+      penalties: penalties ? { totals: [...penalties.totals], events: penaltyEvents.length } : null,
+      /** A .CPX race's mode (1 drag, 2 Parallel, 3 splits), or 0. */
+      cpxMode,
+      /** CP4's tide: the track's water level this tick, feet (the drawn water follows it), or undefined. */
+      tideFt: tide ? terrainGround.waterLevelFt : undefined,
       laps: race.laps,
       over: race.over,
       /** The HUD's Lead or Back gap for the player's truck (game/timing.js). */
@@ -2387,6 +2859,9 @@ export function createSession(init) {
       summit: race.summit ? { left: Math.max(0, race.roundSeconds - since), states: race.summit.trucks.map((t) => t.state) } : null,
       trucks: race.trucks.map((rt, i) => ({
         place: places ? places[i] : rt.place,
+        /** A Parallel race: the truck's wall penalties, ms, and whether they cost it a place it crossed the line in. */
+        penaltyMs: penalties ? penalties.totals[i] : 0,
+        lostOnPenalties: parallelRows ? lostOnPenalties(parallelRows, parallelRows[i]) : false,
         /** A drag pass: why the truck is out (a name of game/drag-race.js `DQ_CODE`), whether its pass is to be run again, its reaction time. */
         dq: laneOf(i)?.dq ?? null,
         /** Out of lane: over the "centre" line or the outside "edge". */
@@ -2398,10 +2873,12 @@ export function createSession(init) {
         lap: Math.min(rt.laps + 1, race.laps),
         lapTime: rt.finished ? (rt.lapTimes[rt.lapTimes.length - 1] ?? 0) : Math.max(0, since - rt.raceTime),
         best: rt.fastestLap,
+        /** The last lap closed, seconds (0 before the first): Time Attack's (game/extensions/time-attack.js). */
+        lastLap: rt.lapTimes[rt.lapTimes.length - 1] ?? 0,
         led: lapsLed[i],
         raceTime: rt.raceTime,
         finished: rt.finished,
-        missed: rt.state === 3 && !rt.outOfRace,
+        missed: missStands(i) && !rt.outOfRace,
         checkpoint: rt.outOfRace ? 0 : rt.checkpoint,
         /** Out of the race (a Race & Rumble blocker): no checkpoints, no place while it runs. */
         outOfRace: !!rt.outOfRace,
@@ -2437,7 +2914,9 @@ export function createSession(init) {
   }
 
   /** Catch up with `seconds` of wall time; returns the states to interpolate between. */
-  function advance(seconds, input) {
+  function advance(seconds, input, wallS = null) {
+    if (Number.isFinite(wallS)) { wallDt = wallNow ? Math.max(0, wallS - wallNow) : 0; wallNow = wallS; }
+    if (cp4Net) { cp4Sync.frame(wallNow, wallDt); feedHits(); }
     if (input?.modeAction) { pendingAction = input.modeAction; input.modeAction = null; }
     // One-shot presses a tick with no step kept (a frame under 1/60 s, as on a 120 Hz screen): this tick's step takes them.
     if (input) for (const k of ONE_SHOT_INPUTS) if (carriedPresses[k]) input[k] = true;
@@ -2455,14 +2934,30 @@ export function createSession(init) {
       keepPrevious = true;
     }
     if (input) for (const k of ONE_SHOT_INPUTS) if (input[k]) carriedPresses[k] = true;
+    const hits = cp4Net ? flushHits() : null;
+    if (cp4Net) keepHitHistory();
+    // CP4 sends one truck state a tick (18.2): only when this frame's steps reached a new tick.
+    const netTick = Math.floor(time / CP4_TICK_S) + 1;
+    const sendStates = !cp4Net || netTick !== lastNetTick;
+    lastNetTick = netTick;
     // An extension's own objects are drawn by the extension (they are in its view), not as the level's.
     const boxes = [...dirty].filter((box) => !box.extensionOwned).map(boxPose);
     dirty.clear();
     const messages = scriptMessages.splice(0);
-    const poses = trucks.map((t) => ({ previous: t.previous, current: snapshot(t.state), sound: soundOf(t, ground), damage: damageOf(t), touch: takeTouch(t) }));
+    const poses = trucks.map((t, i) => {
+      if (cp4Net && t.remote) {
+        // Drawn at the playback time, not where the pin and the lead put the physics.
+        const current = drawnRemote(i, snapshot(t.state));
+        return { previous: current, current, sound: soundOf(t, ground), damage: damageOf(t), touch: takeTouch(t) };
+      }
+      return { previous: t.previous, current: snapshot(t.state), sound: soundOf(t, ground), damage: damageOf(t), touch: takeTouch(t) };
+    });
     return {
-      previous: poses[0].previous, current: poses[0].current, alpha: (target - time) / STEP, time, steps, boxes,
+      previous: poses[0].previous, current: poses[0].current, alpha: (target - time) / STEP, step: STEP, time, steps, boxes,
       poses, race: raceView(),
+      // CP4's keyframed models are drawn on the clock they collide on, between its last two ticks as the trucks are
+      // (CP4_EXE_ANALYSIS.md 20.3): seconds; null without any.
+      keyframeClock: kfShapes.size ? Math.max(0, (kfClock - C4.KF_TICK) / 65536 + (target - kfTickEnd)) : null,
       // Loose Wheels: each truck's wheels, the loose ones, the stubs and what came off (free roam too).
       wheels: mutator?.view() ?? null,
       // How far each top-crush car's cab is flattened: 0 intact, 1 as flat as it goes (its roof 0.25 ft over the body).
@@ -2473,7 +2968,10 @@ export function createSession(init) {
       // The track script's Message() lines since the last reply (4x4 Evolution 2).
       messages: messages.length ? messages : null,
       // Multiplayer: the state of each truck this machine owns (the player's, and the computer trucks' on the host).
-      net: init.net ? trucks.flatMap((t, i) => (t.remote ? [] : [netState(i)])) : null,
+      net: init.net ? (sendStates ? trucks.flatMap((t, i) => (t.remote ? [] : [netState(i)])) : []) : null,
+      // A CP4 room: the hits this machine's trucks dealt (0x27) and each owned truck's progress (0x26), by local index.
+      netHits: hits?.length ? hits : null,
+      netProgress: cp4Net ? progressOut() : null,
       modeNet: netRole.authority === "owner" ? extensionSession?.netState?.() ?? null : null,
       // A mode that judges each truck where it is driven (Combat): this machine's trucks' state, from every machine.
       modeOwn: init.net && extensionSession?.netOwn ? extensionSession.netOwn() : null,
@@ -2486,6 +2984,8 @@ export function createSession(init) {
     state: player.state, params: player.params, trucks, race, ground, levelBoxes, course, rumbleField, crushCars,
     extension: extensionSession?.debug ?? null,
     step, advance, raceView, finishRace, command, gold, now: () => time, snapshot: () => snapshot(player.state), netState,
+    /** The indices in `init.boxes` of the boxes registered as CP4 surface boxes (.SRF models), in their order. */
+    surfaceBoxSources: () => surfaceBoxSources.filter((_, i) => surfaceBoxes[i].surfaceBox),
   };
 }
 
@@ -2505,7 +3005,12 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
       // The simulated time carries on from where it stopped (a new session, or after a pause).
       if (origin === null) origin = tMs - session.now() * 1000;
       origin = catchUpOrigin(origin, tMs, session.now());
-      return session.advance((tMs - origin) / 1000, input);
+      return session.advance((tMs - origin) / 1000, input, tMs / 1000);
+    },
+    /** The boxes the session registered as CP4 surface boxes, as indices in the init's `boxes` (game/surface-models.js). */
+    surfaceBoxes() {
+      if (!session) throw new Error("No session.");
+      return session.surfaceBoxSources();
     },
     /** Pause: the wall clock keeps running, so restart the catch-up from the next tick. */
     resume() {

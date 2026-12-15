@@ -14,10 +14,15 @@ export const FPS_OKAY_MS = 1000 / 30;
 /** The graph clips frame times above this, milliseconds. */
 export const FPS_GRAPH_MAX_MS = 50;
 const GRAPH_WIDTH = 200, GRAPH_HEIGHT = 48, TEXT_MS = 250;
+/**
+ * A frame within this of a threshold reads as under it (ms): a 60 Hz display's frames come 16.67 ms apart give or take
+ * a fraction, and were half of them yellow.
+ */
+export const FPS_BAR_SLACK_MS = 1;
 
-function barColor(ms) {
-  if (ms <= FPS_GOOD_MS) return "#7fd67f";
-  if (ms <= FPS_OKAY_MS) return "#f2c14e";
+export function barColor(ms) {
+  if (ms <= FPS_GOOD_MS + FPS_BAR_SLACK_MS) return "#7fd67f";
+  if (ms <= FPS_OKAY_MS + FPS_BAR_SLACK_MS) return "#f2c14e";
   return "#e05555";
 }
 

@@ -8,7 +8,8 @@ import { CPU_NAME_MAX, START_PLACES, cpuNames, ordinal } from "../../game/race-s
 import { MAX_FIELD, MIN_FIELD } from "../../game/events/drag-event.js";
 import { el } from "../dom.js";
 import { currentDriver, getProfiles } from "../../app/profile-store.js";
-import { saveSettings } from "../../app/settings.js";
+import { driverTruck } from "../../game/profile.js";
+import { raceLength, saveSettings } from "../../app/settings.js";
 import { setRaceConfig } from "../../app/flow.js";
 import { GAME_MODES, raceTypeName, trackInfoRows, trackPreviewBmp } from "../../game/menu-data.js";
 import { WEATHER_NAMES, allowedWeathers, resolveWeather } from "../../game/weather.js";
@@ -40,7 +41,9 @@ export default async function mount(container, context) {
     container.append(el("section", { class: "screen" }, el("p", { class: "error" }, t("The install has no tracks."))));
     return;
   }
-  const extensions = availableExtensions(tracks);
+  // A CP4 room plays only what CP4 plays: the track's own race type (circuit, rally, drag, Summit, Parallel), no
+  // extension (CP4_INTEROP_QUESTIONS.md 1).
+  const extensions = context.net?.cp4 ? [] : availableExtensions(tracks);
   const modes = [...GAME_MODES, ...extensions];
   let gameMode = modes.some((mode) => mode.id === settings.gameMode) ? settings.gameMode : "default";
   // Free Roam used to be its own box: a save with it ticked opens in the Free Roam mode now.
@@ -55,8 +58,11 @@ export default async function mount(container, context) {
   }
   // A track with no checkpoints has no race on it: it is driven in Free Roam.
   if (track.freeRoamOnly && gameMode === "default") gameMode = "freeroam";
-  /** The length box's value in a mode: an extension's declared setting, else the track's laps. */
-  const lengthFor = (mode, item) => extensionLength(settings, extensionById(mode)) ?? item.defaultLaps;
+  /**
+   * The length box's value in a mode: an extension's declared setting, else Options' length for the track's kind of race
+   * while its switch is on (Advanced, MTM2; app/settings.js `raceLength`), else the track's laps.
+   */
+  const lengthFor = (mode, item) => extensionLength(settings, extensionById(mode)) ?? raceLength(settings, item.raceType, item.defaultLaps);
   const lengthLabelFor = (type, mode) => t(extensionLengthLabel(type, mode));
 
   const validOpponentFiles = new Set(trucks.filter((item) => item.file !== driver.lastTruck).map((item) => item.file));
@@ -75,7 +81,8 @@ export default async function mount(container, context) {
   // A drag strip takes one computer truck, picked at random until the player picks their own (or none: a pass alone).
   // The list for the other tracks is kept apart and comes back with them.
   let dragOpponents = null;
-  const onDragStrip = () => track.raceType === "drag";
+  // A Parallel race (a track's .CPX, CP4 2.0.52.4) is two trucks too, and counts as a drag weekend's track.
+  const onDragStrip = () => track.raceType === "drag" || track.raceRules === "parallel";
   const opponentsNow = () => {
     // A mode driven alone (Freestyle) takes none of them; the list is kept for the other modes.
     if (soloExtension(extensionById(gameMode))) return opponentsFor(extensionById(gameMode), selectedOpponents);
@@ -117,7 +124,9 @@ export default async function mount(container, context) {
   const isFreeRoam = () => gameMode === "freeroam" || (gameMode === "default" && !!track.freeRoamOnly);
   const updateDrivingUI = () => {
     opponentsButton.disabled = isFreeRoam() || isFlyBy() || soloExtension(extensionById(gameMode));
-    laps.disabled = isFreeRoam() || isFlyBy() || (gameMode === "default" && onDragStrip());
+    // A mode without a length to choose (Time Attack runs its laps until End Race) greys the box too.
+    const noLength = !!extensionById(gameMode) && !extensionById(gameMode).length;
+    laps.disabled = isFreeRoam() || isFlyBy() || noLength || (gameMode === "default" && onDragStrip());
     // A disabled number box looks the same on the menu art: grey it and its label.
     laps.classList.toggle("race-off", laps.disabled);
     lengthLabel.classList.toggle("race-off", laps.disabled);
@@ -134,7 +143,7 @@ export default async function mount(container, context) {
     context.tournament ? t("Resume tournament") : t("Tournament"));
   weekendButton.addEventListener("click", async () => {
     if (!context.dragWeekend) {
-      const playerTruck = (trucks.find((item) => item.file === driver.lastTruck) ?? trucks[0]).file;
+      const playerTruck = driverTruck(trucks, driver).file;
       const picked = await chooseField(t, { trucks, settings, playerName: driver.name, playerTruck });
       if (!picked) return;
       settings.dragRosterSize = picked.size;
@@ -144,6 +153,8 @@ export default async function mount(container, context) {
       startDragWeekend(context, {
         track, trucks, playerTruck, playerName: driver.name, size: picked.size, roster: picked.roster,
         difficulty: chosen.difficulty, weather: chosen.weather,
+        // Bracket passes run the chosen laps (a looped drag or a Parallel race); qualifying is one lap.
+        laps: Math.max(1, Number(laps.value) || 1),
       });
     }
     context.router.go("drag-event");

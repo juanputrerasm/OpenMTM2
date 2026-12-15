@@ -6,7 +6,7 @@ import { buildKind, defaultSkin } from "../install/exe-version.js";
 import { el } from "./dom.js";
 import { showAlert, showConfirm } from "./dialogs.js";
 import { fullscreenButton } from "./display-mode.js";
-import { AI_BEHAVIOURS, CP4_NORMAL_STRENGTH, LANGUAGES, PHYSICS_MODELS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2, clearSettings, languageOf, optionsFile, physicsModel, readOptionsFile, saveSettings } from "../app/settings.js";
+import { AI_BEHAVIOURS, CP4_NORMAL_STRENGTH, LANGUAGES, RACE_LENGTH_MAX, RACE_LENGTH_MIN, PHYSICS_MODELS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2, clearSettings, languageOf, optionsFile, physicsModel, readOptionsFile, saveSettings } from "../app/settings.js";
 import { offlineStatusText } from "../app/offline.js";
 import { loadStrings } from "../app/strings-store.js";
 import { locName, msg } from "../game/strings.js";
@@ -29,7 +29,7 @@ import { EXTENSIONS, REPAIR_CHOICES, setExtensionSetting, settingsForExtension }
 import { FPS_LIMITS } from "../render/frame-limit.js";
 import { MAP_LINE_MAX, MAP_LINE_MIN, MAP_TRANSPARENCY_MAX, mapLineScale, mapTransparency } from "../render/minimap.js";
 import { NAME_TRANSPARENCY_MAX, nameTransparency } from "../render/name-tag-style.js";
-import { useSystemFont } from "../render/bitmap-text.js";
+import { HUD_TEXT_SIZE, hudTextScale, useSystemFont } from "../render/bitmap-text.js";
 import { AI_SPEED, aiSpeedPercent, effectiveAiSpeed } from "../game/ai-speed.js";
 
 /*
@@ -214,6 +214,29 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       type: "checkbox", class: "opt-switch", checked: !!settings[key], "aria-label": t(label), "data-opt": label,
       onchange: (event) => { settings[key] = event.target.checked; save(); },
     }), title);
+  };
+  /**
+   * A switch and a number beside it, 1 to 99 (Advanced, MTM2's race lengths): `onKey` the switch's setting, `key` the
+   * number's; the number is greyed while the switch is off.
+   */
+  const toggleNumber = (label, onKey, key, fallback, title = null) => {
+    toggleKeys.set(label, onKey);
+    const number = el("input", {
+      type: "number", class: "opt-number", min: RACE_LENGTH_MIN, max: RACE_LENGTH_MAX, step: 1, value: settings[key] ?? fallback,
+      disabled: !settings[onKey], "aria-label": `${t(label)}: ${t("Laps or minutes")}`,
+      onchange: (event) => {
+        const typed = Math.trunc(Number(event.target.value));
+        const value = Math.max(RACE_LENGTH_MIN, Math.min(RACE_LENGTH_MAX, Number.isFinite(typed) && event.target.value !== "" ? typed : settings[key] ?? fallback));
+        event.target.value = String(value);
+        settings[key] = value;
+        save();
+      },
+    });
+    const box = el("input", {
+      type: "checkbox", class: "opt-switch", checked: !!settings[onKey], "aria-label": t(label), "data-opt": label,
+      onchange: (event) => { settings[onKey] = event.target.checked; number.disabled = !event.target.checked; save(); },
+    });
+    return row(label, el("span", { class: "opt-pair" }, box, number), title);
   };
   // Which setting each list shows, for the same reason.
   const chooseKeys = new Map();
@@ -799,7 +822,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       sceneryNote,
       // What costs or saves video memory and picture, for a machine that needs it.
       el("h3", {}, t("Advanced")),
-      choose(msg("Texture size"), "textureSize", [msg("Full"), msg("Half (512)"), msg("Quarter (256)")], [1024, 512, 256],
+      choose(msg("Texture size"), "textureSize", [msg("Full"), "1024", "512", "256"], [2048, 1024, 512, 256],
         msg("Largest size kept for HD textures and ground tiles. Half or Quarter uses less video memory. From the next race")),
       choose(msg("Picture size"), "renderScale", ["100%", "85%", "75%", "66%", "50%"], [...RENDER_SCALES],
         msg("How many of the screen's points a race is drawn at, stretched to fill it. Smaller is faster where the graphics chip is what holds the frame rate down; the HUD and the menus stay sharp. From the next race")),
@@ -906,6 +929,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Keep MTM1 trucks apart"), "mtm1TrucksApart", msg("Monster Truck Madness 1 trucks named like MTM2's (BIGFOOT.TRK and the rest) are listed too, as \"Bigfoot (MTM1)\", and drawn from MTM1's own files. Off, a name goes to the archive mounted first, MTM2's, as in the game")),
       row(msg("Drag beam lines"), el("input", { type: "checkbox", class: "opt-switch", checked: settings.dragBeams !== false, "aria-label": t("Drag beam lines"), "data-opt": "Drag beam lines", onchange: (event) => { settings.dragBeams = event.target.checked; save(); } }),
         msg("The drag strip's lines as Monster Truck Madness 1 draws them: the prestage, stage, start and finish beams across the strip and the lane lines down it, so you can see where to stage. The Drag beam lines key (I) shows and hides them in a race")),
+      toggle(msg("Race rule walls"), "cpxWalls", msg("The walls of a track's race rules (a Community Patch 4 .CPX: a drag's lanes, a Parallel race's dividers) drawn see-through in red. The trucks meet them whether they are drawn or not. From the next race")),
       sub(msg("MTM2")),
       toggle(msg("Original backdrops"), "originalBackdrops", msg("The game's own backdrops in place of HD ones (Community Patch 3's backdropsHD.pod), wherever an archive still has the original. From the next race")),
       // MTM2's own two (MONSTER.INI reflectionFlag and truckReflectionFlag), for the game's water and every truck.
@@ -919,6 +943,9 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Full Autopilot"), "fullAutopilot", msg("The truck drives itself")),
       toggle(msg("Show hidden tracks"), "showHiddenTracks"),
       toggle(msg("Kooky horn"), "kookyHorn", msg("Three horns instead of one")),
+      toggleNumber(msg("Circuit laps"), "defaultCircuitLapsOn", "defaultCircuitLaps", 3, msg("On: every Circuit starts with this many laps on the Races screen, in place of the track's own count. Off: the track's own")),
+      toggleNumber(msg("Rally laps"), "defaultRallyLapsOn", "defaultRallyLaps", 1, msg("On: every Rally starts with this many laps on the Races screen, in place of one. Off: one lap, as the game has it")),
+      toggleNumber(msg("Summit Rumble minutes"), "defaultSummitMinutesOn", "defaultSummitMinutes", 5, msg("On: every Summit Rumble starts with this many minutes on the Races screen, in place of five. Off: five minutes, as the game has it")),
       copyVideosRow,
       sub(msg("CP3")),
       toggle(msg("CP3 voice commentary"), "cp3Commentary", msg("Community Patch 3's announcer: many more lines, calls for the final lap, the weather, road signs, trains, the Summit Rumble and drag passes, and shorter pauses between lines. The drag calls need Community Patch 3's Sound.POD. From the next race")),
@@ -966,6 +993,11 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       row(msg("OpenMTM2 font in-game"), el("input", { type: "checkbox", class: "opt-switch", checked: !!settings.systemFont, "aria-label": t("OpenMTM2 font in-game"), "data-opt": "OpenMTM2 font in-game",
         onchange: (event) => { settings.systemFont = event.target.checked; save(); useSystemFont(settings.systemFont); } }),
         msg("Every text in the race, the replays and the fly-bys (the timing board, the messages, the names, the map, the gauges and the loading screen) in OpenMTM2's own font instead of the game's bitmap fonts. Not in the games")),
+      slider(msg("HUD text size"), {
+        ...HUD_TEXT_SIZE, value: Math.round(hudTextScale(settings.hudTextSize) * 100), format: (v) => `${v}%`,
+        set: (v) => { settings.hudTextSize = v; save(); },
+        title: msg("How big the race's text is: the timing board (lap, best, clock, back, place), the gauges' figures, the drive mode and the loading board. 100% is the game's. The version mark keeps its size. Not in the games"),
+      }),
       soloChatRow(),
       choose(msg("Course map"), "mapStyle", [msg("OpenMTM2 map"), msg("MTM2 classic map")], ["openmtm2", "classic"]),
       el("p", { class: "muted" }, t("OpenMTM2 map: a strip on the right of the screen that turns smoothly with the truck, the other trucks as white dots and yours as a yellow chevron. The Map key (Tab) cycles no names, driver names and truck names, each with its place, then turns it off; ] and [ zoom it. MTM2 classic map: the game's own map over the whole screen, which the Map key turns off, or shows with places, truck names or driver names. From the next race")),
@@ -1032,6 +1064,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         button(msg("Views..."), () => editShortViews())),
       msg("The Camera key (V) steps through the views in the list only: the cockpit, Chase Near and Chase Far unless changed")),
       toggle(msg("Camera clearance"), "cameraClearance", msg("The chase camera keeps a few feet over the ground, easing back down after a crest. Off, it may touch the ground, as in the game")),
+      toggle(msg("Follow the slope"), "cameraFollowSlope", msg("The chase camera keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Off, it stays level with the horizon, as in the game")),
       toggle(msg("Z-mode cameras"), "zModeCameras", msg("Zoom with Shift and - or + (hold them to zoom on smoothly; a gamepad's D-pad left and right), orbit with Insert and Delete, and the Inertia view, in any race without GOLD mode. The zoom is kept for the next races")),
       toggle(msg("Reverse camera tilt"), "cameraTiltSwap", msg("Keypad plus raises the chase camera and keypad minus lowers it; the game's keys do the opposite. A gamepad's right stick tilts it either way")),
       toggle(msg("Free look"), "freeLook", msg("On the external cameras the mouse looks round, easing back after two seconds; the wheel zooms either way")),

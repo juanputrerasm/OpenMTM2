@@ -3,7 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CHAT_RUN, QUICK_MESSAGES, chatChannels, chatSettings, chatShown, feedAdd, feedLive, feedOpacity, isMuted, nextChannel,
+  CHAT_RUN, QUICK_MESSAGES, chatChannels, chatMaxFor, chatSettings, chatShown, feedAdd, feedLive, feedOpacity, isMuted, nextChannel,
   parseChat, setMuted, wheelSlot,
 } from "../src/game/chat.js";
 
@@ -95,4 +95,11 @@ test("a single-player race has the chat box unless it is off or MTM2 caption bar
   assert.equal(soloChatOn({}), true);
   assert.equal(soloChatOn({ soloChat: false }), false);
   assert.equal(soloChatOn({ soloChat: true, captionBar: true }), false);
+});
+
+test("the race chat's line limit follows the session: 160 in a room session, 81 in the classic one (a CP4 relay room too)", () => {
+  assert.equal(chatMaxFor("rooms"), 160);
+  // A CP4 relay room is a room, but its classic session's state() has no kind.
+  assert.equal(chatMaxFor(undefined), 81);
+  assert.equal(chatMaxFor("classic"), 81);
 });

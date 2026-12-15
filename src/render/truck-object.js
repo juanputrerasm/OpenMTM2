@@ -491,9 +491,12 @@ const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 const _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4();
 const _sa = new Array(16), _sb = new Array(16);
 
-/** Blend two snapshots for drawing: positions linearly, orientations by quaternion. */
+/**
+ * Blend two snapshots for drawing: positions linearly, orientations by quaternion. An `alpha` past 1 carries `b` on along
+ * the way from `a` (a frame whose simulation answer came late, game/draw-time.js), to 2 at most.
+ */
 export function interpolatePose(a, b, alpha, worldFt = 8192) {
-  const t = Math.min(1, Math.max(0, alpha));
+  const t = Math.min(2, Math.max(0, alpha));
   // Every truck, every frame: the working matrices and turns are kept (the pose made is new, as callers may keep it).
   _qa.setFromRotationMatrix(_ma.fromArray(toSceneMatrix(a.matrix, ORIGIN, _sa)));
   _qb.setFromRotationMatrix(_mb.fromArray(toSceneMatrix(b.matrix, ORIGIN, _sb)));

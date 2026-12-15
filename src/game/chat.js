@@ -21,6 +21,11 @@ export const CHAT_HISTORY = 20;
 export const CHAT_RUN = 3;
 /** The longest line each kind of session carries (the game's 0x80 packet holds 81 characters, a room 160). */
 export const CHAT_MAX = Object.freeze({ classic: 81, rooms: 160 });
+/**
+ * The longest line a session sends, by its `state().kind`: the room session's, else the classic game's. A CP4 relay
+ * room runs the classic session, so its lines are the classic 81 though the game is in a room.
+ */
+export const chatMaxFor = (sessionKind) => CHAT_MAX[sessionKind === "rooms" ? "rooms" : "classic"];
 
 const clampInt = (v, lo, hi, fallback) => (Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Math.round(Number(v)))) : fallback);
 

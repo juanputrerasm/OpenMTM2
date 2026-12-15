@@ -4,7 +4,9 @@
   and the room session (the room protocol) share it:
 
     { kind: "state", vehicle, pos, bvel, euler, steer, throttle, brakeRear, brakeFront?, gear, autoShift, score, seq? }
-    { kind: "split", vehicle, next, split }      a truck's checkpoint pass
+    { kind: "split", vehicle, next, crossed, split }  a truck's checkpoint pass: the room protocol's `next` (the
+                                                 checkpoint it heads for now), the classic 0x0b's `crossed` (the
+                                                 one just crossed); a received one carries either
     { kind: "positions", positions }             start positions by vehicle number
     { kind: "go" }                               the race starts now
     { kind: "gone", vehicle }                    that player left the race
@@ -13,6 +15,11 @@
     { kind: "mode", data }                       an extension's state from the room owner (rooms only)
     { kind: "modeTruck", vehicle, data }         an extension's state for the trucks one machine drives (rooms only)
     { kind: "wheels", vehicle, lost, axles, wear, repairs, pits }   a truck's Wheels damage (rooms only)
+    { kind: "progress", vehicle, segments, total }   a truck's progress from its owner (CP4's 0x26)
+    { kind: "collision", vehicle, target, linear, angular, rtt? }   a hit `vehicle` dealt `target` (CP4's 0x27)
+
+  In a CP4 room (`policy: "cp4"`, docs/CP4_EXE_ANALYSIS.md 18) a state also carries the sender's `tick`, its older
+  `poses` and `sender`, and is stamped here with its arrival time `at` (the race screen's clock, `clock()` ms).
 
   Vehicle numbers are the network's (the game's 1-based slots); local indexes are the race
   screen's trucks, the local player always 0. `receive` turns events into commands for the sim
@@ -30,12 +37,18 @@ export const WHEEL_WEAR_HZ = 1;
  *   mode?: { toWire(state, vehicleOf), fromWire(data, localOf, count), ownToWire?(state, vehicleOf), ownFromWire?(data, localOf, count) } }} options
  *   `entrants` in local order (index 0 the local player); `owned` trucks are simulated here and sent (the player's, and
  *   the computer trucks' on the host). `mode`: an extension race in a room (game/extensions/race-loader.js).
+ *   `departed: "host"` (a CP4 room, reply_to_kmaster_online_rooms_5.md Q11): a player who left keeps the slot and the
+ *   race goes on; only the host drives the truck (the autopilot) and sends its state, never its passes, progress or
+ *   penalties, so its laps stay where they were; every other machine plays the host's states back. A machine that
+ *   becomes host mid-race (`becameHost`) takes over every departed truck, the old host's included. `isHost()` says
+ *   whether this machine is the host now. Without it every machine hands a departed truck to its own autopilot.
  */
-export function createNetRace({ entrants, rateHz, mode = null }) {
+export function createNetRace({ entrants, rateHz, mode = null, clock = () => performance.now(), departed = null, isHost = () => false }) {
   const localOf = new Map(entrants.map((e, i) => [e.vehicle, i]));
   const vehicleOf = entrants.map((e) => e.vehicle);
   const owned = entrants.map((e) => !!e.owned);
-  const interval = 1000 / rateHz;
+  // CP4 sends a state each tick: the sim worker says when (rateHz Infinity sends every reply's).
+  const interval = Number.isFinite(rateHz) && rateHz > 0 ? 1000 / rateHz : 0;
   let nextSend = -Infinity;
   let seq = 0;
   let pending = [];
@@ -44,8 +57,14 @@ export function createNetRace({ entrants, rateHz, mode = null }) {
   // What was last sent, so a change is sent once.
   const sentDamage = entrants.map(() => 0);
   const sentNext = entrants.map(() => null);
+  // Each owned truck's checkpoint index as last seen: the one a pass has just crossed.
+  const heading = entrants.map(() => 0);
   const lastPass = entrants.map(() => 0);
   const gone = new Set();
+  // The departed trucks this machine drives and sends (CP4 rooms: the host's).
+  const hostDrives = departed === "host";
+  const driven = new Set();
+  const takeOver = (i) => { if (driven.has(i)) return; driven.add(i); command("handOver", i); };
   let nextMode = -Infinity, modeMark = null, nextOwn = -Infinity, ownMark = null;
   // Wheels damage: what was last sent per truck, and when the wear may go next.
   const sentWheels = entrants.map(() => null), nextWear = entrants.map(() => -Infinity);
@@ -58,11 +77,23 @@ export function createNetRace({ entrants, rateHz, mode = null }) {
     if (e.vehicle !== undefined && (local === undefined || owned[local])) return false;
     switch (e.kind) {
       case "state":
-        if (gone.has(local)) return false;
-        command("remote", [{ ...e, truck: local }]);
+        // CP4 rooms: a departed truck's states now come from the host, until this machine drives it.
+        if (gone.has(local) && (!hostDrives || driven.has(local))) return false;
+        command("remote", [{ ...e, truck: local, at: e.at ?? clock() }]);
         return true;
+      case "progress":
+        if (hostDrives && gone.has(local)) return false;
+        command("progress", { truck: local, segments: e.segments, total: e.total });
+        return true;
+      case "collision": {
+        const target = localOf.get(e.target);
+        if (target === undefined || !owned[target]) return false;
+        command("collision", { target, source: local, linear: e.linear, angular: e.angular, rtt: e.rtt ?? 0 });
+        return true;
+      }
       case "split":
-        command("split", { truck: local, next: e.next, split: e.split });
+        if (hostDrives && gone.has(local)) return false;
+        command("split", { truck: local, next: e.next, crossed: e.crossed, split: e.split });
         return true;
       case "positions": {
         const byLocal = entrants.map((x) => e.positions[x.vehicle] ?? null);
@@ -77,7 +108,8 @@ export function createNetRace({ entrants, rateHz, mode = null }) {
       case "gone":
         if (gone.has(local)) return false;
         gone.add(local);
-        command("handOver", local);
+        if (!hostDrives) command("handOver", local);
+        else if (isHost()) takeOver(local);
         shown.push({ kind: "gone", truck: local });
         return true;
       case "mode": {
@@ -126,7 +158,7 @@ export function createNetRace({ entrants, rateHz, mode = null }) {
       nextSend = Math.max(now, nextSend + interval);
       seq++;
       for (const s of reply.net) {
-        if (!owned[s.truck] || gone.has(s.truck)) continue;
+        if (!driven.has(s.truck) && (!owned[s.truck] || gone.has(s.truck))) continue;
         out.push({ ...s, kind: "state", vehicle: vehicleOf[s.truck], seq, truck: undefined });
       }
     }
@@ -174,8 +206,9 @@ export function createNetRace({ entrants, rateHz, mode = null }) {
           // The split: race time since the truck's last pass (to the frame).
           const split = Math.max(0, (race.clock ?? 0) - lastPass[i]);
           lastPass[i] = race.clock ?? 0;
-          out.push({ kind: "split", vehicle: vehicleOf[i], next: rt.checkpoint, split });
+          out.push({ kind: "split", vehicle: vehicleOf[i], next: rt.checkpoint, crossed: heading[i], split });
         }
+        heading[i] = rt.checkpoint;
       }
       const code = damageCode(i) >>> 0;
       if (code !== sentDamage[i]) {
@@ -183,6 +216,15 @@ export function createNetRace({ entrants, rateHz, mode = null }) {
         out.push({ kind: "damage", vehicle: vehicleOf[i], code });
       }
     });
+    // A CP4 room: each owned truck's progress, after its split (0x0b then 0x26, as CP4 sends them), and the hits this
+    // machine's trucks dealt the others' copies.
+    for (const p of reply?.netProgress ?? []) {
+      if (owned[p.truck] && !gone.has(p.truck)) out.push({ kind: "progress", vehicle: vehicleOf[p.truck], segments: p.segments, total: p.total });
+    }
+    for (const h of reply?.netHits ?? []) {
+      // A departed truck is nobody's: no hit is sent on it (CP4 drops one naming it).
+      if (owned[h.source] && !owned[h.target] && !gone.has(h.target)) out.push({ kind: "collision", vehicle: vehicleOf[h.source], target: vehicleOf[h.target], linear: h.linear, angular: h.angular });
+    }
     return out;
   }
 
@@ -205,6 +247,8 @@ export function createNetRace({ entrants, rateHz, mode = null }) {
     vehicleOf: (local) => vehicleOf[local] ?? null,
     owned: (local) => !!owned[local],
     isGone: (local) => gone.has(local),
+    /** CP4 rooms: this machine became the host mid-race and drives every departed truck from now on. */
+    becameHost() { if (hostDrives) for (const i of gone) takeOver(i); },
     /** This machine now decides the extension's state (the room's owner left), or no longer does. */
     authority: (on) => command("modeAuthority", !!on),
     /** Our own truck's horn, YeeHaw or headlights, to send at once. */

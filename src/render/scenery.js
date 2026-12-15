@@ -13,7 +13,7 @@ import { createDecks, groundBoxGrids } from "../game/ground-boxes.js";
 import { FOG_AMOUNTS, weatherLevel } from "../game/atmosphere.js";
 import { buildFogFloor } from "../game/fog-floor.js";
 import { DEFAULT_GROUND, meanTone, tileTones } from "../game/lighting.js";
-import { groundDust } from "../game/particles.js";
+import { drawnTileAt, drawnTileGrid, groundDust } from "../game/particles.js";
 import { SNOW_LINE, SNOW_MAX_FT, createSnowCover, snowDrift } from "../game/snow-cover.js";
 import { CELL_FT, GRID, createRelief } from "../game/terrain-relief.js";
 import { visualSettings } from "../game/visuals.js";
@@ -106,7 +106,7 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
   const groundSurface = on.puddles || on.snow
     ? createGroundSurface({ world, puddleTexture, shelterTexture, puddles: on.puddles, snow: on.snow, sun, ripples, puddleMap: build.puddles ?? null, groundTone }) : null;
   const groundDetail = on.detail && renderer && build.terrain?.atlas
-    ? createGroundDetail({ world, atlas: build.terrain.atlas, textureValues: build.terrain.atlas.slotValues ?? build.sim?.textureValues ?? null, renderer, sun, look, boxes: settings.groundBoxGrain !== false }) : null;
+    ? createGroundDetail({ world, atlas: build.terrain.atlas, textureValues: build.terrain.atlas.slotValues ?? build.sim?.textureValues ?? null, cells: drawnTileGrid(build), renderer, sun, look, boxes: settings.groundBoxGrain !== false }) : null;
   // Without the detail the ground is still mipmapped, in either picture: its tiles from a stack, each filtered down by itself.
   const groundTiles = !groundDetail && renderer && build.terrain?.atlas ? createGroundTiles({ world, atlas: build.terrain.atlas, renderer, look }) : null;
   // MSAA is what the picture already did, so that choice makes nothing more: the scene is drawn straight onto the screen's
@@ -169,7 +169,8 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
     readily it gives dust (game/particles.js `groundDust`). The terrain's cell says which texture it wears (its `.CLR`
     word, bits 0-11: MTM2_PHYSICS.md 2.3).
   */
-  const cells = on.particles && build.sim?.clr && build.terrain?.atlas ? build.sim.clr : null;
+  // The grid the ground is drawn with, not always the simulation's (game/particles.js `drawnTileGrid`).
+  const cells = on.particles && build.terrain?.atlas ? drawnTileGrid(build) : null;
   // The .CLR's cells a side: 256, or a track format version 6 world's N.
   const cellsWide = build.worldCells ?? GRID;
   const textures = cells ? tileTones(build.terrain.atlas).map((tone, slot) => {
@@ -213,7 +214,7 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
     /** What is drawn over the scene, which the puffs are drawn in (render/over-scene.js), or null where there is nothing to draw it with. */
     over,
     /** The ground texture the terrain wears at game (x, z): `{ tone, type, dust }`, or null where that is not known. */
-    groundAt: textures ? (x, z) => textures[cells[(Math.floor(z / CELL_FT) & (cellsWide - 1)) * cellsWide + (Math.floor(x / CELL_FT) & (cellsWide - 1))] & 0x0fff] ?? null : () => null,
+    groundAt: textures ? (x, z) => textures[drawnTileAt(cells, cellsWide, CELL_FT, x, z)] ?? null : () => null,
   } : null;
   return {
     volume, groundSurface, groundDetail, water, lightRig, gloss, lens, particles,

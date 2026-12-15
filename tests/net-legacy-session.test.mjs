@@ -182,6 +182,30 @@ test("the host leaving: the next one takes over and cancels the lobby", () => {
   assert.equal(network.members().length, 2);
 });
 
+test("the host leaving mid-race: the race goes on and the new host is told to take over (CP4 Q11)", async () => {
+  const { sessions, flush } = lobby(["Host", "Ann", "Ben"], { profile: PROFILES.cp4 });
+  const [host, ann, ben] = sessions;
+  await host.setTrack({ sit: "TPARK.SIT", name: "Farm Road 29" });
+  flush();
+  await tick();
+  flush();
+  ann.setReady(true);
+  ben.setReady(true);
+  flush();
+  host.start();
+  flush();
+  const link = ann.raceLink();
+  const heard = [];
+  link.on("becameHost", () => heard.push("becameHost"));
+  link.on("event", (e) => { if (e.kind === "gone") heard.push(`gone ${e.vehicle}`); });
+  host.leave();
+  flush();
+  assert.equal(ann.state().isHost, true);
+  assert.equal(link.isHost(), true);
+  assert.ok(heard.some((h) => h.startsWith("gone")) && heard.at(-1) === "becameHost", heard.join(", "));
+  assert.ok(ann.raceLink(), "still racing");
+});
+
 test("a kick closes the kicked player's session", () => {
   const { sessions, flush } = lobby(["Host", "Ann"]);
   const [host, ann] = sessions;
@@ -258,8 +282,10 @@ test("a CP3 host's trucks: its 65-byte 0x02 is read in the CP3 profile (radians)
   assert.deepEqual(got[0].pos, [100, 5, -40]);
   assert.ok(Math.abs(got[0].euler[2] - 2.5) < 1e-6, "radians, not byte values");
   assert.ok(Math.abs(got[0].steer - 0.15) < 1e-6);
-  assert.equal(got[0].tick, undefined, "the sim gets retail's fields");
-  assert.deepEqual([got[1].kind, got[1].segments, got[1].total], ["progress", 12, 33.5]);
+  assert.equal(got[0].tick, 50, "the sender's tick goes with it (a CP4 room's playback)");
+  assert.equal(got[0].sender, s.hostT.self);
+  // 0x26's truck is the 0-based index: truck 0 is vehicle 1.
+  assert.deepEqual([got[1].kind, got[1].vehicle, got[1].segments, got[1].total], ["progress", 1, 12, 33.5]);
   link.outgoing({ kind: "state", ...cpState, vehicle: 2 });
   s.flush();
   const sent = s.heard.filter((p) => p.type === 0x02);
@@ -353,4 +379,162 @@ test("in a relay room only the room's build is played with: a CP3 player there i
   cp3.send(null, encodePacket("ready", { ready: 1 }, cp3.self, "cp3"), { reliable: true });
   network.flush();
   assert.notEqual(ann.state().players.find((p) => p.dpid === cp3.self)?.ready, true, "its packets are dropped");
+});
+
+test("CP4 2.0.52.4: the host's Original Physics (0x2a) reaches every joiner; a Parallel penalty (0x2b) is set, not added", () => {
+  const { sessions, flush } = lobby(["Host", "Ann"], { profile: PROFILES.cp4 });
+  const [host, ann] = sessions;
+  host.setOriginalPhysics(true);
+  flush();
+  assert.equal(ann.state().game.originalPhysics, true);
+  assert.throws(() => ann.setOriginalPhysics(false), /host/);
+  const heard = [];
+  host.on("penalty", (p) => heard.push(p));
+  ann.sendPenalty(2, 5000);
+  ann.sendPenalty(2, 5000);
+  flush();
+  assert.equal(host.penalties().get(2), 5000, "a repeat cannot count twice");
+  assert.equal(heard.length, 2);
+  host.setOriginalPhysics(false);
+  flush();
+  assert.equal(ann.state().game.originalPhysics, false);
+});
+
+test("CP4 2.0.52.4's version is 0x3404, and a beta 0.52 player is read with the same layouts", () => {
+  assert.equal(PROFILES.cp4.version, 0x3404);
+  const { sessions, flush } = lobby(["Host", "Ann"], { profile: PROFILES.cp4 });
+  flush();
+  assert.equal(sessions[1].state().players.filter((p) => p.unreadable).length, 0);
+});
+
+test("CP4 beta 0.54 (CP4_EXE_ANALYSIS.md 18): 0x26, 0x27 and 0x2b number trucks from 0; a state keeps its tick, poses and sender", () => {
+  const s = cpHost("cp4");
+  const link = cpStart(s, "cp4", { raceId: 0x1357 });
+  const got = [];
+  link.on("event", (e) => got.push(e));
+  // Ours out: Ann is vehicle 2, so truck 1 on the wire; a hit on the host's vehicle 1 is target 0.
+  link.outgoing({ kind: "progress", vehicle: 2, segments: 7, total: 61.25 });
+  link.outgoing({ kind: "collision", vehicle: 2, target: 1, linear: [10, 0, -500], angular: [0, 40, 0] });
+  s.ann.sendPenalty(2, 5000);
+  link.outgoing({ kind: "state", ...cpState, vehicle: 2, tick: 77 });
+  s.flush();
+  const sent = (type) => s.heard.find((p) => p.type === type);
+  assert.deepEqual([sent(0x26).truck, sent(0x26).segments, sent(0x26).total], [1, 7, 61.25]);
+  assert.deepEqual([sent(0x27).target, sent(0x27).source], [0, 1]);
+  assert.deepEqual(Array.from(sent(0x27).linear), [10, 0, -500]);
+  assert.equal(sent(0x2b).truck, 1, "0x2b's truck: packet 0x26's numbering");
+  assert.equal(sent(0x02).tick, 77, "the simulation's own tick is sent");
+  // Theirs in: the host hits Ann's truck (index 1) and reports its own progress.
+  s.hostT.send(null, encodePacket("collision", { target: 1, source: 0, linear: [0, 0, 300], angular: [0, 0, 0] }, s.hostT.self, "cp4"), { reliable: true });
+  s.hostT.send(null, encodePacket("parallelPenalty", { truck: 0, totalMs: 2500 }, s.hostT.self, "cp4"), { reliable: true });
+  s.hostT.send(null, encodePacket("state", stateFields({ ...cpState, tick: 40, poses: [{ age: 1, pos: [99, 5, -41], euler: [0, 0, 2.5] }] }, "cp4"), s.hostT.self, "cp4"));
+  s.flush();
+  const hit = got.find((e) => e.kind === "collision");
+  assert.deepEqual([hit.vehicle, hit.target], [1, 2]);
+  assert.equal(s.ann.penalties().get(1), 2500, "the host's truck 0 is vehicle 1");
+  const state = got.find((e) => e.kind === "state");
+  assert.equal(state.tick, 40);
+  assert.equal(state.poses.length, 1);
+  assert.equal(state.sender, s.hostT.self);
+});
+
+test("CP4: every truck number on the wire is the host's 0x87 slot less one (the first mixed race, host in slot 2)", () => {
+  // As raced on 2026-11-29 (reply_to_kmaster_online_rooms_4.md): the CP4 host put itself in slot 2 and OpenMTM2 in
+  // slot 1, so OpenMTM2 is truck 0 and the host truck 1 on every machine.
+  const s = cpHost("cp4");
+  s.hostT.send(null, encodePacket("slot", { dpid: s.ann.state().self, slot: 1 }, s.hostT.self, "cp4"));
+  s.hostT.send(null, encodePacket("slot", { dpid: s.hostT.self, slot: 2 }, s.hostT.self, "cp4"));
+  s.hostT.send(null, encodePacket("start", { sit: "TPARK.SIT", laps: 3, weather: 0, raceId: 0x2001 }, s.hostT.self, "cp4"), { reliable: true });
+  s.flush();
+  const link = s.ann.raceLink();
+  assert.deepEqual(link.entrants.map((e) => [e.vehicle, e.local]), [[1, true], [2, false]]);
+  const got = [];
+  link.on("event", (e) => got.push(e));
+
+  // Ours out: vehicle 1 is truck 0 in every per-truck packet.
+  link.outgoing({ kind: "state", ...cpState, vehicle: 1, tick: 30 });
+  link.outgoing({ kind: "split", vehicle: 1, next: 3, crossed: 2, split: 12.5 });
+  link.outgoing({ kind: "damage", vehicle: 1, code: 5 });
+  link.outgoing({ kind: "lights", vehicle: 1, lamps: 2 });
+  link.outgoing({ kind: "horn", vehicle: 1 });
+  link.outgoing({ kind: "yeehaw", vehicle: 1 });
+  link.outgoing({ kind: "progress", vehicle: 1, segments: 3, total: 0 });
+  s.flush();
+  const sent = (type) => s.heard.find((p) => p.type === type);
+  assert.equal(sent(0x02).vehicle, 0, "0x02's vehicle byte: truck 0, not the host's 1");
+  assert.equal(sent(0x0b).truck, 0);
+  assert.equal(sent(0x20).vehicle, 0);
+  assert.equal(sent(0x1f).vehicle, 0);
+  assert.equal(sent(0x1d).truck, 0);
+  assert.equal(sent(0x1e).truck, 0);
+  assert.equal(sent(0x26).truck, 0);
+
+  // Theirs in: the host's truck 1 is vehicle 2, never ours.
+  s.hostT.send(null, encodePacket("state", stateFields({ ...cpState, vehicle: 1, tick: 31 }, "cp4"), s.hostT.self, "cp4"));
+  s.hostT.send(null, encodePacket("split", { truck: 1, next: 2, split: 11 }, s.hostT.self, "cp4"), { reliable: true });
+  s.hostT.send(null, encodePacket("damage", { vehicle: 1, code: 3 }, s.hostT.self, "cp4"), { reliable: true });
+  s.hostT.send(null, encodePacket("lights", { vehicle: 1, lamps: 0 }, s.hostT.self, "cp4"), { reliable: true });
+  s.hostT.send(null, encodePacket("horn", { truck: 1 }, s.hostT.self, "cp4"), { reliable: true });
+  s.flush();
+  const of = (kind) => got.find((e) => e.kind === kind)?.vehicle;
+  assert.deepEqual(["state", "split", "damage", "lights", "horn"].map(of), [2, 2, 2, 2, 2]);
+});
+
+test("CP4's 0x17 is by truck index: index 0 is the truck in slot 1 (reply_to_kmaster_online_rooms_6.md)", () => {
+  const s = cpHost("cp4");
+  const link = cpStart(s, "cp4", { raceId: 0x3001 });
+  const got = [];
+  link.on("event", (e) => got.push(e));
+  const list = Array.from({ length: 9 }, () => [0, 0, 0]);
+  list[0] = [10, 1, 20];
+  list[1] = [30, 1, 40];
+  s.hostT.send(null, encodePacket("positions", { positions: list }, s.hostT.self, "cp4"), { reliable: true });
+  s.flush();
+  const pos = got.find((e) => e.kind === "positions").positions;
+  assert.deepEqual([pos[1], pos[2]], [[10, 1, 20], [30, 1, 40]], "vehicle 1 (slot 1) is index 0");
+});
+
+test("as a CP4 host, our 0x17 by vehicle number goes out by truck index", async () => {
+  const network = createLoopbackNetwork();
+  const transports = ["Host", "Ann"].map((n) => network.join(n));
+  const heard = [];
+  transports[1].on("message", (from, bytes) => heard.push(decodePacket(bytes, PROFILES.cp4)));
+  const [host, ann] = transports.map((transport, i) => createLegacySession({
+    transport, me: { name: ["Host", "Ann"][i], truck: "BIGFOOT.TRK", skill: 1 }, hasTrack: () => true, trackCrc: async () => 0x1234, profile: PROFILES.cp4,
+  }));
+  network.flush();
+  await host.setTrack({ sit: "TPARK.SIT", name: "Farm Road 29" });
+  network.flush();
+  await tick();
+  network.flush();
+  ann.setReady(true);
+  network.flush();
+  let link = null;
+  host.on("start", () => { link = host.raceLink(); });
+  host.start();
+  network.flush();
+  const byVehicle = Array.from({ length: 9 }, () => [0, 0, 0]);
+  byVehicle[1] = [10, 1, 20];
+  byVehicle[2] = [30, 1, 40];
+  link.sendPositions(byVehicle);
+  network.flush();
+  const sent = heard.find((p) => p.kind === "positions").positions;
+  assert.deepEqual([sent[0], sent[1], sent[2]], [[10, 1, 20], [30, 1, 40], [0, 0, 0]]);
+  host.leave(); ann.leave();
+});
+
+test("retail and CP3 keep the 1-based slot in 0x02 and 0x0b", () => {
+  for (const profile of ["retail", "cp3"]) {
+    const s = cpHost(profile);
+    const link = cpStart(s, profile);
+    const got = [];
+    link.on("event", (e) => got.push(e));
+    link.outgoing({ kind: "state", ...cpState, vehicle: 2 });
+    link.outgoing({ kind: "split", vehicle: 2, next: 1, crossed: 0, split: 9 });
+    s.hostT.send(null, encodePacket("split", { truck: 1, next: 1, split: 8 }, s.hostT.self, profile), { reliable: true });
+    s.flush();
+    assert.equal(s.heard.find((p) => p.type === 0x02).vehicle, 2, profile);
+    assert.equal(s.heard.find((p) => p.type === 0x0b).truck, 2, profile);
+    assert.equal(got.find((e) => e.kind === "split").vehicle, 1, profile);
+  }
 });

@@ -74,10 +74,14 @@ function cellCounts(inner, eB, eR, eT, eL) {
  *   will lie on this ground: each level of detail then has `snow`, a byte a vertex, its settled
  *   depth over `SNOW_DEPTH_SCALE_FT`. `tileInset` is how many legacy pixels each ground tile is cropped by (terrain-mesh.js).
  */
-export function buildReliefMesh({ heights, clr, lte, atlas, footprint = null, relief, snow = null, sunVector = null, courses = [], vertexBudget = DEFAULT_VERTEX_BUDGET, tileInset = 2 }) {
+export function buildReliefMesh({ heights, clr, lte, atlas, footprint = null, hidden = null, relief, snow = null, sunVector = null, courses = [], vertexBudget = DEFAULT_VERTEX_BUDGET, tileInset = 2 }) {
   const cells = GRID * GRID;
   const hasLte = !!lte && lte.length >= cells * LTE_BYTES_PER_POINT;
   const drawn = (row, col) => !footprint || (col >= footprint.col0 && col < footprint.col1 && row >= footprint.row0 && row < footprint.row1);
+  // `hidden`: a flag a cell a ground box holds (ground-box-mesh.js `terrainCellsInBoxes`), which no level of the mesh
+  // draws. The cell is still sampled and planned, so its neighbours are cut as before.
+  const held = hidden && hidden.length === cells ? hidden : null;
+  const shown = (row, col) => drawn(row, col) && !held?.[row * GRID + col];
 
   // The samples of every cell that is not plain, and how far each cut of it would stand off them.
   const sampleBase = new Int32Array(cells).fill(-1);
@@ -239,7 +243,7 @@ export function buildReliefMesh({ heights, clr, lte, atlas, footprint = null, re
     };
     for (let row = 0; row < GRID; row++) {
       for (let col = 0; col < GRID; col++) {
-        if (!drawn(row, col)) continue;
+        if (!shown(row, col)) continue;
         const [v, t] = cellCounts(...shape(row, col));
         vertexTotal += v; triangleTotal += t;
       }
@@ -300,7 +304,7 @@ export function buildReliefMesh({ heights, clr, lte, atlas, footprint = null, re
         fv[0] = Infinity; fv[1] = -Infinity;
         for (let row = chunkRow * CHUNK_CELLS; row < (chunkRow + 1) * CHUNK_CELLS; row++) {
           for (let col = chunkCol * CHUNK_CELLS; col < (chunkCol + 1) * CHUNK_CELLS; col++) {
-            if (!drawn(row, col)) continue;
+            if (!shown(row, col)) continue;
             const cell = row * GRID + col;
             const base = sampleBase[cell];
             iv[0] = row; iv[1] = col; iv[2] = base;

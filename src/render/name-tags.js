@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { el } from "../ui/dom.js";
 import { drawText, textWidth } from "./bitmap-text.js";
 import { linePieces, nameTagLineColour, nameTagPaintKey, nameTagScale, nameTransparency } from "./name-tag-style.js";
+import { sightBoxes, truckHidden } from "../game/name-sight.js";
 
 export { NAME_COLOURS, nameTagScale } from "./name-tag-style.js";
 
@@ -58,10 +59,21 @@ export function createNameTags(count, font = null) {
   };
   const v = new THREE.Vector3();
   const inView = new THREE.Vector3();
+  const eye = new THREE.Vector3();
+  // What hides a truck's tag (game/name-sight.js): the drawn ground and the track's fixed boxes. Null: nothing does.
+  let sight = null;
   return {
     element: root,
     /** How see-through every name is (Name transparency), 0 to `NAME_TRANSPARENCY_MAX`. */
     setTransparency(v) { const o = String(1 - nameTransparency(v)); if (root.style.opacity !== o) root.style.opacity = o; },
+    /**
+     * What stands between the camera and a truck: `height(x, z)` the drawn ground (game feet, within one copy of the
+     * world), `worldFt` the world's side, `boxes` the track's boxes (`build.sim.boxes`). A truck that neither its body
+     * nor its tag can be seen of has no tag (game/name-sight.js `truckHidden`). Null: every tag shows.
+     */
+    setSight(next) {
+      sight = next?.height ? { height: next.height, worldFt: next.worldFt, boxes: sightBoxes(next.boxes) } : null;
+    },
     /**
      * `labels[i]` is the text, two lines as `[first, second]`, or null; `positions[i]` the truck in game feet;
      * `hidden[i]` skips a truck (the one you sit in). `width` and `height` are the view's size in pixels.
@@ -76,11 +88,16 @@ export function createNameTags(count, font = null) {
         const mark = marks[i] ?? null;
         if (!label || !p || hidden[i]) { tag.hidden = true; return; }
         v.set(p[0], p[1] + ABOVE_FT, -p[2]);
-        // Shown at any distance, past the far plane too: only a truck behind the camera or off the screen has no label.
+        // Shown at any distance, past the far plane too: a truck behind the camera or off the screen has no label, nor
+        // one behind a hill or a building (`setSight`).
         inView.copy(v).applyMatrix4(camera.matrixWorldInverse);
         if (inView.z > -0.5) { tag.hidden = true; return; }
         v.project(camera);
         if (Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) { tag.hidden = true; return; }
+        if (sight) {
+          camera.getWorldPosition(eye);
+          if (truckHidden([eye.x, eye.y, -eye.z], p, { tagUpFt: ABOVE_FT, ...sight })) { tag.hidden = true; return; }
+        }
         tag.hidden = false;
         const color = mark?.color ?? "";
         const lines = (Array.isArray(label) ? label : [label]).filter(Boolean).map(linePieces), key = nameTagPaintKey(lines, color);

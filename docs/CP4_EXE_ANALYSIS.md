@@ -7,6 +7,9 @@ analysis of the binary (a Ghidra decompile kept in the git-ignored `re/cp4/`, ma
 the Traxx 1.7 track editor source (same developer; it carries `terrainspline.c` word for word),
 with CP3 (`CP3_EXE_ANALYSIS.md`) and with retail 2.00.42 (`MONSTER_EXE_ANALYSIS.md`).
 
+Build 2.0.52.4 (2026-11-24) is described by its developer's own notes, restated in `CP4_ENGINE_UPDATES.md`; where
+they differ from what is found here for 2.0.52.2, that document is the one OpenMTM2 follows.
+
 Each answer is marked **CONFIRMED** (seen in code), **INFERRED** or **UNKNOWN**. Function
 addresses (`FUN_...` or bare hex) and globals are for this exact build. World coordinates are
 1/256 ft and a classic tile is 32 ft (`coord>>13 & 0xff`), as in retail.
@@ -18,6 +21,9 @@ addresses (`FUN_...` or bare hex) and globals are for this exact build. World co
 | Version in the MP join packet | 0x3402 (CP3: 0x3400, retail 0x0201) |
 | Beta 0.53 build (sections 12 to 14) | `monster.exe`, 13,263,360 bytes, MD5 `2d80e10e5282f22a3e0e27e9d899d259`, still "Version 2.0.52.2"; renderer `trid3d11.dll` 1,728,000 bytes, MD5 `ec27cca6329136786f034a6bb30a8240` |
 | Beta 0.53 hotfix 3 build (sections 15 and 16) | `monster.exe`, 13,360,128 bytes, MD5 `824016242dec6b0ff3af464c71a7f976`, built Nov 15 2026, still "Version 2.0.52.2"; renderer `trid3d11.dll` 1,853,440 bytes, MD5 `8f355a861c661952f58b795029a7bdf3`; supersedes hotfix 2 (not analysed separately) |
+| Beta 0.54 build (section 18) | `monster.exe`, 14,976,000 bytes, MD5 `d863d8143aff145b549693919c07595d`, built Nov 24 2026, "Version 2.0.52.4", join version 0x3404; renderers `trid3d11.dll` 1,972,736 bytes and `trivk.dll` 3,270,144 bytes; with `MTM2_LevelCacher.exe` |
+| Beta 0.54 hotfix 2 build (section 19) | `monster.exe`, 15,322,624 bytes, MD5 `1f7a1ecc8481b0aa71e967bdd079e8ae`, built Nov 29 2026, from `Beta0.54_hotfix2.zip` as downloaded 2026-12-01; renderers `trid3d11.dll` 1,991,168 bytes and `trivk.dll` 3,462,656 bytes |
+| Beta 0.54 hotfix 4 build (section 21) | `monster.exe`, 15,336,960 bytes, MD5 `ba2dee474bddb109ca055c61b972b9e4`, built Dec 1 2026, from `Beta0.54_hotfix4.zip` (forum.mtm2.com t=7573, 2026-12-02); renderers `trid3d11.dll` 1,991,168 bytes (MD5 `8d286d5b039f6aa6a875beb44ca081ff`) and `trivk.dll` 3,462,656 bytes (MD5 `1dac4bceea9735a1120baa177d0000c0`), the sizes of hotfix 2's; `MTM2_LevelCacher.exe` 356,352 bytes; supersedes hotfix 3 (not analysed separately); decompiled with `tools/re/decompile.sh cp4b7`, hotfix 2 with `cp4b6` |
 
 ---
 
@@ -318,7 +324,7 @@ default 0. `water`/`water2` are rejected ("a mesh never sinks you"). One type by
 
 **Which boxes become surfaces (CONFIRMED, `FUN_140206d40`):** skipped are box type 14 (fog), boxes with
 mass > 0, types 10 and 13 (moving), 6..9, 11, 12, models with no triangle grid, and all of them when
-collisionMode is 0. Caps: **64** surface boxes, 1024 SRF models, **2048** collidable models in the
+collisionMode is 0. Caps: **64** surface boxes (8,192 since beta 0.54 hotfix 4, 21.1), 1024 SRF models, **2048** collidable models in the
 collision-shape cache (`.clsh`).
 
 **Point query (`FUN_1402066c0`, CONFIRMED):** ray down from y + 4 ft, up to 4 hits, triangles with
@@ -529,7 +535,7 @@ All other packets keep their retail sizes.
 
 | Offset | Field |
 |---|---|
-| +0x00..+0x3C | retail order, but the angles at +0x24/+0x28/+0x2C (truck +0x101c) are **f32 radians**; throttle +0x34 and rear brake +0x35 u8 (x255); vehicle number +0x38 (truck +0x1ed4, receiver drops > 9); Summit score +0x39 (race type 4 only) |
+| +0x00..+0x3C | retail order, but the angles at +0x24/+0x28/+0x2C (truck +0x101c) are **f32 radians**; throttle +0x34 and rear brake +0x35 u8 (x255); truck index +0x38 (truck +0x1ed4: the 0-based index, the host's 0x87 slot less one, CONFIRMED by CP4's developers in reply_to_kmaster_online_rooms_4.md; receiver drops > 9); Summit score +0x39 (race type 4 only) |
 | +0x3D | u32 sender tick (25 Hz, 0xa3d/65536 s; counter `DAT_14572fd9c`) |
 | +0x41 | u8 redundant pose count 0..2 |
 | +0x42 | u8[2] ages in ticks |
@@ -669,7 +675,8 @@ Changes from retail:
 - **`[Game] aiGrip`** default **130**, clamped 100..200: the tire factor (+0x8c) times aiGrip/100 for a
   computer truck (or the player in demo mode), outside drag races and only offline (`netPlay` 0).
 - Drag races: `gDragGripMul` 1.5 multiplies a computer truck's grip limit (+0x90), and
-  `gDragSteerGainMul` 1.5 its autopilot steering slew. 1.0 otherwise.
+  `gDragSteerGainMul` 1.5 its autopilot steering slew. 1.0 otherwise. **Since beta 0.54 only under the classic drag
+  AI** (section 19): an offline drag on a classic world runs the new drag AI at 1.0.
 - `tire_cf` (the grip constant K) is 1.75, or **3.0** for a computer truck on Professional with the
   "Sonic Trucks" option (`sonicTruckFlag`, also a tournament `SONIC=` key). Retail used 2.0 and a
   per-track Sonic flag; CP3 already used 1.75 / 3.0.
@@ -905,6 +912,8 @@ none of the stock or community models the BIN walk was checked on. Options: "CP4
 substeps offline" (`simSubstepOffline`); every other key is held at the default of 11.1. Not ported: the tree
 collisions of section 3 (trunks stay boxes until CP4's trunk test is traced), the autopilot run once per tick when the
 tick is split (it runs every substep with the tick as its frame time), and the diagnostics keys.
+Animated (keyframed) models collide by their moving triangles since beta 0.54 hotfix 2: section 20, and 20.9 for
+OpenMTM2.
 
 ---
 
@@ -2814,3 +2823,571 @@ log drop the painted count (15.4.1). OpenMTM2 never ported it.
   `createGroundBoxes` gives them the terrain's detail term with the mask's shares at their vertices, in world XZ. Off,
   as before, since the grain on buildings' fronts looks wrong (OpenMTM2's own "Ground box grain" stays separate).
 - Tests: tests/cp4-hotfix4.test.mjs.
+
+## 18. Beta 0.54 (2.0.52.4): network race rules
+
+Read from beta 0.54's `monster.exe` (header table; `tools/re/decompile.sh cp4b5`). The CP4 developer published notes,
+no source code. Addresses are 0.54's; hotfix 4's are given where the code is the same. The truck struct grew from
+0x1f18 to 0x3818 bytes: the fields from the old +0xf50 area moved up by 0x1900 (total time +0x28a4, fastest lap
++0x28a0, lap times +0x2850, next checkpoint +0x28a8, human flag +0x37d0; position +0x28e0, world velocity +0x28ec,
+body velocity +0x28f8, angles +0x291c). Laps +0x8f4, the segment counter +0x8fc, laps led +0x900, the gate state
++0x908 and the stage timer +0x90c stay. The split table at +0x910 is [lap x 100 + checkpoint], 20 laps of 100.
+
+T below is one tick, 0xa3d/65536 s (0.0399933 s, 25 a second).
+
+### 18.1 Packet 0x26, progress (CONFIRMED unless marked)
+
+`{ +0x0C i32 truck, +0x10 u32 the truck's +0x8fc, +0x14 f32 its total time +0x28a4 }`, 24 bytes, reliable (send
+mode 0; only 0x02 goes unreliable). The truck is the 0-based truck index, the 0x02 vehicle byte's numbering, so the
+vehicle number less one (INFERRED from the results rows; CONFIRMED by CP4's developers, reply_to_kmaster_online_rooms_4.md: the 0x87 slot less one on every machine, in 0x02, 0x26, 0x27 and 0x2b). One builder, `14026ec70` (hotfix 4 `14023f9a0`); a machine
+sends only for the trucks it owns: its player's, and on the host every truck whose human flag is 0 (the computer
+trucks).
+
+**When it goes.**
+
+| Race | Sent | +0x10 | +0x14 |
+|---|---|---|---|
+| Circuit, rally, Parallel | each checkpoint pass, right after that pass's 0x0b | checkpoints passed, capped at 90 | the total of the laps closed **before** this pass (0 all through lap 1; the finish line's carries the total without its own lap) |
+| Summit Rumble | never (the score rides 0x02) | | |
+| Old-style drag | each beam pass, each state change, and at the finish again | 1 prestaged, 2 staged, 3 the tree has run for it, then +1 a beam (4 the start beam, 5 the finish); 96 to 99 out | 0, then at the finish the elapsed time from the green |
+| `.CPX` drag | as the old style, and at each lap close | as the old style; on a new lap of a looped drag 5 to 89 go back to 4 | 0 until the last lap, then the elapsed time |
+
+- The pass (`140515790`): only the owner counts a pass. On a remote truck only the gate state +0x908 is updated, so
+  no machine counts another's checkpoints. The owner's pass: +0x8fc + 1 (to 90), the split stored, 0x0b, 0x26, and
+  only then the lap closes.
+- Drag state codes (`1405508f0`, 9 calls in the drag routine `140508f90`, each write owner-gated by `140550920`):
+  3 the tree has run (the stage timer past the lane's threshold, both staged); **97** a lane line or edge crossed,
+  backing up with a wheel down after the green, or a `.CPX` wall; **98** not prestaged when both-staged reaches 1, or
+  not staged at 2; **99** the start beam before the green; **96** the time-out (33 s from the green, or the `.CPX`
+  time-out) with no time yet. A disqualification is only this code (91 and up): the time stays 0.
+- **95** (re-run) is never sent: every machine sets it itself when a truck at 91 or more meets one under 90 with no
+  time (`140522550`). The 3600 s run time of a truck at 96 or more is also each machine's own, when the pass is over.
+- Nothing is sent again on a timer: lost packets are the reliable channel's problem.
+
+**The receiver** (`14026b1c0` case 0x26): only while the race loop runs, with 0 <= truck < trucks, and never for the
+local player's truck; no check of who sent it, the race type or an order. It sets +0x8fc from +0x10 always (0
+included) and the total from +0x14 when it is above 0. New in 0.54, on a `.CPX` drag: when the truck's laps equal
+the expected laps (1 for a one-run drag, else the race's laps up to 20), lap 0 = the total less laps 1 to n-1 (when
+positive) and the fastest lap is the smallest positive lap. It never sets laps, the finished flag, a place or the
+lap times elsewhere, and does not run the finish logic.
+
+So a remote truck finishes on the other machines through 0x0b in a circuit or a rally (the 0x0b receiver,
+`140319bb0`, closes the lap and runs the finish logic `1401fda60`), and in a drag through a total above 0 or a code
+above 90. A drag's phases (both prestaged, both staged, the tree) run on every machine from both lane trucks'
++0x8fc, so a remote truck's staging comes only from its owner's 0x26; each owner judges only its own truck.
+
+INFERRED from the order: 0x0b and then 0x26 arrive in order, so on a race of two laps or more the finish line's 0x26
+puts back the total without the last lap, which the 0x0b receiver had just added. Remote humans' results come from
+their own 0x18 in the results barrier, so this shows only in a client's rows for the host's computer trucks. Raised
+with the CP4 developers (`docs/CP4_INTEROP_QUESTIONS.md`).
+
+Results (`14026efb0`): each machine fills row i from truck i (laps, laps led, total, fastest; Summit's score in
+lap 0; a drag's fast lap is its total) unless that player already sent its 0x18; then the `rslt` barrier (30 s) and
+the 0x18 receiver writes the sender's row. Parallel adds the penalty ms / 1000. Sort: more laps first, then the lower
+total; a total of 0 never moves ahead. The finish wait (`1401fda60`) arms its 5 s only when every human truck (every
+truck in a Parallel race) has reached its finish lap.
+
+Hotfix 4: the same sender and send order; its receiver lacks the `.CPX` drag reconcile and its drag routine has no
+wall code or `.CPX` time-out.
+
+### 18.2 Remote trucks: NetSmooth, NetSyncV2, the pin and the collision lead (CONFIRMED unless marked)
+
+`[Network]` in `monster.ini` (`140318650`): NetSmooth 1, NetPin 1, InterpDelayMs 0 (or 40 to 400), PredictMs 40 (0
+to 100), NetSyncV2 1, NetCollideLead 1, NetCollideLeadMs 0 (0 to 250), NetHitCheck 1. **Buffered** play needs
+NetSmooth and a session packet rate of 25 or more; the **pin** needs NetPin too, **V2** NetSyncV2, and the **lead**
+V2, NetCollideLead and the pin. The defaults give all four. Buffered, a machine sends one 0x02 per new physics tick
+(`1403197a0`), on the host also for each computer truck.
+
+A frame (`1401fa840`): the network update, then up to 4 physics ticks; before each tick every truck but the local one
+is pinned (`140311bb0`, `1403114c0`), after it the history is kept (`140317960`); then the sends; then the drawn
+override (`140311d70`, `140315a50`) and the picture.
+
+**Receiving 0x02** (`14031ab90`): a vehicle above 9 is dropped, a packet under 116 bytes too (`short_dropped`).
+Per sender, a clock offset: for a tick N (not 0), ts = N x T and the lateness err = (now - ts) - offset, `now` this
+machine's network clock in seconds. On the first packet or |err| > 1 s, resync: offset = now - ts, and the buffer,
+the lateness ring and the playback clock are cleared. Otherwise the offset moves by 0.02 err when err >= 0 and by
+0.3 err when it is negative, so it follows the earliest arrivals. Sample times are sender time, N x T (tick 0:
+now - offset). A tick equal to the last appended is dropped; an older one is inserted in order (flag "reordered");
+its controls and velocity still replace the cached ones.
+
+**Older poses** (`140314a50`): with a tick, a known offset and a non-empty buffer, for each of the (at most 2) older
+poses, newest last, age a (skipped when 0 or >= N): inserted as tick N - a, theta and phi wrapped to +-pi, psi as it
+is. They have no velocity or controls.
+
+**The buffer**: 32 samples a truck, each { time, position, theta, phi, psi, tick }. Appending: |dx| or |dz| more than
+half the world's width (terrain cells x 32 ft; 4096 ft on a 256-cell map, hotfix 4's fixed value) or a gap over 2 s
+clears the buffer; a gap under 0.001 s replaces the newest. An insert is refused for a tick already held, a time
+within 0.0005 s of the oldest or of a neighbour, more than 2 s newer than the newest, or a jump over half the world
+from a neighbour.
+
+**The delay** (`140314c00`): each lateness goes in a ring of 128 with its arrival time. Rebase: the smallest lateness
+of the last 1.0 s, when at least 8 were looked at and it is above T, is added to the offset and taken from every one
+kept. The target: InterpDelayMs when set; else, with 8 or more from the last 2.5 s, their 97th percentile (sorted,
+index max(0, ceil(0.97 n) - 1)) + 0.04 + 0.010 s, held to 0.0499933 to 0.300 s; with fewer, 0.100 s.
+
+**The playback clock** (`1403122f0`, each frame, dt): want = (now - offset) - delay. Unset or more than 0.5 s off:
+set to want. Otherwise clock += dt + clamp(want - (clock + dt), -0.1 dt, +0.1 dt). Before it is set, playback is
+(now - offset) - 0.1. The applied delay is (now - offset) - clock. PredictMs is not used in V2.
+
+**The collision lead** (same function): want = the applied delay, or min(NetCollideLeadMs, applied delay) when the
+knob is set; held to 0 to 0.25 s; from 0, slewed by at most 0.1 dt a frame.
+
+**Sampling** (`14031b4f0`): inside the buffer, position linear between the two samples (f = 1 when they are under
+0.0001 s apart), each angle along the shorter way round, velocity the pair's difference over their gap. Before the
+oldest: the oldest pose. After the newest: v = (newest - previous) / gap (gap above 0.001 s), e = min(t - newest,
+0.2 s), position = newest + v e; angles extrapolated the same way when the gap is 0.02 s or more (theta, phi
+re-wrapped).
+
+**The fading correction** (`140312860`, `140312b10`): when a packet arrives, the drawn pose (at playback) and the led
+pose (at playback + lead) are sampled again; if either moved 0.01 ft or more, or its angles by 0.001 rad in all, the
+jump (old corrected pose less the new raw one) is kept when it is 20 ft or less (else none: a hard snap) and added
+with weight clamp(1 - age / 0.15 s, 0, 1).
+
+**The pin** (`140311bb0`, before every tick, each remote truck with samples): at t = playback + lead its position,
+angles and world velocity (the sampler's) are set, and the orientation rebuilt. Then (`1403114c0`) the latest
+packet's controls: steering, throttle and brake / 255 (both brakes), gear, body velocity; under V2 the body velocity
+is replaced by (p(t + T) - p(t)) x 25.0042 turned into the body frame, when that move is 20 ft or less and 300 ft/s or
+less. The truck is then stepped like any other: it meets things and pushes during the tick. Angular rates are left
+alone (INFERRED: no write seen).
+
+**Drawn**: the pose at the playback time (no lead) with its correction, position and angles; under the lead the
+wheel and suspension values are taken from the led history and the wheel contact points moved into the drawn frame
+for the picture only.
+
+**Computer trucks**: on the host they are local trucks, never pinned. On a client they are remote trucks with the
+autopilot flag: after 0.5 s with no packet the pin and the drawn override stop and the client's own autopilot drives
+it. A remote human is never let go: it holds at the 0.2 s extrapolation limit. The local player's truck is never
+buffered or pinned.
+
+Without the pin (NetPin 0, or a rate under 25): the old path, positions eased over 0.12 s toward the packet's plus
+its velocity, angles over 0.08 s, a snap past 10 ft. Not used by OpenMTM2.
+
+Hotfix 4 has the same sampler, delay, slew, insert, correction and pin, with 4096 ft for the jump test.
+
+### 18.3 Packet 0x27, collision (CONFIRMED unless marked)
+
+`{ +0x0C u32 target, +0x10 u32 source, +0x14 3 x f32 linear impulse, +0x20 3 x f32 angular impulse }`, 44 bytes,
+the target and source 0-based truck indexes (at most 9), the impulses in the **target's body frame**. Sent and read
+only while play is buffered (18.2). Sent through the same call as 0x28 / 0x29 (reliable, INFERRED from the call).
+
+**Which contacts.** The truck pair code (`140522550`, `140523610`) treats a remote copy as any truck: both get their
+full force and moment, the copy's mass is its own. For a pair of exactly one of this machine's trucks ("ours": the
+player's, and on the host the computer trucks) and one remote copy, `140315050` runs on every substep (dt the
+substep's, 10 ms online):
+- it stamps the copy's last contact time, the attacker's for the mirror rule below, even when no force results;
+- unless a packet went to that victim less than 0.4 s ago, it adds dt x the copy's own force and moment (the copy's
+  body frame) to that victim's sums and notes the source.
+
+Two of the host's computer trucks never produce one. The push the copy took is undone by the next tick's pin.
+
+**The send** (`1403197a0`, once a frame after the ticks, when a tick ran, after the 0x02 poses): for each victim with
+sums, the sums are cleared, and the packet goes when |linear| / the victim's mass is 0.3 ft/s or more; the victim's
+last send time is then set. Mass is the four weights' sum / 32.174.
+
+**The receiver** (`14031a050`):
+1. Target below the truck count, source 9 or less; the target is the local player's truck, or on the host a computer
+   truck. Otherwise ignored.
+2. **Mirror rule**: dropped when this machine saw any contact with that source in the last 0.30 s (its own
+   simulation already answered it).
+3. dv = linear / the target's mass.
+4. **The hit check** (NetHitCheck, `140314260`): over the attacker's applied delay + 0.2 s, with rtt the attacker's
+   latency (milliseconds, used when 1 to 999) / 1000 and span = min(0.5, max(0, rtt, 2 x lead)), N = ceil((span +
+   T) / T): for each of our 16 end-of-tick poses (age a) and j = 0..N, b = max(0, a - j T), the attacker sampled at
+   drawn time - b and at pin time - b (held to its buffer, at most 0.2 s past the newest). gap = the centres'
+   distance less both trucks' bounding radii; the smallest kept, from 999. Closing = -(v_att - v_ours) along the line
+   between them, the largest kept.
+5. Linear: with the check off, applied as it is; with no history to judge by, accepted with no cap; else a gap over
+   8 ft is rejected (nothing applied, nothing charged), 3 to 8 ft scaled by (8 - gap) / 5, and capped at
+   min(60, max(15, 1.25 x closing)) ft/s. Then always held to 22 ft/s.
+6. Angular, with the check: w = scale x angular / inertia per axis (+0x2944, +0x2948, +0x294c, 5000, 5000 and 7500 by
+   default; CP4's developers confirmed this pairing as a bug and fixed it in b80d71f1: x (pitch) / +0x2948, y (yaw) /
+   +0x294c, z (roll) / +0x2944, which OpenMTM2 follows, reply_to_kmaster_online_rooms_5.md Q7); the pitch and roll part (w_x, w_z) held to 1 rad/s in length, yaw w_y to +-2 rad/s. A **budget** per
+   target: used = max(0, used - 25 x seconds since), available 30 - used; cost 4 x |pitch and roll w| + |dv|; over it
+   everything is scaled to fit; with none left the hit is dropped. Check off: the budget on |dv| alone, w per axis
+   held to +-3.5 rad/s.
+7. Applied gradually: dv and w go to pending sums; each frame, before the ticks, k = min(1, frame dt / 0.12) of what
+   is left is added to the body velocity and to the body rates (w_x to q, w_y to r, w_z to p); the rest is dropped
+   once below 0.05 (linear, summed) and 0.02 (angular).
+
+Hotfix 4 is the same but for offsets and its fixed 4096 / 8192 ft world wrap.
+
+Open (INFERRED or not settled): whether the send is reliable, whether the latency is a round trip, and whether the
+inertia per axis in step 6 (x 5000, y 5000, z 7500, against the yaw axis being y) is meant.
+
+### 18.4 Computer trucks online, and CP4's room client (CONFIRMED unless marked)
+
+**No computer trucks online.** A beta 0.54 host offers none in any network game, direct connect or room: the Races
+screen online (`1401b4b80`) is "human players only", and "CPU %d" names only the Tournament field and the Drag
+Weekend bracket (`1401c54a0`, `1401c0e70`). A network race (`1402737c0`) has one truck per player in the active
+list, humans only, numbered by the 0x87 slots; the host's start (`1400b3ce0`) sends 0x8a, one 0x87 a player, 0x2a,
+then 0x14. 0x81, 0x82 and 0x87 carry no computer mark (CP4 writes 0x82's byte as 0; retail 1). The host also sends
+0x02 for the trucks of players who left mid-race. A joiner drops a vehicle number with no player without a word
+(`14031ab90`: over 9 dropped; nothing past the truck count is applied). So a room with CP4 players has human
+trucks only, both ways.
+
+**The room client** (beta 0.54 is the first with one; WinHTTP WebSocket, User-Agent "CP4"):
+- `hello { protocol: 1, name (24, "Player" when empty), client: "CP4 2.0.52.4", caps: ["cp3-relay/1"] }`; no
+  answer in 10 s is "That is not an OpenMTM2 room server", a server without `cp3-relay/1` in its features "This
+  server does not host CP4 rooms". It reads `you.id`, the server's name and version, `testRoom`, and the relay limits
+  (defaults 49152, 65536, 1200, 1024; the largest payload held to 1..1200, the reliable one to 1..that).
+- `create { name (40, "CP4 room"), maxPlayers 2 to 8, public, relay: true, password when set }`; `join { room
+  (upper case, 16), password }`, refused at once for a room of more than 8, left at once if it turns out bigger;
+  15 s with no answer: leave, "The server did not answer". The list (every 5 s) greys a room that is not a relay
+  room (" (OpenMTM2 room)").
+- The profile, one field a message as it changes: `truck`, `ready`, `location` (1 to 9), `content { sit, crc or
+  -1 }`. As owner: `settings { track: { sit, name, crc } }` only, `start { weather, computers: [] }`, `finish` once
+  no player is left racing (location 9), and a `kick` for a member past 8. A `ping { t }` every 15 s.
+- Never sent: chat, `loaded`, `result`, `race`. Never read: `waiting`, `synced`, `race`, `results`, `chat`; the
+  server's `starting` only marks the room as racing. Every barrier (0x28 / 0x29, the results' `rslt`) runs in relay
+  frames.
+- The room's owner is the game's host; member ids are player ids (the relay's `to` and `from`). The room's events
+  become the game's: `member` creates a player (on the owner only; the others learn the players from the host's
+  0x81 / 0x82), `left` destroys one, `kicked` loses the session, `owner` moves the host. The profile, settings and
+  start are taken from the game's own packets as they go out (0x01, 0x13, 0x03, 0x0f ready and truck; 0x11 location;
+  the host's 0x12 and 0x25 the track and its CRC; its 0x14 the start). Every relay frame but 0x02's asks for reliable
+  delivery.
+
+What this means for OpenMTM2 in such a room: as owner it is the game's host and sends the roster (0x81, 0x82) as it
+does; no computer trucks; laps and weather travel in the game's packets, not the room's settings.
+
+### 18.5 How OpenMTM2 takes them
+
+Only in a CP4 room on the room server (`app/net.js`: a relay room's race runs with `policy: "cp4"`); OpenMTM2's own
+rooms and classic sessions keep their rules.
+
+- **Remote trucks** (`net/cp4-sync.js`, `worker/sim-worker.js` `pinRemote`, `drawnRemote`): 18.2's buffer, offset,
+  delay, playback clock, lead, sampler and correction, with CP4's constants. OpenMTM2's step is 1/60 s (or CP4's
+  substep under the CommPatch4 physics), not CP4's 1/25 s tick, so the pin runs before every step of ours; each frame's
+  steps share that frame's playback time, as CP4's ticks share their frame's. The truck is drawn at the playback time;
+  the wheels are drawn from the pinned truck's own suspension (CP4 moves its wheel contact points into the drawn frame).
+  A state goes out once a 25 Hz tick, the tick its sim time falls in, after that frame's steps. A remote computer truck
+  without packets for 0.5 s is left to roll on (CP4 hands it to the client's autopilot); CP4 rooms have none (18.4).
+- **Hits** (`flushHits`, `takeHit`; `judgeHit`, `hitHistory`, `feedHit`): 18.3's rules. The victim's history is the
+  last 16 frames' poses (CP4: 16 ticks). Mass is the truck's weight / 32.174 (OpenPhotex: body and two axles).
+- **Progress** (`progressOut`, `takeProgress`): 18.1's send points and values, the stale finish-line total included,
+  so every machine in the room sees the same numbers. A remote truck's passes are not counted here (OpenPhotex's
+  `passesFromOwner`); its laps come from its 0x0b. A drag lane another machine drives is not judged here
+  (`drag-race.js`: `lane.remote`): its staging, launch, finish time and disqualification come from its 0x26. The
+  state 3 ("the tree has run") is sent while the tree runs or after the green for a staged truck (INFERRED from the
+  stage timer's rule).
+- **0x2b**: its truck is the 0-based index too (0.7.4 had sent the vehicle number).
+- Tests: tests/cp4-netsync.test.mjs, tests/net-remote-truck.test.mjs, tests/net-race.test.mjs,
+  tests/net-legacy-session.test.mjs, tests/drag-race.test.mjs.
+
+## 19. Beta 0.54 and hotfix 2: the drag AI's grip (CONFIRMED)
+
+Fila's forum post of 2026-11-25 (forum.mtm2.com t=7573) says 0.54's drag AI "uses the same grip system as the
+player" instead of the old extra grip. Both 0.54 builds read here (the race setup: Nov 24 `1401e9790`, hotfix 2 of
+Nov 29 `1401f4130`) do the same:
+
+- At a race's setup, in a drag (`raceModeFlag` 1), the function that reads the new drag AI's `[Debug]` switches
+  (0.54 `14028fc50`, hotfix 2 `1402aeb90`: `dragAiClassic` 0, `dragEnvelope` 1, `dragSlide` 0, `dragCrest` 0,
+  `dragLanding` 1; hotfix 2 adds `dragRot`, `dragRotRmax`, `dragRotTurn`, `dragSlideCandFix`, `dragSlideBends`,
+  `dragSlideLine`) returns 1, the new drag AI, when `dragAiClassic` is 0, `netPlay` is 0 and no version 6 world is
+  set up (the flag the `.SI3` world setup `140283500` / hotfix 2 `1402a1b20` sets). Otherwise 0, the classic drag AI.
+- With the new drag AI `gDragGripMul` and `gDragSteerGainMul` are 1.0; with the classic one in a drag both are 1.5
+  (constants 0x3fc00000 at 0.54 `140922200`, hotfix 2 `14096d290`). The grip limit (+0x90) multiply is unchanged.
+- So a computer drag truck grips as the player does offline on a `.SIT`/`.SI2` world, and 1.5 times harder online
+  or on a `.SI3` world.
+
+OpenMTM2: OpenPhotex `stepTruck` applies `dragCpuGrip` only with `online` or `v6World` (race.js passes
+`build.formatV6`). The steering slew multiplier is not modelled (OpenMTM2's computer trucks drive its own drivers).
+The new drag AI's driving itself (envelope, landing, rotation) is not copied. Test: OpenPhotex
+test/sim-cp4-rules.test.ts.
+
+## 20. Beta 0.54 hotfix 2: keyframed collision shapes
+
+Fila's forum post of 2026-11-30 says hotfix 2 makes 3D animated objects "collide based on their shape" (the T-Rex
+in Crazy 98, the mech feet in the PYR Pack). **He provided no source code**; this section is our own decompile of the
+hotfix 2 `monster.exe` (the build row at the top), diffed against beta 0.54 of Nov 24, which has none of it. Section
+11's routines moved; they are matched by structure: ray query `1401e7ee0` (0.52 `140183a30`), cylinder `1401e2b40`
+(`140181750`), gate `1401e8280` (`140183d00`), hull points `1405545e0`, tire support `140566b90` (`1403813d0`), walls
+`14058f040` (`1403a6330`), the frame `1405754c0` (`14038e600`), bottoming `1405892d0`, the contact solvers `1405844e0`
+(1 to 4 contacts `140583f80`, `140586060`, `140584d30`, `140582020`), their recovery `14054d6c0` and friction
+`1405837b0`, the impulse cap `140573770`.
+
+### 20.1 Keys (CONFIRMED, reader `1401e3ce0`)
+
+| [Collision] key | Default | Global | Use |
+|---|---|---|---|
+| kfShapes | 1 | `140c8a5c8` | 0 = no keyframed shapes: an animated model keeps the static shape of its base model (11.2) |
+| kfSurfaceVel | 1 | `140c8a5cc` | 20.5 |
+| kfEntrySide | 1 | `140c8a5d0` | 20.6 |
+| kfSelfCheck | 0 | `140e15074` | writes `kfcheck.txt` (`14059de30`): each model's 64 poses compared with the renderer's; diagnostics only |
+| sweepDiag | 0 | `1418b9154` | (11.1) now also logs every keyframed hit as `kfhit` (`1401ea8b0`, `1401e91c0`); diagnostics only |
+
+### 20.2 Which models (CONFIRMED, `collKfRegisterLevel` `14059dae0`, builder `1401e6e30`)
+
+- At level load, before the static shapes (`1401e8600`), every box with a model and a type other than 14 (fog) whose
+  model is a keyframe record (an ANIMATED_BIN control file, record type 0x20; CP4's own 0x41 too) gets one keyframed
+  shape per model name, shared by every box of that model.
+- Refused: a model that is also a Top-Crush car's body or cab model ("is also a Top-Crush model - no keyframed
+  collision entry"); a record without 1..64 frames (an 0x20 record is cut to 16 frames, `140055fa0`); a frame model
+  missing; a base model that is not a version 2 model whose first vertex list has the frames' vertex count; a
+  timePerFrame <= 0 or frames x timePerFrame >= 2^31; `buildShapes` 0 or `kfShapes` 0. A refused model keeps its
+  static shape. At most 0x800 shapes of either kind ("collision-shape cache is full").
+- Topology: the base model's triangle soup (11.2's facet walk). Only the first vertex list animates (as the renderer,
+  `keyFrameInterp`); a triangle using a vertex beyond it stays where the base model has it.
+- Bounds: per vertex and axis, the range over the key frames, widened on each side by max(0.25 ft, 0.25 x the range)
+  (`140991a90` = 0.25); a triangle's swept box is the union of its corners' (a static triangle's: its own, +-0.25 ft).
+  The shape's bounds (11.2's pair early-out) are the union of the swept boxes, and the grid is built over the swept
+  boxes (`1401ce910`), so one grid serves every pose. The swept boxes cover the frames, not the spline's overshoot
+  between them (INFERRED from the arithmetic; nothing widens further).
+- The k-DOP is not built: the gate (`1401e8280`) lets a keyframed shape through whatever its hull, so a flat animated
+  plate collides by its triangles. It still needs the grid (an overflow keeps the classic box).
+- Not an `.SRF` surface ("keyframed model - moving shape, not a static surface", `140353740`).
+- Parts (`1401de8f0`, `1401dd540`): triangles that share a corner position exactly (frame 0) are one part, numbered
+  in order of their first triangle. A part is closed when its edges pair up, after exact duplicates and coincident
+  double-sided pairs are set aside, or when its open edges form loops, which are capped for the inside test (the
+  capping walk `1401def70` is CONFIRMED in structure, its exact acceptance rules UNKNOWN).
+
+### 20.3 The pose (CONFIRMED, `1401e4f80`, weights `140056690`)
+
+- The clock (`14131fe78`, 16.16 s): 0 at level load and at a restart; +0xa3d (one 40 ms tick) per race tick, before
+  that tick's physics (`1402051e0` at `14020535c`), only while the race runs (a race in progress `145e01588`, its
+  clock started `15e63829c` > 0, and not a demo playback `145e00f48`: meanings INFERRED). So the models stand at frame
+  0 through the countdown and stop in a pause.
+- Once per tick (`14059da90`): for each shape, counter = clock mod (frames x timePerFrame); i = counter / timePerFrame
+  (at most 0x7fff), t = the fraction in 16 bits / 65536; the four frames i - 1, i, i + 1, i + 2, wrapped around the
+  list; the 16.16 weights are the Catmull-Rom cubic's, (int)(w x 65536) each in single precision:
+  w0 = t^2 - 0.5 t^3 - 0.5 t, w1 = 1.5 t^3 - 2.5 t^2 + 1, w2 = 2 t^2 - 1.5 t^3 + 0.5 t, w3 = 0.5 t^3 - 0.5 t^2. Each
+  vertex is the sum of (frame vertex x weight) >> 16 in model units, then feet as 11.2. This is the renderer's own
+  blend (`1400560b0`, `Keyframe.cpp`), which `kfSelfCheck` compares vertex for vertex.
+- Before posing, the current triangles become the previous ones. When the clock did not move on by exactly one tick
+  (the level's first pose, a restart), the previous triangles are set to the current ones after posing (`1401e4ef0`),
+  so a jump has no surface velocity.
+- The renderer draws the same spline on clock - 0xa3d + the tick's remainder (`14131fe7c`), the poses between the last
+  two ticks, as the trucks are drawn (10.2); outside a race it runs on the frame clock `1412d5a84`.
+- Every query of section 11 (ray, cylinder, the phantom corners) reads the current triangles: the truck meets the
+  model where it is this tick. The ray and the cylinder also return the surface velocity at the hit (20.5).
+
+### 20.4 Queries added (CONFIRMED)
+
+- **Point velocity** (`1401e14e0`): the hit's barycentric coordinates on the current triangle (a degenerate one,
+  Gram determinant <= 1e-12, gives 0), the same point on the previous triangle; velocity = (now - before) / 0.04 s
+  (`1409a9dac`), box frame, ft/s, times the box's model scale.
+- **Swept segment** (`collShapeSweep`, `1401e5360`, pair `1401ec100`): a point moving from p0 (against the previous
+  triangles) to p1 (against the current ones; both current when the shape did not move since). Per triangle whose
+  swept box meets the segment's box (and the part, when one is asked): the signed distances d0 of p0 to the previous
+  plane and d1 of p1 to the current plane must change sign; at s = d0 / (d0 - d1) the triangle and the point are
+  interpolated and the point must be inside (barycentric >= -1e-4). The side is +1 when d0 > 0 (the point came from
+  the face's front), else -1. The smallest s wins.
+- **Inside a part** (`1401e6050`, parity `1401e0b90`): three rays of 1e5 ft along (1, 2, 3), (-3, 1, 2) and
+  (2, -3, 1) / sqrt 14, against the part's triangles and caps; hits closer than 1e-4 ft to the last kept one, or
+  nearly parallel ones 0.05 ft apart along the normal at most (|cos| >= 0.999 and gap x |n . ray| <= 0.05), or two
+  hits on triangles of one shared edge, count once; inside when at least
+  two of the three counts are odd. The previous or the current triangles are used as asked.
+- **Entry plane** (`1401e5df0`): n = side x the triangle's unit normal (now); foot = p - n ((p - a) . n); depth =
+  (foot - p) . n, positive when p is behind the face it came in by. **Part thickness** (`1401e64b0`): max - min of
+  the part's corners projected on n, which caps the depth (`1405727f0`).
+
+### 20.5 kfSurfaceVel: the moving surface (CONFIRMED)
+
+- A contact on a keyframed box carries the surface's world velocity (`140572530`): the box's rotation times the
+  point velocity (20.4), plus for types 10 and 13 the moving object's velocity (`1405a8b10`), plus, when the box moves
+  and no demo plays, its velocity and rotation at the point. Other boxes carry none (0, as retail).
+- Where it is kept: per contact slot 1..16 with its truck (`15e637880`, `15e68a390`), written by the hull points and
+  the walls when they store a contact and cleared when another contact takes the slot; per tire (`14058d830`,
+  `15e68a4f0`) by the support when it stores the wheel's support.
+- Where it is read, always as the truck's velocity less the surface's:
+  - the contact solvers' impulse cap (11.7): the closing speed against the mean surface velocity of the contacts in
+    use (`140581ed0`; none when that mean is exactly zero);
+  - the rotational recovery per contact (`14054d6c0`): both the speed that sets retail's 0.75 min(v / 3, 1) factor and
+    the point velocity it scales;
+  - the friction per contact (`1405837b0`): the sliding velocity;
+  - the bottoming (`1405892d0`, `1405891d0`): a supported tire's closing speed along its ground normal;
+  - the walls' `wallDampRefFtPerSec` (default off) and, on a pushable keyframed prop, the hull point's and the wall's
+    impulse (the box's point velocity gains the surface's).
+- So a truck standing on a moving surface rides with it instead of being braked against it, and a surface coming at
+  the truck pushes it by the push-out and gives the recovery and friction the closing speed.
+
+### 20.6 kfEntrySide: the side the truck came in by (CONFIRMED unless marked)
+
+Off for a pushable prop (`15e638324` == 1, mass below the truck's: 11.6) and for a box without a keyframed shape.
+
+- **Trackers** (`1405728f0`, 340 slots by truck, point and box): the truck's reference point (slot 0, refreshed
+  with hull point 1), each hull point 1..12 and each tire's hub. Each frame (`15e68ab38`, one per physics step) a
+  tracker (`1401e56d0`) that is not inside a part sweeps (20.4) from its last point to its point now, if it was updated
+  the frame before: a crossing into a closed part it was not inside before (previous triangles) and is inside now
+  (current), with a positive entry depth, records the triangle, side and part. A tracker inside a part keeps them
+  while it stays inside and behind that plane; otherwise it forgets them.
+- **One plane per part** (`140572db0`, `1401e5c70`): of all the trackers of that truck and box inside that part, the
+  (triangle, side) whose worst depth over all of them is smallest (ties: the lower triangle) is the part's entry
+  plane this frame.
+- **Hull points** (`1405545e0`): a ray hit on the part, or a miss while the point is inside it, becomes a contact on
+  the entry plane: its normal, the foot, depth = min(plane depth, part thickness), none when not positive. A point
+  whose own tracker is not inside uses slot 0's when the hit is on that tracker's part.
+- **Tire support** (`140566b90`): a spoke, cylinder or hold hit on the hub's part whose face points against the
+  entry normal is not support.
+- **Walls** (`14058f040`): a tenth candidate, the entry plane under the hub when the hub is behind it; a ray hit on
+  the part that faces against the entry normal or has the hub behind it is moved onto the entry plane.
+- Meaning: a fast truck or a fast part (a foot coming down) can put a probe through a thin face in one step; the
+  ray from last step then starts inside and finds the far face, pushing the truck through. The tracker keeps the
+  face it came in by, so the push is back out of that face (INFERRED purpose; the mechanism is CONFIRMED).
+
+### 20.7 Network, replays (INFERRED)
+
+Nothing of it goes over the network: each machine poses the models on its own race clock, which every machine
+starts at the green flag, so the poses agree as the race times do. A demo playback does not move the clock.
+
+### 20.8 UNKNOWN
+
+The exact cap rules for open parts (20.2), the parity's coplanar merge, the meaning of the clock's run conditions,
+whether the 0x41 record has another source than CP4's own files.
+
+### 20.9 In OpenMTM2
+
+Under the CommPatch4 physics with CP4 collisions (not "Classic boxes"), OpenMTM2 takes 20.2 to 20.6 through
+OpenPhotex `sim/cp4/kf-shape.ts` (the shape, the pose, the queries, the trackers) and `truck-tri.ts` (the contacts);
+OpenPhotex's MTM2 contact solver (`contacts.ts`), post-step bottoming and pushable push take the surface velocities
+(`contactVel`, `supportVel` on the truck state), and every other contact clears its slot's. The track build gives
+each animated collision model's per-frame soups (worker/models.js `keyframedCollisionSoup`, the first 16 frames, not
+for a top-crush car's models), the session (worker/sim-worker.js) builds one shape per model and poses it once a tick
+on its race clock (0 until the green flag and after a saved race's load), and its reply's `keyframeClock` (the clock
+less a tick plus the time past the last tick) is what render/track-scene.js plays every animated model on, on CP4's
+spline and frames, so what is drawn is what is met. Without keyframed shapes the renderer keeps its own clock.
+
+Simplifications, flagged: the open-part caps close any part whose open edges form simple loops (a fan per loop); the
+parity does not merge hits across a shared edge; the blend is done in feet with CP4's integer weights (CP4 rounds each
+term in model units, under 1/65536 of a unit); a moving keyframed box's velocity is its world velocity (the type
+10/13 path velocity is that); the trackers keep their points in the box frame; slot 0's point is the hull rays'
+reference point now (the truck's position lifted as 11.7's reference, INFERRED); the walls' entry-face contact is not
+dropped by `wallSkipDrivable` (INFERRED from the flag CP4 sets on it). As in CP4 the tire forces are not relative to
+a moving support: a deck that slides under a truck holds it up, it does not carry it. The OpenMTM2 physics and the
+classic physics are unchanged: their animated boxes keep frame 0's shape or their classic boxes.
+
+## 21. Beta 0.54 hotfix 4: loops, cameras and the racing line on surface models
+
+Fila's forum post of 2026-12-02 (t=7573) says hotfix 4 fixes Kmaster's latest Carmageddon conversion, lets MTM2 "do
+loop-the-loops" on surface models (a model with a `.SRF`, made in Blender with the plugin), keeps the chase cameras
+from sinking into surface models and makes the racing line work on them. **He provided no source code**; this section
+is our own decompile of the hotfix 4 `monster.exe` (the build row at the top) against hotfix 2's. Hotfix 3 (crashes
+above 1440p without "clear" graphics, the films' sound on the chosen output device) is in it too: renderer and
+Windows audio fixes (the new `waveOutGetNumDevs`, `waveOutMessage` imports), nothing a race reads.
+
+Hotfix 2's routines here are at: tire support `140566b90` (hotfix 4 `140569000`), the tire force to body (retail
+`0x47d310`, MTM2_PHYSICS.md 14.6) `140593460` (`140595990`), the racing line `1401f0600` (`1401f0a50`).
+
+### 21.1 Surface boxes: 8,192 and a grid (CONFIRMED, `140354250`, `140353510`)
+
+The surface boxes of section 5 are registered as before, but up to 0x2000 (8,192) of them instead of 64, and a
+query grid of up to 0x40000 cell entries finds those under a point or a box (`140353510`, a list of at most 512);
+when the grid is full every query walks every box ("FULL, queries walk every box (correct, slower)", `surfmesh.txt`).
+The grid is speed only. With 64 a converted city's streets past the 64th model had no surface (the Carmageddon fix,
+INFERRED). OpenMTM2 kept no such cap (CP4_ENGINE_UPDATES.md 6).
+
+Two queries are added on them:
+
+- **Is a box a surface box** (`140354f70`): the grid's boxes at the box's (x, z), or all, compared by pointer.
+- **Segment** (`140355670`): from `a` to `b` (longer than 0.01 ft), for each surface box whose bounding sphere the
+  segment comes within (`+0x78` record: centre, radius), not flagged off (`+0x40` bit 0), whose local box the
+  segment's box frame overlaps, the shape's ray query (11.2: double-sided, nearest) on the segment in the box frame.
+  The smallest fraction (0..1) wins; none is no hit. Faces of any slope count.
+
+### 21.2 meshFullSupport: loops (CONFIRMED, `14058fcd0`, `140595990`)
+
+`[Collision] meshFullSupport`, default 1 (`140c8d5dc`).
+
+- When the triangle support (11.4, 11.5) stores a tire's support (deeper than `+0x94`), it sets the tire's source
+  code to 3 (as before) and now also a flag per truck and tire (`15e947170`): whether the box is a surface box
+  (21.1). Nothing else of the support changed: the spokes still take a face whose normal in the **truck's** axes
+  points up at least 60 degrees (`n_in.y < -0.5`), so a loop's wall or roof under the wheels was already support.
+- The tire force to body (retail `0x47d310`, MTM2_PHYSICS.md 14.6, `Fb += M^T (n (n . M (0, load n.y, 0)))`, `n` the
+  world ground normal, `load` tire `+0x80`) reads `n.y` (tire `+0xb0`) through `14058fcd0`, which gives **1.0** instead
+  when `meshFullSupport` is on, the truck is one of the race's trucks, the tire's source is 3 and its flag is set.
+- So on a surface model the whole suspension load presses along the face's normal, whatever way the face looks; on a
+  face tilted by `a` retail presses with `load cos a`, nothing on a wall and pulls on a roof. Elsewhere (terrain,
+  classic boxes, models without a `.SRF`, `meshFullSupport` 0) nothing changes; the forum post gives the reason:
+  a change for every model would alter the physics and needs more testing.
+
+### 21.3 The chase cameras: the line of sight (CONFIRMED, `1405d5f30`, `1405d6040`)
+
+Every chase camera placement (`1405d6400`, the main one, and `1405d7f90`, `1405d71d0`, `1405d8ab0`) ends with a check
+of the line from the target (the watched truck's position plus 1 ft up) to the camera against the surface boxes
+(21.1): on a hit at fraction `f` of the length `L`, the camera moves to `max(0, f L - 1.5 ft)` from the target along
+the line (`140970220` = 1.5). Retail's ground steps (the tilt and the 32 steps, MONSTER_EXE_ANALYSIS.md 11) and
+CP3's clearance still come first. No surface boxes, no check.
+
+### 21.4 The chase camera on a loop (CONFIRMED, `1405d59b0`, `1405d58a0`)
+
+Called by the two chase placements with the camera's distance (`+0xa0`, 1/256 ft), the pitch after the ground's tilt
+and the heading offset (`+0xac`); keeps a state and a share per camera object (four slots).
+
+- `u` = the truck's matrix element 4 (`+0x14`: the world y of its up axis). With no surface boxes the state is 0.
+  Else, when `u >= 0.5` and (state 0 or `u >= 0.95`), the state is 0. Else a segment from the truck's position 10 ft
+  down its own up axis (`140984a08`) is tried against the surface boxes: no hit, state 0; a hit: state 2 when
+  `u < 0.1`, else state 1 when `u < 0.5` and the state was 0; otherwise the state stays.
+- The wanted share: state 1, `clamp((0.5 - u) / 0.4, 0, 1)`, and the state goes back to 0 once `u >= 0.5`; state 2,
+  `min((0.95 - u) / 0.3, 1)`, the state going back to 0 (share 0) once that is not above 0; state 0, 0.
+- The share eases to it: `s += k (wanted - s)`, `k = min(4 min(dt, 0.25), 1)`, `dt` the frame time in seconds. Under
+  0.001 it is set to 0 and the camera is left as placed.
+- Otherwise the camera goes to `lerp(placed, P, s)` with `P` = the truck's position + `d (sin p U - cos p (cos h F +
+  sin h R))`: `U`, `F`, `R` the truck's up, forward and right axes in the world, `d` the distance, `p` the pitch, `h`
+  the heading offset (sin and cos the CRT's `140906530`, `140905fa0`): the chase view in the truck's own frame, so it
+  follows the truck round the loop. Then the line of sight of 21.3, and when the share is above 0 the camera is
+  re-aimed at the truck's position, heading and pitch from the difference, roll 0 (`1405d58a0`).
+
+### 21.5 The racing line (CONFIRMED, `1401f0a50`, heights `1401f70f0`, `1401f72d0`)
+
+As before (CP3_EXE_ANALYSIS.md 7, `raceLine`, a Circuit or a Rally): the course's straights (type 1 entries) give a
+list of points, each straight's start and end in turn, at most 512, now with their heights (the course's y); a line is
+drawn from each point to the next and from the last back to the first (so the joins between straights too, the
+arcs' chords), each cut into `1 + trunc(length / 24)` pieces, now at most **128** (64 before), 0.35 ft over the
+height found at each piece's ends, for the lines within 900 ft of the player's truck (start, middle or end, the larger
+of x and z).
+
+The heights (new). A sample at (x, z) with the line's own height `c` there (the points' heights interpolated) and a
+running state, the last height `prev` and whether there is one:
+
+- `g` = the ground (retail's ground height, `1405a5b40`). Without surface boxes, `g`, and the state is left alone.
+- `A` = the first surface face on the segment from `c + 6` ft down to `c - 24` ft at (x, z) (21.1); with a state, `B`
+  = the same from `prev + 12` down to `prev - 30`.
+- With a state and `B`: `A` when there is one and it is strictly nearer `prev` than `B`, else `B`.
+- Otherwise: with `A`, `g` when there is a state and `|A - prev| > 40` and `|A - prev| > |g - prev|`, else `A`;
+  without `A`, `prev` when there is a state and `prev - g > 30`, else `g`.
+- The height found becomes `prev`.
+
+The heights are cached once for the whole course (FNV-1a over the points, the level's name and the surface box count):
+a first pass over every line and sample in order warms the state up, a second stores every sample; the drawing reads
+the store. Over 0x10200 samples there is no cache: each frame samples live, the state starting afresh at each line
+out of range.
+
+### 21.6 Network races and the race's points (CONFIRMED)
+
+Found by diffing every function of the two builds; nothing else of a race changed (the rest is the new routines above,
+renderer and diagnostics work, and the build's own paths).
+
+- **The finish wait** (`140209a70`, 18.1's `1401fda60`): the 5 s that end the race arm only when no human truck
+  is still racing. A player entry counted as racing when it had not left (`+0x1e` 0) and its location was 9; now
+  also when its truck's packets still arrive (`14035f6b0`: snapshots buffered and the last one less than 3 s old,
+  0x30000). So a player whose location has not come through yet keeps the race open while it drives.
+- **The results barrier** (`14028e640`, `rslt`, 30 s): the players' barrier codes are cleared before it, except a
+  player that already sent `rslt` (its 0x18 arrived first); and a host's 0x0e with 9 (cancelled) received outside the
+  race (`14028a830`, the race flag `145e85fb8` 0) sets a flag (`14ca08030`, cleared at each race's start,
+  `1402920c0`) that ends the barrier's wait and then skips the results (the exit code becomes 9). Before, a 0x0e
+  outside the race did nothing.
+- **The race's points** (`14028f270`, MONSTER_EXE_ANALYSIS.md 6.6): the fastest-lap bonus (100) goes to the one
+  smallest fastest lap above 0, none on a tie; hotfix 2 compared from the second row on against a leftover index,
+  could take a 0 and on a tie indexed row -1. The laps-led points now go to every row; hotfix 2 began at the fastest
+  lap's row. Both as retail is documented and OpenMTM2's `game/race-points.js` already scores.
+- The network race log (`netsync.log`) gains a checkpoint section (`# CP`, every received 0x0b and whether it was
+  kept): diagnostics.
+
+### 21.7 In OpenMTM2
+
+OpenPhotex takes 21.1 and 21.2 (`MAX_SURFACE_BOXES` 8,192, `withSurfaceMeshes` marks `SimBox.surfaceBox`, the
+support sets `TireState.supportSurface`, `TriangleCollisionRules.meshFullSupport` on in CP4's rules; the Rust port
+too, `register_surface_boxes`). Under the CommPatch4 physics, and on a CP4 track under the OpenMTM2 physics, with CP4
+collisions (not "Classic boxes"), the session reports its surface boxes to the page (worker/sim-worker.js
+`surfaceBoxes`), and game/surface-models.js gives the cameras 21.3 and 21.4 and the racing line 21.5 on them. The
+port draws every line of the racing line at once (the cached path); the live path over 0x10200 samples is not kept.
+Before, the port drew the straights only, at most 64 pieces each, on the terrain; the chords between them were missing.
+In a CP4 room the results barrier ends on the host's 0x0e 9 and the race goes back to the lobby without results
+(net/legacy-session.js `exchangeResults`, ui/screens/race.js). The finish wait already waits for every human until it
+finishes or leaves (game/race-end.js), which covers 21.6's new case; the points needed no change.
+
+OpenMTM2's own rule, not CP4's: under the OpenMTM2 physics on a track not made for CP4, the surface models (static
+props with a `.SRF`, the same ones 21.1 registers) collide by their triangles under CP4's triangle rules, with
+`meshFullSupport`, unless CP4 collisions is "Classic boxes" (worker/sim-worker.js `surfaceTriangles`); every other prop
+keeps the game's box. So a loop built of surface models is driven round under the OpenMTM2 physics on any track, and
+the cameras and the racing line meet the same models.

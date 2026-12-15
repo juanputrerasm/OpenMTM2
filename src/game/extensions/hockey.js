@@ -490,17 +490,25 @@ export function hockeyAim(rink, team, role, truck, puckPos, side = 1, memo = {},
 
 /**
  * The ground as the trucks feel it on the rink: the frozen water as gravel, the rest as it is. Every
- * other property is the ground's own (the weather read through, since GOLD mode can change it).
+ * other property is the ground's own, read through at each use (the ground inherits from the track's): the race's
+ * physics `rules` (set on the ground before or after the rink is made), `waterLevelAt`, `worldFt`, the weather GOLD
+ * mode can change, and the rest. A tire surface the ground has (CP4's surface meshes) is translated as `surface` is;
+ * one set on the rink itself (`withSurfaceMeshes`) replaces it.
  */
 export function rinkGround(ground) {
-  return {
-    height: ground.height, normal: ground.normal, ramps: ground.ramps, waterLevelFt: ground.waterLevelFt,
-    get weather() { return ground.weather; },
-    surface: (x, y, z) => {
-      const value = ground.surface(x, y, z);
-      return value === FROZEN_SURFACE ? RINK_SURFACE : value;
+  const onRink = (value) => (value === FROZEN_SURFACE ? RINK_SURFACE : value);
+  const own = (value) => ({ value, writable: true, configurable: true, enumerable: true });
+  return Object.create(ground, {
+    surface: own((x, y, z) => onRink(ground.surface(x, y, z))),
+    tireSurface: {
+      get() {
+        const f = ground.tireSurface;
+        return f ? (x, y, z) => onRink(f(x, y, z)) : undefined;
+      },
+      set(f) { Object.defineProperty(this, "tireSurface", own(f)); },
+      configurable: true, enumerable: true,
     },
-  };
+  });
 }
 
 // ---- Over the network (docs/EXTENSIONS.md) ----

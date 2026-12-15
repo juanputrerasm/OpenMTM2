@@ -5,6 +5,7 @@
 */
 export * from "./rules.js";
 export * from "./coll-shape.js";
+export * from "./kf-shape.js";
 export * from "./truck-tri.js";
 export * from "./surface-mesh.js";
 export * from "./falls.js";

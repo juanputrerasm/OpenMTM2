@@ -156,6 +156,19 @@ export function groundDust(tone, type) {
 }
 
 /**
+ * The tile grid the ground is drawn with, `.CLR` words (bits 0-11 the tile): a build's `drawnClr` where its simulation
+ * reads a grid of its own (a Terminal Velocity, Fury3 or Hellbender level's is all tile 0, worker/tv-track-build.js), else
+ * the simulation's. Null without either.
+ */
+export const drawnTileGrid = (build) => build?.drawnClr ?? build?.sim?.clr ?? null;
+
+/** The tile drawn at game (x, z), feet, on a `cellsWide`-square grid of `cellFt` cells that repeats (`cellsWide` a power of two). */
+export function drawnTileAt(cells, cellsWide, cellFt, x, z) {
+  const mask = cellsWide - 1;
+  return cells[(Math.floor(z / cellFt) & mask) * cellsWide + (Math.floor(x / cellFt) & mask)] & 0x0fff;
+}
+
+/**
  * How much of its dust ground gives in each weather (game/weather.js order). Rain soaks it and Snow
  * freezes it, as the game has it (in either it is not "dust" underfoot at all: `footing`); fog
  * and a clear night's dew damp it.

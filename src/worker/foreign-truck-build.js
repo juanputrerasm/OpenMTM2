@@ -10,8 +10,8 @@
   - A CPR car is its body (`MODELS\<name>.CMD`, the high-detail model, or a `.BIN`) and four wheel models, one per
     corner. Of the body's two wing packages the road-course one is drawn. The driver's helmet (`Helmet name`, a `.BIN`
     centred on its own origin) sits in the cockpit at `Helmet pos`, drawn as part of the body (`withHelmet`).
-  - An Evolution truck is its body (`MODELS\<name>.SMF`) and its tires (`<tire base>16L` and `16R`, else the next
-    detail down). As 4x42.exe does (game/evo-suspension.js), a body's AXLEF and AXLER groups are taken out of it,
+  - An Evolution truck is its body (`MODELS\<name>.SMF`) and its tires as 4x42.exe names them (`<tire base>16L` and
+    `16R`, else the next detail down; without them `<tire base>L` and `R`, an `.SMF`, else a `.BIN`). As 4x42.exe does (game/evo-suspension.js), a body's AXLEF and AXLER groups are taken out of it,
     recentred and scaled to their axle's track, and drawn at the axles; a truck with an axle-bar texture (AMT.TRK) has
     the game's bars and shocks too.
 
@@ -155,12 +155,17 @@ async function evoTruck(view, file, game) {
     ? evoSim.applyEvoParts(evoSim.evoSpecFromTrk(manifest), manifest.stockParts, await evoParts(view))
     : { spec: evoSim.evoSpecFromTrk(manifest), liftFt: 0, tireModelBase: null };
   const tireBase = fitted.tireModelBase ?? stemOf(manifest.tireModelBaseName);
+  // 4x42.exe's tire names (0x5ef9ac): `<base>16l.smf` and its 12 and 08 levels; without them one model per side for
+  // every level, `<base>l.smf` (an add-on's own tire: fordWRC.pod's XLS12L.SMF); without that `<base>l.bin`.
   const tire = async (side) => {
-    for (const detail of ["16", "12", "08"]) {
-      const model = tireBase ? await smf(`${tireBase}${detail}${side}`) : null;
+    if (!tireBase) return null;
+    for (const stem of [`${tireBase}16${side}`, `${tireBase}12${side}`, `${tireBase}08${side}`, `${tireBase}${side}`]) {
+      const model = await smf(stem);
       if (model?.meshes.length) return model;
     }
-    return null;
+    const data = await view.read(`MODELS\\${tireBase}${side}.BIN`);
+    const model = data ? decodeModel(data, `${tireBase}${side}.BIN`) : null;
+    return model?.meshes.length ? model : null;
   };
   const parts = { body: await smf(stemOf(manifest.truckModelBaseName)), tireLeft: await tire("L"), tireRight: await tire("R") };
   if (!parts.body?.meshes.length) return null;
@@ -180,8 +185,14 @@ async function evoTruck(view, file, game) {
     parts.axleFront = takeAxle(body, /^AXLEFL?$/i, span(anchors[0], anchors[1]), `${body.name}#AXLEF`);
     parts.axleRear = takeAxle(body, /^AXLERL?$/i, span(anchors[2], anchors[3]), `${body.name}#AXLER`);
   }
-  const textures = await loadEvoModelTextures(view, parts);
+  const missingArt = new Set();
+  const textures = await loadEvoModelTextures(view, parts, missingArt);
   await evoTruckMaterials(view, parts, textures);
+  // What it names and no archive has (`missing`): an add-on that uses the stock tires of a game whose archives are not
+  // mounted has none, and rolls on MTM2's tires (sim-worker.js `S.TRUCK.tireRadiusFt`).
+  const missing = [...missingArt];
+  if (tireBase && !parts.tireLeft && !parts.tireRight) missing.push(`MODELS\\${tireBase}16L.SMF`);
+  missing.sort();
   const { lights, lightTextures } = await evoLights(view, manifest);
   let evoSuspension = null;
   if (bars && tireFt && anchors[0]) {
@@ -200,7 +211,7 @@ async function evoTruck(view, file, game) {
   return {
     name: manifest.truckName, parts, textures, anchors,
     scrapePoints: (manifest.scrapePoints ?? []).map(xyz),
-    tire: tireFt, game, evoSuspension, lights, lightTextures,
+    tire: tireFt, game, evoSuspension, lights, lightTextures, missing,
     // The vehicle's own figures for the 4x4 Evolution physics (OpenPhotex evoSim; docs/EVO2_PHYSICS.md 2).
     evoSpec: fitted.spec,
   };
@@ -288,6 +299,9 @@ async function cprCar(view, file) {
     tireRR: await wheel("raxle.rtire.static_bpos"), tireRL: await wheel("raxle.ltire.static_bpos"),
   };
   if (!parts.body?.meshes.length) return null;
+  // What it names and no archive has (`missing`): its wheels, and below the art its models name.
+  const missing = MTM_WHEEL_KEYS.map((key) => podPathTitle(manifest.wheelModelNames?.[key] ?? "").toUpperCase())
+    .filter((title) => title && !view.find(`MODELS\\${title}`)).map((title) => `MODELS\\${title}`);
   const helmet = manifest.helmetPosition ? await model(manifest.helmetModelName).catch(() => null) : null;
   parts.body = withHelmet(parts.body, helmet, xyz(manifest.helmetPosition));
   parts.tireLeft = parts.tireFL ?? parts.tireRL;
@@ -299,12 +313,13 @@ async function cprCar(view, file) {
       if (name && !(name in textures)) textures[name] = await loadArtTexture(view, name, palettes, { cutout: mesh.cutout });
     }
   }
+  for (const [name, image] of Object.entries(textures)) if (!image) missing.push(`ART\\${name}`);
   const placed = cprWheelPlaces(parts, MTM_WHEEL_KEYS.map((key) => xyz(manifest.wheelAnchors[key])));
   return {
     name: manifest.truckName, parts, textures,
     anchors: placed.anchors, restHubs: placed.restHubs, tireLift: placed.tireLift,
     scrapePoints: (manifest.scrapePoints ?? []).map(xyz),
-    tire: placed.tire, game: "CPR",
+    tire: placed.tire, game: "CPR", missing: [...new Set(missing)].sort(),
   };
 }
 
@@ -382,7 +397,8 @@ export function cprWheelPlaces(parts, manifestAnchors) {
 
 /**
  * A vehicle of another game for drawing, or null when its files are not mounted: `{ file, name, game, parts, anchors,
- * scrapePoints, textures, tire, suspension: null, evoSuspension, lights, lightTextures }` (a CPR car's lights empty), `file` its `<GAME>:<file>` name.
+ * scrapePoints, textures, tire, suspension: null, evoSuspension, lights, lightTextures, missing }` (a CPR car's lights empty), `file` its `<GAME>:<file>` name,
+ * `missing` the files it names that no mounted archive has (`MODELS\X.SMF`, `ART\Y.RAW`), sorted.
  */
 export async function buildForeignTruckRender(vfs, id) {
   const named = parseForeignTruckId(id);

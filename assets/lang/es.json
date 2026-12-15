@@ -1780,6 +1780,14 @@
   "text": "La cámara de persecución se mantiene unos pies sobre el suelo y baja suavemente después de una cima. Desactivado, puede tocar el suelo, como en el juego"
  },
  {
+  "tag": "Follow the slope",
+  "text": "Seguir la pendiente"
+ },
+ {
+  "tag": "The chase camera keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Off, it stays level with the horizon, as in the game",
+  "text": "La cámara de persecución mantiene su ángulo respecto al camión en subidas y bajadas, así ves la parte trasera del camión, no su techo ni su parachoques. Desactivado, se mantiene nivelada con el horizonte, como en el juego"
+ },
+ {
   "tag": "Z-mode cameras",
   "text": "Cámaras del modo Z"
  },
@@ -2900,6 +2908,18 @@
   "text": "Primero elige una pista en la pantalla Carreras."
  },
  {
+  "tag": "<<1>> needs <<2>> trucks at least: wait for players or add computer trucks.",
+  "text": "<<1>> necesita al menos <<2>> camiones: espera a más jugadores o agrega camiones de la computadora."
+ },
+ {
+  "tag": "<<1>> is missing: the ground boxes take their default faces.",
+  "text": "Falta <<1>>: los bloques del suelo usan sus caras por defecto."
+ },
+ {
+  "tag": "<<1>> The ground boxes take their default faces.",
+  "text": "<<1>> Los bloques del suelo usan sus caras por defecto."
+ },
+ {
   "tag": "Every player must be Ready.",
   "text": "Todos los jugadores deben estar Listos."
  },
@@ -3542,6 +3562,10 @@
  {
   "tag": "Position X:<<1>> Y:<<2>> Z:<<3>>, <<4>>, Weather: <<5>>, Backdrop: <<6>>, Bots: <<7>>",
   "text": "Posición X:<<1>> Y:<<2>> Z:<<3>>, <<4>>, Clima: <<5>>, Fondo: <<6>>, Bots: <<7>>"
+ },
+ {
+  "tag": "Camera X:<<1>> Y:<<2>> Z:<<3>>",
+  "text": "Cámara X:<<1>> Y:<<2>> Z:<<3>>"
  },
  {
   "tag": "the track, the truck and the simulation, as they are now",
@@ -7778,5 +7802,173 @@
  {
   "tag": "Fonts",
   "text": "Fuentes"
+ },
+ {
+  "tag": "This track's race rules (WORLD\\<<1>>.CPX) are missing.",
+  "text": "Faltan las reglas de carrera de esta pista (WORLD\\<<1>>.CPX)."
+ },
+ {
+  "tag": "Track rules do not match the track (re-export from Traxx)",
+  "text": "Las reglas de la pista no coinciden con la pista (vuelve a exportarla desde Traxx)"
+ },
+ {
+  "tag": "Track rules do not fit this track type (re-export from Traxx).",
+  "text": "Las reglas de la pista no corresponden a este tipo de pista (vuelve a exportarla desde Traxx)."
+ },
+ {
+  "tag": "This track's race rules are damaged.",
+  "text": "Las reglas de carrera de esta pista están dañadas."
+ },
+ {
+  "tag": "This track's race rules need a newer build.",
+  "text": "Las reglas de carrera de esta pista necesitan una versión más nueva."
+ },
+ {
+  "tag": "This track has race rules its .TXV does not announce; they are used.",
+  "text": "Esta pista tiene reglas de carrera que su .TXV no anuncia; se usan igualmente."
+ },
+ {
+  "tag": "This track's lead-in courses are damaged and were left out.",
+  "text": "Los recorridos de entrada de esta pista están dañados y se dejaron fuera."
+ },
+ {
+  "tag": "A drags-only series takes drag strips only.",
+  "text": "Una serie solo de arrancones admite solo pistas de arrancones."
+ },
+ {
+  "tag": "A drags-only series takes 2 to 16 trucks.",
+  "text": "Una serie solo de arrancones admite de 2 a 16 camiones."
+ },
+ {
+  "tag": "Time attack",
+  "text": "Contrarreloj"
+ },
+ {
+  "tag": "Ghost <<1>>",
+  "text": "Fantasma <<1>>"
+ },
+ {
+  "tag": "New best lap: <<1>>",
+  "text": "Nueva mejor vuelta: <<1>>"
+ },
+ {
+  "tag": "Lap: <<1>>",
+  "text": "Vuelta: <<1>>"
+ },
+ {
+  "tag": "<<1>> loses on penalties.",
+  "text": "<<1>> pierde por penalizaciones."
+ },
+ {
+  "tag": "Race rule walls",
+  "text": "Muros de las reglas de carrera"
+ },
+ {
+  "tag": "The walls of a track's race rules (a Community Patch 4 .CPX: a drag's lanes, a Parallel race's dividers) drawn see-through in red. The trucks meet them whether they are drawn or not. From the next race",
+  "text": "Los muros de las reglas de carrera de una pista (un .CPX del Community Patch 4: los carriles de un arrancón, las divisiones de una carrera Paralela) dibujados en rojo transparente. Los camiones chocan con ellos se dibujen o no. Desde la próxima carrera"
+ },
+ {
+  "tag": "Waiting for the other players to finish.",
+  "text": "Esperando a que los demás jugadores terminen."
+ },
+ {
+  "tag": "Lap <<1>>",
+  "text": "Vuelta <<1>>"
+ },
+ {
+  "tag": "Hot laps alone on a circuit or a rally against the ghost of your best lap. Each checkpoint shows the gap to the ghost; a faster lap becomes the new ghost. End the session from the pause menu: your best lap goes to the Hall of Fame.",
+  "text": "Vueltas rápidas en solitario en un circuito o un rally contra el fantasma de tu mejor vuelta. Cada punto de control muestra la diferencia con el fantasma; una vuelta más rápida pasa a ser el nuevo fantasma. Termina la sesión desde el menú de pausa: tu mejor vuelta va al Salón de la Fama."
+ },
+ {
+  "tag": "This track has <<1>> <<2>>, more than Community Patch 4 holds (<<3>>). It plays here as made.",
+  "text": "Esta pista tiene <<1>> <<2>>, más de lo que admite Community Patch 4 (<<3>>). Aquí se juega tal como está."
+ },
+ {
+  "tag": "objects",
+  "text": "objetos"
+ },
+ {
+  "tag": "checkpoints",
+  "text": "puntos de control"
+ },
+ {
+  "tag": "top-crush cars",
+  "text": "autos para aplastar"
+ },
+ {
+  "tag": "moving objects",
+  "text": "objetos en movimiento"
+ },
+ {
+  "tag": "ramps",
+  "text": "rampas"
+ },
+ {
+  "tag": "placed trucks",
+  "text": "camiones colocados"
+ },
+ {
+  "tag": "backdrop models",
+  "text": "modelos de fondo"
+ },
+ {
+  "tag": "AI courses",
+  "text": "recorridos de la IA"
+ },
+ {
+  "tag": "segments on an AI course",
+  "text": "segmentos en un recorrido de la IA"
+ },
+ {
+  "tag": "vegetation species",
+  "text": "especies de vegetación"
+ },
+ {
+  "tag": "trees",
+  "text": "árboles"
+ },
+ {
+  "tag": "ground-cover clumps",
+  "text": "matas de cobertura"
+ },
+ {
+  "tag": "ground-cover clumps on one tile",
+  "text": "matas de cobertura en una baldosa"
+ },
+ {
+  "tag": "<<1>> is missing <<2>>",
+  "text": "A <<1>> le falta: <<2>>"
+ },
+ {
+  "tag": "Circuit laps",
+  "text": "Vueltas en circuito"
+ },
+ {
+  "tag": "On: every Circuit starts with this many laps on the Races screen, in place of the track's own count. Off: the track's own",
+  "text": "Activado: cada circuito empieza con estas vueltas en la pantalla Carreras, en lugar de las de la pista. Desactivado: las de la pista"
+ },
+ {
+  "tag": "Rally laps",
+  "text": "Vueltas en rally"
+ },
+ {
+  "tag": "On: every Rally starts with this many laps on the Races screen, in place of one. Off: one lap, as the game has it",
+  "text": "Activado: cada rally empieza con estas vueltas en la pantalla Carreras, en lugar de una. Desactivado: una vuelta, como en el juego"
+ },
+ {
+  "tag": "Summit Rumble minutes",
+  "text": "Minutos de Summit Rumble"
+ },
+ {
+  "tag": "On: every Summit Rumble starts with this many minutes on the Races screen, in place of five. Off: five minutes, as the game has it",
+  "text": "Activado: cada Summit Rumble empieza con estos minutos en la pantalla Carreras, en lugar de cinco. Desactivado: cinco minutos, como en el juego"
+ },
+ {
+  "tag": "HUD text size",
+  "text": "Tamaño del texto del HUD"
+ },
+ {
+  "tag": "How big the race's text is: the timing board (lap, best, clock, back, place), the gauges' figures, the drive mode and the loading board. 100% is the game's. The version mark keeps its size. Not in the games",
+  "text": "El tamaño del texto de la carrera: el tablero de tiempos (vuelta, mejor, reloj, detrás, puesto), las cifras de los indicadores, el modo de tracción y la pantalla de carga. 100% es el del juego. La marca de versión mantiene su tamaño. No está en los juegos"
  }
 ]

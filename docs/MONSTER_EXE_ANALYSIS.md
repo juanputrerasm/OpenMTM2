@@ -369,7 +369,11 @@ cell (x, z), that is (32x, h, 32z) ft, unrotated, where h is the ground height (
 drawn as a box from the grid record (lower, upper, six `.CL0` face words, a corner flags byte).
 A side face is drawn only where the neighbouring cell's box does not cover it (`lower <
 neighbour lower` or `neighbour upper < upper`), clipped where it meets the terrain, and a
-terrain cell entirely inside a box is not drawn (0x4fc370). On Arena Rumble this draws a 140 ft
+terrain cell entirely inside a box is not drawn (0x4fc370): a cell with a box (lower and upper differ) whose four
+terrain corners all lie from the box's lower height to its upper one, both included, is left out, so the box's top is
+the ground drawn there and the two never fight for the same depth (Sidewinder Canyon's wooden bridge, cells 206,168
+and 207,168: box 195..200, terrain 200 at all four corners). Only the drawing leaves it out; the simulation's ground
+is as before. On Arena Rumble this draws a 140 ft
 ring of `13CROAD` walls around the floor, inside the stadium's lowest stands; whether the game
 really shows them that way is still to be checked against the running game.
 
@@ -492,7 +496,8 @@ runs out the race loop ends the race.
 - The split is the race time minus `depth / speed along the axis`, the moment of crossing.
 - On a pass: segment time stored in a per-lap split table (truck `+0x910`, 20 checkpoints per
   lap, so a lap holds at most 20 checkpoints); segment counter `+0x8fc` (capped at 90); the
-  checkpoint index advances; in network games the split is broadcast (packet 0x0b).
+  in network games the split is broadcast (packet 0x0b) with `+0xfa8` as it stands, the checkpoint
+  just crossed (0x485af0 sends it before the index advances); then the checkpoint index advances.
 - When the index reaches the lap's checkpoint count, the lap closes: lap time summed into
   `+0xfa4`, fastest lap kept in `+0xfa0`, laps counter `+0x8f4` incremented, the "final lap"
   logic (0x52ee50) runs and the index wraps to 0. `bonusLapFlag` adds a bonus lap.
@@ -1505,11 +1510,35 @@ press of its joystick button) flips `0x7b52cc`, and the mirrors are drawn only w
 memory and nothing else writes it, so **the mirror is off when the game starts** and View Forward turns it on. The trucks' headlights count as "forward cockpit" only with the head forward
 (section 11b).
 
-**The panels in the weather.** Loading a panel (`0x4ec530`) recolours every non-zero pixel through the level's
-light table (`DATA\<track>.LTE`, read by `0x55c540` into `0x6a71f8`, 256 entries per level) at a level set by the
-weather: Cloudy 13, Foggy 14, Dense Fog 12, Rain 13, Snow 14, Dusk 11, Night 8, Pitch Black 5; Clear keeps the
-art as it is. The same table and levels darken the steering wheel, shifter and finder art (`0x4e9ed0`,
-`0x4ea110`, `0x4eabb0`, `0x4eb490`, all in `Ckptutil.c`): these are the "bitmap routines" of section 13.
+**The panels in the weather.** Loading a panel (`0x4ec530`) recolours every non-zero pixel through the light table
+at `0x6a71f8` (256 entries per level) at a level set by the weather: Cloudy 13, Foggy 14, Dense Fog 12, Rain 13,
+Snow 14, Dusk 11, Night 8, Pitch Black 5; Clear keeps the art as it is. The same table and levels darken the
+steering wheel, shifter and finder art (`0x4e9ed0`, `0x4ea110`, `0x4eabb0`, `0x4eb490`, all in `Ckptutil.c`):
+these are the "bitmap routines" of section 13.
+
+**Which palette the cockpit art is in.** The table's entries are colours of the game palette (`0x6839a0`), so the
+art is first moved into it. The bitmap loader (`0x4e3cb0`) reads the `.RAW`, then (`0x4e4250`) the bitmap's own
+`ART\<stem>.ACT` (or the current palette `0x682a88` when there is none) and gives each of its 256 colours the game
+palette index the RGB555 lookup `0x6a9400` holds for it, `lookup[(r >> 3) * 1024 + (g >> 3) * 32 + (b >> 3)]`; every
+pixel goes through that, except index 0, which stays 0 (the cutout; the lookup's entry 0 is also 0, so a colour
+below 8, 8, 8 becomes the cutout too). Only then is the weather's level applied. The result is shown in the game
+palette: in 8-bit mode it is the screen palette, and with a TRI*.DLL the 2D drawing writes `0x693cc0[pixel]`, the
+16-bit colour table `setColorTable16` builds from `0x6839a0`.
+
+During a race all three belong to the level: the race load (`0x4d51d4`) reads the LVL's palette `ART\<name>.ACT`
+(`ART\OLDMTM.ACT` on an old-MTM level, LVL line 1 = 4) into `0x6839a0` (`0x55d5f0`), reads its lookup
+`FOG\<name>.MAP` (32,768 bytes) into `0x6a9400` (`0x55f400`; only when that file is missing is it built, `0x55f310`,
+each cell's colour at `(r5 * 8, g5 * 8, b5 * 8)` matched to entries 10 to 229, entry 0 set to 0, and written; built
+so from `ART\TPARK.ACT` it equals the stock `FOG\TPARK.MAP` byte for byte), and at its end rebuilds
+the light table from the level palette (`0x55ec60` with entry 0, black in every stock palette): the row for level n
+(1 to 16) maps each entry 10 to 245 to the entry from 10 to 245 nearest `trunc((colour - entry 0) * n / 16)` (a
+sixteenth added n times in single precision), and keeps entries 0 to 9 and 246 to 255 as they are. So `FOG\VGA.LTE`, which `0x55c540` reads at startup for `ART\VGA.ACT` (the file's row k at
+level k + 1), is not the table a race uses.
+
+"Nearest" (`0x55d230`) is the entry with the smallest 0.3 dR^2 + 0.59 dG^2 + 0.11 dB^2 + 0.15 dL^2, the first of
+equals, where dL compares the colour's `|rgb| / sqrt(3)` with a table of each entry's (`0xaed3c8`). That table is filled
+only by `0x55f310`, so with the stock `.MAP` files present it stays zero, and dL^2 is then the same for every entry
+and changes nothing; a level without its `.MAP` fills it from its palette.
 
 **Finder:** a 60x60 ring (`FI480.RAW` + `.AAI`) with the checkpoint number centred in it, a
 12x6 arrow (`FI480GA.RAW` green, `FI480RA.RAW` red) under its apex, and a 6x6 dot
@@ -1962,8 +1991,9 @@ nothing in it tells Night from Pitch Black. Three bitmap routines (`0x4ea010`, `
 recolour every non-zero pixel of a bitmap through a shade table of sixteen levels, `0x6a71f8[level * 256 +
 pixel]`, with the level taken from the weather: Cloudy 13, Foggy 14, Dense Fog 12, Rain 13, Snow 14, Dusk
 11, Night 8, Pitch Black 5 (Clear is left as drawn). So the game darkens that art to 5/16 in Pitch Black and
-8/16 at Night. The bitmaps are the cockpit's (section 11, "The panels in the weather"), and the table is the
-level's `.LTE` light table, not a fixed sixteen steps; whether the 3D ground takes the same level is not traced. Two
+8/16 at Night. The bitmaps are the cockpit's (section 11, "The panels in the weather"), and the table is the one
+the race load builds from the level's palette (row n: each colour at n/16, matched back to the palette; section 11,
+"Which palette the cockpit art is in"), not `FOG\VGA.LTE` and not the level's `DATA\<track>.LTE`; whether the 3D ground takes the same level is not traced. Two
 more tests single Pitch Black out: the routine at about `0x4e...` (decompiled near `DAT_0063f54c`, a truck's
 heading sine and cosine) runs only when the weather is not Pitch Black (or `0x468450` returns more than
 0x3fff), read as the truck's shadow, **hypothesis**; and `0x5225d0` (the lens flare) is skipped in Pitch
@@ -2104,7 +2134,7 @@ The payload starts at +0xC. Sizes below are wire sizes. G = guaranteed; everythi
 | 0x02 | 61 | truck state, table below | `0x58dff0` from `0x58e1f0`, 4 or 8 Hz, all; the host also sends the computer trucks' | `0x58e590`, into slot[vehicle] |
 | 0x03 | 92 | +20 char[20] truck name; +34 s16 (default 1, **H**); +36 s16 (default 0, **H**); +38 u8 status; +3A **u16 version 0x0201**; +3C u32 location; +40 u32 skill (0 Rookie, 1 Intermediate, 2 Professional); +44 5 x u32 (defaults 1, 1, 600, 1, 0; **H**: truck setup); +58 u32 team | `0x4cc298`, to each new remote player, G | version lower, higher or different than 0x201 gives a warning |
 | 0x06 | 16 | +C u32 n | Remote Ridicule, all | plays `tri<n>.wav`, "Remote Ridicule from <<1>>" |
-| 0x0b | 24 | +C u32 truck, +10 u32 checkpoint, +14 f32 split time | `0x4dc230` from the checkpoint code: own truck, and the host's computer trucks; all | `0x58e670` |
+| 0x0b | 24 | +C u32 truck, +10 u32 checkpoint just crossed (`+0xfa8` before it advances; 0 for the first, the lap's count less one for the finish line), +14 f32 split time | `0x4dc230` from the checkpoint code: own truck, and the host's computer trucks; all | `0x58e670` |
 | 0x0d | 56 | +C char[44] quick message | all | `<<1>> says "<<2>>"` |
 | 0x0e | 16 | +C u32 race exit code (9 = cancelled) | host at race exit; a new host in the lobby (9) | race: ends it; lobby: clears ready flags |
 | 0x0f | 32 | +C char[20] truck name | all | truck column |

@@ -169,6 +169,20 @@ export function createMeshGround(boxes, { terrainHeight, wrapDelta = NO_WRAP, wo
   };
 }
 
+/**
+ * How far under a truck's origin 4x4 Evolution's meshes (its rocks and decks, OpenPhotex world/road.ts `below`) still
+ * count as the truck's ground, feet: a foot, but no deeper than the truck's lowest wheel centre (`hubs`, body axes,
+ * y up). OpenMTM2's own rule. A vehicle whose wheels sit high on its body (a 4x4 Evolution 1 rally car's hubs are
+ * 0.5 ft over its origin) rests with its origin under a foot over the deck, so under the plain foot the deck it stands
+ * on stops counting and it falls through the bridge. A surface at or under the wheel centres is one the tires can be
+ * standing on; a truck with its hubs a foot or more under its origin keeps the foot, so MTM2's trucks are unchanged.
+ */
+export function meshLimitDropFt(hubs) {
+  let lowest = Infinity;
+  for (const h of hubs ?? []) lowest = Math.min(lowest, h[1]);
+  return Number.isFinite(lowest) ? Math.min(-lowest, 1) : 1;
+}
+
 /** How far over a point a model's face or the terrain is cover for the echo, and how far above the point it must at least be, feet. */
 export const MESH_COVER_FT = 40, MESH_COVER_CLEAR_FT = 3;
 /**
@@ -183,6 +197,9 @@ export function meshCoverTest(mesh, terrainHeight) {
     return mesh.segmentHit(from, [x, y + MESH_COVER_FT, z]) !== null;
   };
 }
+
+/** How far the steepest drivable face (its up component wallUp) rises over one sample, feet. */
+const steepRise = (T) => (T.sampleFt * Math.sqrt(Math.max(0, 1 - T.wallUp * T.wallUp))) / T.wallUp;
 
 /**
  * The walls and drops down a truck's way as obstacles (`{ pos, radius }`, for game/obstacle-avoid.js): along three
@@ -202,7 +219,15 @@ export function meshObstacles(mesh, pos, feet, heading, lookFt, side, out = [], 
     let last = feet;
     for (let d = T.sampleFt; d <= until; d += T.sampleFt) {
       const x = x0 + sin * d, z = z0 + cos * d;
-      const h = mesh.surfaceBelow(x, last + T.climbFt, z, T.climbFt + T.probeFt, boxesNear);
+      let h = mesh.surfaceBelow(x, last + T.climbFt, z, T.climbFt + T.probeFt, boxesNear);
+      // A climb steeper than climbFt a sample (a mountain road) starts the ray under the road, which then reads as a
+      // drop. Not found: looked for again from as high as a drivable slope rises in one sample (a face steeper than
+      // wallUp is a wall), so a steep road is followed and a real edge is still a drop.
+      if (h === null || h < last - T.dropFt) {
+        const top = last + T.climbFt + steepRise(T);
+        const again = mesh.surfaceBelow(x, top, z, top - last + T.probeFt, boxesNear);
+        if (again !== null && again >= last - T.dropFt) h = again;
+      }
       if (h === null || h < last - T.dropFt) { out.push({ pos: [x, last, z], radius: T.dropRadiusFt }); break; }
       last = h;
     }
