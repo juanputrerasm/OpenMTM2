@@ -60,6 +60,31 @@ export const MAX_CATCH_UP = 0.25;
 const BASE_STEP = STEP, BASE_CATCH_UP = MAX_CATCH_UP;
 
 /** Two trucks' world velocities' closing speed along the line between them (ft/s; going apart is negative). */
+/** How far over its bottom a 4x4 Evolution moving object finds its ground (a deck's edge, a rise onto a bridge). */
+const MOVER_STEP_FT = 4;
+
+/**
+ * The top of a box under (x, z): its first face met going down from `limit`, or null (a box over `limit`, or not
+ * under the point). The box's matrix is row-major, body to world.
+ */
+export function boxTopUnder(b, x, z, limit) {
+  const m = b.matrix;
+  const p = [x - b.pos[0], limit - b.pos[1], z - b.pos[2]];
+  const local = (v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
+  const o = local(p), d = local([0, -1, 0]);
+  let enter = -Infinity, leave = Infinity;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(d[a]) < 1e-12) {
+      if (Math.abs(o[a]) > b.half[a]) return null;
+    } else {
+      const t0 = (-b.half[a] - o[a]) / d[a], t1 = (b.half[a] - o[a]) / d[a];
+      enter = Math.max(enter, Math.min(t0, t1));
+      leave = Math.min(leave, Math.max(t0, t1));
+    }
+  }
+  return enter >= 0 && enter <= leave ? limit - enter : null;
+}
+
 export function closingSpeedOf(a, b) {
   const wv = (s) => {
     const m = s.matrix, [x, y, z] = s.bvel;
@@ -2644,8 +2669,28 @@ export function createSession(init) {
     }
     // Moving objects move before the frame's list is built, once the race runs.
     if (go) {
+      const near = [];
       for (const { box, bvel } of movingObjects) {
-        S.stepMovingObject(box, bvel, terrain, ra0, ra1, STEP, weather === S.WEATHER.SNOW, { stepFt: groundBoxStepFt, baseFt: groundBoxBaseFt });
+        if (init.evoWorld) {
+          // 4x4 Evolution 2's CTrain (EVO2_EXE_ANALYSIS.md 5, `0x5519xx`) takes its height from the ground under it:
+          // its meshes, and the solid boxes it runs over (FM109's train crosses its valley on the bridge's deck, a
+          // collision box, not on the terrain under it). Only surfaces under its bottom, or a step over it to climb
+          // onto a deck, count, as a truck's.
+          const limit = box.pos[1] - box.half[1] + MOVER_STEP_FT;
+          const x = box.pos[0] + bvel[0] * STEP, z = box.pos[2] + bvel[2] * STEP;
+          const under = meshGround ? meshGround.below(() => limit).height(x, z) : ground.height(x, z);
+          near.length = 0;
+          wallsAround(x, z, Math.hypot(box.half[0], box.half[2]), near);
+          let deck = -Infinity;
+          // Solid scenery only: a tree leans when touched and carries nothing.
+          for (const w of near) if (!w.tree) deck = Math.max(deck, boxTopUnder(w, x, z, limit) ?? -Infinity);
+          const wrap = (v) => ((v % worldFt) + worldFt) % worldFt;
+          box.pos[0] = wrap(x);
+          box.pos[1] = Math.max(under, deck) + box.half[1];
+          box.pos[2] = wrap(z);
+        } else {
+          S.stepMovingObject(box, bvel, terrain, ra0, ra1, STEP, weather === S.WEATHER.SNOW, { stepFt: groundBoxStepFt, baseFt: groundBoxBaseFt });
+        }
         dirty.add(box);
       }
     }

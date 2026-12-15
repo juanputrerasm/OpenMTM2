@@ -8,7 +8,7 @@
 import { el } from "../dom.js";
 import { frame } from "../frame.js";
 import { msg } from "../../game/strings.js";
-import { VERSION } from "../../app/version.js";
+import { BUILD, VERSION } from "../../app/version.js";
 import { openmtm2Credits } from "../../app/credits.js";
 import { CREDITS_BOX, aboutText, creditsDone, creditsOffset } from "../../game/about.js";
 
@@ -19,7 +19,7 @@ const STRIP_WIDTH = 237;
 
 export default async function mount(container, context) {
   const { t } = context;
-  const about = aboutText(t, { openmtm2Version: VERSION });
+  const about = aboutText(t, { openmtm2Version: VERSION, build: BUILD });
 
   const ui = await frame(container, context, {
     title: msg("About"), bar: "about",

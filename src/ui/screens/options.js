@@ -4,8 +4,11 @@ import { frame } from "../frame.js";
 import { mountOptionsPanel } from "../options-panel.js";
 import { msg } from "../../game/strings.js";
 
-/** `tab` opens on that tab (its English name); `extension` shows only that extension's settings there. */
-export async function openOptionsModal(context, { tab = null, extension = null } = {}) {
+/**
+ * `tab` opens on that tab (its English name); `extension` shows only that extension's settings there; `inRace`, from a
+ * race's pause menu, greys what would leave the race (options-panel.js `RACE_OFF`).
+ */
+export async function openOptionsModal(context, { tab = null, extension = null, inRace = false } = {}) {
   if (context.optionsDialog?.isConnected) return;
   const panel = el("div", { class: "options-modal-panel" });
   const dialog = el("dialog", { class: "options-modal", "aria-label": context.t("Options") },
@@ -13,7 +16,7 @@ export async function openOptionsModal(context, { tab = null, extension = null }
   context.optionsDialog = dialog;
   document.body.append(dialog);
   const close = () => dialog.close();
-  const cleanup = await mountOptionsPanel(panel, context, { close, tab, extension });
+  const cleanup = await mountOptionsPanel(panel, context, { close, tab, extension, inRace });
   // Escape and a click outside ask about unsaved changes, as the Close button does.
   dialog.addEventListener("cancel", (event) => { event.preventDefault(); cleanup.requestClose(); });
   dialog.addEventListener("close", () => {

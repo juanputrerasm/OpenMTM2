@@ -9,6 +9,7 @@
 
   Pure: it reads through a VFS (see vfs.js) and returns plain data.
 */
+import { evoDriverHead } from "../game/evo-hood.js";
 import { isEvoSit, parseEvoSit } from "../vendor/openphotex/evo/sit.js";
 import { parseEvoLte } from "../vendor/openphotex/evo/lte.js";
 import { isMtm2V6Situation, parseMtmSit } from "../vendor/openphotex/mtm/sit.js";
@@ -165,6 +166,8 @@ async function foreignTrucks(vfs, problems) {
         trucks.push({
           path, pod: mount.name, file: foreignTruckId(game, file), name: `${parsed.manifest.truckName || file} (${game})`,
           game, scope: game, dialect: game, waves: [], hidden: false,
+          // The driver's head, for the Hood view (game/evo-hood.js).
+          ...(game === "EVO1" || game === "EVO2" ? { driverHead: evoDriverHead(specs) } : {}),
           variant: {
             base: parsed.manifest.truckName || file, file,
             quickClass: Number(specs.truckQuickClass) || 0, parts: parsed.manifest.stockParts?.length ?? 0,

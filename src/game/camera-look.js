@@ -1,6 +1,7 @@
 /*
   The port's own mouse on the external cameras (not the game's): moving the mouse looks round the truck, the wheel
-  zooms, and Backspace held looks back. A look eases back to the view's own after LOOK_RETURN_S seconds without
+  zooms, and Backspace held looks back in the instant replay (in a race View Backward faces the camera back,
+  ui/screens/race.js `selectDirection`). A look eases back to the view's own after LOOK_RETURN_S seconds without
   moving the mouse; the zoom stays, for each view on its own, until the view is chosen again with the wheel, and is
   kept for the next games (`settings.cameraZoom`, by view).
   Options, Advanced, Cameras: "Free look" off leaves the mouse's movement alone (the wheel still zooms), "Reverse free

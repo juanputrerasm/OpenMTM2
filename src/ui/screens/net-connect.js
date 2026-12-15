@@ -8,7 +8,7 @@
   MONSTER_EXE_ANALYSIS.md 14.5). Online rooms go through an OpenMTM2 server.
 */
 import { el } from "../dom.js";
-import { frame } from "../frame.js";
+import { cornerButtons, frame } from "../frame.js";
 import { saveSettings } from "../../app/settings.js";
 import { bridgeStatus } from "../../net/bridge-transport.js";
 import { DEFAULT_ROOM_SERVERS, classicHelper, hostClassic, joinClassic, hostCp3, joinCp3, sessionName, roomServerList, rememberServer } from "../../app/net.js";
@@ -160,15 +160,16 @@ export default async function mount(container, context) {
     el("div", { class: "form-row" }, helperState, el("label", {}, `${t("Pairing token")} `, token)),
     help,
     el("label", { class: "net-field" }, `${t("Connection")} `, connection),
+    // Host a game and Join a game each in a box of its own, as Online rooms' sections are (OpenMetalCrush's, user 2026-12-14).
     el("div", { class: "net-columns" },
-      el("div", {},
+      el("div", { class: "net-section" },
         el("h3", {}, t("Host a game")),
         dplayOnly(el("label", { class: "net-field" }, `${t("Game name")} `, name)),
         dplayOnly(el("label", { class: "net-field" }, `${t("Players")} `, players)),
         dplayOnly(el("label", { class: "net-check" }, migrate, ` ${t("Another player hosts if you leave")}`)),
         cp3Only(el("label", { class: "net-field" }, `${t("UDP port")} `, cp3Port)),
         el("div", { class: "screen-actions" }, hostButton)),
-      el("div", {},
+      el("div", { class: "net-section" },
         el("h3", {}, t("Join a game")),
         el("label", { class: "net-field" }, `${t("Host")} `, hostIp),
         cp3Only(el("label", { class: "net-field" }, `${t("Port")} `, cp3JoinPort)),
@@ -186,7 +187,8 @@ export default async function mount(container, context) {
   const ui = await frame(container, context, {
     title: msg("Multiplayer"), backdrop: "NETWORK", current: "multi",
     regions: { connect: [33, 100, 573, 300] },
-    modernRegions: { connect: [24, 70, 592, 330] },
+    // Ending where Races' last row does (y 376), as every screen's content (OpenMetalCrush's, user 2026-12-14).
+    modernRegions: { connect: [24, 70, 592, 306] },
   });
   ui.regions.connect.classList.add("net-connect");
   ui.regions.connect.append(rooms, classic, message);
@@ -201,7 +203,7 @@ export default async function mount(container, context) {
     say("");
   };
   viewButton.addEventListener("click", () => { context.netView = context.netView === "classic" ? "rooms" : "classic"; showView(); });
-  ui.regions.connect.parentElement.append(viewButton);
+  if (!cornerButtons(ui, viewButton)) ui.regions.connect.parentElement.append(viewButton);
   showView();
   checkHelper();
   const poll = setInterval(() => { if (context.netView === "classic" && !context.netHelper?.alive) checkHelper(); }, 3000);

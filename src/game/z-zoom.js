@@ -16,3 +16,13 @@ export function heldZoom(value, way, dt) {
 }
 /** A kept zoom value (`settings.zModeZoom`) if it is one, else null. */
 export const keptZoom = (value) => (Number.isFinite(value) && value >= ZOOM_MIN && value <= ZOOM_MAX ? value : null);
+/**
+ * The zoom a key gives in Z mode: -1 (out) for a Camera Up key, +1 (in) for a Camera Down key, 0 for any other, so the
+ * zoom follows the player's own keys for the tilt (OMC gold.rs `key_down`, OpenMetalCrush PR #4 by och-dx). `bindings`
+ * are the merged key bindings (game/input/bindings.js `mergeBindings`).
+ */
+export function zoomKeyWay(bindings, code) {
+  if (bindings?.cameraUp?.includes(code)) return -1;
+  if (bindings?.cameraDown?.includes(code)) return 1;
+  return 0;
+}

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { choosePad, createGamepadInput, motorLevel, RUMBLE_TIMING, padPedalAxis } from "../src/game/input/gamepad.js";
 import { PAD, pickInDirection } from "../src/ui/gamepad-nav.js";
-import { bindPadButton, mergePadBindings, padConflictFor, padKeyButtons, newPress } from "../src/game/input/pad-bindings.js";
+import { PAD as BUTTON, PAD_CAMERA_ACTIONS, bindPadButton, mergePadBindings, padConflictFor, padKeyButtons, newPress } from "../src/game/input/pad-bindings.js";
 import { applyJoystick } from "../src/vendor/openphotex/sim/mtm2/truck/controls.js";
 
 const pad = ({ mapping = "standard", stickY = 0, rt = 0, lt = 0 } = {}) => {
@@ -143,4 +143,22 @@ test("the Gamepad dead zone option: percent of the throw, 0 to 25, 12 % when uns
   assert.equal(padDeadZone(undefined), 0.12);
   const input = createGamepadInput({ getGamepads: () => [pad()] }, undefined, undefined, () => 0.2);
   assert.equal(input.sample().deadZone, 0.2);
+});
+
+// OpenMetalCrush PR #4 (och-dx), pad_bindings.rs: the camera's buttons are read by the race itself, apart from the keys.
+test("gamepad camera buttons: the right stick's press recentres; the direction buttons are given on their own", () => {
+  const saved = bindPadButton(bindPadButton(null, "viewBackward", BUTTON.LS), "viewForward", BUTTON.BACK);
+  const b = mergePadBindings(saved);
+  assert.deepEqual(b.viewBackward, [BUTTON.LS]);
+  assert.deepEqual(b.viewForward, [BUTTON.BACK]);
+  assert.deepEqual(b.recenterCamera, [BUTTON.RS]);
+  assert.deepEqual(b.cameraDown, []);
+  // Never pressed as keys: the race reads them (and the mirror's switch) from the pad.
+  const keys = padKeyButtons(mergePadBindings(bindPadButton(saved, "toggleMirror", BUTTON.UP)));
+  for (const button of [BUTTON.LS, BUTTON.BACK, BUTTON.RS, BUTTON.UP]) assert.equal(keys.get(button), undefined, `button ${button}`);
+  for (const id of ["viewLeft", "viewRight", "cameraUp", "cameraDown", "viewForward", "viewBackward", "recenterCamera"]) assert.ok(PAD_CAMERA_ACTIONS.includes(id), id);
+  const held = { connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === BUTTON.LS, value: 0 })) };
+  const input = createGamepadInput({ getGamepads: () => [held] }, () => "triggers", () => saved);
+  assert.equal(input.held("viewBackward"), true);
+  assert.equal(input.held("viewForward"), false);
 });

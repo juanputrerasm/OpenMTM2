@@ -2213,11 +2213,16 @@ layout's cab model every truck keeps the 2D cockpit.
   its body frame; each needle, the wheel and the shifter turn about their pivots by the layout's
   formulas; only the current gear's lamp is drawn, and the shift light above its rpm, both
   self-lit. The cab is lit by the scene like the truck. The camera stands at the layout's EYE
-  with its FOV, and the View keys still turn the head.
-- "Smooth cockpit look" (Options, Advanced, CP4; off by default, CP4's `[Control]
-  cockpitLook`): a gamepad's right stick looks round the 3D cockpit at 180 degrees a second, held
-  to 150 degrees each way and 35 up or down, easing back ahead when let go.
-- The mirror: switched by View Forward as the 2D one. Drawn where the mirror's corners fall on
+  with its FOV, and the Camera keys turn the head as in the 2D cockpit.
+- The head's look (CP4's smooth cockpit look, always on since OpenMetalCrush PR #4 by och-dx, so
+  the Options switch is gone): the Camera keys or a gamepad's right stick set the head's angle,
+  up to 150 degrees each way and 35 up or down, reached at 540 degrees a second and eased back
+  ahead at the same rate when let go (`game/cockpit3d.js stepCockpitLook`). View Backward held
+  looks behind.
+- With the headlights on (OpenMetalCrush PR #6 by och-dx) the speedometer's and tachometer's
+  faces (CPD_SPEEDO, CPD_TACH) and both needles are drawn self-lit; the rest of the cab keeps the
+  scene's light.
+- The mirror: switched by its own key (Toggle Rearview Mirror, M) as the 2D one. Drawn where the mirror's corners fall on
   the screen when it faces the eye within 60 degrees of the view: the scene from the eye looking
   back, without the cab, drawn to a texture and laid over the frame flipped left to right.
 - Not drawn yet: lamps given as quads (their colour is not known), and the 3D cab in a headset,

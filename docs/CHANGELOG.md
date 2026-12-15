@@ -24,9 +24,59 @@ OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its 
   text when the archives hold no bitmap font, the menus' bar buttons and the title screen's header. The classic
   presets keep the game's bitmap fonts.
 - **About** shows OpenMTM2 alone: its version, its text and its credits, everyone whose work its content is made from.
-- **The track list** has the POD manager at its foot.
 - **The Driver Check-in garage**: a dark workshop lit by its lamps, with CC0 props and posters of the pack's trucks.
 - Camera-facing trees keep the tilt their level gives them and no longer take shadows.
+
+**The menus' rework** (OpenMetalCrush's, approved 2026-12-14; OpenMetalCrush's docs/OPENMTM2_BUGS.md, "UI rework"):
+
+- **The top corner on every screen**: POD Manager where Options was, then a gear for Options and a box like the
+  desktop's maximise for full screen (the restore pair while it is), even squares 2 px apart (`frame.js`,
+  `display-mode.js fullscreenToggle`). A screen's own corner buttons (Tournament, Drag weekend, Classic TCP/IP) sit in
+  front of POD Manager (`cornerButtons`).
+- **Driver Check-in**: the drivers' names drop just under the name box, and the truck's list filters as it is typed
+  (`ui/combo.js`, a combo box); a Type drop-down at the truck box's end (All, MTM2, MTM1, EVO1, EVO2, CPR...); on the
+  modern stage the list and the garage take the whole right of the screen, with "Type: MTM2" and "Pod: TRUCK2.POD" on
+  a plate in the garage's corner (a long path cut to its last two folders).
+- **Races**: a Type drop-down flush against the filter box (All, then each track type listed); a 4x4 Evolution track
+  shows its own picture, `ART\<its SIT>.TIF` in its game's archives (`worker/track-picture.js readEvoTrackPicture`);
+  Computer Opponents centred over the picture; "SELECT TRACK" over the track picked.
+- **Garage**, modern stage: one box headed "<game> setup" with each setting in its own box (an MTM truck's Tire Cut and
+  Suspension, the rings on half circles; an Evolution vehicle's Tire Type and sliders; a CPR car's Wings, Suspension
+  and Car), the transfer gear's along the bottom for every game.
+- **Multiplayer**: Online rooms shows nothing to create, list or join until the server answers; "Hidden room"
+  (unticked) replaces "Show it in the list"; Create a room, Join by code and Rooms each in a box, as Classic TCP/IP's
+  Host a game and Join a game. Every screen's content ends at y 376, as the Races screen's.
+- **About**: "Version 0.8.0, build b1" on one line (`app/version.js BUILD`), said once.
+- **4x4 Evolution's Hood view** (view 20, EVO2_EXE_ANALYSIS.md 10.1) for an Evolution vehicle, after the cockpit in
+  every camera system and first in the EVO system's, where 4x42.exe numbers it (10.5: a view slot takes modes 0 to 6,
+  Hood first): rigid at the .TRK's `driverHead.initBPos` + (0, 0.667, 2.9) ft (`game/evo-hood.js`). A vehicle without
+  one goes without it, and the EVO system still starts in the Inertia view.
+- **Options during a race** (`options-panel.js` `RACE_OFF`, `NEXT_RACE`): what can do nothing while a race is on is
+  greyed out with "Not while a race is on" (Hall of Fame, Instant Replay, Start screen, About, Load race, POD manager,
+  POD.INI, importing settings, drivers and the Hall of Fame); what takes effect only when a race is built says "(from
+  the next race)" (physics, detail, texture size, track lighting, waterfalls, Evo grass, the computer trucks'
+  settings, the presets) and the Extensions tab says its changes apply from the next race.
+
+- **Credits**: "Open source MTM2 engine"; OpenMetalCrush as the native Win/Mac/Linux Rust version; lead dev JP Utreras
+  (Kmaster), enhanced graphics, XR and PBR by Loren Burkholder, the rest of the OMTM2/OMC contributors; Nrrivas for La
+  Julia; a Testing section thanking OG_RuDeE, KimikoFan2, Ford-chan and LegendOfWii.
+- **FM109's train stays on its bridge**: a 4x4 Evolution train rides the solid scenery under it, the bridge's deck,
+  not only the terrain (`sim-worker.js` `boxTopUnder`, `evoWorld`; OpenMetalCrush's docs/OPENMTM2_BUGS.md).
+
+**From OpenMetalCrush** (contributed there by och-dx, PRs #4 and #6, ported so both games behave the same):
+
+- **Camera controls and a rear-view mirror key of its own** (`game/input/bindings.js`, `game/cameras.js`,
+  `ui/screens/race.js`): Camera Up, Down, Left and Right turn and tilt the camera while held (the BlimpCam and RaceCam
+  turn their gaze); View Forward (Home) and View Backward (Backspace) face an external view straight ahead or back,
+  and in the cockpit View Backward looks behind while held; Recenter Camera (Delete, or the pad's right stick pressed)
+  resets the view's angle; Camera Right moves to End; Toggle Rearview Mirror is M and the map keeps Tab. In the
+  cockpit, 2D and 3D alike, the Camera keys or the right stick set the head's angle, eased there at a bounded rate
+  and back ahead when let go (`stepCockpitLook`; the Smooth cockpit look switch is gone, it is always on); the 2D
+  cockpit shows the panel of the nearest quarter turn. Saved keys are brought over (the old Delete on View Right, the
+  old Tab and M map pair), the new defaults take no key the player gave elsewhere, and a saved empty list now
+  unbinds. The pad's camera buttons are read apart from the keys; Z mode's zoom keys are the Camera Up and Down keys.
+- **The cockpit's gauges lit with the headlights** (`render/cockpit3d.js`): with the watched truck's lamps on, the 3D
+  cockpit's speedometer and tachometer faces (CPD_SPEEDO, CPD_TACH) and both needles are drawn self-lit.
 
 ## v0.7.5
 

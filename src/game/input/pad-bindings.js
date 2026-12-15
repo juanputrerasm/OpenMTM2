@@ -4,7 +4,8 @@
   those stay fixed. The options screen stores only what the player changed, in `settings.padBindings`.
 
   The defaults are the layout the port has always had: RB / LB shift, D-pad down is the Emergency Brake, Y the
-  helicopter, X the camera, A the dashboard, B the map, Start pauses, D-pad up is Drive Mode, D-pad left and right zoom, Back shows the drag beam lines.
+  helicopter, X the camera, A the dashboard, B the map, Start pauses, D-pad up is Drive Mode, D-pad left and right zoom, Back shows the drag beam lines,
+  and pressing the right stick recentres the camera.
 */
 import { msg } from "../strings.js";
 import { ACTIONS } from "./bindings.js";
@@ -26,6 +27,14 @@ export const padButtonLabel = (i) => PAD_BUTTON_NAMES[i] ?? `${i + 1}`;
 /** The actions read by the driving input itself (game/input/gamepad.js), not as keys. */
 export const PAD_DRIVE_ACTIONS = Object.freeze(["shiftUp", "shiftDown", "handbrake", "zoomIn", "zoomOut"]);
 
+/**
+ * The camera actions the race reads from the pad itself (ui/screens/race.js), so that the pad's camera buttons work
+ * whatever keys the keyboard has for them (OMC input/pad_bindings.rs `PAD_CAMERA_ACTIONS`). The rear-view mirror's
+ * switch is read there too. These are never pressed as keys.
+ */
+export const PAD_CAMERA_ACTIONS = Object.freeze(["viewLeft", "viewRight", "cameraUp", "cameraDown", "viewForward", "viewBackward", "recenterCamera"]);
+const PAD_READ_BY_RACE = new Set([...PAD_CAMERA_ACTIONS, "toggleMirror"]);
+
 /** The pad's own actions that have no key. */
 const PAD_ONLY = [
   { id: "zoomOut", label: msg("Zoom out") },
@@ -42,6 +51,8 @@ export const DEFAULT_PAD_BINDINGS = Object.freeze({
   handbrake: Object.freeze([PAD.DOWN]),
   helicopter: Object.freeze([PAD.Y]),
   camera: Object.freeze([PAD.X]),
+  // Pressing the right stick recentres the camera.
+  recenterCamera: Object.freeze([PAD.RS]),
   dashboard: Object.freeze([PAD.A]),
   map: Object.freeze([PAD.B]),
   pause: Object.freeze([PAD.START]),
@@ -85,11 +96,14 @@ export function bindPadButton(saved, action, button) {
 /** Whether any of `buttons` is held on `pad`. */
 export const padHeld = (pad, buttons) => !!buttons?.some((i) => pad?.buttons[i]?.pressed);
 
-/** The button presses that act as keys while driving: `{ button: action }` for every bound non-driving action. */
+/**
+ * The button presses that act as keys while driving: `{ button: action }` for every bound action but the driving
+ * input's and the camera's, which are read from the pad directly.
+ */
 export function padKeyButtons(bindings) {
   const out = new Map();
   for (const { id } of PAD_ACTIONS) {
-    if (PAD_DRIVE_ACTIONS.includes(id)) continue;
+    if (PAD_DRIVE_ACTIONS.includes(id) || PAD_READ_BY_RACE.has(id)) continue;
     for (const b of bindings[id] ?? []) if (!out.has(b)) out.set(b, id);
   }
   return out;

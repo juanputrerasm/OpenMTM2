@@ -685,6 +685,8 @@ export async function buildEvoTrackRender(vfs, sitPath, sitBytes, { truckFiles =
        * each one's speed, ft/s; null on a track without one.
        */
       evoLine: aiLines[0]?.points.length > 10 ? { points: aiLines[0].points.map((p) => [p[0], p[1], p[2]]), speeds: [...(aiLines[0].speeds ?? [])] } : null,
+      /** A 4x4 Evolution world: its trains ride the solid boxes under them, a bridge's deck, as well as the ground. */
+      evoWorld: true,
       /** Surfaces a truck drives on over the terrain (rocks, planks), each triangle with its surface value. */
       /** Object paths (game/evo-paths.js): each with its object's sitIndex, its number for the script, its bottom. */
       paths: pathRuns,

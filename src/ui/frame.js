@@ -14,7 +14,7 @@ import { msg } from "../game/strings.js";
 import { goRace, goDemo } from "../app/flow.js";
 import { resolveSkin } from "../install/exe-version.js";
 import { vrButton } from "./vr-button.js";
-import { fullscreenButton } from "./display-mode.js";
+import { fullscreenToggle } from "./display-mode.js";
 
 /** Baked button rectangles [x, y, w, h] on the 640 x 480 art. */
 const BUTTONS = {
@@ -70,6 +70,15 @@ export function trackPictureUrl(assets, name) {
   return images.get(key);
 }
 
+/** A 4x4 Evolution track's own picture (worker `evoTrackPicture`, `ART\<stem>.TIF`), cached; null when it has none. */
+export function evoTrackPictureUrl(assets, game, stem) {
+  const key = `evo:${game}:${stem}`;
+  if (!images.has(key)) {
+    images.set(key, assets.call("evoTrackPicture", { game, stem }).then((picture) => (picture ? URL.createObjectURL(new Blob([picture.bytes], { type: picture.type })) : null)).catch(() => null));
+  }
+  return images.get(key);
+}
+
 /**
  * Forget every cached `UI\*.BMP` (the POD manager, after the mounted archives change: another
  * archive may now hold the file). Pictures already on screen stay put; the next screen reads again.
@@ -86,12 +95,14 @@ export function clearUiImageCache() {
  *   labels?: [string, number[]][], modernRegions?: Record<string, number[]>, current?: string, scene?: string }} spec
  *   `regions`: panel rectangles on the 640 x 480 stage. Both skins lay a screen out the same way: the classic one on the game's
  *   art, the modern one on a plain stage that draws what the art would (the title, `labels` such as "Player Name" baked into the
- *   art, and the bottom bar's buttons with their names) and may move panels with `modernRegions`. `current` is the bar button of
+ *   art, and the bottom bar's buttons with their names) and may move panels with `modernRegions` (and its labels with
+ *   `modernLabels`). `current` is the bar button of
  *   this screen, shown pressed in the modern skin. `scene` names the modern stage (`stage-scene-<scene>`) so a screen can dress it.
- * @returns {Promise<{ classic: true, art: boolean, regions: Record<string, HTMLElement>, goButtons: HTMLButtonElement[], unmount?: () => void }>}
+ * @returns {Promise<{ classic: true, art: boolean, regions: Record<string, HTMLElement>, goButtons: HTMLButtonElement[], utilities: HTMLElement | null, unmount?: () => void }>}
  *   `goButtons`: the bottom bar's GO, for a screen that greys it (the Races screen, when the mode cannot run on the track).
+ *   `utilities`: the top corner's row, for a screen's own corner buttons (`cornerButtons`).
  */
-export async function frame(container, context, { title, backdrop, bar = "main", regions = { main: [24, 120, 592, 280] }, options = true, labels = [], modernRegions = {}, current = null, plainTitle = false, scene = null }) {
+export async function frame(container, context, { title, backdrop, bar = "main", regions = { main: [24, 120, 592, 280] }, options = true, labels = [], modernLabels = null, modernRegions = {}, current = null, plainTitle = false, scene = null }) {
   // In a network game the others see where this player is (the Status column, MONSTER_EXE_ANALYSIS.md 14.3).
   if (context.net && NET_LOCATIONS[backdrop]) context.net.session.setLocation(NET_LOCATIONS[backdrop]);
   const url = resolveSkin(context.settings.skin, context.exeVersion) === "classic" && backdrop ? await uiImageUrl(context.assets, backdrop) : null;
@@ -103,7 +114,7 @@ export async function frame(container, context, { title, backdrop, bar = "main",
   if (art) stage.append(el("img", { class: "stage-backdrop", src: url, alt: "", draggable: "false" }));
   else {
     stage.append(el("h1", { class: plainTitle ? "stage-title stage-title-plain" : "stage-title" }, t(title)));
-    for (const [text, rect] of labels) {
+    for (const [text, rect] of modernLabels ?? labels) {
       const label = el("div", { class: "stage-label" }, t(text));
       place(label, rect);
       stage.append(label);
@@ -129,9 +140,14 @@ export async function frame(container, context, { title, backdrop, bar = "main",
     stage.append(hotspot);
     if (action === "go") goButtons.push(hotspot);
   }
-  // Options, and on the Start screen Fullscreen where the browser can do it (ui/display-mode.js), in the top corner.
-  const fullscreen = bar === "start" ? fullscreenButton(t, "stage-utility") : null;
-  if (options || fullscreen) stage.append(el("div", { class: "stage-utilities" }, fullscreen, options ? optionsButton(context, "stage-utility") : null));
+  // The top corner (OpenMetalCrush's, user 2026-12-14): POD Manager, then three even squares, a gear for Options and a
+  // box like the desktop's maximise for full screen where the browser can do it (ui/display-mode.js), on every screen.
+  // A screen's own corner buttons (Tournament, Classic TCP/IP) go in front of them (`utilities`).
+  const fullscreen = fullscreenToggle(t, "stage-utility stage-square");
+  const utilities = options || fullscreen
+    ? el("div", { class: "stage-utilities" }, options ? podManagerButton(context, "stage-utility") : null, options ? optionsButton(context, "stage-utility stage-square") : null, fullscreen)
+    : null;
+  if (utilities) stage.append(utilities);
   // The modern skin also has a way back from a screen with no bottom bar to leave by.
   if (!art && bar === "none") {
     stage.append(el("button", { class: "stage-back", "data-menu-sound": "STARTOFF", onclick: () => context.router.back() }, t("Back")));
@@ -143,15 +159,36 @@ export async function frame(container, context, { title, backdrop, bar = "main",
   const observer = new ResizeObserver(fit);
   observer.observe(view);
   fit();
-  return { classic: true, art, regions: panels, goButtons, unmount: () => { observer.disconnect(); enterVr?.dispose(); } };
+  return { classic: true, art, regions: panels, goButtons, utilities, unmount: () => { observer.disconnect(); enterVr?.dispose(); } };
 }
 
+/** The gear: Options. */
 function optionsButton(context, className) {
   const label = context.t?.("Options") ?? "Options";
-  return el("button", {
-    class: className, "aria-label": label,
+  const button = el("button", {
+    class: className, "aria-label": label, title: label,
     onclick: async () => (await import("./screens/options.js")).openOptionsModal(context),
+  });
+  button.innerHTML = GEAR_ICON;
+  return button;
+}
+
+/** POD Manager, where Options was (OpenMetalCrush's, user 2026-12-14). */
+function podManagerButton(context, className) {
+  const label = context.t?.("POD Manager") ?? "POD Manager";
+  return el("button", {
+    class: className, "data-menu-sound": "STARTOFF", title: context.t?.("Add, order or remove tracks and trucks") ?? label,
+    onclick: async () => (await import("./pod-manager.js")).openPodManager(context),
   }, label);
+}
+
+/** A gear of eight teeth round a hole. */
+const GEAR_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.3 1.5h3.4l.5 2.8 1.6.7 2.3-1.6 2.4 2.4-1.6 2.3.7 1.6 2.8.5v3.4l-2.8.5-.7 1.6 1.6 2.3-2.4 2.4-2.3-1.6-1.6.7-.5 2.8h-3.4l-.5-2.8-1.6-.7-2.3 1.6-2.4-2.4 1.6-2.3-.7-1.6-2.8-.5v-3.4l2.8-.5.7-1.6-1.6-2.3 2.4-2.4 2.3 1.6 1.6-.7zM12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z"/></svg>';
+
+/** A screen's own buttons in the top corner, in front of POD Manager (or where the corner would be on a screen without it). */
+export function cornerButtons(ui, ...buttons) {
+  if (ui.utilities) ui.utilities.prepend(...buttons);
+  return ui.utilities;
 }
 
 function place(node, [x, y, w, h]) {

@@ -17,7 +17,8 @@ import { buildSky, buildTrackRender, transferablesOf } from "./track-build.js";
 import { lenientKlp } from "../game/sound-model.js";
 import { SOUND_EXTENSIONS, findSound, namedExtension, songStandIn, soundStem } from "./sound-file.js";
 import { buildTruckPreview } from "./preview-build.js";
-import { readTrackPicture } from "./track-picture.js";
+import { readEvoTrackPicture, readTrackPicture } from "./track-picture.js";
+import { decodeTiff } from "../vendor/openphotex/texture/tiff.js";
 import { loadingScreen } from "./screen-art.js";
 import { truckEnvMap } from "./env-map.js";
 import { loadCockpit, cockpitArt, raceColours } from "./cockpit-art.js";
@@ -283,6 +284,14 @@ const handlers = {
   async trackPicture({ name }) {
     const vfs = await mounted();
     const picture = await readTrackPicture((path) => vfs.read(path), name, { encode: encodePng });
+    if (!picture) return null;
+    const own = ownBytes(picture.bytes);
+    return withTransfer({ bytes: own, type: picture.type }, [own.buffer]);
+  },
+
+  /** A 4x4 Evolution track's own picture, `ART\\<stem>.TIF` in its game's archives, as a PNG (worker/track-picture.js). */
+  async evoTrackPicture({ game, stem }) {
+    const picture = await readEvoTrackPicture(await mounted(), game, stem, { encode: encodePng, decode: decodeTiff });
     if (!picture) return null;
     const own = ownBytes(picture.bytes);
     return withTransfer({ bytes: own, type: picture.type }, [own.buffer]);

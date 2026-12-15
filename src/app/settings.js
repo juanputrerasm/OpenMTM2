@@ -182,8 +182,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   chaseMirror: false,         // Community Patch 3's mirror in the external views (on in CP3; off here unless chosen)
   chaseMirrorSize: "original", // the chase mirror's size: "original" (CP3's 25 % of the width) or "small" (game/cameras.js CHASE_MIRROR_SMALL)
   cockpit3d: true,            // Community Patch 4's 3D cockpit where the install has it (cockpit.pod; ini cockpit3d), else the 2D one
-  mirrorOn: false,            // the cockpit's rear-view mirror, View Forward in the cockpit; kept as CP4 keeps monster.ini mirrorOn
-  cockpitLook: false,         // Community Patch 4's "Smooth Cockpit Look" ([Control] cockpitLook): the right stick looks round the 3D cockpit
+  mirrorOn: false,            // the cockpit's rear-view mirror, its own key (Toggle Rearview Mirror); kept as CP4 keeps monster.ini mirrorOn
+  cockpitLook: false,         // Community Patch 4's "Smooth Cockpit Look" ([Control] cockpitLook); no longer read: the head's look is always on (OpenMetalCrush PR #4)
   cp4Collision: "triangles",  // the CommPatch4 physics' collisions ([Game] collisionMode): "triangles" (1, props by their shapes) or "classic" (0, boxes)
   cp4SubstepsOffline: false,  // the CommPatch4 physics splits its 40 ms tick into 10 ms steps offline too ([Game] simSubstepOffline)
   cp4ShadowShells: true,      // Community Patch 4 beta 0.53's shadow shells: under a big roofed building the sun's shadows leave its roof out (game/shadow-shells.js)

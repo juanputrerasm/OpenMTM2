@@ -45,7 +45,7 @@ export function padCamera(pad, bindings = mergePadBindings(null)) {
   if (!pad || pad.mapping !== "standard") return { tilt: 0, zoom: 0, turn: 0 };
   const y = pad.axes[RIGHT_STICK_Y] ?? 0, x = pad.axes[RIGHT_STICK_X] ?? 0;
   const tilt = Math.abs(y) < TILT_DEAD_ZONE ? 0 : -Math.sign(y) * (Math.abs(y) - TILT_DEAD_ZONE) / (1 - TILT_DEAD_ZONE);
-  // The right stick's left and right: Community Patch 4's smooth cockpit look (game/cockpit3d.js), right positive.
+  // The right stick's left and right: the cockpit's head angle (game/cockpit3d.js) and the camera's turn, right positive.
   const turn = Math.abs(x) < TILT_DEAD_ZONE ? 0 : Math.sign(x) * (Math.abs(x) - TILT_DEAD_ZONE) / (1 - TILT_DEAD_ZONE);
   const zoom = (padHeld(pad, bindings.zoomIn) ? 1 : 0) - (padHeld(pad, bindings.zoomOut) ? 1 : 0);
   return { tilt, zoom, turn };
@@ -111,6 +111,8 @@ export function createGamepadInput(nav = navigator, pedals = () => PAD_PEDALS[0]
   return {
     /** The pad's camera input this frame (`padCamera`). */
     camera() { return padCamera(padNow(), mergePadBindings(bindings())); },
+    /** Whether a button bound to `action` is held now (the camera's buttons, read apart from the keys). */
+    held(action) { return padHeld(padNow(), mergePadBindings(bindings())[action]); },
     /** The joystick input for the simulation, or null with no pad. */
     sample() {
       const pad = choosePad(nav.getGamepads ? [...nav.getGamepads()] : []);

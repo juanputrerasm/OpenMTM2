@@ -5104,10 +5104,6 @@
   "text": "Copiar también la carpeta VIDEOS (unos 155 MB) la próxima vez que se elija la carpeta del juego (Volver a cargar POD.INI)"
  },
  {
-  "tag": "<<1>> & collaborators",
-  "text": "<<1>> y colaboradores"
- },
- {
   "tag": "Monster Truck Madness 2, version unknown",
   "text": "Monster Truck Madness 2, versión desconocida"
  },
@@ -5290,14 +5286,6 @@
  {
   "tag": "Open source web implementation of MTM2",
   "text": "Implementación web de código abierto de MTM2"
- },
- {
-  "tag": "Developed by",
-  "text": "Desarrollado por"
- },
- {
-  "tag": "Special thanks to <<1>> for enhanced graphics.",
-  "text": "Agradecimiento especial a <<1>> por los gráficos mejorados."
  },
  {
   "tag": "Built on OpenPhotex technology.",
@@ -7784,10 +7772,6 @@
   "text": "Sus camiones, pistas, arte, sonidos y música son obra de las personas de los créditos, usados con su permiso o bajo las licencias allí indicadas."
  },
  {
-  "tag": "A free monster truck racing game",
-  "text": "Un juego libre de carreras de monster trucks"
- },
- {
   "tag": "Skies and 3D cockpit",
   "text": "Cielos y cabina 3D"
  },
@@ -7970,5 +7954,141 @@
  {
   "tag": "How big the race's text is: the timing board (lap, best, clock, back, place), the gauges' figures, the drive mode and the loading board. 100% is the game's. The version mark keeps its size. Not in the games",
   "text": "El tamaño del texto de la carrera: el tablero de tiempos (vuelta, mejor, reloj, detrás, puesto), las cifras de los indicadores, el modo de tracción y la pantalla de carga. 100% es el del juego. La marca de versión mantiene su tamaño. No está en los juegos"
+ },
+ {
+  "tag": "POD Manager",
+  "text": "Gestor de POD"
+ },
+ {
+  "tag": "Windowed",
+  "text": "En ventana"
+ },
+ {
+  "tag": "Pod",
+  "text": "Pod"
+ },
+ {
+  "tag": "Hidden room",
+  "text": "Sala oculta"
+ },
+ {
+  "tag": "Version <<1>>, build <<2>>",
+  "text": "Versión <<1>>, compilación <<2>>"
+ },
+ {
+  "tag": "Select Track",
+  "text": "Elegir pista"
+ },
+ {
+  "tag": "<<1>> setup",
+  "text": "Ajustes de <<1>>"
+ },
+ {
+  "tag": "Hood",
+  "text": "Capó"
+ },
+ {
+  "tag": "EVO Hood",
+  "text": "EVO Capó"
+ },
+ {
+  "tag": "from the next race",
+  "text": "desde la próxima carrera"
+ },
+ {
+  "tag": "Not while a race is on",
+  "text": "No durante una carrera"
+ },
+ {
+  "tag": "Changes here apply from the next race.",
+  "text": "Estos cambios se aplican desde la próxima carrera."
+ },
+ {
+  "tag": "Open source MTM2 engine",
+  "text": "Motor de MTM2 de código abierto"
+ },
+ {
+  "tag": "OpenMetalCrush is the native Win/Mac/Linux rust version of OMTM2",
+  "text": "OpenMetalCrush es la versión nativa en Rust de OMTM2 para Win/Mac/Linux"
+ },
+ {
+  "tag": "Lead dev: <<1>>",
+  "text": "Desarrollador principal: <<1>>"
+ },
+ {
+  "tag": "Enhanced Graphics, XR, PBR: <<1>>",
+  "text": "Gráficos mejorados, XR, PBR: <<1>>"
+ },
+ {
+  "tag": "& the rest of the OMTM2/OMC contributors",
+  "text": "y el resto de los colaboradores de OMTM2/OMC"
+ },
+ {
+  "tag": "Testing",
+  "text": "Pruebas"
+ },
+ {
+  "tag": "Thanks to <<1>> for testing",
+  "text": "Gracias a <<1>> por las pruebas"
+ },
+ {
+  "tag": "Camera Up",
+  "text": "Cámara arriba"
+ },
+ {
+  "tag": "Camera Down",
+  "text": "Cámara abajo"
+ },
+ {
+  "tag": "Camera Left",
+  "text": "Cámara a la izquierda"
+ },
+ {
+  "tag": "Camera Right",
+  "text": "Cámara a la derecha"
+ },
+ {
+  "tag": "View Backward",
+  "text": "Vista atrás"
+ },
+ {
+  "tag": "Recenter Camera",
+  "text": "Centrar cámara"
+ },
+ {
+  "tag": "Toggle Rearview Mirror",
+  "text": "Espejo retrovisor sí o no"
+ },
+ {
+  "tag": "Look up",
+  "text": "Mirar arriba"
+ },
+ {
+  "tag": "Look down",
+  "text": "Mirar abajo"
+ },
+ {
+  "tag": "Look forward",
+  "text": "Mirar adelante"
+ },
+ {
+  "tag": "Look backward",
+  "text": "Mirar atrás"
+ },
+ {
+  "tag": "Look behind while held",
+  "text": "Mirar atrás mientras se mantiene"
+ },
+ {
+  "tag": "Reset camera angle",
+  "text": "Restablecer el ángulo de la cámara"
+ },
+ {
+  "tag": "In the cockpit, the right stick or Camera keys set the head angle. Let go to look straight ahead again. Hold View Backward to look behind; let go to look forward. View Forward and Recenter Camera return the view to the centre.",
+  "text": "En la cabina, el stick derecho o las teclas de cámara fijan el ángulo de la cabeza. Suéltalos para volver a mirar al frente. Mantén Vista atrás para mirar hacia atrás; suéltala para mirar adelante. Vista adelante y Centrar cámara devuelven la vista al centro."
+ },
+ {
+  "tag": "The Camera key, or a digit, picks a view. The Camera direction keys and right stick rotate the external camera; releasing them keeps the selected angle. View Forward and View Backward switch directions, and Recenter Camera resets the angle for that camera mode.",
+  "text": "La tecla Cámara, o un dígito, elige una vista. Las teclas de dirección de cámara y el stick derecho giran la cámara exterior; al soltarlos se mantiene el ángulo elegido. Vista adelante y Vista atrás cambian de dirección, y Centrar cámara restablece el ángulo de ese modo de cámara."
  }
 ]

@@ -64,7 +64,7 @@ export const MANUAL = Object.freeze([
             ["hud", msg("Timing display")], ["headlights", msg("Headlights")], ["crashDamage", msg("Crash damage on and off (off repairs every truck)")],
             ["pause", msg("Pause")],
           ] },
-          { fixed: [["1 - 9, 0", msg("Pick one of the ten views")], ["Backspace", msg("Look back while held")]] },
+          { fixed: [["1 - 9, 0", msg("Pick one of the ten views")]] },
         ],
       },
       {
@@ -81,8 +81,11 @@ export const MANUAL = Object.freeze([
       {
         id: "cab", title: msg("Looking around from the cab"),
         body: [
-          msg("In the cockpit view, hold a View key to look out of the side windows or the back; let go to look ahead again. With the head turned you see only the cab, as the game drew it."),
-          { keys: [["viewLeft", msg("Look left")], ["viewRight", msg("Look right")], ["cameraDown", msg("Look behind")], ["cameraUp", msg("Rear-view mirror on and off")]] },
+          msg("In the cockpit, the right stick or Camera keys set the head angle. Let go to look straight ahead again. Hold View Backward to look behind; let go to look forward. View Forward and Recenter Camera return the view to the centre."),
+          { keys: [
+            ["viewLeft", msg("Look left")], ["viewRight", msg("Look right")], ["cameraUp", msg("Look up")], ["cameraDown", msg("Look down")],
+            ["viewForward", msg("Look forward")], ["viewBackward", msg("Look behind while held")], ["toggleMirror", msg("Rear-view mirror on and off")],
+          ] },
           msg("The mirror starts off, as it did in the game. The Dashboard key goes round the full cockpit, the gauges alone, and no dashboard."),
         ],
       },
@@ -91,8 +94,11 @@ export const MANUAL = Object.freeze([
         body: [
           msg("Chase Near and Chase Far follow the truck from behind, nearer or farther. Chase Front, Left and Right look at it from those sides, and the two Big views fill the screen with it."),
           msg("BlimpCam watches from the blimp over the course. RaceCam picks the trackside camera nearest the truck, as television does."),
-          msg("The Camera key, or a digit, picks a view. In a chase view the View keys swing the camera round the truck and tilt it; choosing a view puts it back."),
-          { keys: [["viewLeft", msg("Camera to the left")], ["viewRight", msg("Camera to the right")], ["cameraUp", msg("Camera higher")], ["cameraDown", msg("Camera lower")]] },
+          msg("The Camera key, or a digit, picks a view. The Camera direction keys and right stick rotate the external camera; releasing them keeps the selected angle. View Forward and View Backward switch directions, and Recenter Camera resets the angle for that camera mode."),
+          { keys: [
+            ["viewLeft", msg("Camera to the left")], ["viewRight", msg("Camera to the right")], ["cameraUp", msg("Camera higher")], ["cameraDown", msg("Camera lower")],
+            ["viewForward", msg("Look forward")], ["viewBackward", msg("Look backward")], ["recenterCamera", msg("Reset camera angle")],
+          ] },
           msg("The mouse looks round as well, and its wheel zooms; Options, Advanced has the switches."),
         ],
       },

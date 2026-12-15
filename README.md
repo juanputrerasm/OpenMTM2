@@ -160,9 +160,11 @@ These are the defaults; every driving key can be rebound in Options.
 | Accelerate, brake and steer | Arrow keys or W, S, A, D |
 | Shift up / down | Q / Z or Page Up / Page Down |
 | Change camera; go back one camera | V; Shift+V |
-| Turn the chase camera; tilt it | Insert / Delete; keypad - / + (or - / =) |
-| In the cockpit: look left, right, behind; rear-view mirror | Insert, Delete, keypad + (held); keypad - |
-| Course map; names on the map | Tab or M; N |
+| Turn the camera; tilt it | Insert / End; keypad - / + (or - / =) |
+| Face the camera forward; back (in the cockpit, look behind while held) | Home; Backspace |
+| Recenter the camera | Delete |
+| In the cockpit: turn the head; rear-view mirror | Insert, End, keypad - / + (held); M |
+| Course map; names on the map | Tab; N |
 | Dashboard gauges; finder ring | G; F |
 | Horn; YeeHaw; helicopter recovery | Space; Y; H |
 | Timing display | O |
@@ -179,6 +181,7 @@ A standard gamepad (Xbox, PlayStation and the like) plays the whole game, menus 
 | Throttle; brake and reverse | RT; LT |
 | Shift up; shift down | RB; LB |
 | Helicopter; camera | Y; X |
+| Turn and tilt the camera (the head in the cockpit); recenter it | Right stick; right stick pressed |
 | Dashboard gauges; overlay map | A; B |
 | Pause | Start |
 | Evo: drive mode; handbrake (held) | D-pad up; D-pad down |

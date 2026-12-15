@@ -52,3 +52,16 @@ test("The smaller chase mirror: 16% of the width (12% in a drag race), same shap
   assert.deepEqual(chaseMirrorRect({ x: 1000, y: 640 }, false, chaseMirrorFigures("small")), { x: 420, top: 20, w: 160, h: 48 });
   assert.equal(chaseMirrorRect({ x: 1000, y: 640 }, true, chaseMirrorFigures("small")).w, 120);
 });
+
+// OpenMetalCrush PR #4 (och-dx), gold.rs `z_zoom_follows_remapped_view_keys`: Z mode's zoom keys are the Camera Up and Down keys.
+test("Z mode's zoom follows the player's Camera Up and Down keys, not fixed ones", async () => {
+  const { zoomKeyWay } = await import("../src/game/z-zoom.js");
+  const { mergeBindings } = await import("../src/game/input/bindings.js");
+  const defaults = mergeBindings(null);
+  assert.equal(zoomKeyWay(defaults, "Minus"), -1);
+  assert.equal(zoomKeyWay(defaults, "NumpadAdd"), 1);
+  const remapped = mergeBindings({ cameraUp: ["Home"], cameraDown: ["End"] });
+  assert.equal(zoomKeyWay(remapped, "Minus"), 0);
+  assert.equal(zoomKeyWay(remapped, "Home"), -1);
+  assert.equal(zoomKeyWay(remapped, "End"), 1);
+});

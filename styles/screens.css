@@ -183,8 +183,14 @@ table.results tr.player td { color: var(--accent); font-weight: 600; }
 .stage-panel-menu > p { margin: 0 0 4px; }
 .screen-utility { position: fixed; z-index: 20; top: 14px; right: 14px; }
 /* Options and Fullscreen (ui/display-mode.js), side by side in the stage's top corner. */
-.stage-utilities { position: absolute; z-index: 20; top: 10px; right: 10px; display: flex; gap: 6px; }
+.stage-utilities { position: absolute; z-index: 20; top: 10px; right: 10px; display: flex; gap: 2px; align-items: stretch; }
 .stage-utility { padding: 5px 12px; background: rgba(0, 0, 0, 0.72); }
+/* The gear and the window box: even squares as tall as the text buttons beside them, 2 px apart (OpenMetalCrush's). */
+.stage-utility.stage-square { display: grid; place-items: center; width: 30px; padding: 0; background: none; border-color: transparent; color: #e9eefc; }
+.stage-utility.stage-square:hover { background: rgba(0, 0, 0, 0.55); border-color: var(--accent); }
+.stage-utilities > .stage-utility:not(.stage-square) { margin-left: 4px; }
+/* A screen's own corner buttons, in the row in front of POD Manager. */
+.stage-utilities > .stage-event { position: static; }
 /* The note that the game is saved for starting without its server (src/ui/offline-note.js). */
 .offline-note { position: fixed; z-index: 30; left: 16px; bottom: 16px; max-width: min(30em, calc(100vw - 32px)); padding: 0.7em 1em; border: 1px solid var(--accent); border-radius: var(--radius); background: rgba(8, 10, 13, 0.92); color: var(--text); line-height: 1.4; cursor: pointer; }
 .offline-note strong { color: var(--accent); }
@@ -504,9 +510,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 /* The picked track and the filter stay at the top of the list while it scrolls, and so do the column headings under them. */
 .race-track-head { position: sticky; top: 0; z-index: 2; }
 /* The POD manager at the foot of the track list, kept in view as the list scrolls. */
-.race-track-foot { position: sticky; bottom: 0; z-index: 2; }
-.race-pod-manager { display: block; box-sizing: border-box; width: 100%; height: 22px; margin: 0; padding: 1px 6px; font: inherit; font-size: 0.88em; font-weight: 700; border: 1px solid #6c7fb3; border-radius: 0; background: #10141f; color: #f2c14e; cursor: pointer; }
-.race-pod-manager:hover { background: #293a92; color: #fff; }
 /* The picked track, beside the Computer Opponents button, in the type of Laps and Weather. */
 .stage-panel-selected, .stage-modern .stage-panel-selected { display: grid; place-items: center start; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: none; }
 .race-track-selected { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -791,3 +794,61 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .touch-shifts .touch-shift { width: 12vmin; height: 12vmin; border-radius: 50%; }
 .touch-actions { position: absolute; top: calc(env(safe-area-inset-top) + 44px); right: calc(env(safe-area-inset-right) + 8px); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 60%; }
 .touch-actions .touch-action { width: clamp(38px, 10vmin, 56px); height: clamp(38px, 10vmin, 56px); border-radius: 10px; }
+/* Combo boxes and captioned drop-downs (ui/combo.js; OpenMetalCrush's, user 2026-12-14). */
+.combo { position: relative; display: flex; align-items: stretch; min-width: 0; }
+.combo .combo-input { flex: 1; min-width: 0; padding-right: 22px; }
+.combo .combo-input.combo-faded::placeholder { color: var(--muted); opacity: 1; }
+.combo .combo-arrow { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 20px; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
+.combo .combo-arrow::after { content: ""; position: absolute; left: 6px; top: calc(50% - 2px); border: 4px solid transparent; border-top-color: var(--text); }
+.combo-list { position: absolute; z-index: 40; max-height: 252px; overflow: auto; margin: 0; padding: 1px; list-style: none; background: rgba(16, 20, 28, 0.98); border: 1px solid #f2c14e; font-size: 13px; }
+.combo-row { padding: 2px 6px; white-space: nowrap; cursor: default; color: var(--text); }
+.combo-row.on { background: var(--accent); color: var(--accent-text); }
+.captioned-menu { position: relative; padding: 0 22px 0 8px; white-space: nowrap; }
+.captioned-menu::after { content: ""; position: absolute; right: 7px; top: calc(50% - 2px); border: 4px solid transparent; border-top-color: currentColor; }
+.captioned-menu.lit { color: #f2c14e; }
+/* Driver Check-in (OpenMetalCrush's, user 2026-12-14): the combo boxes fill their openings, Type flush at the truck
+   box's end, the vehicle's game and POD on a dark plate in the garage's bottom left corner. */
+.stage-panel-name .combo, .stage-panel-truck .combo { width: 100%; height: 100%; }
+.stage-panel-truck.driver-truck-row { display: flex; }
+.stage-panel-truck.driver-truck-row .combo { flex: 1; width: auto; }
+.stage-panel-truck.driver-truck-row .captioned-menu { flex: none; min-width: 52px; border-radius: 0; }
+.stage-panel-preview { overflow: hidden; }
+.driver-truck-plate { position: absolute; left: 4px; bottom: 4px; z-index: 2; max-width: calc(100% - 8px); padding: 2px 8px; border-radius: 3px; background: rgba(0, 0, 0, 0.59); color: #fff; font-size: 12px; line-height: 16px; text-shadow: 0 1px 2px #000; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.driver-truck-plate[hidden] { display: none; }
+/* The Races screen's Type, flush against the filter box's end (OpenMetalCrush's, user 2026-12-14). */
+.race-track-head { display: flex; }
+.race-track-head .race-track-filter { flex: 1; min-width: 0; }
+.race-track-head .captioned-menu { flex: none; height: 22px; border: 1px solid #6c7fb3; border-left: 0; border-radius: 0; background: #10141f; color: #fff; font-weight: 700; font-size: 0.88em; }
+.race-track-head .captioned-menu.lit { color: #f2c14e; }
+/* The Garage on the modern stage (ui/screens/garage.js modernGarage; OpenMetalCrush's, user 2026-12-14): one box
+   headed with the vehicle's game, each setting in its own box, the transfer gear's along the bottom. */
+.garage-main { position: absolute; box-sizing: border-box; border: 1px solid rgba(160, 180, 230, 0.35); border-radius: 4px; background: rgba(10, 14, 24, 0.72); color: #e9eefc; }
+.garage-main-head { display: flex; align-items: flex-start; gap: 12px; padding: 6px 12px 0; }
+.garage-main-head h3 { margin: 0; flex: none; font-size: 15px; color: #f2c14e; }
+.garage-main-head .garage-extra-note { margin: 0 0 0 auto; max-width: 300px; }
+.garage-box { position: absolute; z-index: 1; box-sizing: border-box; padding: 4px 10px; border: 1px solid rgba(108, 127, 179, 0.6); border-radius: 4px; background: linear-gradient(rgba(16, 22, 36, 0.8), rgba(12, 16, 28, 0.8)); color: #e9eefc; font-size: 12px; }
+.garage-box-head { margin: 0 0 4px; font: 700 12px/18px Arial, sans-serif; color: #f2c14e; text-transform: uppercase; letter-spacing: 0.5px; text-align: center; }
+.garage-box-label { flex: none; width: 130px; font: 700 12px/1 Arial, sans-serif; color: #f2c14e; text-transform: uppercase; letter-spacing: 0.5px; text-align: center; }
+.stage-modern .garage-dot, .garage-ring-name { z-index: 2; }
+.garage-ring-name { place-items: center start; }
+.garage-tread-box, .garage-transfer-box { display: flex; align-items: center; gap: 10px; }
+.garage-tread-box .garage-treads { margin-left: 0; }
+.garage-tread-box .garage-treads button { min-width: 64px; padding: 2px 8px; }
+.garage-tread-box > button { margin-left: auto; padding: 2px 12px; white-space: nowrap; }
+.garage-evo-box { display: flex; flex-direction: column; justify-content: space-around; padding: 4px 12px; }
+.garage-evo-box .garage-track { grid-template-columns: 90px 1fr 90px; }
+.garage-evo-box button.garage-stock { padding: 1px 8px; font-size: 11px; }
+.garage-transfer { flex: none; width: 280px; margin: 0 0 0 20px; accent-color: #f2c14e; }
+.garage-cpr-box .garage-cpr-row { grid-template-columns: 104px 1fr 64px; min-height: 16px; font-size: 12px; }
+.garage-cpr-box .garage-reading { text-align: right; }
+.garage-cpr-box .garage-cpr-row select { font-size: 12px; }
+.garage-cpr-box .garage-cpr-row:has(select) { margin-top: 6px; }
+.garage-cpr-buttons { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.garage-cpr-buttons button { padding: 2px 10px; white-space: nowrap; }
+.stage-modern .stage-panel-summary { z-index: 2; display: grid; place-items: center; }
+/* Multiplayer's sections, each in a box of its own (OpenMetalCrush's, user 2026-12-14): Online rooms' Create a room,
+   Join by code (apart from it) and Rooms; Classic TCP/IP's Host a game and Join a game. */
+.net-section { box-sizing: border-box; min-width: 0; padding: 4px 8px 8px; border: 1px solid rgba(108, 127, 179, 0.6); border-radius: 4px; background: linear-gradient(rgba(16, 22, 36, 0.8), rgba(12, 16, 28, 0.8)); }
+.net-section > h3:first-child { margin-top: 2px; }
+.net-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.about-value { white-space: nowrap; }

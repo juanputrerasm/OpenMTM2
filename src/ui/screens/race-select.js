@@ -18,7 +18,8 @@ import {
   storedTeamPicks, teamPickerFor, trackForExtension,
 } from "../../game/extensions/loader.js";
 import { playMenuSound } from "../../audio/menu-sounds.js";
-import { frame, trackPictureUrl, uiImageUrl } from "../frame.js";
+import { cornerButtons, evoTrackPictureUrl, frame, trackPictureUrl, uiImageUrl } from "../frame.js";
+import { captionedMenu } from "../combo.js";
 import { msg } from "../../game/strings.js";
 
 const SUPPORTED = new Set(["circuit", "rally", "summit", "drag", "freeroam"]);
@@ -182,7 +183,10 @@ export default async function mount(container, context) {
     // The picture the track's SIT names ("Track Logo .BMP file"), and no other: its HD PNG or TGA first, then the BMP
     // (worker/track-picture.js).
     const name = trackPreviewBmp(track);
-    const url = name ? await trackPictureUrl(context.assets, name) : null;
+    let url = name ? await trackPictureUrl(context.assets, name) : null;
+    // A 4x4 Evolution track has its own: ART\<its SIT>.TIF among its game's archives (OpenMetalCrush's, user 2026-12-14).
+    const stem = String(track.path ?? "").split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
+    if (!url && /^EVO[12]$/.test(track.game ?? "") && stem) url = await evoTrackPictureUrl(context.assets, track.game, stem);
     if (request !== previewRequest) return;
     preview.hidden = !url;
     info.hidden = !!url;
@@ -298,11 +302,20 @@ export default async function mount(container, context) {
   // The filter above the list: tracks whose name, type or file holds what is typed.
   const filter = el("input", { type: "search", class: "race-track-filter", placeholder: context.t("Filter tracks"), "aria-label": t("Filter tracks"), value: context.trackFilter ?? "" });
   const typeLabel = (item) => item.typeLabel ?? `${context.t(raceTypeName(item.raceType))}${item.game === "MTM1" ? " (MTM1)" : ""}`;
-  const listed = () => {
-    const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  // The Type drop-down at the filter's end (OpenMetalCrush's, user 2026-12-14): All, then each track type the list holds.
+  const offeredTracks = () => {
     // A party mode is a filter too: only the tracks it can be played on are listed.
     const extension = extensionById(gameMode);
-    const offered = extension ? tracks.filter((item) => extension.acceptsTrack(item)) : tracks;
+    return extension ? tracks.filter((item) => extension.acceptsTrack(item)) : tracks;
+  };
+  const typeMenu = captionedMenu({
+    caption: t("Type"), all: t("All"), value: context.trackType ?? null,
+    choices: () => [...new Set(offeredTracks().map(typeLabel))].sort((a, b) => a.localeCompare(b)),
+    onChange: (value) => { context.trackType = value; show(); },
+  });
+  const listed = () => {
+    const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const offered = offeredTracks().filter((item) => !context.trackType || typeLabel(item) === context.trackType);
     if (!words.length) return offered;
     return offered.filter((item) => { const text = `${item.name} ${typeLabel(item)} ${item.file}`.toLowerCase(); return words.every((w) => text.includes(w)); });
   };
@@ -312,11 +325,7 @@ export default async function mount(container, context) {
     selectedLabel.textContent = `${context.t("Selected")}: ${track.name} - ${typeLabel(track)}`;
     selectedLabel.title = selectedLabel.textContent;
   };
-  const listHead = el("div", { class: "race-track-head" }, filter);
-  // The POD manager at the foot of the list, for more tracks (ui/pod-manager.js; it lists the screen again on close).
-  const listFoot = el("div", { class: "race-track-foot" },
-    el("button", { type: "button", class: "race-pod-manager", "data-menu-sound": "STARTOFF", title: t("Add, order or remove tracks and trucks"),
-      onclick: async () => { remember(); (await import("../pod-manager.js")).openPodManager(context); } }, t("POD manager")));
+  const listHead = el("div", { class: "race-track-head" }, filter, typeMenu.element);
   filter.addEventListener("input", () => { context.trackFilter = filter.value; show(); });
   // Typing in the box is not driving the menus.
   filter.addEventListener("keydown", (event) => event.stopPropagation());
@@ -412,14 +421,17 @@ export default async function mount(container, context) {
       selected: [42, 88, 296, 24], weather: [489, 349, 109, 24], weatherLabel: [427, 349, 58, 24],
     },
     // Without the art: the list takes its own column headings, and Mode sits beside Laps under the list, in the same type.
-    modernRegions: { opponents: [343, 84, 200, 32], list: [42, 122, 274, 208], modeLabel: [150, 350, 70, 24], mode: [222, 350, 94, 24], weatherLabel: [427, 350, 58, 24], weather: [489, 350, 109, 24] },
+    // "SELECT TRACK" over the track picked, as Driver Check-in's "SELECT TRUCK" (OpenMetalCrush's, user 2026-12-14).
+    modernLabels: [[msg("Select Track"), [42, 66, 274, 18]]],
+    // Computer Opponents centred over the track's picture (OpenMetalCrush's).
+    modernRegions: { opponents: [371, 84, 200, 32], list: [42, 122, 274, 208], modeLabel: [150, 350, 70, 24], mode: [222, 350, 94, 24], weatherLabel: [427, 350, 58, 24], weather: [489, 350, 109, 24] },
   });
-  ui.regions.list.parentElement.append(weekendButton, tourneyButton);
+  if (!cornerButtons(ui, weekendButton, tourneyButton)) ui.regions.list.parentElement.append(weekendButton, tourneyButton);
   frameGoButtons = ui.goButtons ?? [];
   updateGoButton();
   if (ui.classic) {
     if (ui.art) { opponentsButton.textContent = ""; opponentsButton.title = t("Computer Opponents"); }
-    ui.regions.list.append(listHead, table, listFoot);
+    ui.regions.list.append(listHead, table);
     ui.regions.lengthLabel.append(lengthLabel);
     ui.regions.length.append(laps);
     ui.regions.opponents.append(opponentsButton);
@@ -433,13 +445,13 @@ export default async function mount(container, context) {
       table.prepend(el("thead", {}, el("tr", {}, el("th", {}, context.t("Track Name")), el("th", {}, context.t("Track Type")))));
     }
   } else {
-    ui.regions.list.append(selectedLabel, listHead, table, listFoot,
+    ui.regions.list.append(selectedLabel, listHead, table,
       el("div", { class: "form-row" },
         el("label", {}, lengthLabel, " ", laps), el("label", {}, modeLabel, " ", modeSelect), modeOptionsButton, el("label", {}, `${t("Weather")} `, weather), opponentsButton),
       el("div", { class: "track-preview-modern" }, preview, info, previewFoot),
       el("div", { class: "screen-actions" }, goButton));
   }
-  return { unmount: ui.unmount };
+  return { unmount() { typeMenu.close(); ui.unmount?.(); } };
 }
 
 /**

@@ -163,7 +163,8 @@ export default async function mount(container, context) {
     },
     modernRegions: {
       players: [24, 64, 592, 120], info: [24, 190, 592, 40], connect: [400, 236, 100, 26], disconnect: [506, 236, 110, 26],
-      messages: [24, 268, 592, 92], sendTo: [24, 366, 150, 28], private: [178, 366, 28, 28], entry: [210, 366, 330, 28], send: [544, 366, 72, 28],
+      // The send row ends where Races' last row does (y 376), as every screen's content (OpenMetalCrush's, user 2026-12-14).
+      messages: [24, 268, 592, 74], sendTo: [24, 348, 150, 28], private: [178, 348, 28, 28], entry: [210, 348, 330, 28], send: [544, 348, 72, 28],
       go: [520, 408, 96, 44],
     },
   });

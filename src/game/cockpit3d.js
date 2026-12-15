@@ -223,26 +223,46 @@ export function mirrorFaces(mirror, eye, view) {
 
 /** The look's limits, radians: 27306 and 6371 of 65536. */
 export const LOOK_YAW_MAX = 27306 / 65536 * Math.PI * 2, LOOK_PITCH_MAX = 6371 / 65536 * Math.PI * 2;
-/** How fast a full stick looks round, radians a second (32768 a second, 180 degrees). */
-export const LOOK_RATE = Math.PI;
-/** The ease back's time constant, seconds, and the offset that snaps to 0 (64 of 65536). */
-export const LOOK_EASE_S = 0.045, LOOK_SNAP = 64 / 65536 * Math.PI * 2;
+/** How fast the head moves to the angle asked for, radians a second (540 degrees). */
+export const LOOK_RECENTER_RATE = Math.PI * 3;
 
 /**
- * One step of the smooth cockpit look: `look` `{ yaw, pitch }` radians (yaw right, pitch up), `stick` `{ x, y }` -1..1
- * (x right, y up), `dt` seconds (capped at 0.25). A stick off centre moves the look, held to +-150 and +-35 degrees;
- * a centred one lets it ease back to straight ahead.
+ * One step of the cockpit look (OMC cockpit3d.rs `step_cockpit_look`, OpenMetalCrush PR #4 by och-dx): `look`
+ * `{ yaw, pitch }` radians (yaw right, pitch up), `stick` `{ x, y }` -1..1 (x right, y up), `dt` seconds (capped at
+ * 0.25). The stick gives an absolute head angle, not a speed: full throw is +-150 degrees of yaw and +-35 of pitch, and
+ * letting go of an axis brings that axis back to the centre. The head moves there at a bounded angular speed, the same
+ * at any frame rate and with no overshoot.
  */
 export function stepCockpitLook(look, stick, dt) {
   const t = Math.min(Math.max(Number(dt) || 0, 0), 0.25);
-  const x = Number(stick?.x) || 0, y = Number(stick?.y) || 0;
-  if (x || y) {
-    return {
-      yaw: Math.max(-LOOK_YAW_MAX, Math.min(LOOK_YAW_MAX, look.yaw + x * LOOK_RATE * t)),
-      pitch: Math.max(-LOOK_PITCH_MAX, Math.min(LOOK_PITCH_MAX, look.pitch + y * LOOK_RATE * t)),
-    };
-  }
-  const k = Math.exp(-t / LOOK_EASE_S);
-  const ease = (v) => (Math.abs(v * k) < LOOK_SNAP ? 0 : v * k);
-  return { yaw: ease(look.yaw), pitch: ease(look.pitch) };
+  const axis = (v) => (Number.isFinite(Number(v)) ? Math.max(-1, Math.min(1, Number(v))) : 0);
+  const target = { yaw: axis(stick?.x) * LOOK_YAW_MAX, pitch: axis(stick?.y) * LOOK_PITCH_MAX };
+  const dy = target.yaw - look.yaw, dp = target.pitch - look.pitch;
+  const remaining = Math.max(Math.abs(dy), Math.abs(dp));
+  const step = LOOK_RECENTER_RATE * t;
+  if (remaining <= step) return target;
+  const k = step / remaining;
+  return { yaw: look.yaw + dy * k, pitch: look.pitch + dp * k };
+}
+
+// ---- Instruments lit with the headlights (OpenMetalCrush PR #6 by och-dx) --------------------------------------
+
+/** The cab's textures that are the speedometer's and tachometer's faces: lit by themselves while the lamps are on. */
+export const LIT_GAUGE_TEXTURES = Object.freeze(["CPD_SPEEDO", "CPD_TACH"]);
+/** The lit faces' colour, 0..255 (OMC track_scene.rs `lit_cab`): the face's picture a little under full. */
+export const LIT_GAUGE_COLOUR = Object.freeze([190, 190, 190]);
+/** Whether a cab part with the texture `name` (a path or a file name, any case) is a gauge's face. */
+export function litGaugeTexture(name) {
+  if (!name) return false;
+  const stem = String(name).split(/[\\/]/).pop().split(".")[0].toUpperCase();
+  return LIT_GAUGE_TEXTURES.includes(stem);
+}
+/**
+ * A needle's colour with the lamps on, 0..255 (OMC track_scene.rs `lit_cockpit_needle`): the needle is lit by itself
+ * with its own colour, and an untextured face that is clearly red is made a brighter red; dark hubs stay dark and a
+ * textured face keeps its tint.
+ */
+export function litNeedleColour([r, g, b], textured) {
+  if (!textured && r >= 24 && r > g + 12 && r > b + 12) return [Math.max(r, 220), Math.min(g, 35), Math.min(b, 35)];
+  return [r, g, b];
 }

@@ -39,7 +39,17 @@ import { AI_SPEED, aiSpeedPercent, effectiveAiSpeed } from "../game/ai-speed.js"
   Labels are English tags (game/strings.js), shown through `t`. A control keeps its tag in `data-opt`, which is how
   `showDraft` finds it again in any language.
 */
-export async function mountOptionsPanel(container, context, { close: closeNow = () => {}, tab = null, extension: onlyExtension = null } = {}) {
+/**
+ * From a race's pause menu (`inRace`): what would leave or replace the race, or change the mounted archives, is greyed
+ * (`RACE_OFF`), and the settings a race reads at its start say "from the next race" (`NEXT_RACE`).
+ */
+export const RACE_OFF = Object.freeze(new Set(["Hall of Fame", "Instant Replay", "Start screen", "About", "Load race...", "POD manager",
+  "Add POD.INI", "Reload POD.INI", "Import settings", "Import drivers and Hall of Fame"]));
+export const NEXT_RACE = Object.freeze(new Set(["Physics", "Detail", "Texture size", "Roofed arenas lit as outdoors", "Waterfalls", "Evo grass",
+  "Computer trucks drive as", "Computer opponents", "Start position", "Opponent frame rate", "Sonic trucks", "AI Speed", "Computer drivers",
+  "MTM1 Classic preset", "MTM2 Classic preset", "OpenMTM2 preset"]));
+
+export async function mountOptionsPanel(container, context, { close: closeNow = () => {}, tab = null, extension: onlyExtension = null, inRace = false } = {}) {
   const t = (text, ...args) => context.t(text, ...args);
   const live = context.settings;
   const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -177,7 +187,9 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   showPad();
 
   // Every option is one row of the same height: its name on the left, its control on the right.
-  const row = (label, control, title = null) => el("label", { class: "opt-row", title: title && t(title) }, el("span", { class: "opt-label" }, t(label)), el("span", { class: "opt-control" }, control));
+  /** A label's words, with "(from the next race)" in a race for the settings a race keeps (`NEXT_RACE`). */
+  const labelText = (label) => (inRace && NEXT_RACE.has(label) ? `${t(label)} (${t("from the next race")})` : t(label));
+  const row = (label, control, title = null) => el("label", { class: "opt-row", title: title && t(title) }, el("span", { class: "opt-label" }, labelText(label)), el("span", { class: "opt-control" }, control));
   // A long tab is split into sub-tabs at each `sub` heading (Keys, Extensions, Advanced); rows before the first stay
   // above the sub-tab buttons (Advanced's presets).
   // Rows after `foot()` sit under every sub-tab (Advanced's presets, Data's Clear browser game data).
@@ -368,7 +380,11 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     ...[["auto", defaultSkin(context.exeVersion) === "classic" ? t("Automatic (classic)") : t("Automatic (modern)")], ["classic", t("Classic (game art)")], ["modern", t("Modern")]]
       .map(([value, text]) => el("option", { value, selected: (settings.skin ?? "auto") === value }, text))),
     `MONSTER.EXE ${context.exeVersion ?? t("(not found)")}, ${t(kind)}.`);
-  const button = (label, onclick, cls = null, title = null) => el("button", { class: cls, "data-menu-sound": "STARTOFF", onclick, title: title && t(title) }, t(label));
+  const raceOff = (label) => inRace && RACE_OFF.has(label);
+  const button = (label, onclick, cls = null, title = null) => el("button", {
+    class: cls, "data-menu-sound": "STARTOFF", onclick, disabled: raceOff(label),
+    title: raceOff(label) ? t("Not while a race is on") : title && t(title),
+  }, labelText(label));
   /** A preset button (Options, Advanced): `apply` writes its settings over the draft, and every control shows them. */
   const preset = (label, apply, title) => button(label, () => {
     apply(settings);
@@ -533,7 +549,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
 
   // Leaving the options for another screen: the same warning as Close first.
   const leaveFor = (go) => async () => { if (await close()) await go(); };
-  const nav = (label, onclick) => el("button", { class: "nav", "data-menu-sound": "STARTOFF", onclick }, t(label));
+  const nav = (label, onclick) => el("button", { class: "nav", "data-menu-sound": "STARTOFF", onclick, disabled: raceOff(label), title: raceOff(label) ? t("Not while a race is on") : null }, t(label));
   const navButtons = el("div", { class: "options-nav" },
     nav(msg("Hall of Fame"), leaveFor(() => context.router.go("hall"))),
     nav(msg("Instant Replay"), async () => {
@@ -562,6 +578,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     const panel = el("div", { class: "ext-panel", "data-ext": extension.id, "data-name": extension.name },
     el("h3", {}, t(extension.name)),
     el("p", { class: "muted" }, t(extension.description)),
+    inRace ? el("p", { class: "muted" }, t("Changes here apply from the next race.")) : null,
     ...extension.settings.map((spec) => {
       const current = settingsForExtension(settings, extension)[spec.key];
       if (spec.type === "number") {
@@ -959,7 +976,6 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Drag split screen"), "dragSplitScreen", msg("Community Patch 3's drag split screen: in a drag race against a truck, both lanes at once, side by side, in the same chase view")),
       sub(msg("CP4")),
       toggle(msg("3D cockpit"), "cockpit3d", msg("Community Patch 4's 3D cockpit in the cockpit view, where the install has its cockpit.pod: a modelled cab with moving needles, wheel and shifter, gear lamps and a rear-view mirror. A truck gets it if its TRK names a cockpit or its instrument cluster is powerbig or richford; the others keep the 2D cockpit. From the next race")),
-      toggle(msg("Smooth cockpit look"), "cockpitLook", msg("Community Patch 4's smooth cockpit look: in the 3D cockpit a gamepad's right stick looks round the cab, up to 150 degrees to each side and 35 up or down, and the view eases back ahead when it is let go")),
       choose(msg("CP4 collisions"), "cp4Collision", [msg("Triangles"), msg("Classic boxes")], ["triangles", "classic"],
         msg("Under the CommPatch4 physics: props meet the trucks by their own shapes, as Community Patch 4 does, or by the boxes round them, as Monster Truck Madness 2 does. From the next race")),
       toggle(msg("CP4 substeps offline"), "cp4SubstepsOffline", msg("Under the CommPatch4 physics: each 40 ms tick runs as four 10 ms steps offline too, as Community Patch 4 always does online. From the next race")),

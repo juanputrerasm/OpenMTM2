@@ -244,7 +244,7 @@ export default async function mount(container, context, params) {
     el("button", { onclick: () => gameConsole?.setOpen(true) }, t("Console")),
     el("button", { onclick: async () => {
       const { openOptionsModal } = await import("./options.js");
-      await openOptionsModal(context);
+      await openOptionsModal(context, { inRace: true });
       context.optionsDialog?.addEventListener("close", () => {
         audio.setVolumes(context.settings.sound);
         if (context.settings.flyControls !== flyer.scheme) flyer.setScheme(context.settings.flyControls);

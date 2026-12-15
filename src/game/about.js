@@ -25,12 +25,12 @@ export function creditsDone(offset, rollHeight, boxHeight = CREDITS_BOX.height) 
  * Everything the About screen writes, translated: the caption and value at the top, and the text box's paragraphs.
  * OpenMTM2 is a game of its own: the screen names it alone, whatever other game's archives are mounted.
  */
-export function aboutText(t, { openmtm2Version }) {
+export function aboutText(t, { openmtm2Version, build = null }) {
+  // The version and its build on one line, said once: the text box does not repeat it (OpenMetalCrush's, user 2026-12-14).
+  const version = build ? t("Version <<1>>, build <<2>>", openmtm2Version, build) : t("Version <<1>>", openmtm2Version);
   return {
-    pairs: [[t("OpenMTM2"), t("Version <<1>>", openmtm2Version)]],
+    pairs: [[t("OpenMTM2"), version]],
     text: [
-      t("OpenMTM2 <<1>>", openmtm2Version),
-      "",
       t("A free, open-source monster truck racing game that runs in your browser. Apache License 2.0."),
       "",
       t("Its trucks, tracks, art, sounds and music are made by the people in the credits, used with their permission or under the licenses named there."),

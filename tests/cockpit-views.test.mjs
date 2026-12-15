@@ -16,14 +16,16 @@ test("cockpit: a head turn shows that side's panel (0x4000 right, 0x8000 back, 0
   assert.equal(panelForLook(0x1234), "front");
 });
 
-test("cockpit: the View keys are the game's (Insert, Delete, keypad minus forward, keypad plus back)", () => {
+test("cockpit: the Camera keys are the game's Insert and keypad minus and plus; End turns right, Delete recentres", () => {
   assert.deepEqual([...DEFAULT_BINDINGS.viewLeft], ["Insert"]);
-  assert.deepEqual([...DEFAULT_BINDINGS.viewRight], ["Delete"]);
+  assert.deepEqual([...DEFAULT_BINDINGS.viewRight], ["End"]);
+  assert.deepEqual([...DEFAULT_BINDINGS.recenterCamera], ["Delete"]);
   assert.ok(DEFAULT_BINDINGS.cameraUp.includes("NumpadSubtract"));
   assert.ok(DEFAULT_BINDINGS.cameraDown.includes("NumpadAdd"));
-  for (const id of ["viewLeft", "viewRight", "cameraUp", "cameraDown"]) assert.ok(ACTIONS.some((a) => a.id === id), id);
-  // No key does two of the View actions.
-  const keys = ["viewLeft", "viewRight", "cameraUp", "cameraDown"].flatMap((id) => DEFAULT_BINDINGS[id]);
+  const ids = ["viewLeft", "viewRight", "cameraUp", "cameraDown", "viewForward", "viewBackward", "recenterCamera", "toggleMirror"];
+  for (const id of ids) assert.ok(ACTIONS.some((a) => a.id === id), id);
+  // No key does two of the camera's actions.
+  const keys = ids.flatMap((id) => DEFAULT_BINDINGS[id]);
   assert.equal(new Set(keys).size, keys.length);
 });
 

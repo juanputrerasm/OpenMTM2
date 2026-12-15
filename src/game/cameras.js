@@ -9,6 +9,8 @@ import { terrainHeightAt } from "../vendor/openphotex/sim/mtm2/world/terrain.js"
 import { msg } from "./strings.js";
 import { VIEW_MARGIN_FT } from "./mesh-ground.js";
 import { clearSight, createLoopView } from "./surface-models.js";
+import { LOOK_PITCH_MAX } from "./camera-look.js";
+import { stepCockpitLook } from "./cockpit3d.js";
 
 const TURN = 65536;
 const ANGLE = (units) => (units / TURN) * Math.PI * 2;
@@ -92,8 +94,27 @@ export const EXTRA_MODES = Object.freeze([
  */
 export const EVO_INERTIA = Object.freeze({ perFtS: 0.01, ease: 5, reach: 40, base: 1, headFt: 3 });
 
-/** A view by its number: the game's ten, the Inertia view, or one of `EXTRA_MODES`. */
-export const cameraMode = (id) => CAMERA_MODES[id] ?? (id === INERTIA_MODE.id ? INERTIA_MODE : EXTRA_MODES.find((m) => m.id === id));
+/**
+ * 4x4 Evolution 2's Hood (game/evo-hood.js; OpenMetalCrush's, user 2026-12-14): for an Evolution vehicle in every
+ * camera system, right after the cockpit, and first in the EVO system's own list, where 4x42.exe numbers it (mode 0,
+ * before the Cockpit). Like the cockpit it stays on its truck, takes no mouse look or wheel zoom,
+ * and has the game's lens; the body is drawn.
+ */
+export const HOOD_MODE = Object.freeze({ id: 20, name: msg("Hood"), choice: msg("EVO Hood"), system: "evo", hood: true });
+
+/**
+ * The view list with the Hood after the cockpit (or first) while the watched vehicle is an Evolution one; without one
+ * (no `.TRK` driver's head to place it by), a list that names the Hood (EVO's) goes without it.
+ */
+export function withHood(views, hood) {
+  if (!hood) return views.filter((v) => v !== HOOD_MODE.id);
+  if (views.includes(HOOD_MODE.id)) return views;
+  const at = views.indexOf(0);
+  return at < 0 ? [HOOD_MODE.id, ...views] : [...views.slice(0, at + 1), HOOD_MODE.id, ...views.slice(at + 1)];
+}
+
+/** A view by its number: the game's ten, the Inertia view, the Hood, or one of `EXTRA_MODES`. */
+export const cameraMode = (id) => CAMERA_MODES[id] ?? (id === INERTIA_MODE.id ? INERTIA_MODE : id === HOOD_MODE.id ? HOOD_MODE : EXTRA_MODES.find((m) => m.id === id));
 
 /**
  * The camera systems (Options, Advanced, Cameras; the port's own choice, apart from the physics): the views the Camera
@@ -104,8 +125,9 @@ export const CAMERA_SYSTEMS = Object.freeze({
   omtm2: Object.freeze({ name: msg("OMTM2"), views: Object.freeze([0, 19, 14]) }),
   mtm2: Object.freeze({ name: msg("MTM2"), views: Object.freeze(CAMERA_MODES.map((m) => m.id)) }),
   mtm1: Object.freeze({ name: msg("MTM1"), views: Object.freeze([0, 11, 12, 13, 4]) }),
-  // 4x4 Evolution 2's three view slots by default (Cockpit, Inertia, Sky Cam), then its Chase Near and Chase Far.
-  evo: Object.freeze({ name: msg("EVO"), views: Object.freeze([0, 15, 16, 17, 18]) }),
+  // 4x4 Evolution 2's views a slot can take, in 4x42.exe's order (EVO2_EXE_ANALYSIS.md 10.5: the pause menu steps a slot
+  // through modes 0 to 6), the Window view (2) not ported: Hood, Cockpit, Inertia, Sky Cam, Chase Near, Chase Far.
+  evo: Object.freeze({ name: msg("EVO"), views: Object.freeze([HOOD_MODE.id, 0, 15, 16, 17, 18]) }),
 });
 export const DEFAULT_CAMERA_SYSTEM = "omtm2";
 /** A camera system by its id, the default for an unknown one. */
@@ -141,16 +163,85 @@ export function nextInList(mode, views, back = false) {
 export function startView(system, inertia, saved, shortCycle = false, shortList = null) {
   const views = systemViews(system, inertia);
   const reachable = shortCycle ? [...views, ...shortViews(shortList)] : views;
-  return reachable.includes(saved) ? saved : views[Math.min(2, views.length - 1)];
+  // The default skips the Hood, which not every vehicle has (EVO's list names it first).
+  const plain = views.filter((v) => v !== HOOD_MODE.id);
+  return reachable.includes(saved) ? saved : plain[Math.min(2, plain.length - 1)];
 }
 
-/** The turn round the truck kept for a chase view from the last races (`settings.cameraTurn`, radians); 0 for others. */
+/** Whether the Camera keys turn a view: every external view but the Hood (the BlimpCam and RaceCam turn their gaze). */
+export const turnsWithKeys = (mode) => mode !== 0 && mode !== HOOD_MODE.id && !!cameraMode(mode);
+/**
+ * The turn kept for an external view from the last races (`settings.cameraTurn`, radians): round the truck for a chase
+ * view, the gaze for the BlimpCam and RaceCam; 0 for the others.
+ */
 export const keptTurn = (turns, mode) => {
   const kept = Number(turns?.[mode]);
-  return cameraMode(mode)?.dist && Number.isFinite(kept) ? kept : 0;
+  return turnsWithKeys(mode) && Number.isFinite(kept) ? kept : 0;
 };
 /** `turns` with a view's turn round the truck set, to keep for the next races. */
 export const keepTurn = (turns, mode, turn) => ({ ...(turns ?? {}), [mode]: turn });
+/** `kept` (a view's kept tilts or turns) without `mode`'s: Recenter Camera forgets them. */
+export const forgetKept = (kept, mode) => { const out = { ...(kept ?? {}) }; delete out[mode]; return out; };
+
+/** The BlimpCam (3) and the RaceCam (4) stand still: the Camera keys turn their gaze rather than move them round the truck. */
+export const fixedGaze = (mode) => mode === 3 || mode === 4;
+/**
+ * How far the Camera Up and Down keys may tilt a view from its own pitch (game angle units), or null for a view they do
+ * not tilt (OMC camera_rig.rs `tilt`): a chase view keeps to the game's pitches; the BlimpCam and RaceCam tilt their
+ * gaze as far as the mouse look may (game/camera-look.js LOOK_PITCH_MAX, 1.2 radians).
+ */
+export function tiltRange(mode) {
+  if (mode === 0 || mode === HOOD_MODE.id) return null;
+  if (fixedGaze(mode)) { const limit = (LOOK_PITCH_MAX / (Math.PI * 2)) * 65536; return [-limit, limit]; }
+  const base = cameraMode(mode)?.pitch;
+  return base === undefined ? null : [CAMERA_PITCH_MIN - base, CAMERA_PITCH_MAX - base];
+}
+/**
+ * The turn View Forward (`back` false) or View Backward (`back` true) gives an external view, radians (OMC camera_rig.rs
+ * `select_direction`): straight ahead or straight back whatever the view's own heading, so even a side view faces forward.
+ */
+export const directionTurn = (mode, back) => (back ? Math.PI : 0) - ((cameraMode(mode)?.offset ?? 0) / 65536) * Math.PI * 2;
+/**
+ * The way the Camera Left and Right keys (or the right stick, `padTurn`, right positive) turn an external view: +1 left,
+ * -1 right, a key over the stick (OMC camera_rig.rs `turn`). The BlimpCam and RaceCam turn their gaze, the other way.
+ */
+export function viewTurnWay(mode, left, right, padTurn = 0) {
+  const keys = (left ? 1 : 0) - (right ? 1 : 0);
+  const way = keys !== 0 ? keys : -(Number(padTurn) || 0);
+  return fixedGaze(mode) ? -way : way;
+}
+
+/** The head in the cockpit view: View Backward's look behind and the head's angle, radians (yaw right, pitch up). */
+export const COCKPIT_HEAD = Object.freeze({ back: false, yaw: 0, pitch: 0 });
+/**
+ * The head in the cockpit for a frame (OMC camera_rig.rs `step_cockpit`, OpenMetalCrush PR #4 by och-dx). `keys` are the
+ * camera actions held (`viewLeft`, `viewRight`, `cameraUp`, `cameraDown`, `viewForward`, `viewBackward`, and `shift`,
+ * Shift or Z mode taking the tilt keys for the zoom); `pad` the right stick (`turn` right, `tilt` up, -1..1). View
+ * Forward or View Backward held centre the head, the second looking behind while held; otherwise the Camera keys or the
+ * stick set the head's angle (game/cockpit3d.js `stepCockpitLook`), and letting go brings it back ahead.
+ */
+export function stepCockpitHead(head, keys, pad, dt, tiltSwap = false) {
+  if (keys.viewForward || keys.viewBackward) return { back: !!keys.viewBackward && !keys.viewForward, yaw: 0, pitch: 0 };
+  const x = (keys.viewRight ? 1 : 0) - (keys.viewLeft ? 1 : 0);
+  let y = (keys.cameraUp ? 1 : 0) - (keys.cameraDown ? 1 : 0);
+  if (tiltSwap) y = -y;
+  const stick = {
+    x: keys.viewLeft || keys.viewRight ? x : Number(pad?.turn) || 0,
+    y: !keys.shift && (keys.cameraUp || keys.cameraDown) ? y : Number(pad?.tilt) || 0,
+  };
+  const look = stepCockpitLook(head, stick, dt);
+  return { back: false, yaw: look.yaw, pitch: look.pitch };
+}
+/** The head's whole turn, radians right: behind with View Backward, plus the head's yaw. */
+export const cockpitHeadTurn = (head) => (head.back ? Math.PI : 0) + head.yaw;
+/**
+ * The 2D cockpit's panel for the head (game angle units, render/cockpit.js `panelForLook`): the game has only four
+ * pictures, so the nearest quarter turn (OMC camera_rig.rs `cockpit_panel_turn`).
+ */
+export function cockpitPanelTurn(head) {
+  const quarter = Math.round(cockpitHeadTurn(head) / (Math.PI / 2));
+  return (((quarter % 4) + 4) % 4) * 0x4000;
+}
 
 /**
  * The view a number key picks: 1 to 9 and 0 pick the ten views in order, 1 the cockpit, 2 Chase Near, 3 Chase Far,
@@ -190,7 +281,7 @@ export function fovBase(settings) {
 /** The vertical field of view of a mode, degrees; the game's zoom factor scales the view plane. */
 export const fovFor = (mode, baseDegrees = GAME_FOV_DEG) => {
   // The cockpit's 3D window is 90 degrees across 640 pixels: 73.7 degrees over the 480 of the screen.
-  if (mode === 0) return GAME_FOV_DEG;
+  if (mode === 0 || mode === HOOD_MODE.id) return GAME_FOV_DEG;
   const zoom = (cameraMode(mode)?.zoom ?? 0x10000) / 0x10000;
   return (2 * Math.atan(Math.tan((baseDegrees * Math.PI) / 360) * zoom) * 180) / Math.PI;
 };

@@ -9,18 +9,19 @@
              (arrows move, Q and A up and down, End and Page Down yaw, Home and Page Up roll,
              F5 and F8 pitch, Shift faster)
     Z        Z mode, on and off at any time (slew mode or not): the technical overlay (zoom, level,
-             polygons), - and + zoom the view (0.5x to 16x), Ctrl+L loads a SIT by name, and X stops
-             the computer trucks' autopilot and starts it again (a single-player race). The View keys
-             (Insert and Delete) swing the chase camera round the truck in Z mode as in any race.
+             polygons), - and + (the Camera Up and Down keys) zoom the view (0.5x to 16x), Ctrl+L loads
+             a SIT by name, and X stops the computer trucks' autopilot and starts it again (a
+             single-player race). Camera Left and Right (Insert and End) swing the chase camera round
+             the truck in Z mode as in any race.
     0        a screenshot (4 in slew mode), saved as a PNG download
     Ctrl+W   the weather cycle, through the weathers the track allows
 
   Browsers keep Ctrl+T, Ctrl+W and Ctrl+L, so Alt works in place of Ctrl for every key.
 
   The Z-mode cameras option (Options, Advanced; not the game's) gives the zoom and Ctrl+L in any race, with no GOLD
-  and no slew mode, without the overlay. With it the zoom is the port's own in three more ways: held down, - and +
-  (with Shift) go on zooming smoothly after the game's first step; a gamepad's D-pad left and right zoom out and in;
-  and the zoom is kept for the next races (`settings.zModeZoom`).
+  and no slew mode, without the overlay. With it the zoom is the port's own in three more ways: held down, the Camera
+  Up and Down keys (- and + unless changed; with Shift) go on zooming smoothly after the game's first step; a gamepad's
+  D-pad left and right zoom out and in; and the zoom is kept for the next races (`settings.zModeZoom`).
 */
 import * as THREE from "three";
 import { createCollisionOverlay } from "../render/collision-overlay.js";
@@ -31,7 +32,8 @@ import { createStrings, msg } from "../game/strings.js";
 
 const AUTOPILOT_NAMES = [msg("off"), msg("auto throttle"), msg("full autopilot")];
 export { ZOOM_ONE, ZOOM_STEP, ZOOM_MIN, ZOOM_MAX, zoomFactor, heldZoom, keptZoom } from "../game/z-zoom.js";
-import { ZOOM_ONE, ZOOM_STEP, ZOOM_MIN, ZOOM_MAX, ZOOM_HOLD_S, zoomFactor, heldZoom, keptZoom } from "../game/z-zoom.js";
+import { ZOOM_ONE, ZOOM_STEP, ZOOM_MIN, ZOOM_MAX, ZOOM_HOLD_S, zoomFactor, heldZoom, keptZoom, zoomKeyWay } from "../game/z-zoom.js";
+import { mergeBindings } from "../game/input/bindings.js";
 const OVERLAY_NAMES = { off: msg("off"), wireframe: msg("wireframe"), solid: msg("solid") };
 
 /**
@@ -115,16 +117,18 @@ export function createGoldMode(env) {
   };
   // The zoom kept from the last race, with the option.
   if (env.zCameras?.() && keptZoom(env.savedZoom) !== null) setZoom(env.savedZoom, { keep: false });
-  /** The zoom held: -1 out, +1 in, 0 none; and for how long. The pad's D-pad (`padZoom`) is read each frame. */
-  let holdWay = 0, heldFor = 0, padWay = 0, padFor = 0;
-  const isZoomOut = (code) => code === "Minus" || code === "NumpadSubtract";
-  const isZoomIn = (code) => code === "Equal" || code === "NumpadAdd";
+  /**
+   * The zoom held: -1 out, +1 in, 0 none, the key holding it and for how long. The pad's D-pad (`padZoom`) is read each
+   * frame. The zoom keys are the player's Camera Up and Down keys (`env.bindings`), not fixed ones.
+   */
+  let holdWay = 0, holdKey = null, heldFor = 0, padWay = 0, padFor = 0;
+  const bindings = env.bindings ?? mergeBindings(null);
 
   function onKeyDown(e) {
     down.add(e.code);
     shiftKey = !!e.shiftKey;
     // A held zoom key's repeats are the hold's (`stepHold`), not more steps.
-    if (e.repeat) return holdWay !== 0 && (isZoomOut(e.code) || isZoomIn(e.code));
+    if (e.repeat) return holdWay !== 0 && holdKey === e.code;
     if (!e.ctrlKey && !e.altKey) {
       typed = typeKey(typed, e.code);
       const code = cheatTyped(typed);
@@ -136,13 +140,13 @@ export function createGoldMode(env) {
     }
     const chord = e.ctrlKey || e.altKey;
     if (zKeys()) {
-      // In Z mode - and + zoom, as in the game. With only the Z-mode cameras option they zoom with Shift: alone they
-      // tilt the chase camera (the Camera up and down keys).
+      // In Z mode the Camera Up and Down keys (- and + unless changed) zoom, as in the game. With only the Z-mode cameras
+      // option they zoom with Shift: alone they tilt the chase camera.
       const zoomKey = !chord && (state.zMode || e.shiftKey);
       // The game's steps: - widens by 0x1000, = narrows by 0x1000 (0x52cd90).
       const shown = () => flash(t("Zoom <<1>>x", Math.round(state.zoom * 100) / 100));
-      if (zoomKey && isZoomOut(e.code)) { setZoom(state.zoomValue + ZOOM_STEP); holdWay = -1; heldFor = 0; shown(); return true; }
-      if (zoomKey && isZoomIn(e.code)) { setZoom(state.zoomValue - ZOOM_STEP); holdWay = 1; heldFor = 0; shown(); return true; }
+      const way = zoomKey ? zoomKeyWay(bindings, e.code) : 0;
+      if (way) { setZoom(state.zoomValue - way * ZOOM_STEP); holdWay = way; holdKey = e.code; heldFor = 0; shown(); return true; }
       if (chord && e.code === "KeyL" && env.loadSit) { e.preventDefault(); env.loadSit(); return true; }
     }
     // X in Z mode: every computer truck's autopilot off, or on again (0x585da0); X alone is Crash Damage.
@@ -186,13 +190,13 @@ export function createGoldMode(env) {
   const onKeyUp = (e) => {
     down.delete(e.code);
     shiftKey = !!e.shiftKey;
-    if ((holdWay < 0 && isZoomOut(e.code)) || (holdWay > 0 && isZoomIn(e.code)) || e.code.startsWith("Shift")) holdWay = 0;
+    if (holdKey === e.code || e.code.startsWith("Shift")) { holdWay = 0; holdKey = null; }
   };
   /** The hold's zoom, per frame: a key held past ZOOM_HOLD_S, or the D-pad, zooms on smoothly. */
   const stepHold = (dt) => {
     if (!(dt > 0)) return;
     const shiftHeld = down.has("ShiftLeft") || down.has("ShiftRight");
-    if (holdWay && !(zKeys() && (state.zMode || shiftHeld))) holdWay = 0;
+    if (holdWay && !(zKeys() && (state.zMode || shiftHeld))) { holdWay = 0; holdKey = null; }
     let way = 0;
     if (holdWay) { heldFor += dt; if (heldFor > ZOOM_HOLD_S) way = holdWay; }
     if (padWay && zKeys()) {

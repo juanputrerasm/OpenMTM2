@@ -25,12 +25,17 @@ export const ACTIONS = Object.freeze([
   { id: "dashboard", label: msg("Dashboard") },
   { id: "hud", label: msg("Timing display") },
   { id: "fps", label: msg("FPS counter") },
-  // The game's four View keys (MONSTER_EXE_ANALYSIS.md 11): in a chase view they turn the camera round the truck and
-  // tilt it; in the cockpit Left, Right and Back turn the head while held and View Forward switches the mirror.
-  { id: "viewLeft", label: msg("View Left") },
-  { id: "viewRight", label: msg("View Right") },
-  { id: "cameraUp", label: msg("View Forward") },
-  { id: "cameraDown", label: msg("View Back") },
+  // The game's four View keys (MONSTER_EXE_ANALYSIS.md 11) as continuous camera rotation, apart from the forward and
+  // backward view shortcuts, the recentre and the rear-view mirror (OpenMetalCrush PR #4 by och-dx): held, they swing a
+  // chase camera round the truck and tilt it, and in the cockpit they set the head's angle.
+  { id: "cameraUp", label: msg("Camera Up") },
+  { id: "cameraDown", label: msg("Camera Down") },
+  { id: "viewLeft", label: msg("Camera Left") },
+  { id: "viewRight", label: msg("Camera Right") },
+  { id: "viewForward", label: msg("View Forward") },
+  { id: "viewBackward", label: msg("View Backward") },
+  { id: "recenterCamera", label: msg("Recenter Camera") },
+  { id: "toggleMirror", label: msg("Toggle Rearview Mirror") },
   { id: "map", label: msg("Map") },
   // Not one of the game's: the OpenMTM2 map's zoom (render/open-map.js), a step in or out a press.
   { id: "mapZoomIn", label: msg("Map zoom in") },
@@ -67,15 +72,19 @@ export const DEFAULT_BINDINGS = Object.freeze({
   dashboard: Object.freeze(["KeyG"]),
   hud: Object.freeze(["KeyO"]),
   fps: Object.freeze(["KeyU"]),
-  // The game's Insert and Delete.
+  // The game's Insert; End in place of the game's Delete, which recentres the camera.
   viewLeft: Object.freeze(["Insert"]),
-  viewRight: Object.freeze(["Delete"]),
-  // Held: the chase camera tilts (game/cameras.js `CAMERA_PITCH_RATE`), as the game's keypad minus and plus: View Forward
-  // raises the camera to look down on the truck, View Back lowers it. In the cockpit keypad plus looks back and minus
-  // switches the mirror (the Monster Manual's "Looking Around from Within the Cab").
+  viewRight: Object.freeze(["End"]),
+  recenterCamera: Object.freeze(["Delete"]),
+  // Held: the chase camera tilts (game/cameras.js `CAMERA_PITCH_RATE`), as the game's keypad minus and plus: Camera Up
+  // raises the camera to look down on the truck, Camera Down lowers it. In the cockpit they tilt the head up and down.
   cameraUp: Object.freeze(["Minus", "NumpadSubtract"]),
   cameraDown: Object.freeze(["Equal", "NumpadAdd"]),
-  map: Object.freeze(["Tab", "KeyM"]),
+  // Pressed in a chase view they face the camera forward or back; in the cockpit View Backward looks behind while held.
+  viewForward: Object.freeze(["Home"]),
+  viewBackward: Object.freeze(["Backspace"]),
+  toggleMirror: Object.freeze(["KeyM"]),
+  map: Object.freeze(["Tab"]),
   mapZoomIn: Object.freeze(["BracketRight"]),
   mapZoomOut: Object.freeze(["BracketLeft"]),
   names: Object.freeze(["KeyN"]),
@@ -89,12 +98,33 @@ export const DEFAULT_BINDINGS = Object.freeze({
   recenter: Object.freeze(["KeyC"]),
 });
 
-/** The defaults with the player's changes on top; unknown actions and empty lists are ignored. */
+/** The keys an action has from its saved list, or null to take its defaults: a saved empty list unbinds it. */
+const savedCodes = (codes) => (Array.isArray(codes) && codes.every((c) => typeof c === "string") ? codes : null);
+
+/**
+ * The defaults with the player's changes on top; unknown actions are ignored and a saved empty list unbinds the action
+ * (OMC input/bindings.rs `merge_bindings`). Settings saved before the separate camera actions are brought over: the old
+ * default Delete on View Right gives way to Recenter Camera, the old Tab and M pair of the map leaves M to the
+ * rear-view mirror, and the new View Forward and View Backward defaults never take a key the player gave to another action.
+ */
 export function mergeBindings(saved) {
   const merged = {};
+  const has = (id) => saved != null && Object.hasOwn(saved, id);
   for (const { id } of ACTIONS) {
-    const codes = saved?.[id];
-    merged[id] = Array.isArray(codes) && codes.length && codes.every((c) => typeof c === "string") ? [...codes] : [...DEFAULT_BINDINGS[id]];
+    let codes = savedCodes(saved?.[id]);
+    // Migrate the old default Delete binding when introducing camera recenter.
+    if (id === "viewRight" && !has("recenterCamera") && codes?.length === 1 && codes[0] === "Delete") codes = null;
+    merged[id] = codes ? [...codes] : [...DEFAULT_BINDINGS[id]];
+  }
+  // Old options saved every action, including the former Tab and M map default: keep a custom M, move only that pair.
+  if (!has("toggleMirror")) {
+    if (merged.map.length === 2 && merged.map.includes("Tab") && merged.map.includes("KeyM")) merged.map = merged.map.filter((c) => c !== "KeyM");
+    if (ACTIONS.some(({ id }) => id !== "toggleMirror" && merged[id].includes("KeyM"))) merged.toggleMirror = [];
+  }
+  // Do not steal a custom key from an older control when adding the new defaults.
+  for (const id of ["viewForward", "viewBackward"]) {
+    if (has(id)) continue;
+    merged[id] = merged[id].filter((code) => !ACTIONS.some((other) => other.id !== id && merged[other.id].includes(code)));
   }
   return merged;
 }

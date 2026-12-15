@@ -40,3 +40,21 @@ export async function readTrackPicture(read, stem, { encode = null } = {}) {
   }
   return null;
 }
+
+/**
+ * A 4x4 Evolution track's picture (OpenMetalCrush's, user 2026-12-14): `ART\<SIT stem>.TIF` in the track's own game's
+ * archives (ASPEN.POD's `ART\ASPEN.TIF`, 256 x 256, the game's own track-list shot; the missions have none), as a PNG,
+ * or null. `vfs.scoped(game)` only puts that game's archives first, so a hit in another game's archive is passed over.
+ */
+export async function readEvoTrackPicture(vfs, game, stem, { encode = null, decode } = {}) {
+  if (!encode || !/^EVO[12]$/.test(String(game)) || !/^[A-Za-z0-9_-]+$/.test(String(stem ?? ""))) return null;
+  const path = `ART\\${String(stem).toUpperCase()}.TIF`;
+  const hit = vfs.scoped(game).find(path);
+  if (!hit || (hit.mount.family ?? "MTM") !== game) return null;
+  try {
+    const png = await encode(decode(await hit.mount.readEntry(hit.entry), path));
+    return png?.length ? { bytes: png, type: "image/png" } : null;
+  } catch {
+    return null;
+  }
+}

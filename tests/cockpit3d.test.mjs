@@ -4,7 +4,7 @@ import { parseCpt } from "../src/vendor/openphotex/mtm/cpt.js";
 import { MRGL } from "../src/vendor/openphotex/model/bin.js";
 import { writeBin } from "../src/vendor/openphotex/model/bin-write.js";
 import {
-  DEFAULT_SHIFT_RPM, LOOK_PITCH_MAX, LOOK_YAW_MAX, checkLayout, gearIndex, gearLampLit, layoutVerticalFov, mergeLayout,
+  DEFAULT_SHIFT_RPM, LOOK_PITCH_MAX, LOOK_RECENTER_RATE, LOOK_YAW_MAX, checkLayout, gearIndex, gearLampLit, layoutVerticalFov, mergeLayout,
   mirrorCorners, mirrorFaces, sceneTurn, mirrorVerticalFov, projectionValue, resolveCockpit, shiftLightLit, shifterDegrees,
   speedoDegrees, stepCockpitLook, COCKPIT_CENTRE_ROW, tachDegrees, trkCockpitName, verticalFovFor, viewDirection, wheelDegrees,
 } from "../src/game/cockpit3d.js";
@@ -143,21 +143,38 @@ test("the mirror: its corners about C, drawn when the eye is before it and the v
   assert.equal(mirrorFaces(base.mirror, [0, 4, 3], viewDirection(0, 0)), false, "the eye behind the glass");
 });
 
-test("smooth cockpit look: 180 degrees a second with a full stick, dt capped at 0.25 s, held to 150 and 35, eased back", () => {
+// OpenMetalCrush PR #4 (och-dx): the stick gives an absolute head angle, reached at a bounded rate (cockpit3d.rs tests).
+test("cockpit look: the stick sets the head's angle, reached at 540 degrees a second, held to 150 and 35", () => {
   let look = stepCockpitLook({ yaw: 0, pitch: 0 }, { x: 1, y: 0 }, 0.1);
-  close(look.yaw, Math.PI * 0.1);
-  look = stepCockpitLook({ yaw: 0, pitch: 0 }, { x: 0.5, y: 1 }, 1);
-  close(look.yaw, Math.PI * 0.5 * 0.25, 1e-9);
-  close(look.pitch, LOOK_PITCH_MAX, 1e-9);
+  close(look.yaw, LOOK_RECENTER_RATE * 0.1);
+  const target = { yaw: LOOK_YAW_MAX * 0.5, pitch: LOOK_PITCH_MAX };
+  look = stepCockpitLook({ yaw: 0, pitch: 0 }, { x: 0.5, y: 1 }, 0.25);
+  assert.deepEqual(look, target);
+  assert.deepEqual(stepCockpitLook(look, { x: 0.5, y: 1 }, 0.25), target, "holding the stick does not add up rotation");
   look = stepCockpitLook({ yaw: 2.6, pitch: 0.6 }, { x: 1, y: 1 }, 0.25);
   close(look.yaw, LOOK_YAW_MAX);
   close(look.pitch, LOOK_PITCH_MAX);
   close(LOOK_YAW_MAX * 180 / Math.PI, 150, 0.01);
   close(LOOK_PITCH_MAX * 180 / Math.PI, 35, 0.01);
-  look = stepCockpitLook({ yaw: 1, pitch: -0.5 }, { x: 0, y: 0 }, 0.045);
-  close(look.yaw, Math.exp(-1));
-  close(look.pitch, -0.5 * Math.exp(-1));
-  assert.deepEqual(stepCockpitLook({ yaw: 0.006, pitch: 0 }, null, 0.01), { yaw: 0, pitch: 0 }, "under 64 units snaps to 0");
+  assert.deepEqual(stepCockpitLook({ yaw: 1, pitch: -0.5 }, { x: 1, y: 1 }, 0), { yaw: 1, pitch: -0.5 });
+  assert.deepEqual(stepCockpitLook(target, { x: 0.5, y: 0 }, 0.25), { yaw: target.yaw, pitch: 0 }, "one axis returns while the other is held");
+});
+
+test("cockpit look: letting go of the stick brings the view back to the centre at the same rate at any frame rate", () => {
+  const original = { yaw: 1, pitch: -0.5 };
+  const partial = stepCockpitLook(original, { x: 0, y: 0 }, 0.045);
+  assert.ok(partial.yaw > 0 && partial.yaw < original.yaw);
+  assert.ok(partial.pitch < 0 && partial.pitch > original.pitch);
+  close(partial.pitch, -partial.yaw * 0.5);
+  assert.deepEqual(stepCockpitLook(original, null, 0.045), partial);
+  assert.deepEqual(stepCockpitLook(original, { x: 0, y: 0 }, 0.25), { yaw: 0, pitch: 0 });
+  assert.deepEqual(stepCockpitLook(original, null, 0), original);
+  assert.deepEqual(stepCockpitLook({ yaw: 0, pitch: 0 }, null, 0.016), { yaw: 0, pitch: 0 });
+  for (const hz of [30, 60, 144]) {
+    let look = { yaw: -LOOK_YAW_MAX, pitch: LOOK_PITCH_MAX };
+    for (let i = 0; i < Math.trunc(hz * 0.5); i++) look = stepCockpitLook(look, { x: 0, y: 0 }, 1 / hz);
+    assert.deepEqual(look, { yaw: 0, pitch: 0 }, `${hz} Hz`);
+  }
 });
 
 // A one-triangle model, enough for the rules to find a model there.
@@ -185,4 +202,20 @@ test("the worker resolves a truck's cockpit from the files: the default's models
 
 test("the 3D cockpit's view centre sits at 208 / 480 of the screen's height, as CP4 sets it (FUN_1401fd850)", () => {
   assert.equal(COCKPIT_CENTRE_ROW, 208 / 480);
+});
+
+// OpenMetalCrush PR #6 (och-dx), track_scene.rs `cockpit_needles_self_light_regardless_of_material_colour`.
+test("headlights on: the speedometer's and tachometer's faces are lit, and the needles lit in their own colour", async () => {
+  const { LIT_GAUGE_COLOUR, litGaugeTexture, litNeedleColour } = await import("../src/game/cockpit3d.js");
+  assert.ok(litGaugeTexture("CPD_SPEEDO.RAW"));
+  assert.ok(litGaugeTexture("art\\cpd_tach.raw"));
+  assert.ok(!litGaugeTexture("CPD_SHIFT.RAW"), "the selector plate keeps the cab's light");
+  assert.ok(!litGaugeTexture(null));
+  assert.deepEqual([...LIT_GAUGE_COLOUR], [190, 190, 190]);
+  assert.deepEqual(litNeedleColour([255, 255, 255], true), [255, 255, 255]);
+  assert.deepEqual(litNeedleColour([120, 20, 15], false), [220, 20, 15]);
+  assert.deepEqual(litNeedleColour([30, 4, 4], false), [220, 4, 4]);
+  assert.deepEqual(litNeedleColour([200, 200, 200], false), [200, 200, 200]);
+  assert.deepEqual(litNeedleColour([12, 12, 12], false), [12, 12, 12], "a dark hub stays dark");
+  assert.deepEqual(litNeedleColour([160, 10, 10], true), [160, 10, 10], "a textured face keeps its tint");
 });

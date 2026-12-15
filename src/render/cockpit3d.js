@@ -16,8 +16,8 @@
 import * as THREE from "three";
 import { createModelLibrary, disposeObject } from "./track-scene.js";
 import {
-  COCKPIT_CENTRE_ROW, DEFAULT_EYE, gearLampLit, layoutVerticalFov, mirrorCorners, mirrorFaces, mirrorVerticalFov, shiftLightLit,
-  sceneTurn, shifterDegrees, speedoDegrees, tachDegrees, viewDirection, wheelDegrees,
+  COCKPIT_CENTRE_ROW, DEFAULT_EYE, LIT_GAUGE_COLOUR, gearLampLit, layoutVerticalFov, litGaugeTexture, litNeedleColour, mirrorCorners,
+  mirrorFaces, mirrorVerticalFov, shiftLightLit, sceneTurn, shifterDegrees, speedoDegrees, tachDegrees, viewDirection, wheelDegrees,
 } from "../game/cockpit3d.js";
 
 /** The cab is within this many feet of the eye; the flare's cover ray goes no further. */
@@ -59,6 +59,36 @@ function selfLit(group) {
   return group;
 }
 
+/** The material's own properties that a self-lit copy keeps: its picture, its cut-out, its blending and its depth. */
+const KEPT_ON_LIT = [
+  "map", "side", "transparent", "opacity", "alphaTest", "alphaToCoverage", "depthWrite", "depthTest", "blending", "fog",
+  "polygonOffset", "polygonOffsetFactor", "polygonOffsetUnits", "vertexColors",
+];
+const scratchColour = new THREE.Color();
+/**
+ * A copy of `material` lit by itself (OMC track_scene.rs `lit_cab`, `lit_cockpit_needle`, OpenMetalCrush PR #6 by
+ * och-dx): the scene's light, the weather's shade and Community Patch 3's normal maps leave it, so it shows its picture
+ * times `rgb` (0..255; its own colour when null) whatever the light outside the cab.
+ */
+function selfLitCopy(material, rgb = null) {
+  const lit = new THREE.MeshBasicMaterial();
+  for (const key of KEPT_ON_LIT) if (material[key] !== undefined) lit[key] = material[key];
+  if (rgb) lit.color.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+  else lit.color.copy(material.color ?? scratchColour.set(0xffffff));
+  lit.userData = { ...material.userData };
+  return lit;
+}
+/** Gives each mesh of `group` its lamps-on material (`litOf` returns it, or null to keep the one it has). */
+function withLitMaterials(group, litOf) {
+  const swaps = [];
+  group.traverse((o) => {
+    if (!o.isMesh) return;
+    const lit = litOf(o.material);
+    if (lit) swaps.push({ mesh: o, dark: o.material, lit });
+  });
+  return swaps;
+}
+
 /**
  * @param {object} build worker/cockpit3d.js `buildCockpit3d`
  * @param {string} look the look (settings.look)
@@ -70,7 +100,14 @@ export function createCockpit3d(build, look) {
   root.name = "cockpit3d";
   root.matrixAutoUpdate = false;
   root.visible = false;
-  root.add(meshesOf(library, layout.cab));
+  const cab = meshesOf(library, layout.cab);
+  root.add(cab);
+  /*
+    With the headlights on the gauges are lit (OpenMetalCrush PR #6 by och-dx): the cab's speedometer and tachometer
+    faces and the two needles take self-lit copies of their materials; the wheel, the shifter and the rest of the cab
+    keep theirs, and with the lamps off all is as it was.
+  */
+  const litSwaps = withLitMaterials(cab, (m) => (litGaugeTexture(m.userData?.textureName) ? selfLitCopy(m, LIT_GAUGE_COLOUR) : null));
   const pivots = {};
   for (const key of ["speedo", "tach", "wheel", "shifter"]) {
     const part = layout[key];
@@ -82,7 +119,14 @@ export function createCockpit3d(build, look) {
     pivot.add(turn);
     root.add(pivot);
     pivots[key] = turn;
+    if (key === "speedo" || key === "tach") {
+      litSwaps.push(...withLitMaterials(turn, (m) => {
+        const rgb = m.color?.getRGB(scratchColour, THREE.SRGBColorSpace);
+        return selfLitCopy(m, rgb ? litNeedleColour([rgb.r, rgb.g, rgb.b].map((v) => Math.round(v * 255)), !!m.map) : null);
+      }));
+    }
   }
+  let instrumentsLit = false;
   // The lamps with a model; a quad lamp's colour is not known yet (CP4_EXE_ANALYSIS.md 6), so it is not drawn.
   const lamps = layout.gearLamps.map((lamp) => {
     if (!lamp?.model) return null;
@@ -150,8 +194,15 @@ export function createCockpit3d(build, look) {
       root.matrix.copy(body);
       root.matrixWorldNeedsUpdate = true;
     },
-    /** The instruments for the truck's state: `speed` ft/s, `rpm`, `gear` (1 Park to 6 third), `steer` radians, right positive. */
-    update({ speed = 0, rpm = 0, gear = 1, steer = 0 }) {
+    /**
+     * The instruments for the truck's state: `speed` ft/s, `rpm`, `gear` (1 Park to 6 third), `steer` radians, right
+     * positive, and `instrumentsOn`, the truck's headlights on, which lights the gauges and needles.
+     */
+    update({ speed = 0, rpm = 0, gear = 1, steer = 0, instrumentsOn = false }) {
+      if (!!instrumentsOn !== instrumentsLit) {
+        instrumentsLit = !!instrumentsOn;
+        for (const { mesh, dark, lit } of litSwaps) mesh.material = instrumentsLit ? lit : dark;
+      }
       if (pivots.speedo) partQuaternion(layout.speedo.axis, speedoDegrees(layout.speedo, speed), pivots.speedo.quaternion);
       if (pivots.tach) partQuaternion(layout.tach.axis, tachDegrees(layout.tach, rpm), pivots.tach.quaternion);
       if (pivots.wheel) partQuaternion(layout.wheel.axis, wheelDegrees(layout.wheel, steer), pivots.wheel.quaternion);
@@ -160,8 +211,8 @@ export function createCockpit3d(build, look) {
       if (shiftLight) shiftLight.visible = shiftLightLit(layout.shiftLight, rpm);
     },
     /**
-     * The camera at the eye: the body's turn, then the head's (`turn`, radians right, the View keys), then the smooth
-     * look's `yaw` (right) and `pitch` (up). `body` is the truck's scene matrix.
+     * The camera at the eye: the body's turn, then the head's (`turn`, radians right, View Backward's look behind),
+     * then the head's angle, `yaw` (right) and `pitch` (up). `body` is the truck's scene matrix.
      */
     placeCamera(camera, body, { turn = 0, yaw = 0, pitch = 0 } = {}) {
       body.decompose(scratch.position, scratch.quaternion, scratch.scale);
@@ -239,7 +290,10 @@ export function createCockpit3d(build, look) {
     },
     dispose() {
       root.removeFromParent();
+      // The library's own materials go with the cab; the lit copies (which share their pictures) after them.
+      for (const { mesh, dark } of litSwaps) mesh.material = dark;
       disposeObject(root);
+      for (const { lit } of litSwaps) lit.dispose();
       target?.dispose();
       blitGeometry.dispose();
       blitMaterial.dispose();

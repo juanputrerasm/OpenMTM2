@@ -49,6 +49,31 @@ export function fullscreenButton(t, className) {
   return button;
 }
 
+/** The maximise box and the restore pair (OpenMetalCrush's window button, user 2026-12-14). */
+const MAXIMISE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="4.5" y="5.5" width="15" height="13" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="5.5" width="15" height="3" fill="currentColor"/></svg>';
+const RESTORE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8.5 5.5h11v10" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="9.5" width="11" height="10" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="9.5" width="11" height="2.5" fill="currentColor"/></svg>';
+
+/** The window button: a box that puts the page full screen, the restore pair while it is; null where it cannot work. */
+export function fullscreenToggle(t, className) {
+  if (isInstalled() || !canFullscreen()) return null;
+  const button = el("button", { class: className, onclick: () => toggleFullscreen() });
+  const show = () => {
+    const full = !!fullscreenNow(document);
+    button.innerHTML = full ? RESTORE_ICON : MAXIMISE_ICON;
+    const label = full ? t("Windowed") : t("Fullscreen");
+    button.title = label;
+    button.setAttribute("aria-label", label);
+  };
+  const onChange = () => {
+    if (!button.isConnected) { document.removeEventListener("fullscreenchange", onChange); document.removeEventListener("webkitfullscreenchange", onChange); return; }
+    show();
+  };
+  document.addEventListener("fullscreenchange", onChange);
+  document.addEventListener("webkitfullscreenchange", onChange);
+  show();
+  return button;
+}
+
 const isIphone = (nav = navigator) => /iPhone|iPod/.test(nav.userAgent);
 const isPhone = (win = window) => !!win.matchMedia?.("(pointer: coarse)").matches && Math.min(win.screen.width, win.screen.height) < 600;
 

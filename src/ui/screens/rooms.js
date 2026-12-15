@@ -85,7 +85,8 @@ export default async function mount(container, context, params = {}) {
   const roomName = el("input", { type: "text", maxlength: 40, value: defaultName, "aria-label": t("Room name") });
   const password = el("input", { type: "text", maxlength: 32, placeholder: t("none"), autocomplete: "off", "aria-label": t("Password") });
   const maxPlayers = el("select", { "aria-label": t("Players") });
-  const listed = el("input", { type: "checkbox", checked: true, "aria-label": t("Show in the list") });
+  // "Hidden room", unticked: ticked makes a room reached by code only (OpenMetalCrush's, user 2026-12-14).
+  const hidden = el("input", { type: "checkbox", "aria-label": t("Hidden room") });
   // Rooms that Monster Truck Madness 2 itself joins by the server's address, when the server runs its gateway.
   const classic = el("input", { type: "checkbox", "aria-label": t("Open to classic MTM2 players") });
   const classicRow = el("label", { class: "net-check", hidden: true, title: t("Players of the original game join with the server's address, as with any host. Up to 8 players, no computer opponents.") },
@@ -103,7 +104,7 @@ export default async function mount(container, context, params = {}) {
   const createButton = el("button", { class: "primary", "data-menu-sound": "STARTOFF" }, t("Create Room"));
   createButton.addEventListener("click", busy(createButton, async () => {
     say(t("Making the room…"));
-    await createRoom(context, { name: roomName.value.trim() || defaultName, password: password.value.trim(), maxPlayers: Number(maxPlayers.value), public: listed.checked, classic: classic.checked, relay: relay.checked });
+    await createRoom(context, { name: roomName.value.trim() || defaultName, password: password.value.trim(), maxPlayers: Number(maxPlayers.value), public: !hidden.checked, classic: classic.checked, relay: relay.checked });
     enter();
   }));
 
@@ -118,31 +119,37 @@ export default async function mount(container, context, params = {}) {
   }));
   code.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); codeButton.click(); } });
 
-  const body = el("section", { class: "net-card" },
-    el("div", { class: "form-row net-server-row" }, serverLine, change),
-    motd,
-    el("div", { class: "net-columns" },
-      el("div", {},
+  const controls = el("div", { class: "net-columns", hidden: true },
+    el("div", { class: "net-stack" },
+      el("div", { class: "net-section" },
         el("h3", {}, t("Create a room")),
         el("label", { class: "net-field" }, `${t("Name")} `, roomName),
         el("label", { class: "net-field" }, `${t("Password")} `, password),
         el("label", { class: "net-field" }, `${t("Players")} `, maxPlayers),
-        el("label", { class: "net-check" }, listed, ` ${t("Show it in the list (otherwise by code only)")}`),
+        el("label", { class: "net-check" }, hidden, ` ${t("Hidden room")}`),
         classicRow,
         relayRow,
-        el("div", { class: "screen-actions" }, createButton),
+        el("div", { class: "screen-actions" }, createButton)),
+      el("div", { class: "net-section" },
         el("h3", {}, t("Join by code")),
-        el("div", { class: "net-field" }, code, codePassword, codeButton)),
-      el("div", {},
-        el("h3", {}, t("Rooms")),
-        el("div", { class: "screen-actions" }, refreshButton, quickButton),
-        table)),
+        el("div", { class: "net-field" }, code, codePassword, codeButton))),
+    el("div", { class: "net-section" },
+      el("h3", {}, t("Rooms")),
+      el("div", { class: "screen-actions" }, refreshButton, quickButton),
+      table));
+  const body = el("section", { class: "net-card" },
+    el("div", { class: "form-row net-server-row" }, serverLine, change),
+    motd,
+    // Nothing to create, list or join until the server has answered; then Create a room, Join by code and Rooms each in
+    // a box of its own, Join by code apart from Create a room (OpenMetalCrush's, user 2026-12-14).
+    controls,
   );
 
   const ui = await frame(container, context, {
     title: msg("Online rooms"), backdrop: "NETWORK", current: "multi",
     regions: { connect: [33, 100, 573, 300] },
-    modernRegions: { connect: [24, 70, 592, 330] },
+    // Ending where Races' last row does (y 376), as every screen's content (OpenMetalCrush's, user 2026-12-14).
+    modernRegions: { connect: [24, 70, 592, 306] },
   });
   ui.regions.connect.classList.add("net-connect");
   ui.regions.connect.append(body, message);
@@ -154,6 +161,7 @@ export default async function mount(container, context, params = {}) {
     const info = server.info.server;
     serverLine.textContent = `${info.name} (${server.url.replace(/^wss?:\/\//, "").replace(/\/play$/, "")})`;
     if (info.motd) { motd.textContent = info.motd; motd.hidden = false; }
+    controls.hidden = false;
     classicRow.hidden = !server.info.features?.includes("classic");
     relayRow.hidden = !crossPlay(context) || !server.info.features?.includes("cp3-relay/1");
     // With cross-play on a new room is a CP4 room unless unticked, so CP4 players can join it (CP4 races only in relay

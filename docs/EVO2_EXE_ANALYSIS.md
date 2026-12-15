@@ -952,6 +952,15 @@ Cockpit (1) into the slot that holds it or the current one. Outside a race (repl
 `0x489a90`) shows Look Back while held. keyCamera (K) changes the vehicle watched (+0x70). The
 start of a race, a finish (mode 9, RaceCam, `0x45ed10`) and the lift timer (11.2) can force a mode.
 
+**What a slot can hold.** The pause menu's View 1:, View 2: and View 3: entries (`0x45a970`)
+change a slot: player 1's handler (`0x45bdfe`) does `inc [cam+0x18]`, wraps it to 0 past 6, names
+the mode (`0x5f2b90`) and stores it with `0x516240(profile, player, mode, slot)`; player 2's is the
+same at `0x4640e3`. So a slot takes modes **0 to 6**: Hood, Cockpit, Window, Inertia, Sky Cam,
+Chase Near, Chase Far, in that order (names from `0x5f4c50`). The Hood (0) is a driving view like
+the others, first in the list, before the Cockpit. The port's EVO camera system lists Hood,
+Cockpit, Inertia, Sky Cam, Chase Near and Chase Far (the Window view not ported); the Hood is left
+out for a vehicle without a `.TRK` driver's head to place it by.
+
 **Correction to 6.7:** `0x4117a0` and `0x436c90` are not camera code. `0x4117a0` is the computer
 driver's nearest box (sim +0x5AE4 list) and `0x411720` its nearest path object (12.4);
 `0x436c90` is the replay object's position history (11.2).

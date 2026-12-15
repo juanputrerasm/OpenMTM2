@@ -26,19 +26,23 @@ test("about: the screen leaves once the roll's last box height is in the box", (
 
 test("about: OpenMTM2 alone, its version and its own lines; no other game's build or legal text", () => {
   const about = aboutText(t, { openmtm2Version: "0.8.0" });
-  assert.equal(about.text[0], "OpenMTM2 0.8.0");
   assert.deepEqual(about.pairs, [["OpenMTM2", "Version 0.8.0"]]);
+  // The version and its build on one line, said once: the text does not repeat it.
+  assert.deepEqual(aboutText(t, { openmtm2Version: "0.8.0", build: "b1" }).pairs, [["OpenMTM2", "Version 0.8.0, build b1"]]);
+  assert.ok(!about.text.some((line) => line.includes("0.8.0")));
   assert.ok(!about.text.some((line) => /Monster Truck Madness|Microsoft|Terminal Reality|Installed version/.test(line)));
 });
 
 test("about: the roll is OpenMTM2's credits, then everyone whose work its content is made from", () => {
   const lines = openmtm2Credits(t).map((line) => line.text);
-  assert.deepEqual(lines.slice(0, 9), [
-    "OpenMTM2", "A free monster truck racing game", "",
-    "Developed by", `${AUTHOR} & collaborators`, "",
-    "Special thanks to Loren Burkholder for enhanced graphics.", "",
+  assert.deepEqual(lines.slice(0, 10), [
+    "OpenMTM2", "Open source MTM2 engine", "",
+    "OpenMetalCrush is the native Win/Mac/Linux rust version of OMTM2", "",
+    "Lead dev: JP Utreras (Kmaster)", "Enhanced Graphics, XR, PBR: Loren Burkholder", "& the rest of the OMTM2/OMC contributors", "",
     "Built on OpenPhotex technology.",
   ]);
+  assert.deepEqual(lines.slice(-2), ["Testing", "Thanks to OG_RuDeE, KimikoFan2, Ford-chan and LegendOfWii for testing"]);
+  assert.ok(lines.includes("Nrrivas (La Julia)"));
   assert.equal(AUTHOR, "Juan Pablo Utreras");
   for (const [heading, names] of CONTENT_CREDITS) {
     assert.ok(lines.includes(heading), heading);

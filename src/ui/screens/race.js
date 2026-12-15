@@ -15,6 +15,7 @@
   the pause menu is a board too, and the controllers drive (game/vr/controls.js). The renderer
   is the app's one shared renderer, so a headset session carries over from race to race.
 */
+import { evoHoodEye } from "../../game/evo-hood.js";
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
 import { createLineHeights, surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { createSpawnGround } from "../../game/spawn-ground.js";
@@ -45,7 +46,7 @@ import { LOADING_BAR, raceAndSkill, raceInfoLines } from "../../game/loading-bar
 import { raceTypeName } from "../../game/menu-data.js";
 import { createLoadingBoard } from "../loading-board.js";
 import { createFlyController } from "../fly-controller.js";
-import { LOOK_BACK_KEY, createCameraLook, lookOptions, looksWith, turnedTarget } from "../../game/camera-look.js";
+import { createCameraLook, lookOptions, looksWith, turnedTarget } from "../../game/camera-look.js";
 import { WorkerClient } from "../../shared/worker-client.js";
 import { addDebugInfo, feet, onReport, reportError } from "../../shared/error-report.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "../../app/profile-store.js";
@@ -55,7 +56,7 @@ import { mergeBindings } from "../../game/input/bindings.js";
 import { SunFlare, sunBlocked } from "../../render/sun-flare.js";
 import { enableSunShadows } from "../../render/sun-shadows.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
-import { keepTurn, keptTurn, startView, cameraSystem, COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, CAMERA_PITCH_MAX, CAMERA_PITCH_RATE, CAMERA_PITCH_MIN, CAMERA_TILT_RATE, INERTIA_MODE, cameraMode, modeForShortcut, systemShortcut, systemViews, blimpCamera, blimpCameraNoCourse, courseCentroid, chaseMirrorFigures, chaseMirrorRect, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, nextMode, raceCamera, shortViews, zoomToFov, distanceZoom } from "../../game/cameras.js";
+import { COCKPIT_HEAD, cockpitHeadTurn, cockpitPanelTurn, directionTurn, forgetKept, stepCockpitHead, tiltRange, turnsWithKeys, viewTurnWay, keepTurn, keptTurn, startView, cameraSystem, COCKPIT_EYE, HOOD_MODE, withHood, CAMERA_CLEAR_FT, CAMERA_MODES, CAMERA_PITCH_RATE, CAMERA_TILT_RATE, INERTIA_MODE, cameraMode, modeForShortcut, systemShortcut, systemViews, blimpCamera, blimpCameraNoCourse, courseCentroid, chaseMirrorFigures, chaseMirrorRect, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, nextMode, raceCamera, shortViews, zoomToFov, distanceZoom } from "../../game/cameras.js";
 import { blimpGround, createBlimp, hasBlimp } from "../../game/blimp.js";
 import { coverFor, echoTaps, soundRange, surfaceFamily } from "../../game/sound-model.js";
 import { createTireEffects } from "../../render/tire-effects.js";
@@ -105,7 +106,6 @@ import { createSummitSounds } from "../../game/summit-sounds.js";
 import { coveredAt } from "../../game/ground-maps.js";
 import { createCockpit, finderAngle } from "../../render/cockpit.js";
 import { createCockpit3d } from "../../render/cockpit3d.js";
-import { stepCockpitLook } from "../../game/cockpit3d.js";
 import { cpuNames, fillGrid, formatRaceTime, raceDrivers, rankSummitByScore, seatDrivers, summitBoard } from "../../game/race-setup.js";
 import { TIME_ATTACK_EXTENSION, createTimeAttack, ghostFromText, ghostKey as ghostKeyOf, ghostText } from "../../game/extensions/time-attack.js";
 import {
@@ -916,6 +916,8 @@ async function mountRace(container, context, params, owned = []) {
     // How the computer trucks drive (Advanced, Computer trucks), and the AI line the EVO drivers follow.
     aiBehaviour: resolveAiBehaviour(raceRules.aiBehaviour, physics),
     evoLine: build.sim.evoLine ?? null,
+    // A 4x4 Evolution world: its trains ride the solid boxes under them (worker/evo-track-build.js `evoWorld`).
+    ...(build.sim.evoWorld ? { evoWorld: true } : {}),
     steeringResponse: context.settings.steeringResponse ?? 10,
     // Community Patch 3's steering model (Options, Keys, Gamepad; CP3_EXE_ANALYSIS.md "Steering model").
     steerCurveMode: context.settings.steerModel === "expo" ? 1 : 0,
@@ -1126,10 +1128,15 @@ async function mountRace(container, context, params, owned = []) {
   /** The transfer case last shown (Evo physics), so that a Drive Mode press is answered in the caption. */
   let shownTransfer = null;
   // The Camera key's views: the camera system's (Options, Advanced, Cameras), with the Inertia view under Z-mode cameras.
-  const viewList = () => systemViews(context.settings.cameraSystem, zCameras());
+  // An Evolution vehicle also has the Hood, after the cockpit (game/evo-hood.js; OpenMetalCrush's, user 2026-12-14).
+  const headOf = (file) => catalogTrucks?.find?.((c) => c.file === file)?.driverHead ?? null;
+  const hoodHead = () => headOf(entrants[cameraTarget]?.file);
+  const viewList = () => withHood(systemViews(context.settings.cameraSystem, zCameras()), !!hoodHead());
   // A saved view the Camera key reaches: one of the system's, or with the short cycle on one of its views (which may be
   // another system's: MTM2's Chase Near under OMTM2's cameras); else the system's third.
   let viewMode = demo || spectator ? 4 : startView(context.settings.cameraSystem, zCameras(), Number(context.settings.view), !!context.settings.shortViewCycle, context.settings.shortViews), paused = false, finishing = false;
+  // A saved Hood view comes back for the next Evolution race.
+  if (!demo && !spectator && Number(context.settings.view) === HOOD_MODE.id && headOf(entrants.find((e) => e.player)?.file)) viewMode = HOOD_MODE.id;
   // Each truck's lamp switch (game/truck-lights.js) and the clock the blinking lamps and beacons run on.
   const lamps = entrants.map(() => lampsAtStart(WEATHER_LOOK[weatherId]?.headlights));
   let lampClockMs = 0;
@@ -1207,7 +1214,7 @@ async function mountRace(container, context, params, owned = []) {
     el("button", { hidden: demo, onclick: () => gameConsole?.setOpen(true) }, t("Console")),
     el("button", { onclick: async () => {
       const { openOptionsModal } = await import("./options.js");
-      await openOptionsModal(context);
+      await openOptionsModal(context, { inRace: true });
       // The sound sliders and the HUD text size take effect at once; the rest applies to the next race.
       context.optionsDialog?.addEventListener("close", () => { audio.setVolumes(context.settings.sound); layoutHud(); }, { once: true });
     } }, t("Options")),
@@ -1348,9 +1355,17 @@ async function mountRace(container, context, params, owned = []) {
     }
     // A combination (Ctrl, Alt or Cmd with a key) is never a single key's action: Ctrl + Y is no YeeHaw.
     if (e.ctrlKey || e.altKey || e.metaKey) return;
+    // Recenter Camera, and View Forward and View Backward pressed: the camera faces straight ahead or back (OpenMetalCrush
+    // PR #4 by och-dx, app.rs `key_down`).
+    if (keyMap.recenterCamera.includes(e.code)) { e.preventDefault(); if (!e.repeat) recenterCamera(); return; }
+    if (keyMap.viewForward.includes(e.code) || keyMap.viewBackward.includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) selectDirection(keyMap.viewBackward.includes(e.code));
+      return;
+    }
     // The game's Camera key (K, MONSTER_EXE_ANALYSIS.md 11): the camera goes to the truck before, or with Shift to the
     // next one, in any view but the cockpit. GOLD's slew mode then moves that truck (section 15).
-    if (keyMap.nextTruck.includes(e.code) && !e.repeat && viewMode !== 0 && !flyer?.enabled && !host.presenting) stepCameraTruck(e.shiftKey ? 1 : -1);
+    if (keyMap.nextTruck.includes(e.code) && !e.repeat && viewMode !== 0 && viewMode !== HOOD_MODE.id && !flyer?.enabled && !host.presenting) stepCameraTruck(e.shiftKey ? 1 : -1);
     if (keyMap.horn.includes(e.code) && !e.repeat) { truckAudio.horn(0, playerPosition()); netSend("horn"); }
     if (keyMap.yeehaw.includes(e.code) && !e.repeat) { truckAudio.yeehaw(0, playerPosition()); netSend("yeehaw"); }
     // 1 to 9 and 0 pick the ten views (game/cameras.js), unless GOLD mode takes the key for its screenshot.
@@ -1385,12 +1400,8 @@ async function mountRace(container, context, params, owned = []) {
     if (keyMap.headlights.includes(e.code) && !e.repeat) { lamps[0] = toggleLamps(lamps[0]); netSend("lights", { lamps: lamps[0] }); }
     // In GOLD's Z mode X stops and starts the computer trucks (ui/gold-mode.js), and is no Crash Damage key.
     const zModeX = gold?.state.zMode && e.code === "KeyX";
-    // View Forward in the full cockpit, facing forward, switches the rear-view mirror (0x4ed1c0).
-    if (keyMap.cameraUp.includes(e.code) && !e.repeat && viewMode === 0 && dashMode() === 0 && cockpitTurn() === 0 && !gold?.zooming) {
-      // Kept for the next races, as CP4 keeps it (monster.ini mirrorOn, CP4_EXE_ANALYSIS.md 6).
-      context.settings.mirrorOn = !mirrorOn();
-      saveSettings(context.settings);
-    }
+    // The rear-view mirror's own key (the game's View Forward, 0x4ed1c0, given a key of its own by OpenMetalCrush PR #4).
+    if (keyMap.toggleMirror.includes(e.code) && !e.repeat) toggleMirror();
     if (keyMap.crashDamage.includes(e.code) && !e.repeat && !zModeX && extension?.damageKey) {
       // The mode's own use of the key (Combat: repair with the credits).
       const { action, message } = extensionKeyAction(latest?.race?.extension, 0);
@@ -1443,12 +1454,12 @@ async function mountRace(container, context, params, owned = []) {
   const padDriving = () => !paused && !replaying && !netMenuOpen && !netChat?.typing && !context.optionsDialog?.isConnected;
   context.padDriving = padDriving;
   cleanups.push(() => { if (context.padDriving === padDriving) context.padDriving = null; });
-  // The keys held down, for the Camera up and down keys, which tilt the chase camera while held.
+  // The keys held down, for the Camera keys, which turn and tilt the camera while held.
   const held = new Set();
   const onHold = (e) => {
     if (e.type === "keydown") held.add(e.code); else held.delete(e.code);
-    // Backspace looks back (game/camera-look.js); not in a box being typed in.
-    if (e.code === LOOK_BACK_KEY && e.type === "keydown" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? "")) e.preventDefault();
+    // View Backward (Backspace) looks back from the cab; not in a box being typed in.
+    if (keyMap.viewBackward.includes(e.code) && e.type === "keydown" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? "")) e.preventDefault();
   };
   const letGo = () => held.clear();
   window.addEventListener("keydown", onHold);
@@ -1850,15 +1861,23 @@ async function mountRace(container, context, params, owned = []) {
   /** How far the player has tilted the chase camera from its view's own pitch (game angle units); a new view starts level. */
   let pitchBy = 0;
   /**
-   * How far the View Left and View Right keys have turned the chase camera round the truck (radians): the game's heading
-   * offset, a quarter turn a second (`0x52cd90`); kept for each view in the next races (`settings.cameraTurn`).
+   * How far the Camera Left and Right keys (or the right stick) have turned the chase camera round the truck, or the
+   * BlimpCam's and RaceCam's gaze (radians): the game's heading offset, a quarter turn a second (`0x52cd90`); kept for
+   * each view in the next races (`settings.cameraTurn`). View Forward and View Backward set it straight ahead or back.
    */
   let headingBy = 0;
+  /** The head in the cockpit view (game/cameras.js `stepCockpitHead`): View Backward's look behind and the head's angle. */
+  let cockpitHead = COCKPIT_HEAD;
   const VIEW_TURN_RAD_PER_S = (CAMERA_PITCH_RATE / 65536) * Math.PI * 2;
   const held2 = (codes) => (codes ?? []).some((code) => held.has(code));
+  /**
+   * A camera action held, on the keys or on the pad's buttons, read apart from each other so either works whatever the
+   * other has (OMC app.rs `camera_held`); only while the race is driven.
+   */
+  const cameraHeld = (id) => padDriving() && (held2(keyMap[id]) || pad.held(id));
   const turnCamera = (dt) => {
-    if (dt <= 0 || replaying || paused || context.optionsDialog?.isConnected || !cameraMode(viewMode)?.dist) return;
-    const way = (held2(keyMap.viewLeft) ? 1 : 0) - (held2(keyMap.viewRight) ? 1 : 0);
+    if (dt <= 0 || !padDriving() || !turnsWithKeys(viewMode)) return;
+    const way = viewTurnWay(viewMode, cameraHeld("viewLeft"), cameraHeld("viewRight"), pad.camera().turn);
     if (!way) return;
     headingBy = (headingBy + way * VIEW_TURN_RAD_PER_S * Math.min(dt, 0.1)) % (Math.PI * 2);
     // Kept for this view in the next races, as its tilt and the wheel's zoom are.
@@ -1867,20 +1886,66 @@ async function mountRace(container, context, params, owned = []) {
     zoomSave = setTimeout(() => saveSettings(context.settings), 400);
   };
   /**
-   * The head's turn in the cockpit (game angle units, `0x4ec530`): View Back (or Backspace) 0x8000, View Right 0x4000,
-   * View Left 0xc000, held; Left over Right over Back, as the game tests them.
+   * The 2D cockpit's panel for the head (game angle units, `0x4ec530`: 0x4000 right, 0x8000 back, 0xc000 left): the
+   * nearest of the game's four to the head's angle (game/cameras.js `cockpitPanelTurn`); 0 outside the cockpit.
    */
-  const cockpitTurn = () => {
-    if (viewMode !== 0 || paused) return 0;
-    if (held2(keyMap.viewLeft)) return 0xc000;
-    if (held2(keyMap.viewRight)) return 0x4000;
-    if (held2(keyMap.cameraDown) || mouseLook.back) return 0x8000;
-    return 0;
-  };
-  /** The rear-view mirror: the full cockpit facing forward, once View Forward has switched it on (it starts off, as in the game). */
-  /** The rear-view mirror's switch (View Forward in the cockpit), off until switched on, kept across races. */
+  const panelTurn = () => (viewMode === 0 ? cockpitPanelTurn(cockpitHead) : 0);
+  /** The rear-view mirror's switch (its own key, the game's View Forward in the cockpit), off until switched on, kept across races. */
   const mirrorOn = () => !!context.settings.mirrorOn;
-  const mirrorShown = () => viewMode === 0 && dashMode() === 0 && mirrorOn() && cockpitTurn() === 0 && cockpit2dShown();
+  const mirrorShown = () => viewMode === 0 && dashMode() === 0 && mirrorOn() && panelTurn() === 0 && cockpit2dShown();
+  /** The mirror's key: in the full cockpit facing forward it switches the mirror, kept for the next races as CP4 keeps it (monster.ini mirrorOn, CP4_EXE_ANALYSIS.md 6). */
+  const toggleMirror = () => {
+    if (viewMode !== 0 || dashMode() !== 0 || panelTurn() !== 0) return;
+    context.settings.mirrorOn = !mirrorOn();
+    saveSettings(context.settings);
+  };
+  /** Saves the views' kept tilts and turns once the keys rest. */
+  const keepCameraLater = () => {
+    clearTimeout(zoomSave);
+    zoomSave = setTimeout(() => saveSettings(context.settings), 400);
+  };
+  /**
+   * Recenter Camera (OMC camera_rig.rs `recenter_camera`, OpenMetalCrush PR #4 by och-dx): the view's turn, tilt, mouse
+   * look and head back to the view's own, and its kept turn and tilt forgotten.
+   */
+  const recenterCamera = () => {
+    pitchBy = 0;
+    headingBy = 0;
+    cockpitHead = COCKPIT_HEAD;
+    context.settings.cameraTilt = forgetKept(context.settings.cameraTilt, viewMode);
+    context.settings.cameraTurn = forgetKept(context.settings.cameraTurn, viewMode);
+    mouseLook.reset();
+    mouseLook.setBack(false);
+    chase.reset();
+    keepCameraLater();
+  };
+  /**
+   * View Forward or View Backward pressed (OMC camera_rig.rs `select_direction`): an external view faces straight ahead or
+   * back, keeping its height and distance; in the cockpit the head faces ahead, or behind while View Backward is held.
+   */
+  const selectDirection = (back) => {
+    if (viewMode === 0) { cockpitHead = { back, yaw: 0, pitch: 0 }; return; }
+    if (!turnsWithKeys(viewMode)) return;
+    headingBy = directionTurn(viewMode, back);
+    context.settings.cameraTurn = keepTurn(context.settings.cameraTurn, viewMode, headingBy);
+    mouseLook.reset();
+    mouseLook.setBack(false);
+    chase.reset();
+    keepCameraLater();
+  };
+  /** The pad's Recenter Camera, View Forward, View Backward and mirror buttons, each press acting once (OMC app.rs `pad_race_keys`). */
+  const PAD_PRESSES = ["recenterCamera", "viewForward", "viewBackward", "toggleMirror"];
+  let padPressedBefore = {};
+  const padCameraPresses = () => {
+    const now = Object.fromEntries(PAD_PRESSES.map((id) => [id, pad.held(id)]));
+    const pressed = (id) => now[id] && !padPressedBefore[id];
+    padPressedBefore = now;
+    if (!padDriving()) return;
+    if (pressed("recenterCamera")) recenterCamera();
+    if (pressed("viewForward")) selectDirection(false);
+    if (pressed("viewBackward")) selectDirection(true);
+    if (pressed("toggleMirror")) toggleMirror();
+  };
   /**
    * The 3D cockpit the view sits in, or null (undefined while it is read): the cockpit view with the cockpit drawn, of
    * the truck the camera is on (the player's, a watched one, or one the Camera key chose), not in a headset nor with the
@@ -1893,23 +1958,27 @@ async function mountRace(container, context, params, owned = []) {
    * still read: an install with Community Patch 4 never shows the 2D cockpit in its place, even for a moment.
    */
   const cockpit2dShown = () => viewMode === 0 && dashMode() === 0 && !host.presenting && !flyer?.enabled && seatCockpit3d() === null;
-  /** The 3D cockpit's view: the head's turn (radians, right) and the smooth look (game/cockpit3d.js `stepCockpitLook`). */
+  /** The 3D cockpit's view: View Backward's turn (radians, right) and the head's yaw and pitch (`cockpitHead`). */
   let cockpit3dView = { turn: 0, yaw: 0, pitch: 0 }, cockpit3dFov = false;
   const cockpit3dBody = new THREE.Matrix4();
-  /** Tilt the chase camera while Camera up or down is held, at the game's rate, held within the pitches it allows. */
+  /** Shift held, or GOLD's Z mode on: the Camera Up and Down keys are the zoom's (ui/gold-mode.js), not the tilt's. */
+  const tiltKeysZoom = () => !!gold?.zooming || held.has("ShiftLeft") || held.has("ShiftRight");
+  /**
+   * Tilt the chase camera, or the BlimpCam's and RaceCam's gaze, while Camera Up or Down is held, at the game's rate,
+   * held within the pitches it allows (game/cameras.js `tiltRange`). Not the cockpit, whose head the same keys turn.
+   */
   const tiltCamera = (dt) => {
-    const base = cameraMode(viewMode)?.pitch;
-    if (base === undefined || dt <= 0 || replaying || context.optionsDialog?.isConnected) return;
+    const range = tiltRange(viewMode);
+    if (!range || dt <= 0 || !padDriving()) return;
     // Z mode's - and + zoom; Shift with them zooms with the Z-mode cameras option.
-    if (gold?.zooming || held.has("ShiftLeft") || held.has("ShiftRight")) return;
-    const down = (codes) => codes.some((code) => held.has(code));
-    // Camera up (keypad minus) raises the camera as the game's does; "Reverse camera tilt" (the port's own) swaps them.
-    let way = (down(keyMap.cameraUp ?? []) ? 1 : 0) - (down(keyMap.cameraDown ?? []) ? 1 : 0);
+    if (tiltKeysZoom()) return;
+    // Camera Up (keypad minus) raises the camera as the game's does; "Reverse camera tilt" (the port's own) swaps them.
+    let way = (cameraHeld("cameraUp") ? 1 : 0) - (cameraHeld("cameraDown") ? 1 : 0);
     if (context.settings.cameraTiltSwap) way = -way;
     // A gamepad's right stick, as far as it is pushed (game/input/gamepad.js `padCamera`).
-    if (!way && padDriving()) way = pad.camera().tilt;
+    if (!way) way = pad.camera().tilt;
     if (!way) return;
-    pitchBy = Math.max(CAMERA_PITCH_MIN - base, Math.min(CAMERA_PITCH_MAX - base, pitchBy + way * CAMERA_TILT_RATE * dt));
+    pitchBy = Math.max(range[0], Math.min(range[1], pitchBy + way * CAMERA_TILT_RATE * dt));
     // Kept for this view in the next races, as the wheel's zoom is (the game's sticky view keeps one view's pitch, 0x52b780).
     context.settings.cameraTilt = { ...(context.settings.cameraTilt ?? {}), [viewMode]: Math.round(pitchBy) };
     clearTimeout(zoomSave);
@@ -1917,9 +1986,9 @@ async function mountRace(container, context, params, owned = []) {
   };
   /** The tilt kept for a view from the last races, held to the pitches it allows. */
   const keptTilt = (mode) => {
-    const base = cameraMode(mode)?.pitch, kept = Number(context.settings.cameraTilt?.[mode]);
-    if (base === undefined || !Number.isFinite(kept)) return 0;
-    return Math.max(CAMERA_PITCH_MIN - base, Math.min(CAMERA_PITCH_MAX - base, kept));
+    const range = tiltRange(mode), kept = Number(context.settings.cameraTilt?.[mode]);
+    if (!range || !Number.isFinite(kept)) return 0;
+    return Math.max(range[0], Math.min(range[1], kept));
   };
   /*
     The mouse on the external views (game/camera-look.js): moving it looks round, the wheel zooms, and the look eases
@@ -1938,8 +2007,8 @@ async function mountRace(container, context, params, owned = []) {
   cleanups.push(() => { if (zoomSave !== null) { clearTimeout(zoomSave); saveSettings(context.settings); } });
   const lookFree = () => !flyer?.enabled && !host.presenting && !paused && !context.optionsDialog?.isConnected;
   // The BlimpCam (3) and the RaceCam (4) frame the truck themselves: the mouse does not turn them (the wheel still zooms).
-  const onLookMove = (e) => { if (lookFree() && viewMode !== 0 && viewMode !== 3 && viewMode !== 4 && looksWith(lookOptions(context.settings), e.buttons)) mouseLook.move(e.movementX ?? 0, e.movementY ?? 0); };
-  const onLookWheel = (e) => { if (lookFree() && viewMode !== 0) { e.preventDefault(); mouseLook.wheel(viewMode, e.deltaY); } };
+  const onLookMove = (e) => { if (lookFree() && viewMode !== 0 && viewMode !== HOOD_MODE.id && viewMode !== 3 && viewMode !== 4 && looksWith(lookOptions(context.settings), e.buttons)) mouseLook.move(e.movementX ?? 0, e.movementY ?? 0); };
+  const onLookWheel = (e) => { if (lookFree() && viewMode !== 0 && viewMode !== HOOD_MODE.id) { e.preventDefault(); mouseLook.wheel(viewMode, e.deltaY); } };
   canvas.addEventListener("pointermove", onLookMove);
   canvas.addEventListener("wheel", onLookWheel, { passive: false });
   cleanups.push(() => { canvas.removeEventListener("pointermove", onLookMove); canvas.removeEventListener("wheel", onLookWheel); });
@@ -1947,10 +2016,12 @@ async function mountRace(container, context, params, owned = []) {
   // Switching views changes the camera at once, as the game does: only a chase camera's heading takes time to catch up (game/cameras.js).
   const placeCamera = (p, dt) => {
     chaseMirrorPose = p;
+    padCameraPresses();
     if (viewMode !== lastView) {
       lastView = viewMode;
       pitchBy = keptTilt(viewMode);
       headingBy = keptTurn(context.settings.cameraTurn, viewMode);
+      cockpitHead = COCKPIT_HEAD;
       mouseLook.reset();
       if (!cameraMode(viewMode).dist) chase.reset();
       camera.fov = fovFor(viewMode, fovBase(context.settings));
@@ -1958,13 +2029,15 @@ async function mountRace(container, context, params, owned = []) {
     }
     tiltCamera(dt);
     turnCamera(dt);
-    // Community Patch 4's smooth cockpit look ([Control] cockpitLook): the right stick, in the 3D cockpit only.
-    if (cockpit3dShown() && context.settings.cockpitLook) {
-      const stick = padDriving() ? pad.camera() : null;
-      const look = stepCockpitLook(cockpit3dView, stick ? { x: stick.turn, y: stick.tilt } : null, dt);
-      cockpit3dView = { ...cockpit3dView, ...look };
-    } else cockpit3dView = { ...cockpit3dView, yaw: 0, pitch: 0 };
-    mouseLook.setBack(held.has(LOOK_BACK_KEY) && !paused);
+    // The head in the cockpit, the 2D one and the 3D one alike (OMC camera_rig.rs `step_cockpit`): the Camera keys or
+    // the right stick set its angle and it comes back ahead when they are let go; View Backward held looks behind.
+    if (viewMode === 0) {
+      const keys = Object.fromEntries(["viewLeft", "viewRight", "cameraUp", "cameraDown", "viewForward", "viewBackward"].map((id) => [id, cameraHeld(id)]));
+      keys.shift = tiltKeysZoom();
+      cockpitHead = stepCockpitHead(cockpitHead, keys, padDriving() ? pad.camera() : null, dt, !!context.settings.cameraTiltSwap);
+    }
+    cockpit3dView = { turn: cockpitHead.back ? Math.PI : 0, yaw: cockpitHead.yaw, pitch: cockpitHead.pitch };
+    mouseLook.setBack(viewMode === 0 && cameraHeld("viewBackward"));
     mouseLook.step(dt);
     // The BlimpCam and RaceCam set their own zoom each frame, from their distance to the truck.
     const zoom = placeCameraNow(p, dt);
@@ -1975,14 +2048,27 @@ async function mountRace(container, context, params, owned = []) {
   };
   const placeCameraNow = (p, dt) => {
     const yaw = p.euler[2];
+    // The Hood: rigid in the body frame, on a vehicle that has one (another truck watched falls back to the cockpit).
+    if (viewMode === HOOD_MODE.id) {
+      const head = hoodHead();
+      if (!head) viewMode = 0;
+      else {
+        const body = new THREE.Matrix4().fromArray(toSceneMatrix(p.matrix, p.pos));
+        body.decompose(cockpitEye.position, cockpitEye.quaternion, scratchScale);
+        const eye = evoHoodEye(head);
+        camera.position.set(eye[0], eye[1], -eye[2]).applyMatrix4(body);
+        camera.quaternion.copy(cockpitEye.quaternion);
+        cockpitEye.position.copy(camera.position);
+        return null;
+      }
+    }
     if (viewMode === 0) {
       // The cockpit: the eye 4 ft up and 1 ft ahead of the truck's origin, turning with the whole body (0x553cf0).
       const body = new THREE.Matrix4().fromArray(toSceneMatrix(p.matrix, p.pos));
       body.decompose(cockpitEye.position, cockpitEye.quaternion, scratchScale);
-      // The 3D cockpit: its own eye and lens, and the head turned by the View keys and the smooth look.
+      // The 3D cockpit: its own eye and lens, and the head turned as the 2D cockpit's is.
       if (cockpit3dShown()) {
         cockpit3dBody.copy(body);
-        cockpit3dView.turn = (cockpitTurn() / 65536) * Math.PI * 2;
         const seated = seatCockpit3d();
         seated.pose(body);
         seated.placeCamera(camera, body, cockpit3dView);
@@ -1994,9 +2080,10 @@ async function mountRace(container, context, params, owned = []) {
       if (cockpit3dFov) { cockpit3dFov = false; camera.fov = fovFor(0, fovBase(context.settings)); camera.updateProjectionMatrix(); }
       camera.position.set(COCKPIT_EYE[0], COCKPIT_EYE[1], -COCKPIT_EYE[2]).applyMatrix4(body);
       camera.quaternion.copy(cockpitEye.quaternion);
-      // The head turned by the View keys (or Backspace): back, right or left out of the cab. The camera's x is the truck's right.
-      const turn = cockpitTurn();
-      if (turn) camera.rotateY(-(turn / 65536) * Math.PI * 2);
+      // The head turned as in the 3D cockpit (render/cockpit3d.js `placeCamera`): round, then up. The camera's x is the truck's right.
+      const turn = cockpitHeadTurn(cockpitHead);
+      if (turn) camera.rotateY(-turn);
+      if (cockpitHead.pitch) camera.rotateX(cockpitHead.pitch);
       cockpitEye.position.copy(camera.position);
       return null;
     }
@@ -2008,8 +2095,9 @@ async function mountRace(container, context, params, owned = []) {
     const stood = mode === 3 ? (centroid ? blimpCamera(sim, centroid) : blimpCameraNoCourse(sim, yaw, viewGround))
       : mode === 4 ? (raceCamera(straights, sim, p.course ?? 0, viewGround) ?? blimpCameraNoCourse(sim, yaw, viewGround)) : null;
     const placed = clearStandingView(viewSight, p.pos, stood && { ...stood, position: stood.position.map((v, k) => v + off[k]), target: stood.target.map((v, k) => v + off[k]) }, distanceZoom);
-    // These two stand still and frame the truck: the wheel changes their lens.
-    const special = placed && { ...placed, target: turnedTarget(placed.position, placed.target, mouseLook.yaw, mouseLook.pitch), zoom: placed.zoom * mouseLook.zoom(mode) };
+    // These two stand still and frame the truck: the Camera keys and the mouse turn their gaze, the wheel changes their lens.
+    const gazeYaw = headingBy + mouseLook.yaw, gazePitch = (pitchBy / 65536) * Math.PI * 2 + mouseLook.pitch;
+    const special = placed && { ...placed, target: turnedTarget(placed.position, placed.target, gazeYaw, gazePitch), zoom: placed.zoom * mouseLook.zoom(mode) };
     // Z mode's orbit swings the chase views; the Inertia view follows the watched truck's speed; the mouse looks round.
     const view = special ?? chase.update(mode, p.pos, yaw, viewGround, dt, {
       turn: headingBy, speedFt: latest?.poses[cameraTarget]?.current.speed ?? latest?.poses[0]?.current.speed ?? 0,
@@ -2587,11 +2675,12 @@ async function mountRace(container, context, params, owned = []) {
       gauges.set(watchedState);
       const shownCockpit3d = seatCockpit3d() ?? null;
       for (const c of cockpits3d.values()) c?.setVisible(c === shownCockpit3d);
-      shownCockpit3d?.update(watchedState);
+      // The gauges and needles lit with the watched truck's headlights (OpenMetalCrush PR #6, race_looks.rs `instruments_on`).
+      shownCockpit3d?.update({ ...watchedState, instrumentsOn: !!lamps[cameraTarget] });
       if (cockpit) {
         cockpit.setDashboard({
           visible: cockpit2dShown(), speed: watchedState.speed, rpm: watchedState.rpm, gear: watchedState.gear, steer: watchedState.steer,
-          look: cockpitTurn(), mirror: mirrorShown(),
+          look: panelTurn(), mirror: mirrorShown(),
         });
         const next = build.sim.checkpoints[latest.race?.trucks[0].checkpoint ?? 0];
         // An extension may point the finder at something else (Tag's It, the ball) or hide it.
@@ -2753,7 +2842,7 @@ async function mountRace(container, context, params, owned = []) {
     // before a rescue or the Headlights key needs them (render/weather-scene.js `warmPools`).
     if (!poolsWarmed) { poolsWarmed = true; weatherScene.warmPools(() => scenery.compile(camera)); }
     if (!host.presenting) renderMirror();
-    // The 3D cockpit's mirror, once View Forward has switched it on (render/cockpit3d.js `drawMirror`).
+    // The 3D cockpit's mirror, once its key has switched it on (render/cockpit3d.js `drawMirror`).
     if (cockpit3dShown() && mirrorOn()) seatCockpit3d().drawMirror(renderer, scene, camera, cockpit3dBody, { ...cockpit3dView, drawOver: (c) => scenery.drawOver(c) });
     flare?.render(renderer, camera);
     renderSplit();
@@ -2786,6 +2875,8 @@ async function mountRace(container, context, params, owned = []) {
   showVrMenu();
   if (!net) gold = createGoldMode({
     window, sim, scene, camera, renderer, canvas, view, build, font: hudFont, scale, t, track, setWeather, audio, trex: becomeRex,
+    // Z mode's zoom keys are the player's Camera Up and Down keys.
+    bindings: keyMap,
     getWeather: () => weatherScene.weather,
     flash: (text) => flash(text, performance.now()),
     zCameras,

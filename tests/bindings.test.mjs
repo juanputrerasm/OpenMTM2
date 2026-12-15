@@ -10,7 +10,8 @@ test("bindings: defaults, overrides, and bad saved data falls back", () => {
   // The game's Camera key (exe analysis 11): K steps the truck the camera is on.
   assert.deepEqual(mergeBindings({}).nextTruck, ["KeyK"]);
   assert.deepEqual(mergeBindings({ accelerate: ["KeyI"] }).accelerate, ["KeyI"]);
-  assert.deepEqual(mergeBindings({ accelerate: [] }).accelerate, [...DEFAULT_BINDINGS.accelerate]);
+  // A saved empty list unbinds the action (OMC input/bindings.rs `merge_bindings`).
+  assert.deepEqual(mergeBindings({ accelerate: [] }).accelerate, []);
   assert.deepEqual(mergeBindings({ brake: "x", bogus: ["KeyZ"] }).brake, [...DEFAULT_BINDINGS.brake]);
   assert.equal(Object.keys(mergeBindings(null)).length, ACTIONS.length);
 });
@@ -45,4 +46,44 @@ test("the keyboard follows rebinding", () => {
   assert.equal(held.helicopter, true);
   listeners.keyup({ code: "KeyI" });
   assert.equal(input.sample().accelerate, false);
+});
+
+// OpenMetalCrush PR #4 (och-dx): the camera's actions apart from the view shortcuts, and the old saves brought over.
+test("bindings: the mirror has M and the map keeps Tab; an old Tab and M map pair gives M up, a custom M is kept", () => {
+  const b = mergeBindings({});
+  assert.deepEqual(b.map, ["Tab"]);
+  assert.deepEqual(b.toggleMirror, ["KeyM"]);
+  const saved = { map: ["Tab", "KeyM"], cameraUp: ["Home"] };
+  const old = mergeBindings(saved);
+  assert.deepEqual(old.map, ["Tab"]);
+  assert.deepEqual(old.toggleMirror, ["KeyM"]);
+  assert.deepEqual(old.cameraUp, ["Home"]);
+  assert.deepEqual(mergeBindings({ ...saved, horn: ["KeyM"] }).toggleMirror, [], "M given to another action stays there");
+  assert.deepEqual(mergeBindings({ ...saved, horn: ["KeyM"], toggleMirror: ["KeyJ"] }).toggleMirror, ["KeyJ"]);
+});
+
+test("bindings: the camera's turn and tilt keys and the direction keys are apart; new defaults take no custom key", () => {
+  const b = mergeBindings(null);
+  assert.deepEqual(b.cameraUp, ["Minus", "NumpadSubtract"]);
+  assert.deepEqual(b.cameraDown, ["Equal", "NumpadAdd"]);
+  assert.deepEqual(b.viewLeft, ["Insert"]);
+  assert.deepEqual(b.viewRight, ["End"]);
+  assert.deepEqual(b.viewForward, ["Home"]);
+  assert.deepEqual(b.viewBackward, ["Backspace"]);
+  assert.deepEqual(b.recenterCamera, ["Delete"]);
+  const migrated = mergeBindings({ cameraUp: ["Home"] });
+  assert.deepEqual(migrated.cameraUp, ["Home"]);
+  assert.deepEqual(migrated.viewForward, [], "Home stays the player's Camera Up");
+  assert.deepEqual(migrated.viewBackward, ["Backspace"]);
+  // No key does two things by default.
+  const keys = ACTIONS.flatMap((a) => b[a.id]);
+  assert.equal(new Set(keys).size, keys.length);
+});
+
+test("bindings: the old default Delete on View Right moves to Recenter Camera; a custom View Right stays", () => {
+  const old = mergeBindings({ viewRight: ["Delete"] });
+  assert.deepEqual(old.viewRight, ["End"]);
+  assert.deepEqual(old.recenterCamera, ["Delete"]);
+  assert.deepEqual(mergeBindings({ viewRight: ["Delete"], recenterCamera: ["KeyJ"] }).viewRight, ["Delete"]);
+  assert.deepEqual(mergeBindings({ viewRight: ["KeyL"] }).viewRight, ["KeyL"]);
 });
