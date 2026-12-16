@@ -264,12 +264,14 @@ test("camera systems: each lists its game's views, the default is OMTM2, and eve
   assert.ok(Math.abs(far.position[2]) > Math.abs(near.position[2]) + 20);
 });
 
-// OpenMetalCrush PR #17: after several revolutions the chase camera still turns the short way.
-test("the camera's turn is the short one however many revolutions it has made", async () => {
-  const { turnBetween } = await import("../src/game/cameras.js");
-  for (const sign of [1, -1]) {
-    const from = sign * (716 * Math.PI) / 180, to = sign * (1 * Math.PI) / 180;
-    assert.ok(Math.abs((turnBetween(from, to) * 180) / Math.PI - sign * 5) < 1e-9);
+test("Chase Far takes the short turn across zero after multiple revolutions", () => {
+  const deg = Math.PI / 180;
+  for (const mode of [2, 14]) {
+    const cam = createChaseCamera();
+    const step = (yaw, dt) => cam.update(mode, [0, 10, 0], yaw * deg, flat, dt).position;
+    // Let the camera catch up at each step, ending at 716 degrees.
+    for (const yaw of [0, 120, 240, 0, 120, 240, 356]) step(yaw, 0.25);
+    const [x, , z] = step(1, 1 / 60);
+    near(Math.atan2(-x, -z) / deg, -4 + 5 / 15);
   }
 });
-

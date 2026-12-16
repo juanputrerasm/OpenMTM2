@@ -9,14 +9,11 @@ import { toSceneMatrix } from "../shared/scene-frame.js";
 
 export const OVERLAY_MODES = Object.freeze(["off", "wireframe", "solid"]);
 
-/**
- * A box's full size in feet along its x, y and z: its model's bounds, else the SIT's size, which lists length (z), width
- * (x) and height (y) as the simulation reads it (OpenPhotex `createLevelBox`; OpenMetalCrush PR #16, a post across
- * the track in GOLD mode).
- */
+/** A box's full size in feet: its model's bounds, else the SIT's size. */
 export function overlaySize(box) {
   const b = box.bounds;
   if (b) return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+  // SIT stores length, width, height. Scale the local XYZ axes before rotation.
   const [length = 0, width = 0, height = 0] = box.sizeFt ?? [];
   return [width, height, length];
 }

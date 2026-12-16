@@ -46,10 +46,9 @@ OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its 
   free look options.
 - **Setup names the standalone pack** (`ui/screens/install.js`): "Just play: the standalone pack" is always shown, with
   a link to its page when it cannot be reached; "Copy the game's videos" now sits under Choose MTM2 folder.
-- **The chase camera turns the short way after several revolutions** (`game/cameras.js` `turnBetween`, as
-  OpenMetalCrush PR #17): a Euclidean remainder keeps the turn within half a circle either way.
-- **GOLD mode's collision overlay sizes a SIT box as the simulation does** (`render/collision-overlay.js` `overlaySize`,
-  as OpenMetalCrush PR #16): length, width, height read as z, x, y, so a turned post no longer reaches across the track.
+- **Merged** Phomias's chase camera fix (#7: turns the short way after several revolutions, `game/cameras.js`
+  `turnBetween`) and GOLD mode fix (#8: the collision overlay sizes SIT boxes and ramps with the simulation's axes,
+  `render/collision-overlay.js` `overlaySize`), as he made them in OpenMetalCrush (#16, #17).
 - **Manual shifting** (OpenPhotex d5358da, from OpenMetalCrush's PR by och-dx): down to any gear at any speed, Park only
   when stopped, and the throttle falls when the accelerator is released, as in automatic.
 - **Evo forest model distance** (Options, Advanced, EVO; `evoForestModelFt`, 128 to 4096 ft, 512 by default, at once):

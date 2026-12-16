@@ -23,6 +23,12 @@ test("a building between hides the truck, one beside the line does not", () => {
   assert.ok(!hidden([100, 10, 100], [900, 0, 100], flat, fileSightBoxes([cube([500, 20, 300], 30)])));
 });
 
+test("a rotated SIT post hides a truck behind it and leaves a truck beside it visible", () => {
+  const post = sightBoxes([{ positionFt: [100, 11, 110], psi: Math.PI / 2, sizeFt: [2, 4, 22] }]);
+  assert.ok(hidden([100, 6, 100], [100, 5, 200], flat, post));
+  assert.ok(!hidden([108, 11, 100], [108, 5, 200], flat, post));
+});
+
 test("a box round the truck (a shed it is in) does not hide it", () => {
   assert.ok(!hidden([100, 10, 100], [900, 0, 100], flat, fileSightBoxes([cube([900, 0, 100], 40)])));
 });
