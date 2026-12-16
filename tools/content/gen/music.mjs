@@ -10,15 +10,16 @@
 */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { CONTENT_DIR } from "../paths.mjs";
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
-const SPEC = `${ROOT}content/music/music.json`;
+const SPEC = `${CONTENT_DIR}/music/music.json`;
 
 /** One slot's song as MP3 bytes. */
 function encode({ src, start = 0, length = null, fadeIn = 0.05, fadeOut = 2 }) {
   const args = ["-v", "error", "-ss", String(start)];
   if (length) args.push("-t", String(length));
-  args.push("-i", `${ROOT}content/music/src/${src}`);
+  args.push("-i", `${CONTENT_DIR}/music/src/${src}`);
   const filters = [`afade=t=in:d=${fadeIn}`];
   if (length) filters.push(`afade=t=out:st=${Math.max(0, length - fadeOut)}:d=${fadeOut}`);
   // No cover art and no ID3 tag: the file starts with its first frame, as the game's format probe reads it.

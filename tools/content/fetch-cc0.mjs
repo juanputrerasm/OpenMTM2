@@ -11,9 +11,10 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { CONTENT_DIR } from "./paths.mjs";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
-const DIR = join(ROOT, "content", "photos");
+const DIR = join(CONTENT_DIR, "photos");
 const LIST = JSON.parse(readFileSync(join(DIR, "photos.json"), "utf8"));
 
 for (const [id, p] of Object.entries(LIST.photos)) {

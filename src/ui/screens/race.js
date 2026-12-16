@@ -41,12 +41,12 @@ import { ANNOUNCER, soloChatOn } from "../../game/chat.js";
 import { keepNetCommands, netConsoleCommands } from "../net-console.js";
 import { latencyMs } from "../../net/legacy-session.js";
 import { EXIT_CANCELLED } from "../../net/vendor/mtmnet/mtm2-packets.js";
-import { AI_BEHAVIOUR_NAMES, PHYSICS_MODELS, physicsModel, resolveAiBehaviour, resolvePhysics, saveSettings, tileOverlapOf } from "../../app/settings.js";
+import { AI_BEHAVIOUR_NAMES, PHYSICS_MODELS, evoForestModelFt, physicsModel, resolveAiBehaviour, resolvePhysics, saveSettings, tileOverlapOf } from "../../app/settings.js";
 import { LOADING_BAR, raceAndSkill, raceInfoLines } from "../../game/loading-bar.js";
 import { raceTypeName } from "../../game/menu-data.js";
 import { createLoadingBoard } from "../loading-board.js";
 import { createFlyController } from "../fly-controller.js";
-import { createCameraLook, lookOptions, looksWith, turnedTarget } from "../../game/camera-look.js";
+import { LOOK_PITCH_MAX, createCameraLook, lookOptions, looksWith, turnedTarget } from "../../game/camera-look.js";
 import { WorkerClient } from "../../shared/worker-client.js";
 import { addDebugInfo, feet, onReport, reportError } from "../../shared/error-report.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "../../app/profile-store.js";
@@ -2012,7 +2012,9 @@ async function mountRace(container, context, params, owned = []) {
   cleanups.push(() => { if (zoomSave !== null) { clearTimeout(zoomSave); saveSettings(context.settings); } });
   const lookFree = () => !flyer?.enabled && !host.presenting && !paused && !context.optionsDialog?.isConnected;
   // The BlimpCam (3) and the RaceCam (4) frame the truck themselves: the mouse does not turn them (the wheel still zooms).
-  const onLookMove = (e) => { if (lookFree() && viewMode !== 0 && viewMode !== HOOD_MODE.id && viewMode !== 3 && viewMode !== 4 && looksWith(lookOptions(context.settings), e.buttons)) mouseLook.move(e.movementX ?? 0, e.movementY ?? 0); };
+  // The mouse looks round on every view but the BlimpCam and RaceCam: round the truck on the chase views, round the cab
+  // in the cockpit (3D, 2D or none) and from the Hood (user 2026-12-15).
+  const onLookMove = (e) => { if (lookFree() && viewMode !== 3 && viewMode !== 4 && looksWith(lookOptions(context.settings), e.buttons)) mouseLook.move(e.movementX ?? 0, e.movementY ?? 0); };
   const onLookWheel = (e) => { if (lookFree() && viewMode !== 0 && viewMode !== HOOD_MODE.id) { e.preventDefault(); mouseLook.wheel(viewMode, e.deltaY); } };
   canvas.addEventListener("pointermove", onLookMove);
   canvas.addEventListener("wheel", onLookWheel, { passive: false });
@@ -2041,7 +2043,9 @@ async function mountRace(container, context, params, owned = []) {
       keys.shift = tiltKeysZoom();
       cockpitHead = stepCockpitHead(cockpitHead, keys, padDriving() ? pad.camera() : null, dt, !!context.settings.cameraTiltSwap);
     }
-    cockpit3dView = { turn: cockpitHead.back ? Math.PI : 0, yaw: cockpitHead.yaw, pitch: cockpitHead.pitch };
+    // The keys' or the pad's head turn plus the mouse's (the mouse turns right for a positive yaw here, the other way
+    // round from the chase views' look).
+    cockpit3dView = { turn: cockpitHead.back ? Math.PI : 0, yaw: cockpitHead.yaw - mouseLook.mouseYaw, pitch: mouseCockpitPitch(cockpitHead.pitch) };
     mouseLook.setBack(viewMode === 0 && cameraHeld("viewBackward"));
     mouseLook.step(dt);
     // The BlimpCam and RaceCam set their own zoom each frame, from their distance to the truck.
@@ -2051,6 +2055,8 @@ async function mountRace(container, context, params, owned = []) {
       if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
     }
   };
+  /** The cockpit head's pitch with the mouse's added, held to the look's range. */
+  const mouseCockpitPitch = (pitch) => Math.max(-LOOK_PITCH_MAX, Math.min(LOOK_PITCH_MAX, pitch + mouseLook.pitch));
   const placeCameraNow = (p, dt) => {
     const yaw = p.euler[2];
     // The Hood: rigid in the body frame, on a vehicle that has one (another truck watched falls back to the cockpit).
@@ -2063,6 +2069,9 @@ async function mountRace(container, context, params, owned = []) {
         const eye = evoHoodEye(head);
         camera.position.set(eye[0], eye[1], -eye[2]).applyMatrix4(body);
         camera.quaternion.copy(cockpitEye.quaternion);
+        // The mouse looks round from there as in the cockpit.
+        if (mouseLook.mouseYaw) camera.rotateY(mouseLook.mouseYaw);
+        if (mouseLook.pitch) camera.rotateX(mouseLook.pitch);
         cockpitEye.position.copy(camera.position);
         return null;
       }
@@ -2086,9 +2095,9 @@ async function mountRace(container, context, params, owned = []) {
       camera.position.set(COCKPIT_EYE[0], COCKPIT_EYE[1], -COCKPIT_EYE[2]).applyMatrix4(body);
       camera.quaternion.copy(cockpitEye.quaternion);
       // The head turned as in the 3D cockpit (render/cockpit3d.js `placeCamera`): round, then up. The camera's x is the truck's right.
-      const turn = cockpitHeadTurn(cockpitHead);
+      const turn = cockpitHeadTurn(cockpitHead) - mouseLook.mouseYaw, headPitch = mouseCockpitPitch(cockpitHead.pitch);
       if (turn) camera.rotateY(-turn);
-      if (cockpitHead.pitch) camera.rotateX(cockpitHead.pitch);
+      if (headPitch) camera.rotateX(headPitch);
       cockpitEye.position.copy(camera.position);
       return null;
     }
@@ -2806,7 +2815,7 @@ async function mountRace(container, context, params, owned = []) {
     }
     // 4x4 Evolution's grass lies down under the trucks (render/evo-grass.js), game feet.
     if (build.grass && context.settings.evoGrass !== false && shownPoses) world.userData.grassPressers = shownPoses.flatMap((p, i) => (p ? [[p.pos[0], p.pos[2], seats[i].presses]] : []));
-    updateTrackWorld(world, camera, dt, { viewRange: host.presenting ? sight : undefined, fineRange: host.presenting ? HEADSET_FINE_RANGE_FT : undefined });
+    updateTrackWorld(world, camera, dt, { viewRange: host.presenting ? sight : undefined, fineRange: host.presenting ? HEADSET_FINE_RANGE_FT : undefined, forestModelFt: evoForestModelFt(context.settings) });
     animateRex(paused ? 0 : dt);
     if (shadows) {
       shadows.setupMaterials();
@@ -2952,6 +2961,7 @@ async function mountRace(container, context, params, owned = []) {
           return [
             WATERMARK, summary(),
             t("Game: <<1>>, Type: <<2>>, Skill: <<3>>, Look: <<4>>", build.game ?? track.game ?? "MTM2", track.typeLabel ?? track.raceType, `${SKILLS[Math.min(2, Number(difficulty))]}${Number(difficulty) === 2 && context.settings.sonicTrucks ? " (sonic)" : ""}`, look),
+            t("Physics: <<1>>", `${physicsSetting === "auto" ? `auto: ${physics}` : physics} (${t(physicsModel(physics).label)})`),
             t("Speed: <<1>> mph, Gear: <<2>>, RPM: <<3>>, Heading: <<4>> deg", Math.round((now?.speed ?? 0) * 0.6818), now?.gear ? gearLabel(now.gear) || "-" : "-", Math.round(now?.rpm ?? 0), Math.round((((shownPoses?.[0]?.euler[2] ?? 0) * 180) / Math.PI + 360) % 360)),
             t("Clock: <<1>>, Place: <<2>>, Checkpoint: <<3>>", formatRaceTime(latest?.race?.clock ?? latest?.time ?? 0), me && me.place !== null ? `${me.place}/${latest.race.trucks.length}` : "-", me ? `${me.checkpoint + 1}/${build.sim.checkpoints.length}` : "-"),
             t("Overlap: <<1>>, Music: <<2>>, Sound: <<3>>, Trucks: <<4>>, Objects: <<5>>", said(build.tileOverlap !== false), said((sound.music ?? 0.8) > 0), said(!sound.muted), entrants.length, build.objects?.length ?? 0),

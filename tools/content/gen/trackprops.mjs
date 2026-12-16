@@ -14,6 +14,7 @@ import { encodeIndexed } from "../lib/indexed.mjs";
 import { loadFont, textMask } from "../lib/ttf.mjs";
 import { random, valueNoise } from "../lib/raster.mjs";
 import { surfaceMap } from "../lib/repaint.mjs";
+import { CONTENT_DIR } from "../paths.mjs";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
 const SOURCE = "script:trackprops";
@@ -29,7 +30,7 @@ const photos = new Map();
 /** A CC0 photo at w x h. */
 export function photo(id, w, h) {
   const key = `${id}@${w}x${h}`;
-  if (!photos.has(key)) photos.set(key, readImage(`${ROOT}content/photos/${id}.jpg`, { width: w, height: h }));
+  if (!photos.has(key)) photos.set(key, readImage(`${CONTENT_DIR}/photos/${id}.jpg`, { width: w, height: h }));
   const p = photos.get(key);
   return { width: p.width, height: p.height, rgba: new Uint8Array(p.rgba) };
 }
@@ -74,7 +75,7 @@ function paint(img, inside, colour, shade = 0.6) {
 }
 /** Text from a TTF mask, centred at (cx, cy), `size` the em in texels. */
 function letter(img, text, cx, cy, size, colour, font = "RussoOne-Regular.ttf") {
-  const m = textMask(loadFont(`${ROOT}content/fonts/${font}`), text, size, { pad: 2 });
+  const m = textMask(loadFont(`${CONTENT_DIR}/fonts/${font}`), text, size, { pad: 2 });
   const x0 = Math.round(cx - m.width / 2), y0 = Math.round(cy - m.height / 2);
   for (let y = 0; y < m.height; y++) for (let x = 0; x < m.width; x++) {
     const a = m.alpha[y * m.width + x], X = x0 + x, Y = y0 + y;
@@ -162,7 +163,7 @@ function bush(stem, halfW, halfH) {
  * content/photos/plant-<id>.png), stretched to the square texture; see-through where the render is (the key).
  */
 function plantArt(id, size = 256) {
-  const img = readImage(`${ROOT}content/photos/plant-${id}.png`, { width: size, height: size });
+  const img = readImage(`${CONTENT_DIR}/photos/plant-${id}.png`, { width: size, height: size });
   for (let i = 0; i < img.rgba.length; i += 4) if (img.rgba[i + 3] < 128) img.rgba.set([0, 0, 0, 0], i);
   return img;
 }

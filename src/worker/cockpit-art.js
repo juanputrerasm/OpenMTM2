@@ -156,13 +156,14 @@ export function shadeIndices(raw, row) {
 }
 
 /**
- * `{ layout, panels, wheel, shifter, shiftLight, mirror, finder }`, or null without the install's cockpit. `weather`
- * (0 Clear to 8 Pitch Black) darkens the art the game darkens; `race` is the track's colours (`raceColours`).
+ * `{ layout, panels, wheel, shifter, shiftLight, mirror, finder }`, or null without the install's cockpit nor finder.
+ * Without a 2D cockpit (`DATA\POWERBIG.480`; the free pack ships only Fila's 3D one, user 2026-12-15) the finder's
+ * art (`ART\FI480*`, fixed names) still comes, with `layout` null and no panels. `weather` (0 Clear to 8 Pitch Black)
+ * darkens the art the game darkens; `race` is the track's colours (`raceColours`).
  */
 export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
   const layoutBytes = await vfs.read("DATA\\POWERBIG.480");
-  const layout = layoutBytes && parseCockpitLayout(layoutBytes);
-  if (!layout) return null;
+  const layout = (layoutBytes && parseCockpitLayout(layoutBytes)) || null;
   // The shifter and mirror frame have no .ACT of their own; they are drawn in the game's METALCR2 palette (STARTUP.POD).
   const metalBytes = await vfs.read("ART\\METALCR2.ACT");
   const fallback = metalBytes ? decodeActPalette(metalBytes) : null;
@@ -186,6 +187,15 @@ export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
     }
     return { width, height, rgba: decodeIndexedImage(raw, palette, width, height, { cutout: true }).rgba };
   };
+  const finder = async (out) => {
+    const jobs = [["ring", "FI480", 60, 60], ["arrowGreen", "FI480GA", 12, 6], ["arrowRed", "FI480RA", 12, 6], ["dotGreen", "FI480GD", 6, 6], ["dotRed", "FI480RD", 6, 6]];
+    await Promise.all(jobs.map(async ([key, stem, w, h]) => { out[key] = await sprite(stem, w, h, true); }));
+    return out;
+  };
+  if (!layout) {
+    const found = await finder({});
+    return found.ring ? { layout: null, panels: {}, wheel: {}, shifter: {}, finder: found, shiftLight: null, mirror: null } : null;
+  }
   const [, , wheelW, wheelH] = layout.steeringWheel, [, , shiftW, shiftH] = layout.shifterRect;
   const [, , lightW, lightH] = layout.shiftLightRect, [, , mirW, mirH] = layout.mirrors[0]?.bitmapRect ?? [0, 0, 0, 0];
   const out = { layout: { ...layout, sections: undefined }, panels: {}, wheel: {}, shifter: {}, finder: {}, shiftLight: null, mirror: null };
@@ -196,11 +206,7 @@ export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
   for (const key of SHIFTER_KEYS) put(out.shifter, key, sprite(`${layout.shifter.toUpperCase()}${key}`, shiftW, shiftH, true));
   put(out, "shiftLight", sprite(stemOf(layout.shiftLight), lightW, lightH));
   if (mirW) put(out, "mirror", sprite(stemOf(layout.mirrors[0].bitmap), mirW, mirH));
-  put(out.finder, "ring", sprite("FI480", 60, 60, true));
-  put(out.finder, "arrowGreen", sprite("FI480GA", 12, 6, true));
-  put(out.finder, "arrowRed", sprite("FI480RA", 12, 6, true));
-  put(out.finder, "dotGreen", sprite("FI480GD", 6, 6, true));
-  put(out.finder, "dotRed", sprite("FI480RD", 6, 6, true));
+  jobs.push(finder(out.finder));
   await Promise.all(jobs);
   return out;
 }

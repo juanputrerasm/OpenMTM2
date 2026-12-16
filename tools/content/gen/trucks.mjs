@@ -19,10 +19,11 @@ import { parseTruckManifest } from "../../../src/vendor/openphotex/truck/manifes
 import { encodeRawTexture } from "../../../src/vendor/openphotex/texture/encode.js";
 import { textureRgba, surfaceMap, pointOf, maskOf, inpaint, recolor, applyDecal, applyGraphic, shrink } from "../lib/repaint.mjs";
 import { loadFont } from "../lib/ttf.mjs";
+import { CONTENT_DIR } from "../paths.mjs";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
-const SOURCE = `${ROOT}content/community/cale-hd-trucks.POD`;
-const SPEC = JSON.parse(readFileSync(`${ROOT}content/trucks/repaints.json`, "utf8"));
+const SOURCE = `${CONTENT_DIR}/community/cale-hd-trucks.POD`;
+const SPEC = JSON.parse(readFileSync(`${CONTENT_DIR}/trucks/repaints.json`, "utf8"));
 const POD = "OTRUCKS2.POD";
 
 /** `{ id, name }` of each truck, in grid order (gen/tracks.mjs fills start grids from it). */
@@ -30,7 +31,7 @@ export const TRUCKS = Object.freeze(SPEC.trucks.map((t) => Object.freeze({ id: t
 
 const fonts = new Map();
 const fontOf = (file) => {
-  if (!fonts.has(file)) fonts.set(file, loadFont(`${ROOT}content/fonts/${file}`));
+  if (!fonts.has(file)) fonts.set(file, loadFont(`${CONTENT_DIR}/fonts/${file}`));
   return fonts.get(file);
 };
 

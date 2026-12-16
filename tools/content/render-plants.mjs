@@ -18,9 +18,10 @@ import { tmpdir } from "node:os";
 import { readGltf } from "./lib/gltf.mjs";
 import { renderParts } from "./lib/soft-render.mjs";
 import { encodePng } from "./lib/png.mjs";
+import { CONTENT_DIR } from "./paths.mjs";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
-const DIR = join(ROOT, "content", "photos");
+const DIR = join(CONTENT_DIR, "photos");
 const LIST = JSON.parse(readFileSync(join(DIR, "plants.json"), "utf8"));
 const UA = ["-A", "OpenMTM2-content-tool/1.0"];
 

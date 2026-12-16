@@ -23,9 +23,10 @@ import { normalizePodPath } from "../../../src/vendor/openphotex/pod/paths.js";
 import { textureRgba, reskin, rgbToHsv } from "../lib/repaint.mjs";
 import { paintBackdrop, photo, encodeTexture } from "./trackprops.mjs";
 import { TRUCKS } from "./trucks.mjs";
+import { CONTENT_DIR } from "../paths.mjs";
 
 const ROOT = new URL("../../..", import.meta.url).pathname;
-export const TRACKS = Object.freeze(JSON.parse(readFileSync(`${ROOT}content/tracks/tracks.json`, "utf8")).tracks);
+export const TRACKS = Object.freeze(JSON.parse(readFileSync(`${CONTENT_DIR}/tracks/tracks.json`, "utf8")).tracks);
 
 const latin1 = (bytes) => new TextDecoder("latin1").decode(bytes);
 const bytesOf = (text) => Uint8Array.from(text, (c) => c.charCodeAt(0) & 0xff);
@@ -104,7 +105,7 @@ export function checkCourse(sitBytes) {
 
 /** One track's files: `[{ name, data, source, license, from? }]`. */
 export async function buildTrack(spec) {
-  const pod = openPod(`${ROOT}content/community/${spec.source}.POD`);
+  const pod = openPod(`${CONTENT_DIR}/community/${spec.source}.POD`);
   const vfs = vfsOf([pod]);
   const source = `community:${spec.source}`, license = "permission";
   const drop = new Set((spec.drop ?? []).map(normalizePodPath));
@@ -142,7 +143,7 @@ export async function buildTrack(spec) {
     const { texture, model, pano, ...look } = spec.backdrop;
     const bin = await vfs.read(`MODELS\\${model}.BIN`);
     if (!bin) throw new Error(`${spec.id}: no backdrop model ${model}`);
-    const img = paintBackdrop(decodeModel(bin, model), `${texture}.RAW`, 256, readImage(`${ROOT}content/photos/${pano}.jpg`), look);
+    const img = paintBackdrop(decodeModel(bin, model), `${texture}.RAW`, 256, readImage(`${CONTENT_DIR}/photos/${pano}.jpg`), look);
     const [raw, pal] = encodeTexture(texture, img, true);
     const note = { source: "script:tracks+polyhaven", license: "CC0-1.0", from: [`content/photos/${pano}.jpg`] };
     out.set(`ART/${texture.toUpperCase()}.RAW`, { ...raw, ...note });

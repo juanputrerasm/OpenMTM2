@@ -5,8 +5,9 @@
   (content/permissions/README.md). src/worker/cockpit3d.js draws it for every truck the rules give a 3D cockpit.
 */
 import { openPod } from "../lib/pods.mjs";
+import { CONTENT_DIR } from "../paths.mjs";
 
-const SOURCE = new URL("../../../content/community/fila-cockpit3d.POD", import.meta.url).pathname;
+const SOURCE = `${CONTENT_DIR}/community/fila-cockpit3d.POD`;
 
 export function entries() {
   const pod = openPod(SOURCE);

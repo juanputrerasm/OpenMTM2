@@ -9,9 +9,10 @@
 import { readImage } from "../lib/image.mjs";
 import { encodeIndexed } from "../lib/indexed.mjs";
 import { inpaint, maskOf } from "../lib/repaint.mjs";
+import { CONTENT_DIR } from "../paths.mjs";
 
 const W = 640, H = 480;
-const PHOTO = new URL("../../../content/photos/photo-razin-kane.jpg", import.meta.url).pathname;
+const PHOTO = `${CONTENT_DIR}/photos/photo-razin-kane.jpg`;
 
 /** Areas of the stored photo (1944 x 1296) painted out: rectangles [x0, y0, x1, y1] or polygons [[x, y], ...]. */
 const ERASE = [

@@ -14,6 +14,7 @@ import {
   RATE, seconds, noise, lowpass, highpass, bandpass, mixInto, envelope, tone, drive, normalize, fadeEnds, wav, silence,
 } from "../lib/audio.mjs";
 import { random } from "../lib/raster.mjs";
+import { CONTENT_DIR } from "../paths.mjs";
 
 const CYCLE = 715; // samples per two revolutions at 3700 rpm (22050 * 120 / 3700)
 
@@ -304,7 +305,7 @@ export function sounds() {
 // --- Recordings ------------------------------------------------------------------------------------------------------
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
-const SPEC_PATH = `${ROOT}content/sounds/sounds.json`;
+const SPEC_PATH = `${CONTENT_DIR}/sounds/sounds.json`;
 
 /** `content/sounds/sounds.json`: each stem cut from a recording in content/sounds/src (or null when there is none). */
 const spec = () => (existsSync(SPEC_PATH) ? JSON.parse(readFileSync(SPEC_PATH, "utf8")) : { sounds: {}, tables: {} });
@@ -337,10 +338,10 @@ export function seamless(buf, ms = 120) {
 /** One stem from its spec row: `{ src, start, length, filter, loop, gain, peak, mix: [{ src, start, length, gain, at }] }`. */
 function cut(row) {
   const take = (r) => {
-    if (!r.pick) return decodeClip(`${ROOT}content/sounds/src/${r.src}`, r);
+    if (!r.pick) return decodeClip(`${CONTENT_DIR}/sounds/src/${r.src}`, r);
     // Found in the recording: a one-shot from just before its loudest instant ("peak"), a loop from its loudest
     // stretch ("loud"), searched from `start` on.
-    const all = decodeClip(`${ROOT}content/sounds/src/${r.src}`, { start: r.start ?? 0, length: r.within ?? null });
+    const all = decodeClip(`${CONTENT_DIR}/sounds/src/${r.src}`, { start: r.start ?? 0, length: r.within ?? null });
     const n = Math.min(all.length, seconds(r.length));
     let at = 0;
     if (r.pick === "peak") {

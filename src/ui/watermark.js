@@ -1,5 +1,5 @@
 /*
-  The OpenMTM2 version mark in the corner of every screen, drawn with the game's own font at the HUD's whole-number
+  The OpenMTM2 version mark in the corner of every screen, drawn with the game's own font at 0.7 of the HUD's whole-number
   scale (render/bitmap-text.js `hudFontScale`), one canvas pixel to one device pixel, as the timing board is.
   Until the font is in, or when the install has none, plain text stands in. The font is asked for again on every
   screen change until it comes: at the first start the archives are not mounted yet when the mark goes up.
@@ -44,12 +44,15 @@ function place() {
   Object.assign(host.style, { left: `${left}px`, top: `${top}px`, right: "auto", bottom: "auto", opacity: "1" });
 }
 
+/** The mark's size against the HUD's scale: 0.7, so it clears the gauges' figures (user report, 2026-12-15). */
+const WATERMARK_SIZE = 0.7;
+
 /** Draw the mark with `font` for the window's current size and pixel ratio. */
 function draw(font) {
   const ratio = window.devicePixelRatio || 1;
-  const scale = hudFontScale(Math.round(window.innerHeight * ratio));
-  const width = Math.ceil(textWidth(font, WATERMARK, scale)) + scale;
-  const height = Math.ceil((font.lineHeight ?? 16) * scale) + scale;
+  const scale = hudFontScale(Math.round(window.innerHeight * ratio)) * WATERMARK_SIZE;
+  const width = Math.ceil(textWidth(font, WATERMARK, scale) + scale);
+  const height = Math.ceil((font.lineHeight ?? 16) * scale + scale);
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;

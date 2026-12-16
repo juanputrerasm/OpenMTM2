@@ -1193,9 +1193,9 @@ const FOREST_CHUNK_FT = 1024;
  * How near the camera a forest chunk's nearest edge is when its trees are drawn as models, feet; farther, as cards. The
  * game draws a tree's model within 512 ft of the camera and a card beyond (docs/EVO2_EXE_ANALYSIS.md 2.2); by chunks,
  * every tree within this distance is a model, and some up to a chunk's diagonal beyond it. `FOREST_LOD_PLAY_FT` keeps a
- * chunk at the edge from flipping back and forth.
+ * chunk at the edge from flipping back and forth. Options' Evo forest model distance (`evoForestModelFt`) moves it.
  */
-const FOREST_MODEL_FT = 512;
+export const FOREST_MODEL_FT = 512;
 const FOREST_LOD_PLAY_FT = 64;
 
 /**
@@ -1260,7 +1260,7 @@ export function createForest(library, objects, { rounded = false } = {}) {
  * has copies), a chunk with cards as its models or its cards by how near it is (`createForest`); with a headset's
  * `range`, a chunk wholly beyond it is left out. Whether anything moved.
  */
-function placeForest(parts, camera, range, wraps) {
+function placeForest(parts, camera, range, wraps, modelFt = FOREST_MODEL_FT) {
   const cx = camera.position.x, cz = camera.position.z;
   let moved = false;
   const place = (object, [x, z], reach) => {
@@ -1272,7 +1272,7 @@ function placeForest(parts, camera, range, wraps) {
       // How far the chunk's nearest edge is; the chunk's meshes all keep the same state, so they turn over together.
       const half = FOREST_CHUNK_FT / 2;
       const edge = Math.hypot(Math.max(0, Math.abs(x + dx - cx) - half), Math.max(0, Math.abs(z + dz - cz) - half));
-      const near = object.userData.forestNear = edge < FOREST_MODEL_FT + (object.userData.forestNear ? FOREST_LOD_PLAY_FT : 0);
+      const near = object.userData.forestNear = edge < modelFt + (object.userData.forestNear ? FOREST_LOD_PLAY_FT : 0);
       visible &&= near === (lod === "model");
     }
     if (object.visible !== visible) { object.visible = visible; moved = true; }
@@ -1737,7 +1737,7 @@ const _target = new THREE.Vector3();
  * headset uses it (docs/VR.md, "What it costs"); the flat screen draws everything in view, as
  * it always has. `fineRange` is how near a chunk of the drawn ground must be to be drawn fine.
  */
-export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fineRange = FINE_RANGE_FT } = {}) {
+export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fineRange = FINE_RANGE_FT, forestModelFt = FOREST_MODEL_FT } = {}) {
   world.userData.animationTime = (world.userData.animationTime ?? 0) + dt;
 
   const parts = PARTS.get(world);
@@ -1777,7 +1777,7 @@ export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fine
     showObjectCopies(parts, camera);
     // The camera where the copies are, for the ground's chunks.
     const localX = camera.position.x - parts.lattice.position.x, localZ = camera.position.z - parts.lattice.position.z;
-    if ((parts.forest || parts.falling.length) && placeForest(parts, camera, viewRange, parts.copies.length > 1)) bumpShadowStatic(world);
+    if ((parts.forest || parts.falling.length) && placeForest(parts, camera, viewRange, parts.copies.length > 1, forestModelFt)) bumpShadowStatic(world);
     if (parts.vegetation?.update(camera, viewRange, parts.copies.length > 1)) bumpShadowStatic(world);
     parts.fogVolumes?.update(camera, dt);
     parts.waterfalls?.update(camera, dt);

@@ -35,3 +35,16 @@ test("an archive of MTM trucks whose game was never told still lists its trucks"
   const { trucks } = await buildCatalog(createVfs([mount]));
   assert.ok(trucks.length > 0, "trucks from an archive of unknown game");
 });
+
+// The tester's report: an Evolution track or an MTM1 truck archive listed in the install's POD.INI mounted as MTM2 and
+// its tracks or trucks were lost. It mounts as its own game (worker/install-store.js `listedGame`); MTM2's own archives,
+// and its patch archives carrying stray levels (FIXMORE4.POD), stay MTM2.
+const LISTED = [["evo2/SHTBAJA.POD", "EVO2"], ["mtm1/TRUCK.POD", "MTM1"], ["mtm2/TRUCK2.POD", "MTM2"], ["mtm2/FIXMORE4.POD", "MTM2"], ["mtm2/UI.POD", "MTM2"]];
+for (const [path, game] of LISTED) {
+  test(`${path} listed in the install's POD.INI mounts as ${game}`, { skip: skipLocal(join(GAMES, path), `${path} is not under ${GAMES}`) }, async () => {
+    const { listedGame } = await import("../src/worker/install-store.js");
+    const { indexPodFile } = await import("../src/worker/pod-index.js");
+    const file = new Blob([readFileSync(join(GAMES, path))]);
+    assert.equal(await listedGame(file, await indexPodFile(file)), game);
+  });
+}

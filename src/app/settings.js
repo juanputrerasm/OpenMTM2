@@ -25,7 +25,7 @@ export const SETTINGS_VERSION = 17;
  * vehicle. "auto" picks one by the player's vehicle, "track" by the track's game (`resolvePhysics`).
  */
 export const PHYSICS_MODELS = Object.freeze([
-  Object.freeze({ id: "auto", label: msg("Auto (by vehicle)"), note: msg("The model of the player's vehicle's game: 4x4 Evolution 2 or 4x4 Evolution for their vehicles, CART Precision Racing for its cars, Monster Truck Madness for MTM1 trucks, OpenMTM2 for the rest on MTM2 tracks (Monster Truck Madness 2 on other games' tracks). A 4x4 Evolution track always runs its own game's model") }),
+  Object.freeze({ id: "auto", label: msg("Auto (by vehicle)"), note: msg("The model of the player's vehicle's game, on any track: 4x4 Evolution 2 or 4x4 Evolution for their vehicles, CART Precision Racing for its cars, Monster Truck Madness for MTM1 trucks, OpenMTM2 for the rest on MTM2 and 4x4 Evolution tracks (Monster Truck Madness 2 on other games' tracks)") }),
   Object.freeze({ id: "track", label: msg("Auto (by track)"), note: msg("The model of the track's game: 4x4 Evolution 2 or 4x4 Evolution on their tracks, CART Precision Racing on its tracks, Monster Truck Madness on MTM1 tracks, OpenMTM2 on the rest") }),
   Object.freeze({ id: "omtm2", label: msg("OpenMTM2"), note: msg("Monster Truck Madness 2's, with the port's own additions: on a track made for Community Patch 4, its placed models collide by their triangles, so the trucks drive on the streets, decks and ramps they are built of") }),
   Object.freeze({ id: "mtm2", label: msg("Monster Truck Madness 2"), note: msg("The 1998 game's") }),
@@ -39,20 +39,23 @@ export const PHYSICS_MODELS = Object.freeze([
 export const physicsModel = (id) => PHYSICS_MODELS.find((m) => m.id === id) ?? PHYSICS_MODELS.find((m) => m.id === "mtm2");
 
 /**
- * The model a race runs: on a 4x4 Evolution track always that game's, whatever the setting, so an Evo track drives as
- * in Evo (with its smoothed ground, worker/evo-track-build.js). Elsewhere the setting; with "auto" the one of the
- * player's vehicle (its `<GAME>:<file>` name), with "track" the one of the track's game (`trackGame`, the build's
- * `game`: "EVO2", "MTM1"...). Either picks OpenMTM2's where it would pick MTM2's on an MTM2 track (stock, Community
- * Patch 3 or 4, or a track of no other game): MTM2's physics with a CP4 track's meshes drivable.
+ * The model a race runs. "auto" (by vehicle) is the player's vehicle's (its `<GAME>:<file>` name) on any track: an MTM2
+ * truck on a 4x4 Evolution track runs OpenMTM2's, not Evo's (user 2026-12-15: on Evo's model its torque spun the
+ * wheels at the rev limit). Every other setting on a 4x4 Evolution track runs that game's, so the track drives as in
+ * Evo (with its smoothed ground, worker/evo-track-build.js). Elsewhere the setting; with "track" the one of the track's
+ * game (`trackGame`, the build's `game`: "EVO2", "MTM1"...). Either auto picks OpenMTM2's where it would pick MTM2's on
+ * an MTM2 track (stock, Community Patch 3 or 4, or a track of no other game) or, by vehicle, on an Evo track: MTM2's
+ * physics with a CP4 track's meshes drivable.
  */
 export function resolvePhysics(id, vehicle, trackGame = null) {
   const model = physicsModel(id).id;
   const byGame = (game) => (game === "EVO2" ? "evo2" : game === "EVO1" ? "evo1" : game === "MTM1" ? "mtm1" : game === "CPR" ? "cpr" : "mtm2");
   const track = String(trackGame ?? "").toUpperCase();
-  if (track === "EVO1" || track === "EVO2") return byGame(track);
+  const evoTrack = track === "EVO1" || track === "EVO2";
+  if (evoTrack && model !== "auto") return byGame(track);
   if (model !== "auto" && model !== "track") return model;
   const picked = byGame(model === "track" ? track : /^([A-Z0-9]+):/i.exec(String(vehicle ?? ""))?.[1]?.toUpperCase());
-  return picked === "mtm2" && (track === "" || track === "MTM2") ? "omtm2" : picked;
+  return picked === "mtm2" && (track === "" || track === "MTM2" || evoTrack) ? "omtm2" : picked;
 }
 
 /** "Computer trucks drive as" choices; "physics" picks by the race's physics model (`resolveAiBehaviour`). */
@@ -242,6 +245,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   sunFlare: true,             // the sun's lens flare with Smooth textures (render/sun-flare.js); off keeps the sun and moon discs
   evoParticles: true,         // 4x4 Evolution tracks: the game's tire debris by surface, and Autumn's leaves (render/evo-particles.js)
   evoForest: true,            // 4x4 Evolution tracks without a .VEG (4x4 Evolution's): a forest generated as Evo 2 does (worker/evo-track-build.js)
+  evoForestModelFt: 512,      // 4x4 Evolution tracks: how near a forest chunk's trees are 3D models, feet; beyond, flat cards (render/track-scene.js `FOREST_MODEL_FT`)
   evoLife: true,              // 4x4 Evolution tracks: the game's AI life, its flocks of birds (game/evo-life.js; the game's `ailife`)
   evoGrass: true,             // 4x4 Evolution tracks: the grass drawn per cell by each texture's vegetation class (render/evo-grass.js)
   evoGrassRange: 2,           // the Evo grass slider: 0 None, 1 Near, 2 Medium, 3 Far, 4 Very far (render/evo-grass.js `GRASS_RADII`)
@@ -272,6 +276,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
 
 /** Community Patch 4's Normal-Terrain and Normal-Water Strength sliders, percent. */
 export const CP4_NORMAL_STRENGTH = Object.freeze({ min: 0, max: 300, step: 5 });
+/** Options' Evo forest model distance, feet: its default (the fixed distance before), least, most and step (user 2026-12-15). */
+export const EVO_FOREST_MODEL_FT = Object.freeze({ value: 512, min: 128, max: 4096, step: 64 });
+/** The Evo forest model distance in force, kept within the slider's range. */
+export function evoForestModelFt(settings) {
+  const ft = Number(settings?.evoForestModelFt);
+  return Number.isFinite(ft) ? Math.min(EVO_FOREST_MODEL_FT.max, Math.max(EVO_FOREST_MODEL_FT.min, ft)) : EVO_FOREST_MODEL_FT.value;
+}
 
 /**
  * What the track build needs of Community Patch 4's hotfix options (worker/track-build.js `cp4Normals`): whether the

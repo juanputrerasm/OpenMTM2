@@ -6,7 +6,7 @@ import { buildKind, defaultSkin } from "../install/exe-version.js";
 import { el } from "./dom.js";
 import { showAlert, showConfirm } from "./dialogs.js";
 import { fullscreenButton } from "./display-mode.js";
-import { AI_BEHAVIOURS, CP4_NORMAL_STRENGTH, LANGUAGES, RACE_LENGTH_MAX, RACE_LENGTH_MIN, PHYSICS_MODELS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2, clearSettings, languageOf, optionsFile, physicsModel, readOptionsFile, saveSettings } from "../app/settings.js";
+import { AI_BEHAVIOURS, CP4_NORMAL_STRENGTH, EVO_FOREST_MODEL_FT, LANGUAGES, RACE_LENGTH_MAX, RACE_LENGTH_MIN, PHYSICS_MODELS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2, clearSettings, languageOf, optionsFile, evoForestModelFt, physicsModel, readOptionsFile, saveSettings } from "../app/settings.js";
 import { offlineStatusText } from "../app/offline.js";
 import { loadStrings } from "../app/strings-store.js";
 import { locName, msg } from "../game/strings.js";
@@ -1080,6 +1080,12 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Evo particles"), "evoParticles", msg("4x4 Evolution tracks: the game's tire debris, in the ground's colour, by surface (gravel, grass, sand, mud, snow) from spinning and sliding tires, and the leaves on Autumn. From the next race")),
       toggle(msg("Evo AI life"), "evoLife", msg("4x4 Evolution tracks: the game's AI life, four flocks of birds that follow the computer drivers' line, circle, land and take off when a truck comes near, as the game's ailife setting. From the next race")),
       toggle(msg("Evo forest"), "evoForest", msg("4x4 Evolution tracks without a vegetation file (the first game's): a forest generated over every tile its .TEX marks for trees, as 4x4 Evolution 2 does, from the track's own tree models. From the next race")),
+      slider(msg("Evo forest model distance"), {
+        min: EVO_FOREST_MODEL_FT.min, max: EVO_FOREST_MODEL_FT.max, step: EVO_FOREST_MODEL_FT.step, value: evoForestModelFt(settings),
+        format: (v) => t("<<1>> ft", v),
+        set: (v) => { settings.evoForestModelFt = v; save(); },
+        title: msg("4x4 Evolution tracks: how near the trees of a forest chunk are drawn as 3D models; farther ones are flat pictures. Farther looks better and costs frames. 512 ft is the default"),
+      }),
       toggle(msg("Helicopter to the last checkpoint"), "checkpointHeli", msg("The Helicopter key (H) sets the truck down 32 feet behind the last checkpoint it passed, facing on, as 4x4 Evolution 2's H key does, instead of at the nearest point of the course. Checkpoints sit at the corners, so it is the start of the stretch you are on. Useful on bridges. From the next race")),
       sub(msg("Cameras")),
       choose(msg("Camera system"), "cameraSystem", Object.values(CAMERA_SYSTEMS).map((c) => c.name), Object.keys(CAMERA_SYSTEMS)),

@@ -3576,6 +3576,10 @@
   "text": "Juego: <<1>>, Tipo: <<2>>, Habilidad: <<3>>, Aspecto: <<4>>"
  },
  {
+  "tag": "Physics: <<1>>",
+  "text": "Física: <<1>>"
+ },
+ {
   "tag": "Speed: <<1>> mph, Gear: <<2>>, RPM: <<3>>, Heading: <<4>> deg",
   "text": "Velocidad: <<1>> mph, Marcha: <<2>>, RPM: <<3>>, Rumbo: <<4>> grados"
  },
@@ -4120,8 +4124,8 @@
   "text": "Crear una sala"
  },
  {
-  "tag": "The model of the player's vehicle's game: 4x4 Evolution 2 or 4x4 Evolution for their vehicles, CART Precision Racing for its cars, Monster Truck Madness for MTM1 trucks, OpenMTM2 for the rest on MTM2 tracks (Monster Truck Madness 2 on other games' tracks). A 4x4 Evolution track always runs its own game's model",
-  "text": "El modelo del juego del vehículo del jugador: 4x4 Evolution 2 o 4x4 Evolution para sus vehículos, CART Precision Racing para sus coches, Monster Truck Madness para los camiones de MTM1 y OpenMTM2 para el resto en pistas de MTM2 (Monster Truck Madness 2 en pistas de otros juegos). Una pista de 4x4 Evolution siempre usa el modelo de su propio juego"
+  "tag": "The model of the player's vehicle's game, on any track: 4x4 Evolution 2 or 4x4 Evolution for their vehicles, CART Precision Racing for its cars, Monster Truck Madness for MTM1 trucks, OpenMTM2 for the rest on MTM2 and 4x4 Evolution tracks (Monster Truck Madness 2 on other games' tracks)",
+  "text": "El modelo del juego del vehículo del jugador, en cualquier pista: 4x4 Evolution 2 o 4x4 Evolution para sus vehículos, CART Precision Racing para sus coches, Monster Truck Madness para los camiones de MTM1 y OpenMTM2 para el resto en pistas de MTM2 y de 4x4 Evolution (Monster Truck Madness 2 en pistas de otros juegos)"
  },
  {
   "tag": "The model of the track's game: 4x4 Evolution 2 or 4x4 Evolution on their tracks, CART Precision Racing on its tracks, Monster Truck Madness on MTM1 tracks, OpenMTM2 on the rest",
@@ -8302,5 +8306,29 @@
  {
   "tag": "mtm2.com",
   "text": "mtm2.com"
+ },
+ {
+  "tag": "Evo forest model distance",
+  "text": "Distancia de modelos del bosque Evo"
+ },
+ {
+  "tag": "4x4 Evolution tracks: how near the trees of a forest chunk are drawn as 3D models; farther ones are flat pictures. Farther looks better and costs frames. 512 ft is the default",
+  "text": "Pistas de 4x4 Evolution: hasta qué distancia los árboles de un sector del bosque se dibujan como modelos 3D; los más lejanos son imágenes planas. Más lejos se ve mejor y cuesta cuadros por segundo. 512 pies es el valor por defecto"
+ },
+ {
+  "tag": "<<1>> ft",
+  "text": "<<1>> pies"
+ },
+ {
+  "tag": "Just play: the standalone pack",
+  "text": "Solo jugar: el paquete independiente"
+ },
+ {
+  "tag": "OpenMTM2's standalone pack: its own tracks, trucks and sounds, with every stock file replaced, so no game is needed. Add more tracks and trucks later from mtm2.com, or a 4x4 Evolution or MTM2 folder, in Options.",
+  "text": "El paquete independiente de OpenMTM2: sus propias pistas, camiones y sonidos, con cada archivo original reemplazado, así que no se necesita el juego. Agrega más pistas y camiones luego desde mtm2.com, o una carpeta de 4x4 Evolution o MTM2, en Opciones."
+ },
+ {
+  "tag": "OpenMTM2's standalone pack (its own tracks, trucks and sounds, no game needed) cannot be reached right now: check the connection and reload, or see <<1>>.",
+  "text": "No se puede acceder ahora al paquete independiente de OpenMTM2 (sus propias pistas, camiones y sonidos, sin necesitar el juego): revisa la conexión y recarga, o mira <<1>>."
  }
 ]

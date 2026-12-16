@@ -1,6 +1,7 @@
 /*
   The free pack's audit (tools/content/audit.mjs, docs/STANDALONE_ASSETS.md "Free pack"): its three checks on small
-  made-up archives, then the built pack itself (assets/free/pack.json) once it exists.
+  made-up archives, then the built pack itself (openmtm2.github.io's freepack/pack.json, tools/content/paths.mjs) when
+  that repository is checked out beside this one.
 */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -13,6 +14,7 @@ import { isOptional, REQUIRED_FILES, REQUIRED_SOUNDS } from "../tools/content/fi
 import { closureCheck, hashCheck, ledgerCheck, DEFAULT_LEDGER } from "../tools/content/audit.mjs";
 import { STOCK_OPT_IN, STOCK_DIR } from "./helpers/stock.mjs";
 import { podsInDir } from "../tools/content/lib/pods.mjs";
+import { FREE_PACK_DIR } from "../tools/content/paths.mjs";
 
 const bytes = (text) => new TextEncoder().encode(text);
 const pod = (name, files) => podFromBytes(name, writePod1(name, Object.entries(files).map(([n, t]) => ({ name: n, data: bytes(t) }))));
@@ -69,14 +71,15 @@ test("the closure check fails an archive with no track or truck and names the fi
   const r = await closureCheck([pod("EMPTY.POD", { "ART\\NOTHING.RAW": "x" })]);
   assert.equal(r.ok, false);
   assert.ok(!r.misses.includes("ART/FNT1_480.RAW"), "the race fonts are optional: OpenMTM2 draws its own");
-  assert.ok(r.misses.includes("DATA/POWERBIG.480"));
+  assert.ok(!r.misses.includes("DATA/POWERBIG.480"), "the flat dashboard is optional: the pack's cockpit is the 3D one");
+  assert.ok(r.misses.includes("FOG/VGA.LTE"));
   assert.ok(r.silentSounds.includes("STARTIDL"));
 });
 
 // The built pack, once there is one.
-const PACK = new URL("../assets/free/pack.json", import.meta.url).pathname;
-const packPods = () => JSON.parse(readFileSync(PACK, "utf8")).files.map((f) => openPod(new URL(`../assets/free/${f.name}`, import.meta.url).pathname));
-const NO_PACK = existsSync(PACK) ? false : "the free pack is not built yet (assets/free/pack.json)";
+const PACK = `${FREE_PACK_DIR}/pack.json`;
+const packPods = () => JSON.parse(readFileSync(PACK, "utf8")).files.map((f) => openPod(`${FREE_PACK_DIR}/${f.name}`));
+const NO_PACK = existsSync(PACK) ? false : `no free pack at ${PACK} (openmtm2.github.io beside this repository, or OPENMTM2_FREEPACK)`;
 
 test("the free pack answers every name the game asks of it", { skip: NO_PACK }, async () => {
   const r = await closureCheck(packPods());

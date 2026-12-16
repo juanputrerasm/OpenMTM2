@@ -170,6 +170,15 @@ export function hudTextScale(percent) {
  */
 /** A row's value as text: pieces (`[{ text, color }]`) joined. */
 const valueText = (value) => (Array.isArray(value) ? value.map((piece) => piece.text).join("") : value);
+/**
+ * The text a value is placed by. The game font's figures are not all one width, so a time right-aligned as it is would
+ * wander a little each tick: a time ("00:11.67") is placed by its shape with every figure a 0 (the widest figure), its
+ * first 0 the column's left edge, and drawn from there (user report, 2026-12-15). Other values are placed as they are.
+ */
+export function timeTemplate(value) {
+  const text = String(value ?? "");
+  return text.includes(":") && /^[0-9:. -]+$/.test(text) ? text.replace(/[0-9]/g, "0") : text;
+}
 
 export function createTextPanel(font, {
   width = 160, scale = 1, color = "#fff", labelColor = color, valueColor = color,
@@ -209,7 +218,7 @@ export function createTextPanel(font, {
       const lineH = (rowHeight ?? font.lineHeight + 1) * scale;
       // Wide enough for the widest row, with a gap between a label and its value.
       const content = Math.max(0, ...rows.map((r) => (Array.isArray(r)
-        ? textWidth(font, valueText(r[0])) + textWidth(font, valueText(r[1])) + 10 : textWidth(font, r)) + 4));
+        ? textWidth(font, valueText(r[0])) + textWidth(font, timeTemplate(valueText(r[1]))) + 10 : textWidth(font, r)) + 4));
       // Whole device pixels, at a scale that is not whole too (Options' HUD text size).
       const w = Math.ceil((Math.max(fit ? 0 : width, Math.ceil(content)) + 2 * padX) * scale);
       const h = Math.ceil(rows.length * lineH + pad * 2 + 2 * padY * scale);
@@ -253,7 +262,7 @@ export function createTextPanel(font, {
         }
         if (right !== null) {
           const pieces = Array.isArray(right) ? right : [{ text: right }];
-          let x = canvas.width - pad - padX * scale - textWidth(font, valueText(right), scale);
+          let x = canvas.width - pad - padX * scale - textWidth(font, timeTemplate(valueText(right)), scale);
           for (const piece of pieces) {
             if (shadow) draw(piece.text, x + scale, shadow, scale);
             draw(piece.text, x, piece.color ?? valueColor);

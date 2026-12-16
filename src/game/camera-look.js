@@ -84,6 +84,8 @@ export function createCameraLook(options = () => ({ enabled: true, invert: false
     /** The look now, radians: `yaw` round the truck (with half a turn while looking back), `pitch` up. */
     get yaw() { return yaw + (back ? Math.PI : 0); },
     get pitch() { return pitch; },
+    /** The mouse's own yaw, without the half turn of looking back (the cockpit and the Hood, which look back their way). */
+    get mouseYaw() { return yaw; },
     get back() { return back; },
     /** The zoom of view `mode`, 1 until the wheel changes it. */
     zoom(mode) { return zooms.get(mode) ?? 1; },

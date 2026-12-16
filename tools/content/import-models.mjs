@@ -22,9 +22,10 @@ import { tmpdir } from "node:os";
 import { readGltf } from "./lib/gltf.mjs";
 import { shrink } from "./lib/repaint.mjs";
 import { encodePng } from "./lib/png.mjs";
+import { CONTENT_DIR } from "./paths.mjs";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
-const DIR = join(ROOT, "content", "models");
+const DIR = join(CONTENT_DIR, "models");
 const UA = ["-A", "OpenMTM2-content-tool/1.0"];
 const FT = 3.28084;
 

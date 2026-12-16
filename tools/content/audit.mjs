@@ -43,6 +43,7 @@ import { findSound, soundStem } from "../../src/worker/sound-file.js";
 import { parseMtmAmbientSounds } from "../../src/vendor/openphotex/mtm/sound.js";
 import { parseMtmSun } from "../../src/vendor/openphotex/mtm/sun.js";
 import { normalizePodPath } from "../../src/vendor/openphotex/pod/paths.js";
+import { CONTENT_DIR } from "./paths.mjs";
 
 /**
  * Retail MTM2's 19 archives, by the SHA-1 of the whole file. A POD is retail by its bytes, not its name: Community
@@ -67,7 +68,7 @@ export const isTrivial = (bytes) => bytes.length < 8 || bytes.every((b) => b ===
 /** Whether a reference POD is retail MTM2's: by its bytes, or flagged so by the caller (`pod.retail`). */
 const isRetail = (pod) => pod.retail ?? Object.hasOwn(RETAIL_ARCHIVES, sha1(pod.bytes));
 
-export const DEFAULT_LEDGER = new URL("../../content/PROVENANCE.json", import.meta.url).pathname;
+export const DEFAULT_LEDGER = `${CONTENT_DIR}/PROVENANCE.json`;
 const DEFAULT_AGAINST = join(process.env.OPENMTM2_GAMES ?? join(process.env.HOME ?? "", "games"), "mtm2");
 
 /** Entries of `pods` whose bytes are in one of `reference` (other files than the audited ones). */

@@ -25,8 +25,34 @@ OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its 
   (state 100 once the body's up axis points below the horizon), Computer trucks right themselves (OpenPhotex's recovery:
   righted in place at rest on every difficulty, facing the course 100 ft on; the helicopter only after 5 s within 30 ft),
   and Neutral from 1st only when slow (`game/cp4-shift.js`: 1st to Neutral and Neutral to Reverse at up to 44 ft/s).
-- **The free pack** (`assets/free/`, built from `content/` by `tools/content/build.mjs`, audited by
-  `tools/content/audit.mjs`): OSTARTUP, OCOCKPIT, OSOUND, OMUSIC and OTRUCKS2 plus seven community tracks, one POD
+- **The free pack lives on openmtm2.github.io**: the built archives, `pack.json` and a `POD.INI` in the site's
+  `freepack/` folder, their sources in `freepack/src/`, so this repository stays small. Setup's **Play now** and the
+  update check fetch `https://openmtm2.github.io/freepack/pack.json` (`FREE_PACK_URL`) wherever the app is served;
+  `tools/content` reads and writes the site's checkout beside this one (`tools/content/paths.mjs`,
+  `OPENMTM2_FREEPACK`). The build also writes `openmtm2-freepack.zip` (POD.INI and every archive, `tools/content/lib/zip.mjs`),
+  the site's one-file download.
+- **The free pack's cockpit is Fila's 3D one alone**: OCOCKPIT no longer holds the 2D cockpit (`DATA\POWERBIG.480` and its
+  `OCK*` art); `DATA\POWERBIG.480` is optional (`fixed-names.mjs`). The finder draws without a 2D cockpit
+  (`worker/cockpit-art.js` `loadCockpit` returns the finder alone, `render/cockpit.js` hides the dashboard).
+- **Auto (by vehicle) physics on 4x4 Evolution tracks** (`app/settings.js` `resolvePhysics`): the vehicle's game decides
+  there too, so an MTM2 truck races OpenMTM2's physics and no longer revs near the limit in every gear under the Evolution
+  model; every other setting still takes the Evolution track's model. The race console's `info` gives the physics model.
+- **Small fixes from the tester (2026-12-15, as OpenMetalCrush):** the watermark is 30% smaller (`ui/watermark.js`), so
+  it clears the tachometer; the gear strip is 20% smaller with its gears 20% closer (`render/race-gauges.js`); the
+  timing board's times are set from the left edge of an all-zero time (`render/bitmap-text.js` `timeTemplate`), so
+  they no longer wander as the figures change; Computer Opponents reads in the big buttons' font.
+- **Mouse look in the cockpit and the Hood** (`ui/screens/race.js`): the mouse looks round the cab in the cockpit (3D, 2D
+  or none) and from 4x4 Evolution's and CPR's Hood view, as it looks round the truck on the chase views, under the same
+  free look options.
+- **Setup names the standalone pack** (`ui/screens/install.js`): "Just play: the standalone pack" is always shown, with
+  a link to its page when it cannot be reached; "Copy the game's videos" now sits under Choose MTM2 folder.
+- **Evo forest model distance** (Options, Advanced, EVO; `evoForestModelFt`, 128 to 4096 ft, 512 by default, at once):
+  how near a forest chunk's trees are 3D models before they turn to flat pictures (`render/track-scene.js`
+  `placeForest`), a fixed 512 ft before.
+- **Other games' archives listed in the install's POD.INI** (`worker/install-store.js` `listedGame`): each mounts as the
+  game its contents tell, as it would added in the POD manager, so a 4x4 Evolution track, an MTM1 truck or a CPR car
+  listed there is no longer read as MTM2 and lost. Archives told only by stray levels (FIXMORE4.POD) stay MTM2.
+- **The free pack** (built by `tools/content/build.mjs`, audited by `tools/content/audit.mjs`): OSTARTUP, OCOCKPIT, OSOUND, OMUSIC and OTRUCKS2 plus seven community tracks, one POD
   each. Eight of Cale's HD trucks repainted with schemes of their own, the community tracks with their retail and
   third-party files made again, Fila's HD weather art and Community Patch 4 3D cockpit (with his permission), CC0
   recordings for every sound, placeholder music by Kevin MacLeod (CC BY 4.0), loading screens from a CC BY photo.

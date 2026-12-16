@@ -28,7 +28,7 @@ function fakeServer(files) {
   return { download, asked };
 }
 const describe = (version, files) => ({ format: 1, version, files: Object.entries(files).map(([name, data]) => ({ name, size: data.length, sha1: sha1(data) })) });
-const BASE = "https://example.test/app/assets/free/";
+const BASE = "https://example.test/freepack/";
 
 test("a pack description must give each archive a plain name, a size and a SHA-1", () => {
   assert.ok(checkPackDescription({ format: 2, version: "1", files: [] }) instanceof Error);

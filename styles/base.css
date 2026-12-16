@@ -79,7 +79,7 @@ button.danger:hover:not(:disabled) { background: #3a1713; border-color: #ff735e;
 .muted { color: var(--muted); }
 .error { color: var(--danger); }
 
-.watermark { position: fixed; right: 8px; bottom: calc(6px + var(--watermark-lift, 0px)); z-index: 9999; opacity: 0.7; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 18px Arial, sans-serif; color: #fff; text-shadow: 1px 1px 0 #000; }
+.watermark { position: fixed; right: 8px; bottom: calc(6px + var(--watermark-lift, 0px)); z-index: 9999; opacity: 0.7; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 12.6px Arial, sans-serif; color: #fff; text-shadow: 1px 1px 0 #000; }
 .free-pack-update { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 10000; padding: 8px 16px; border-radius: var(--radius); background: rgba(10, 14, 24, 0.88); color: #fff; font-weight: 700; }
 .watermark canvas { display: block; image-rendering: pixelated; }
 /* Racing on a touchscreen: a long press on a pedal must not select text or open the callout menu (iOS). */

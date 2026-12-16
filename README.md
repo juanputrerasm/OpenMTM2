@@ -12,9 +12,10 @@ OpenMTM2 recreates the original game in a modern browser. It plays with no game 
 on its own free pack of seven community tracks and eight trucks, and it reads your own Monster Truck Madness 2
 installation or Microsoft's free MTM2 trial on top of that. It supports game data from **Beta 10**,
 retail **2.00.41**, the official patched **2.00.42**, and community patches through **Community
-Patch 3**. Everything runs locally and nothing is uploaded. The free pack (`assets/free/`) is
+Patch 3**. Everything runs locally and nothing is uploaded. The free pack ([openmtm2.github.io/freepack](https://openmtm2.github.io/freepack/), kept in the
+[site's repository](https://github.com/openmtm2/openmtm2.github.io) and downloaded by **Play now**) is
 community tracks and trucks used with their authors' leave and credited, repainted and cleaned of
-retail and third-party files, plus CC0 photos and recordings (`content/README.md`); the only game files in this repository are the
+retail and third-party files, plus CC0 photos and recordings (its `freepack/src/README.md`); the only game files in this repository are the
 unmodified trial and its license (`assets/trial/`), which the license allows to be passed on free of
 charge.
 
@@ -429,8 +430,8 @@ Third-party assets retain their own licenses:
   Authors, licensed under the [SIL Open Font License 1.1](assets/fonts/OFL.txt).
 - `assets/fonts/russo-one.ttf`, the in-game font, is [Russo One](https://github.com/google/fonts/tree/main/ofl/russoone)
   by Jovanny Lemonad, licensed under the [SIL Open Font License 1.1](assets/fonts/russo-one-OFL.txt).
-- The free pack (`assets/free/`) credits its community authors and CC BY works in
+- The free pack ([openmtm2.github.io/freepack](https://openmtm2.github.io/freepack/)) credits its community authors and CC BY works in
   [docs/STANDALONE_ASSETS.md](docs/STANDALONE_ASSETS.md), "Free pack". Among them: the music by Kevin MacLeod
-  ([incompetech.com](https://incompetech.com); titles in `content/music/src/SOURCES.json`), licensed under [Creative Commons: By Attribution 4.0](http://creativecommons.org/licenses/by/4.0/); the lap bell
+  ([incompetech.com](https://incompetech.com); titles in the site repository's `freepack/src/music/src/SOURCES.json`), licensed under [Creative Commons: By Attribution 4.0](http://creativecommons.org/licenses/by/4.0/); the lap bell
   "Boxing Bell 1" by Benboncan and the damaged landings "HEAVY_SMASH_002" by JoelAudio (Freesound, CC BY 4.0); the loading-screen photo "Razin Kane Monster Truck" by William
   Andrus (CC BY 2.0); Fila's HD weather art and 3D cockpit, used with his permission.

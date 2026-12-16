@@ -1,6 +1,7 @@
 /*
-  The flat-screen cockpit (src/worker/cockpit-art.js, render/cockpit.js): `DATA\POWERBIG.480` and the art it names,
-  the finder (`ART\FI480*`, fixed names), and the shade table the cockpit is darkened by (`FOG\VGA.LTE`).
+  The finder (`ART\FI480*`, fixed names) and the shade table (`FOG\VGA.LTE`) the pack ships (src/worker/cockpit-art.js,
+  render/cockpit.js). The flat-screen dashboard below (`DATA\POWERBIG.480` and the art it names) is kept as a generator
+  but left out of the pack: the pack's cockpit is fila's 3D one (gen/cockpit3d.mjs).
 
   The layout (OpenPhotex `parseCockpitLayout`) names its own art, so the free cockpit's files have names of their own
   (OCKPANEL, OCKWHL<key>, OCKSHF<key>, OCKLIGHT, OCKMIRR): a retail COCKPIT.POD mounted above brings its own layout and
@@ -14,6 +15,7 @@ import { onPalette } from "../lib/indexed.mjs";
 import { readImage } from "../lib/image.mjs";
 import { loadFont, textMask } from "../lib/ttf.mjs";
 import { medianCutPalette, sampleForPalette } from "../../../src/vendor/openphotex/texture/encode.js";
+import { CONTENT_DIR } from "../paths.mjs";
 
 const W = 640, H = 480;
 const WINDOW = [0, 78, 640, 252]; // x, y, width, height of the 3D view
@@ -27,7 +29,7 @@ const MIRROR = { location: [524, 90, 100, 40], bitmap: [518, 84, 112, 52] };
 // Materials: CC0 photos (content/photos, ambientCG) tiled at screen scale, toned for a truck's cab.
 const PHOTOS = new Map();
 const photoAt = (id, size = 256) => {
-  if (!PHOTOS.has(id)) PHOTOS.set(id, readImage(new URL(`../../../content/photos/${id}.jpg`, import.meta.url).pathname, { width: size, height: size }));
+  if (!PHOTOS.has(id)) PHOTOS.set(id, readImage(`${CONTENT_DIR}/photos/${id}.jpg`, { width: size, height: size }));
   return PHOTOS.get(id);
 };
 /** A material: the photo's light and shade over `base` (a hex colour), `contrast` how much of the photo shows. */
@@ -63,7 +65,7 @@ const chrome = (cx, cy) => (x, y) => {
 };
 
 /** Lettering in Russo One (SIL OFL, content/fonts) centred at (cx, cy). */
-const FONT = loadFont(new URL("../../../content/fonts/RussoOne-Regular.ttf", import.meta.url).pathname);
+const FONT = loadFont(`${CONTENT_DIR}/fonts/RussoOne-Regular.ttf`);
 function letters(r, text, cx, cy, size, colour) {
   const m = textMask(FONT, text, size, { pad: 1 });
   let top = m.height, bottom = 0;
@@ -301,10 +303,12 @@ export function shadeTable(act) {
   return lte;
 }
 
+/** What the pack ships: the finder and the shade table only. The pack's cockpit is fila's 3D one, so it has no flat
+    dashboard (no POWERBIG.480, no OCK* art); a retail COCKPIT.POD mounted above still brings its own. */
 export function entries() {
-  const rasters = cockpitRasters();
+  const rasters = cockpitRasters().filter(([stem]) => stem.startsWith("FI480"));
   const act = sharedPalette(rasters);
-  const out = [{ name: "DATA\\POWERBIG.480", data: new TextEncoder().encode(layoutText()), source: "script:cockpit" }];
+  const out = [];
   for (const [stem, r] of rasters) {
     // Every piece is a cutout: transparent texels are index 0.
     const rgba = r.rgba8();

@@ -18,6 +18,8 @@ import { indexPodFile, readPodEntryBytes } from "./pod-index.js";
 import { createVfs } from "./vfs.js";
 import { parsePodIni } from "../install/pod-ini.js";
 import { isRequiredPod } from "../install/required-pods.js";
+import { detectArchiveGame } from "./addon-store.js";
+import { gameFamily } from "./vfs.js";
 
 export const INSTALL_DIR = "install";
 const MANIFEST = `${INSTALL_DIR}/manifest.json`;
@@ -244,6 +246,17 @@ export async function downloadInto({ url, size }, write, fetchFn = globalThis.fe
  * from the player's folder) are skipped, as the game would fail to mount them, and so are those the
  * POD manager took out (`unmounted`). Every archive but the required ones may be taken out.
  */
+/**
+ * The game an archive POD.INI lists mounts as: the one its contents tell (addon-store.js `detectArchiveGame`), as it
+ * would added in the POD manager, so a 4x4 Evolution track, an MTM1 truck or a CPR car listed there plays as such.
+ * One that tells nothing stays MTM2, and so does one told only by its levels (Terminal Velocity, Hellbender): MTM2
+ * patch archives carry stray `LEVELS\*.LVL` files (FIXMORE4.POD) that read as Terminal Velocity levels.
+ */
+export async function listedGame(file, archive) {
+  const game = await detectArchiveGame(archive, (entry) => readPodEntryBytes(file, entry)).catch(() => null);
+  return game && !["TV", "HB"].includes(game) ? game : "MTM2";
+}
+
 export async function installMounts(manifest) {
   const ini = parsePodIni(await readTextFile(`${INSTALL_DIR}/POD.INI`));
   const sizes = new Map(manifest.archives.map((a) => [a.name, a.size]));
@@ -252,9 +265,10 @@ export async function installMounts(manifest) {
   return Promise.all(ini.keys.filter((name) => sizes.has(name) && !unmounted.has(name)).map(async (name) => {
     const file = await readFile(`${INSTALL_DIR}/${name}`);
     const archive = await indexPodFile(file);
+    const game = await listedGame(file, archive);
     return {
       key: `install:${name}`, name, archive, readEntry: (entry) => readPodEntryBytes(file, entry), blob: () => file,
-      family: "MTM", game: "MTM2", source: "Base MTM2 install", size: sizes.get(name), removable: !isRequiredPod(name), install: true,
+      family: gameFamily(game), game, source: "Base MTM2 install", size: sizes.get(name), removable: !isRequiredPod(name), install: true,
     };
   }));
 }

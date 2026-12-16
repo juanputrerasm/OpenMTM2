@@ -84,7 +84,8 @@ export function createCockpit(art, { needle = null, font = null, units = "mph" }
   const dashCtx = dash.getContext("2d");
   let lastDash = "";
   // The rear-view mirror shows a live second view; the layer sits over the mirror's window.
-  const mirrorRect = layout.mirrors[0]?.location ?? null;
+  // No layout (an install with the finder's art but no 2D cockpit, worker/cockpit-art.js): the finder alone.
+  const mirrorRect = layout?.mirrors[0]?.location ?? null;
   const mirror2d = document.createElement("canvas");
   mirror2d.className = "race-mirror";
   mirror2d.hidden = true;
@@ -126,8 +127,8 @@ export function createCockpit(art, { needle = null, font = null, units = "mph" }
      * head's turn (`panelForLook`): turned, only that side's panel is drawn. `mirror` false leaves the mirror's frame off.
      */
     setDashboard({ visible, speed = 0, rpm = 0, gear = 1, steer = 0, instruments = true, look = 0, mirror: mirrorOn = true }) {
-      dash.hidden = !visible;
-      if (!visible) return;
+      dash.hidden = !visible || !layout;
+      if (dash.hidden) return;
       const kph = units === "kph";
       const reading = Math.abs(speed) * 3600 / 5280 * (kph ? 1.609344 : 1);
       const side = panelForLook(look);

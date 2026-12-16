@@ -449,11 +449,15 @@ The free pack is OpenMTM2's own content: a set of PODs that answers the fixed na
 trucks, so the game runs with no MTM2 installed. It keeps the retail virtual paths, so the engine reads it exactly as
 it reads the game.
 
-**Where it lives.**
-- Sources and the provenance ledger: `content/` (`content/README.md`, `content/PROVENANCE.json`).
-- Generators and the audit: `tools/content/`.
-- Built archives and their description: `assets/free/` (`pack.json`: `{ format: 1, version, files: [{ name, size,
-  sha1 }] }`).
+**Where it lives.** The pack is not in this repository: it is kept in the openmtm2.github.io repository
+(https://github.com/openmtm2/openmtm2.github.io), checked out beside this one, and served from
+https://openmtm2.github.io/freepack/, where the app downloads it (`FREE_PACK_URL`, `src/app/free-pack-update.js`;
+GitHub Pages answers any origin). `tools/content/paths.mjs` names the folder; `OPENMTM2_FREEPACK` names another.
+- Sources and the provenance ledger: `freepack/src/` (`README.md`, `PROVENANCE.json`).
+- Generators and the audit: `tools/content/` (here).
+- Built archives and their description: `freepack/` (`pack.json`: `{ format: 1, version, files: [{ name, size,
+  sha1 }] }`), with a `POD.INI` listing them in mount order for OpenMetalCrush, which plays the pack as an MTM2
+  folder.
 
 **How the game uses it** (`src/worker/free-pack-store.js`).
 - Setup's **Play now** downloads the archives `pack.json` lists into OPFS (`free/`), checks each one's SHA-1, and
@@ -472,11 +476,11 @@ it reads the game.
   and are added (`src/ui/pod-manager.js` `installPodDrop`). The manager links mtm2.com's track and truck pages, whose
   downloads need a free account and so cannot be fetched by the app.
 
-**What it holds** (built by `node tools/content/build.mjs`; `content/README.md` lists the generators). The pack is
-meant to look and sound like MTM2, so it starts from community content used with its authors' leave (content/
+**What it holds** (built by `node tools/content/build.mjs`; `freepack/src/README.md` lists the generators). The pack is
+meant to look and sound like MTM2, so it starts from community content used with its authors' leave (freepack/src/
 permissions/) and credited, and replaces only what could not ship:
 - `OTRUCKS2.POD`: eight of Cale's HD Truck Pack 2.1 trucks (bodies, chassis, tires and wheels as he made them),
-  repainted by `content/trucks/repaints.json`: every truck name, sponsor, maker's badge and mascot painted out
+  repainted by `freepack/src/trucks/repaints.json`: every truck name, sponsor, maker's badge and mascot painted out
   (`tools/content/lib/repaint.mjs` `inpaint`) and no name lettered on, each truck in a colour scheme of its own
   (`recolor`), some with a painted graphic (`applyGraphic`, drawn through the body's own mapping, so a pattern runs on
   across the texture's seams): Thrash Hammer (woodland camouflage), Iron Verdict (rusted primer over riveted plates, rust
@@ -488,7 +492,7 @@ permissions/) and credited, and replaces only what could not ship:
   axle, driveshaft, light sprites and cones, shocks).
 - Seven community tracks, one POD each, as their authors shipped them: Zo0NeTTe EURO (ZooN), Cliffside and Wake Up!
   (Winterkill), Gollypop (Oops), JDAK's Jaunt (JDAK, with Malibu350's textures), Lakebed Extreme (VJ) and La Julia.
-  `content/tracks/tracks.json` says what changed: retail backdrops painted again from CC0 panoramas through the track's
+  `freepack/src/tracks/tracks.json` says what changed: retail backdrops painted again from CC0 panoramas through the track's
   own backdrop model (one sector of the panorama, as wide as the model repeats its pictures round the ring, made
   seamless; each texel at its true bearing and height from the eye; the sky cut away by a fill from the top of the
   panorama), third-party photo textures (cgtextures, SpeedTree, N.I.C.E. 2, 4x4 Evolution, MTM1, TRI's pines)
@@ -505,23 +509,23 @@ permissions/) and credited, and replaces only what could not ship:
   in mid-jump, "Razin Kane Monster Truck" by William Andrus, CC BY 2.0, Wikimedia Commons, with its trademarks and
   the arena's advertising painted out, `gen/screens.mjs`) and the Free Pack Cup tournament. There are no race font
   sheets: the game draws its text in Russo One.
-- `OCOCKPIT.POD`: the 2D cockpit (a layout of its own, its art named `OCKPANEL`, `OCKWHL<key>`, `OCKSHF<key>`,
-  `OCKLIGHT`, `OCKMIRR`, drawn from CC0 materials) and Fila's 3D cockpit from Community Patch 4
+- `OCOCKPIT.POD`: the finder (`ART\FI480*`) and its shade table, and Fila's 3D cockpit from Community Patch 4
   (`DATA\_DEFAULT_CP.CPT`, `MODELS\_DEFAULT_CP*.BIN`, `ART\CPD_*.PNG`, used with his permission, `gen/cockpit3d.mjs`),
-  which every pack truck gets (their Instrument Cluster is `powerbig`).
-- `OSOUND.POD`: every sound, cut from CC0 or public-domain recordings (`content/sounds/src/SOURCES.json`), except the
+  which every pack truck gets (their Instrument Cluster is `powerbig`). There is no 2D cockpit (`DATA\POWERBIG.480` is
+  optional): `gen/cockpit.mjs` still draws one, kept out of the pack, and without it the finder draws alone.
+- `OSOUND.POD`: every sound, cut from CC0 or public-domain recordings (`freepack/src/sounds/src/SOURCES.json`), except the
   lap bell (`CHECK2`, three strikes 0.2 s apart as the original's): "Boxing Bell 1" by Benboncan
   (https://freesound.org/people/Benboncan/sounds/66952/), CC BY 4.0, and the damaged truck's landings (`SUSPEN1`,
   `SUSPEN3`): "HEAVY_SMASH_002" by JoelAudio (https://freesound.org/people/JoelAudio/sounds/135452/), CC BY 4.0. The
   landings are crash sounds. Also the tracks' ambient tables.
-- `OMUSIC.POD`: placeholder music, picked in `content/music/music.json` from `content/music/src` (`gen/music.mjs`):
+- `OMUSIC.POD`: placeholder music, picked in `freepack/src/music/music.json` from `freepack/src/music/src` (`gen/music.mjs`):
   the menu's `SOUND\SPLASH.MP3` ("Summon the Rawk"), the pack tracks' songs `SOUND\OMSONG1` to `OMSONG4`, and the
   stand-ins for MTM2's own songs that community tracks name: when no mounted archive has `FARM`, `BREAK`, `ROCKX`,
   `SURF`, `VOODOO`, `GRAVEX`, `SCRAP` or `AZTEC`, the game plays `OMFARM`, `OMBREAK`, `OMSONG1` (ROCKX), `OMSURF`,
   `OMVOODOO`, `OMGRAVEX`, `OMSCRAP` or `OMAZTEC` (`src/worker/sound-file.js` `SONG_STAND_INS`). Every song is by Kevin
   MacLeod (incompetech.com), licensed under Creative Commons: By Attribution 4.0
   (http://creativecommons.org/licenses/by/4.0/), except "Unholy Surge" by vitalezzz (OpenGameArt, CC0); the titles
-  are in `content/music/src/SOURCES.json`.
+  are in `freepack/src/music/src/SOURCES.json`.
 
 **Two fixed names the pack does not hold.**
 - `ART\METALCR2.ACT`: the shared palette stays the one OpenPhotex bundles, so community trucks and tracks drawn in
@@ -537,10 +541,10 @@ permissions/) and credited, and replaces only what could not ship:
 - **closure**: the game's own loaders run against the pack alone (catalogue, every track and truck, cockpit, loading
   screens, effects, shared models, plus the fixed files and sounds of `tools/content/fixed-names.mjs`). Every name
   they ask for must be found, except the optional ones (classic skin art, fallback resolutions, CP3 maps, MTM1 modes).
-- **ledger**: every entry has a source and a license in `content/PROVENANCE.json`.
+- **ledger**: every entry has a source and a license in `freepack/src/PROVENANCE.json`.
 
-`tests/free-pack.test.mjs` runs closure and ledger on the built pack in the default suite; hash runs with
-`OPENMTM2_STOCK=1`.
+`tests/free-pack.test.mjs` runs closure and ledger on the built pack in the default suite when the site's repository
+is checked out beside this one (skipped otherwise); hash runs with `OPENMTM2_STOCK=1`.
 
 **Community content: what was found and what was done.** Every community POD checked holds files with the same
 bytes as retail (stock trees, signs, backdrops, palettes, truck parts), so none ships whole.

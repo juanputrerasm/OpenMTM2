@@ -14,6 +14,8 @@ import { drawText, textWidth } from "./bitmap-text.js";
 export const mphFromFeetPerSecond = (speed) => Math.abs(speed) * 3600 / 5280;
 export const kphFromFeetPerSecond = (speed) => Math.abs(speed) * 0.3048 * 3.6;
 /** P, R, N, then the forward gears 1, 2, 3... (a 4x4 Evolution vehicle may have more than MTM2's three). */
+/** The gear strip's size, and its letters' spacing, against the dials' figures. */
+const GEAR_STRIP_SIZE = 0.8;
 export const gearLabel = (gear) => ["", "P", "R", "N"][gear] ?? (gear >= 4 ? String(gear - 3) : "");
 /** The speedometer's full scale and tick spacing in a unit. */
 export const SPEED_SCALE = Object.freeze({ mph: { max: 110, step: 10 }, kph: { max: 180, step: 20 } });
@@ -98,8 +100,8 @@ export function createRaceGauges(font, { needle = null, units = "mph" } = {}) {
   let face = null, faceKey = null;
 
   /** Text centred on (x, y) with the game's shadow, on `g` (the gauges' canvas, or their face's). */
-  const labelOn = (g, text, x, y, color = GREY) => {
-    const { textScale: scale } = layout;
+  const labelOn = (g, text, x, y, color = GREY, size = 1) => {
+    const scale = layout.textScale * size;
     if (font) {
       const w = textWidth(font, text, scale), left = Math.round(x - w / 2), top = Math.round(y - 8 * scale);
       drawText(g, font, text, left + scale, top + scale, { color: "#000", scale });
@@ -182,8 +184,9 @@ export function createRaceGauges(font, { needle = null, units = "mph" } = {}) {
       // the gearbox has, MTM2's three or a 4x4 Evolution vehicle's own.
       const forward = Math.max(gears, gear - 3);
       const items = ["P", "R", "N", ...Array.from({ length: forward }, (_, i) => String(i + 1))];
-      const { x, y, pitch } = layout.gear;
-      items.forEach((item, i) => labelOn(ctx, item, x + (i - (items.length - 1) / 2) * pitch, y, item === gearLabel(gear) ? GEAR_ON : GREY));
+      // 0.8 of the figures' size and 0.8 as far apart (user report, 2026-12-15).
+      const { x, y } = layout.gear, pitch = layout.gear.pitch * GEAR_STRIP_SIZE;
+      items.forEach((item, i) => labelOn(ctx, item, x + (i - (items.length - 1) / 2) * pitch, y, item === gearLabel(gear) ? GEAR_ON : GREY, GEAR_STRIP_SIZE));
     },
   };
 }

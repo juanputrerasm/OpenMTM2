@@ -35,12 +35,18 @@ test("Auto picks the model of the player's vehicle's game, OpenMTM2 for MTM2's o
   assert.equal(resolvePhysics("mtm2", "EVO2:CBLS24.TRK"), "mtm2");
 });
 
-test("a 4x4 Evolution track always runs its own game's model, whatever the setting or the vehicle", () => {
-  for (const id of ["auto", "track", "mtm2", "cp4", "mtm1", "cpr", "evo1", "evo2"]) {
+test("a 4x4 Evolution track runs its own game's model under every setting but Auto (by vehicle)", () => {
+  for (const id of ["track", "mtm2", "cp4", "mtm1", "cpr", "evo1", "evo2"]) {
     assert.equal(resolvePhysics(id, "BIGFOOT.TRK", "EVO2"), "evo2", id);
     assert.equal(resolvePhysics(id, "EVO2:CBLS24.TRK", "EVO1"), "evo1", id);
   }
   assert.equal(resolvePhysics("cp4", "EVO2:CBLS24.TRK", "MTM2"), "cp4", "elsewhere a set model stays");
+  // Auto (by vehicle) is the vehicle's model there too: an MTM2 truck on OpenMTM2's (it spun its wheels on Evo's).
+  assert.equal(resolvePhysics("auto", "OVERKILL.TRK", "EVO2"), "omtm2");
+  assert.equal(resolvePhysics("auto", "BIGFOOT.TRK", "EVO1"), "omtm2");
+  assert.equal(resolvePhysics("auto", "EVO2:CBLS24.TRK", "EVO2"), "evo2");
+  assert.equal(resolvePhysics("auto", "EVO1:CBLS24.TRK", "EVO2"), "evo1");
+  assert.equal(resolvePhysics("auto", "MTM1:BIGFOOT.TRK", "EVO2"), "mtm1");
 });
 
 test("Auto by track picks the model of the track's game", () => {

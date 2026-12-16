@@ -18,9 +18,10 @@ import { readImage } from "../lib/image.mjs";
 import { photo } from "./trackprops.mjs";
 import { loadFont, textMask } from "../lib/ttf.mjs";
 import { encodeRawTexture } from "../../../src/vendor/openphotex/texture/encode.js";
+import { CONTENT_DIR } from "../paths.mjs";
 
 const ROOT = new URL("../../../", import.meta.url).pathname;
-const MODELS = `${ROOT}content/models`;
+const MODELS = `${CONTENT_DIR}/models`;
 const STAND = [2, 0, 3];
 const [X0, X1, Z0, Z1, H] = [-26, 30, -25, 31, 20];
 
@@ -156,7 +157,7 @@ const benchTop = () => fromPhoto("planks-grey", 128, "#8a6a48", 0.8);
 /** Steel for beams, bench legs and the door's frame. */
 const beam = () => fromPhoto("steel-painted", 64, "#4a5058", 0.6);
 
-const RUSSO = loadFont(`${ROOT}content/fonts/RussoOne-Regular.ttf`);
+const RUSSO = loadFont(`${CONTENT_DIR}/fonts/RussoOne-Regular.ttf`);
 
 /**
  * A poster: a pack truck (rendered by `art`, an RGBA image) on a coloured burst, its name in Russo One across the

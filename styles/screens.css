@@ -457,7 +457,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .sonic-trucks { display: flex; align-items: center; gap: 6px; color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000; }
 .race-track-table th { padding: 2px 5px; font: 700 10px/1.2 Arial, sans-serif; color: #f2c14e; text-transform: uppercase; text-align: center; border-bottom: 1px solid rgba(160, 180, 230, 0.35); }
 .stage-modern .stage-panel-list .race-track-table { background: rgba(10, 14, 24, 0.72); }
-.stage-modern .stage-panel-opponents .opponents-button { border: 1px solid #6c7fb3; background: linear-gradient(#56637f, #2b3348); color: #fff; font-weight: 700; }
+/* The big buttons' own font (.stage-button), as every other big button (user 2026-12-15). */
+.stage-modern .stage-panel-opponents .opponents-button { border: 1px solid #6c7fb3; background: linear-gradient(#56637f, #2b3348); color: #fff; font: 400 13px/1.1 var(--font-game); letter-spacing: 0.02em; }
 .stage-modern .garage-dot { border: 2px solid #6c7fb3; background: rgba(10, 14, 24, 0.7); }
 .stage-modern .garage-dot.on { background: #f2c14e; }
 /* Winner's Circle on the modern stage: the data stands on its own, and the list is light on dark. */
@@ -715,6 +716,7 @@ input.race-off { background: #777; color: #222; }
 /* A switch sits on its label's line, to the right of it. */
 .setup-choice.setup-check { flex-direction: row; align-items: center; gap: 10px; }
 .setup-choice input[type="checkbox"] { flex: none; width: 20px; height: 20px; margin: 0; }
+.setup-panel > .setup-choice.setup-check { margin-top: 10px; }
 .setup-hint, .setup-note { font-size: 0.85em; }
 .setup-heading { margin: 8px 0 0; font-family: var(--font-heading); font-size: 1.1rem; text-transform: uppercase; }
 .setup-progress { display: flex; flex-direction: column; gap: 6px; }

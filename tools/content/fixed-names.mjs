@@ -11,9 +11,10 @@
   fallback resolutions, the MTM1 modes, and names retail MTM2 never had either.
 */
 import { readFileSync } from "node:fs";
+import { CONTENT_DIR } from "./paths.mjs";
 
 /** The pack's trucks (content/trucks/repaints.json), whose announcer clips the pack does not ship. */
-const PACK_TRUCKS = JSON.parse(readFileSync(new URL("../../content/trucks/repaints.json", import.meta.url), "utf8")).trucks.map((t) => t.id);
+const PACK_TRUCKS = JSON.parse(readFileSync(`${CONTENT_DIR}/trucks/repaints.json`, "utf8")).trucks.map((t) => t.id);
 
 /** `ART\<stem>.RAW` with `ART\<stem>.ACT`. */
 const artPair = (stems) => stems.flatMap((s) => [`ART\\${s}.RAW`, `ART\\${s}.ACT`]);
@@ -24,9 +25,10 @@ export const REQUIRED_FILES = Object.freeze([
   "MODELS\\NEEDLE.BIN",
   // Loading screens, the 480-line pair only (src/worker/screen-art.js).
   ...artPair(["DATA480", "KOTH480"]),
-  // Cockpit (src/worker/cockpit-art.js): the layout names its own panels, wheel, shifter, light and mirror, which the
-  // audit follows by loading it; the finder's names and the shade table are fixed.
-  "DATA\\POWERBIG.480", "FOG\\VGA.LTE",
+  // Cockpit (src/worker/cockpit-art.js): the finder's names and the shade table are fixed. The flat dashboard's layout
+  // (DATA\POWERBIG.480) is optional, as the pack's cockpit is fila's 3D one; when present it names its own panels,
+  // wheel, shifter, light and mirror, which the audit follows by loading it.
+  "FOG\\VGA.LTE",
   ...artPair(["FI480", "FI480GA", "FI480RA", "FI480GD", "FI480RD"]),
   // Weather, water and tire sheets (src/worker/effects-art.js).
   ...artPair(["SNOFLAKS", "NDROP1", "NDROP2", "NDROP3", "SNOW0", "SNOW1", "SNOW2", "SNOW3", "WAKEBLOB", "SPLATRIP",
@@ -73,6 +75,8 @@ export const OPTIONAL = Object.freeze({
   files: Object.freeze([
     // Lower resolutions, tried only when the 480-line art is missing.
     ...artPair(["DATA400", "DATA200", "KOTH400", "KOTH200"]), "DATA\\POWERBIG.400", "DATA\\POWERBIG.200",
+    // The flat dashboard: without it the finder draws alone (the pack's cockpit is fila's 3D one).
+    "DATA\\POWERBIG.480",
     // The pterodactyl recovery: the helicopter stands in when it is absent.
     "MODELS\\TERYL.BIN",
     // The shared palette, bundled by OpenPhotex.

@@ -165,3 +165,7 @@ __pycache__/
 
 # tools/perf-race.mjs reports and profiles
 /perf-out/
+
+# The free pack and its sources live in the openmtm2.github.io repository (freepack/, tools/content/paths.mjs).
+/assets/free/
+/content/

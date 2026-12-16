@@ -1,5 +1,5 @@
 /*
-  Takes the files the free pack uses out of a community POD into `content/community/<id>.POD` (docs/STANDALONE_ASSETS.md,
+  Takes the files the free pack uses out of a community POD into the pack's sources, `freepack/src/community/<id>.POD` (tools/content/paths.mjs) (docs/STANDALONE_ASSETS.md,
   "Free pack"), their bytes unchanged. Entries with the same bytes as retail MTM2 are left behind (the pack supplies
   its own files under those names), so what is committed is the author's work only.
 
@@ -20,6 +20,7 @@ import { parseTruckManifest } from "../../src/vendor/openphotex/truck/manifest.j
 import { writePod1 } from "../../src/vendor/openphotex/pod/write.js";
 import { normalizePodPath } from "../../src/vendor/openphotex/pod/paths.js";
 import { encodeIndexed } from "./lib/indexed.mjs";
+import { CONTENT_DIR } from "./paths.mjs";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 const GAMES = join(process.env.OPENMTM2_GAMES ?? join(process.env.HOME ?? "", "games"), "mtm2");
@@ -123,8 +124,8 @@ async function main() {
     names = pod.archive.entries.map((e) => e.name);
   }
   const { kept, retailOnes, missing, requantized } = keep(pod, names, retail);
-  mkdirSync(join(ROOT, "content/community"), { recursive: true });
-  const out = join(ROOT, "content/community", `${id}.POD`);
+  mkdirSync(join(CONTENT_DIR, "community"), { recursive: true });
+  const out = join(CONTENT_DIR, "community", `${id}.POD`);
   writeFileSync(out, writePod1(`OpenMTM2 free pack source: ${id}`, kept.sort((a, b) => a.name.localeCompare(b.name))));
   console.log(`${out}: ${kept.length} files kept, ${retailOnes.length} retail left out, ${missing.length} not in the POD`);
   if (retailOnes.length) console.log(`retail (the pack supplies these): ${retailOnes.map((n) => n.replace(/^.*\\/, "")).sort().join(" ")}`);
