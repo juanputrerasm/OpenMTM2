@@ -263,3 +263,13 @@ test("camera systems: each lists its game's views, the default is OMTM2, and eve
   const far = cam.update(15, [0, 0, 0], 0, flat, 1 / 60, { speedFt: 100 });
   assert.ok(Math.abs(far.position[2]) > Math.abs(near.position[2]) + 20);
 });
+
+// OpenMetalCrush PR #17: after several revolutions the chase camera still turns the short way.
+test("the camera's turn is the short one however many revolutions it has made", async () => {
+  const { turnBetween } = await import("../src/game/cameras.js");
+  for (const sign of [1, -1]) {
+    const from = sign * (716 * Math.PI) / 180, to = sign * (1 * Math.PI) / 180;
+    assert.ok(Math.abs((turnBetween(from, to) * 180) / Math.PI - sign * 5) < 1e-9);
+  }
+});
+

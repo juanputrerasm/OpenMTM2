@@ -453,7 +453,8 @@ it reads the game.
 (https://github.com/openmtm2/openmtm2.github.io), checked out beside this one, and served from
 https://openmtm2.github.io/freepack/, where the app downloads it (`FREE_PACK_URL`, `src/app/free-pack-update.js`;
 GitHub Pages answers any origin). `tools/content/paths.mjs` names the folder; `OPENMTM2_FREEPACK` names another.
-- Sources and the provenance ledger: `freepack/src/` (`README.md`, `PROVENANCE.json`).
+- Sources and the provenance ledger: `freepack/src/` (`README.md`, `PROVENANCE.json`), kept locally: the site's
+  .gitignore leaves them out, so only the archives, `pack.json`, `POD.INI`, the zip and the page are published.
 - Generators and the audit: `tools/content/` (here).
 - Built archives and their description: `freepack/` (`pack.json`: `{ format: 1, version, files: [{ name, size,
   sha1 }] }`), with a `POD.INI` listing them in mount order for OpenMetalCrush, which plays the pack as an MTM2

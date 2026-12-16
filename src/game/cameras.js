@@ -336,7 +336,9 @@ export function truckSlope(matrix, yaw, facing) {
 }
 
 /** The shortest signed turn from `from` to `to`, radians. */
-const turnBetween = (from, to) => ((to - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+// A Euclidean remainder keeps the turn within a half turn either way however many turns the camera has made (`%` keeps
+// the dividend's sign, so after several revolutions the camera swung the long way round; OpenMetalCrush PR #17).
+export const turnBetween = (from, to) => { const k = Math.PI * 2; return ((((to - from + Math.PI) % k) + k) % k) - Math.PI; };
 
 /**
  * A chase camera's state: the smoothed heading. `update` places the camera for a truck at `pos`

@@ -1,7 +1,8 @@
 /*
   Where the free pack lives: the openmtm2.github.io repository, checked out beside this one (OPENMTM2_FREEPACK names
   another folder). The built archives, pack.json and POD.INI are in its freepack/ folder, served at
-  https://openmtm2.github.io/freepack/; what they are built from is in freepack/src/ (its README.md).
+  https://openmtm2.github.io/freepack/; what they are built from is in freepack/src/ (its README.md), kept locally and
+  left out of the site's commits by its .gitignore.
 */
 import { resolve } from "node:path";
 

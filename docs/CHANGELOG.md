@@ -26,7 +26,7 @@ OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its 
   righted in place at rest on every difficulty, facing the course 100 ft on; the helicopter only after 5 s within 30 ft),
   and Neutral from 1st only when slow (`game/cp4-shift.js`: 1st to Neutral and Neutral to Reverse at up to 44 ft/s).
 - **The free pack lives on openmtm2.github.io**: the built archives, `pack.json` and a `POD.INI` in the site's
-  `freepack/` folder, their sources in `freepack/src/`, so this repository stays small. Setup's **Play now** and the
+  `freepack/` folder (their sources in `freepack/src/` are kept locally, not published), so this repository stays small. Setup's **Play now** and the
   update check fetch `https://openmtm2.github.io/freepack/pack.json` (`FREE_PACK_URL`) wherever the app is served;
   `tools/content` reads and writes the site's checkout beside this one (`tools/content/paths.mjs`,
   `OPENMTM2_FREEPACK`). The build also writes `openmtm2-freepack.zip` (POD.INI and every archive, `tools/content/lib/zip.mjs`),
@@ -46,6 +46,12 @@ OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its 
   free look options.
 - **Setup names the standalone pack** (`ui/screens/install.js`): "Just play: the standalone pack" is always shown, with
   a link to its page when it cannot be reached; "Copy the game's videos" now sits under Choose MTM2 folder.
+- **The chase camera turns the short way after several revolutions** (`game/cameras.js` `turnBetween`, as
+  OpenMetalCrush PR #17): a Euclidean remainder keeps the turn within half a circle either way.
+- **GOLD mode's collision overlay sizes a SIT box as the simulation does** (`render/collision-overlay.js` `overlaySize`,
+  as OpenMetalCrush PR #16): length, width, height read as z, x, y, so a turned post no longer reaches across the track.
+- **Manual shifting** (OpenPhotex d5358da, from OpenMetalCrush's PR by och-dx): down to any gear at any speed, Park only
+  when stopped, and the throttle falls when the accelerator is released, as in automatic.
 - **Evo forest model distance** (Options, Advanced, EVO; `evoForestModelFt`, 128 to 4096 ft, 512 by default, at once):
   how near a forest chunk's trees are 3D models before they turn to flat pictures (`render/track-scene.js`
   `placeForest`), a fixed 512 ft before.

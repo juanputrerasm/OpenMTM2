@@ -21,8 +21,9 @@ browser and reads the player's own install. `docs/PLAN.md` holds the current sta
 - The other exception is the free pack: community content used with its authors' leave, with retail and third-party
   files replaced by CC0 or the project's own, that lets the game run with no install
   (docs/STANDALONE_ASSETS.md, "Free pack"). It is not in this repository: its sources and the built archives live in
-  the openmtm2.github.io repository (`freepack/src/` and `freepack/`, checked out beside this one,
-  `tools/content/paths.mjs`), its generators here in `tools/content/`. Every file in it has a row in
+  the openmtm2.github.io checkout beside this one (`freepack/`, `tools/content/paths.mjs`; its sources in
+  `freepack/src/` are kept locally and not published, the site's .gitignore leaves them out), its generators here in
+  `tools/content/`. Every file in it has a row in
   `freepack/src/PROVENANCE.json` (source and license), none may come from retail MTM2, the trial or another
   commercial game, and `node tools/content/audit.mjs` must pass before a built pack is committed.
   `node tools/content/build.mjs` rebuilds it (it needs `ffmpeg`).

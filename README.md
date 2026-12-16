@@ -432,6 +432,6 @@ Third-party assets retain their own licenses:
   by Jovanny Lemonad, licensed under the [SIL Open Font License 1.1](assets/fonts/russo-one-OFL.txt).
 - The free pack ([openmtm2.github.io/freepack](https://openmtm2.github.io/freepack/)) credits its community authors and CC BY works in
   [docs/STANDALONE_ASSETS.md](docs/STANDALONE_ASSETS.md), "Free pack". Among them: the music by Kevin MacLeod
-  ([incompetech.com](https://incompetech.com); titles in the site repository's `freepack/src/music/src/SOURCES.json`), licensed under [Creative Commons: By Attribution 4.0](http://creativecommons.org/licenses/by/4.0/); the lap bell
+  ([incompetech.com](https://incompetech.com); titles in the pack's sources, `freepack/src/music/src/SOURCES.json`), licensed under [Creative Commons: By Attribution 4.0](http://creativecommons.org/licenses/by/4.0/); the lap bell
   "Boxing Bell 1" by Benboncan and the damaged landings "HEAVY_SMASH_002" by JoelAudio (Freesound, CC BY 4.0); the loading-screen photo "Razin Kane Monster Truck" by William
   Andrus (CC BY 2.0); Fila's HD weather art and 3D cockpit, used with his permission.

@@ -80,10 +80,13 @@ export function driveForce(transfer, gear, torque, tireRadius, axleSplit) {
 }
 /**
  * The gearbox step (0x477520). Automatic: up above 7000 rpm from first or second, down below
- * 3500 rpm from second or third; requests are ignored. Manual: up to third, down from second or
- * third at any speed, down from Neutral or Reverse only when not rolling forward. Park holds both
- * brakes on.
+ * 3500 rpm from second or third; requests are ignored. Manual: up to third, and down to any gear
+ * at any speed but Park, which only a stopped truck (under 0.1 ft/s either way) takes (OpenMetalCrush
+ * PR, och-dx, 2026-12-14; the game's own takes Neutral and Reverse only when not rolling forward).
+ * A request in automatic (`autoOverride`) keeps the game's rule. Park holds both brakes on.
  */
+/** The gear a manual down shift goes to: one down, or Park from Neutral while staging a drag. */
+const manualDownTo = (gear, ctx) => (ctx.dragStaging && gear === GEAR.NEUTRAL ? GEAR.PARK : gear - 1);
 export function stepGearbox(box, ctx) {
     const { rpm } = ctx;
     // A request in automatic (`autoOverride`): taken as the manual box would, then held.
@@ -99,7 +102,9 @@ export function stepGearbox(box, ctx) {
         box.gear = ctx.dragStaging && box.gear === GEAR.PARK ? GEAR.NEUTRAL : box.gear + 1;
     const down = autoShift
         ? rpm < ENGINE.downshiftRpm && box.gear >= GEAR.SECOND
-        : box.shiftRequest < 0 && (box.gear > GEAR.FIRST || (box.gear > GEAR.PARK && ctx.forwardSpeed <= 0));
+        : box.shiftRequest < 0 && (ctx.autoShift
+            ? box.gear > GEAR.FIRST || (box.gear > GEAR.PARK && ctx.forwardSpeed <= 0)
+            : manualDownTo(box.gear, ctx) > GEAR.PARK || (manualDownTo(box.gear, ctx) === GEAR.PARK && Math.abs(ctx.forwardSpeed) < 0.1));
     if (down)
         box.gear = ctx.dragStaging && box.gear === GEAR.NEUTRAL ? GEAR.PARK : box.gear - 1;
     holdAfterShift(box, taken, autoShift, gearBefore);
