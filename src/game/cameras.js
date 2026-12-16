@@ -245,7 +245,12 @@ export function truckSlope(matrix, yaw, facing) {
 }
 
 /** The shortest signed turn from `from` to `to`, radians. */
-const turnBetween = (from, to) => ((to - from + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+const turnBetween = (from, to) => {
+  // Heading accumulates across laps. Reduce the signed difference before shifting it into [-π, π).
+  const turn = 2 * Math.PI;
+  const gap = (to - from) % turn;
+  return gap >= Math.PI ? gap - turn : gap < -Math.PI ? gap + turn : gap;
+};
 
 /**
  * A chase camera's state: the smoothed heading. `update` places the camera for a truck at `pos`

@@ -263,3 +263,15 @@ test("camera systems: each lists its game's views, the default is OMTM2, and eve
   const far = cam.update(15, [0, 0, 0], 0, flat, 1 / 60, { speedFt: 100 });
   assert.ok(Math.abs(far.position[2]) > Math.abs(near.position[2]) + 20);
 });
+
+test("Chase Far takes the short turn across zero after multiple revolutions", () => {
+  const deg = Math.PI / 180;
+  for (const mode of [2, 14]) {
+    const cam = createChaseCamera();
+    const step = (yaw, dt) => cam.update(mode, [0, 10, 0], yaw * deg, flat, dt).position;
+    // Let the camera catch up at each step, ending at 716 degrees.
+    for (const yaw of [0, 120, 240, 0, 120, 240, 356]) step(yaw, 0.25);
+    const [x, , z] = step(1, 1 / 60);
+    near(Math.atan2(-x, -z) / deg, -4 + 5 / 15);
+  }
+});
