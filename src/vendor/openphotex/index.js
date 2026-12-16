@@ -29,7 +29,7 @@ export { parseMtmTrkLines, mtmTrkCockpit, MTM_WHEEL_KEYS } from "./truck/mtm-trk
 export { isCprCarLines, parseCprCarLines, CPR_WHEEL_KEYS_IN_FILE_ORDER } from "./truck/cpr-car.js";
 export { detectTruckManifest, parseTruckManifest } from "./truck/manifest.js";
 export { parseCprCmd, cmdWingPackages, cmdFaceTriangles, CMD_POSITION_SCALE, CMD_NORMAL_SCALE, CMD_UV_SCALE, CMD_FACE_TYPE, } from "./cpr/cmd.js";
-export { parseBin, MRGL, MRGLMAT, MRGLMAT2, BIN_GEOMETRY_DIVISOR, BIN_TRANSPARENT_FACE_TYPES, BIN_SOLID_FACE_TYPE, BIN_TEXTURE_NAME_MAX, BIN_MAPPED_FACETS, BIN_UNMAPPED_FACETS, } from "./model/bin.js";
+export { parseBin, MRGL, MRGLMAT, MRGLMAT2, BIN_GEOMETRY_DIVISOR, BIN_UV_SCALE, BIN_TRANSPARENT_FACE_TYPES, BIN_SOLID_FACE_TYPE, BIN_TEXTURE_NAME_MAX, BIN_MAPPED_FACETS, BIN_UNMAPPED_FACETS, } from "./model/bin.js";
 export { writeBin, binFaceNormal, binPlaneTerm } from "./model/bin-write.js";
 export { TV_UNITS_PER_CELL, TV_UNITS_PER_HEIGHT_STEP, tvPlacementToEditor, tvHeightToAltitude, parseIntTriple, toDataLines, hbPlacementToEditor, placementToEditor, } from "./tv/coords.js";
 export { TV_POWERUPS, tvPowerup, HB_POWERUPS, hbPowerup, TV_LOGIC_NAMES, TV_WEAPON_NAMES, tvLogicName, tvWeaponName } from "./tv/tables.js";

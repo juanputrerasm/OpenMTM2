@@ -129,6 +129,10 @@ OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its 
   not 0xFF0000. The textures already repeated, but at 255 texels a face whole squares away slid k/255 of a texture:
   kf2416's Masters of Metal trucks (Sudden Impact's cab at square 117, about half a texture off) and Half-Life Black
   Mesa SUV (every face offset) now draw as in Community Patch 4. Stock models move by under half a texel.
+- **OpenPhotex 3697de8**: `BIN_UV_SCALE` (2^24) is OpenPhotex's own now and `worker/models.js` imports it; CPR's
+  `.CMD` cars take the same 256-texel square (`CMD_UV_SCALE`, was 0xFF0000; the 28 stock cars reach 255.9997 texels).
+  The stadium test (opt-in stock data) names the two SUMMIT1 cells a ground box holds, which v0.7.5's
+  `terrainCellsInBoxes` leaves undrawn as the game does.
 
 ## v0.7.5
 

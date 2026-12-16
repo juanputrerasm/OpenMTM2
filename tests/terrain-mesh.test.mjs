@@ -172,9 +172,17 @@ test("stadium levels draw only the footprint's cells, ground boxes included", { 
   const build = await buildTrackRender(stockVfs(), "WORLD\\SUMMIT1.SIT");
   // Arena Rumble: stadium at cell (120, 100), 14 x 14 cells.
   assert.deepEqual(build.stadium, { col0: 113, col1: 127, row0: 93, row1: 107 });
+  // Every footprint cell is drawn but the two a ground box holds, which the game leaves out (MONSTER.EXE 0x4fc370,
+  // ground-box-mesh.js `terrainCellsInBoxes`); nothing outside the footprint is.
+  const undrawn = [];
   let drawn = 0;
-  for (let c = 0; c < 65536; c++) if (build.terrain.indices[c * 6] !== build.terrain.indices[c * 6 + 1]) drawn++;
-  assert.equal(drawn, 14 * 14);
+  for (let c = 0; c < 65536; c++) {
+    const shown = build.terrain.indices[c * 6] !== build.terrain.indices[c * 6 + 1];
+    const row = c >> 8, col = c & 255, inside = col >= 113 && col < 127 && row >= 93 && row < 107;
+    if (shown) { drawn++; assert.ok(inside, `${col}, ${row} drawn outside the footprint`); } else if (inside) undrawn.push([col, row]);
+  }
+  assert.deepEqual(undrawn, [[118, 98], [121, 101]]);
+  assert.equal(drawn, 14 * 14 - 2);
   // The barrier ring around the floor (cells 112/127 and 92/107) is not drawn.
   for (let i = 0; i < build.groundBoxes.positions.length; i += 3) {
     const col = Math.floor(build.groundBoxes.positions[i] / 32 - 1e-6), row = Math.floor(-build.groundBoxes.positions[i + 2] / 32 - 1e-6);

@@ -2,8 +2,12 @@
 export const CMD_POSITION_SCALE = 1 / 256;
 /** Normals are in 1/65536; normalize after scaling. */
 export const CMD_NORMAL_SCALE = 1 / 65536;
-/** Texture coordinates are divided by this; V runs top-down. */
-export const CMD_UV_SCALE = 0xff0000;
+/**
+ * Texture coordinates are 16.16 texels in a 256-texel square, as a .BIN's (BIN_UV_SCALE): divided by this; V runs
+ * top-down. The 28 stock cars' corners reach 255.9997 texels and 402 values pass 255 (docs/TRUCKS.md); 0xFF0000,
+ * used before, carried those past the texture's edge.
+ */
+export const CMD_UV_SCALE = 0x1000000;
 /** The face type every stock car uses. */
 export const CMD_FACE_TYPE = 0x29;
 /**
