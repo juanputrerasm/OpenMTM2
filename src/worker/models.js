@@ -13,7 +13,13 @@
 import { MRGL, MRGLMAT, parseBin } from "../vendor/openphotex/model/bin.js";
 import { smoothNormals } from "../shared/smooth-normals.js";
 
-const UV_SCALE = 0xff0000;
+/*
+  A UV is a 16.16 texel coordinate in a 256-texel square, whatever the picture's real size (Traxx shifts it down by 2
+  for a 64-pixel texture), so one texture is 2^24. A face may sit whole squares away from the first (kf2416's Masters
+  of Metal trucks, v up to square 117) and the game wraps it back; the textures repeat (render/track-scene.js
+  `modelTexture`), and a scale of 255 texels would slide such a face k/255 of a texture.
+*/
+const UV_SCALE = 0x1000000;
 const CUTOUT_FACE_TYPES = new Set([0x11, 0x33]);
 const FLAT_FACE_TYPE = 0x19;
 /** The Gouraud facet (MRGL_ZGFACETTMAP), which Community Patch 3 draws shiny (CP3_EXE_ANALYSIS.md 6). */

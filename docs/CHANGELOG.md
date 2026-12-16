@@ -124,6 +124,11 @@ OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its 
   unbinds. The pad's camera buttons are read apart from the keys; Z mode's zoom keys are the Camera Up and Down keys.
 - **The cockpit's gauges lit with the headlights** (`render/cockpit3d.js`): with the watched truck's lamps on, the 3D
   cockpit's speedometer and tachometer faces (CPD_SPEEDO, CPD_TACH) and both needles are drawn self-lit.
+- **Model UVs over 256 texels, wrapped** (`worker/models.js` `UV_SCALE`): a .BIN UV is a 16.16 texel coordinate in a
+  256-texel square whatever the picture's size (Traxx shifts it by 2 for a 64-pixel texture), so one texture is 2^24,
+  not 0xFF0000. The textures already repeated, but at 255 texels a face whole squares away slid k/255 of a texture:
+  kf2416's Masters of Metal trucks (Sudden Impact's cab at square 117, about half a texture off) and Half-Life Black
+  Mesa SUV (every face offset) now draw as in Community Patch 4. Stock models move by under half a texel.
 
 ## v0.7.5
 
