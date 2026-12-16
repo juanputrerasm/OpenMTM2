@@ -13,7 +13,9 @@ export const OVERLAY_MODES = Object.freeze(["off", "wireframe", "solid"]);
 export function overlaySize(box) {
   const b = box.bounds;
   if (b) return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
-  return box.sizeFt ?? [0, 0, 0];
+  // SIT stores length, width, height. Scale the local XYZ axes before rotation.
+  const [length = 0, width = 0, height = 0] = box.sizeFt ?? [];
+  return [width, height, length];
 }
 
 /** A group with one wireframe and one solid mesh per box; `setMode` shows one of them. */
