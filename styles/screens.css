@@ -73,6 +73,10 @@ table.results tr.player td { color: var(--accent); font-weight: 600; }
 
 /* The race (M7). */
 .race-view { position: fixed; inset: 0; background: #000; overflow: hidden; }
+.race-view:has(> .race-loading[hidden]):has(> .race-pause[hidden]),
+.race-view:has(> .race-loading[hidden]):has(> .race-pause[hidden]) > .fps-counter {
+  cursor: none;
+}
 .race-canvas { width: 100%; height: 100%; display: block; }
 .race-loading { position: absolute; z-index: 5; inset: 0; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 /* The loading screen and its bar (src/ui/loading-board.js), drawn in device pixels over the whole view. */
