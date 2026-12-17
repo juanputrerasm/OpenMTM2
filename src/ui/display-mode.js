@@ -59,6 +59,7 @@ export function fullscreenToggle(t, className) {
   const button = el("button", { class: className, onclick: () => toggleFullscreen() });
   const show = () => {
     const full = !!fullscreenNow(document);
+    button.classList.toggle("window-restore", full);
     button.innerHTML = full ? RESTORE_ICON : MAXIMISE_ICON;
     const label = full ? t("Windowed") : t("Fullscreen");
     button.title = label;

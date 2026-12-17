@@ -922,6 +922,9 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .net-lobby .net-region input.net-check-art:is(:hover, :focus-visible) { background-position-y: -40px; }
 .net-lobby .net-region input.net-check-art:checked:is(:hover, :focus-visible) { background-position-y: -60px; }
 .stage:not(.stage-modern) .combo .combo-input.combo-faded::placeholder { color: #555; }
+.stage .stage-square.pod-button { align-self: center; width: 20px; height: 20px; }
+.stage .stage-square.pod-button svg { display: none; }
+.stage button.pod-button.window-restore { background-image: var(--restore-art) !important; }
 .stage button.pod-button {
   outline: none;
   background: var(--button-art) center 0 / 100% 400% no-repeat !important;
@@ -934,6 +937,7 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 }
 .stage button.pod-button:is(:hover, :focus-visible) { background-position-y: calc(200% / 3) !important; }
 .stage button.pod-button:active { background-position-y: calc(100% / 3) !important; }
+.stage .stage-utilities button.pod-button:active:not(:hover) { background-position-y: 0 !important; }
 .stage button.pod-button:disabled { background-position-y: 100% !important; cursor: default; }
 
 /* Cover the half-pixel fringe of the backdrop's bright bevel under the broken tab. */

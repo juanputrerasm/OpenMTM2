@@ -198,8 +198,23 @@ export async function frame(container, context, { title, backdrop, bar = "main",
   // box like the desktop's maximise for full screen where the browser can do it (ui/display-mode.js), on every screen.
   // A screen's own corner buttons (Tournament, Classic TCP/IP) go in front of them (`utilities`).
   const fullscreen = fullscreenToggle(t, "stage-utility stage-square");
+  const gear = options ? optionsButton(context, "stage-utility stage-square") : null;
+  if (art) {
+    // Custom PODs can supply the same four-frame strips as the bundled controls.
+    const skin = (button, name, property = "--button-art") => {
+      if (!button) return;
+      button.classList.add("pod-button");
+      button.style.setProperty(property, `url(${new URL(`../../assets/ui/${name}.png`, import.meta.url)})`);
+      buttonArt(context.assets, name, 20).then((sheet) => {
+        if (sheet) button.style.setProperty(property, `url(${sheet.url})`);
+      });
+    };
+    skin(gear, "GEARBTN");
+    skin(fullscreen, "MAXBTN");
+    skin(fullscreen, "RESTBTN", "--restore-art");
+  }
   const utilities = options || fullscreen
-    ? el("div", { class: "stage-utilities" }, options ? podManagerButton(context, "stage-utility") : null, options ? optionsButton(context, "stage-utility stage-square") : null, fullscreen)
+    ? el("div", { class: "stage-utilities" }, options ? podManagerButton(context, "stage-utility") : null, gear, fullscreen)
     : null;
   if (utilities) stage.append(utilities);
   // The modern skin also has a way back from a screen with no bottom bar to leave by.
