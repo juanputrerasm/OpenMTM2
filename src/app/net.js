@@ -234,7 +234,8 @@ function attach(context, kind, session, transport, me) {
     // A muted player's lines are left out, in the lobby and in the race (game/chat.js).
     if (!c.own && isMuted(chatSettings(context.settings.net).muted, c.name)) return;
     if (c.private && !c.own) net.lastPrivate = { from: c.from, name: c.name };
-    say({ from: c.from, name: c.name, text: c.text, private: !!c.private, team: !!c.team, quick: !!c.quick, own: !!c.own });
+    const marked = session.state().kind === "rooms" && c.text.startsWith("[!] ");
+    say({ from: c.from, name: c.name, text: marked ? c.text.slice(4) : c.text, priority: marked || !!c.priority, private: !!c.private, team: !!c.team, quick: !!c.quick, own: !!c.own });
   });
   // `code` and `who` let the race announce a player leaving once (ui/race-chat.js).
   session.on("notice", (n) => say({ name: "", text: n.text, notice: true, code: n.code ?? null, who: n.name ?? null }));

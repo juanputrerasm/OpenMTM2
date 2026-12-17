@@ -269,7 +269,7 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
         notice("joinTeam", `${who.name} has joined team ${p.team + 1}.`);
         break;
       case "chat":
-        events.emit("chat", { from, name: who.name, text: p.text, private: !!p.private });
+        events.emit("chat", { from, name: who.name, text: p.text, private: !!p.private, priority: !!p.flag });
         break;
       case "quick":
         events.emit("chat", { from, name: who.name, text: p.text, quick: true });
@@ -374,10 +374,10 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     changed();
   }
   /** Chat to everyone, or privately to one player (0x80). */
-  function chat(text, to = null) {
+  function chat(text, to = null, priority = false) {
     const t = String(text).slice(0, 81);
-    send(to, "chat", { flag: 0, private: to ? 1 : 0, text: t });
-    events.emit("chat", { from: self, name: local.name, text: t, private: !!to, own: true });
+    send(to, "chat", { flag: priority ? 1 : 0, private: to ? 1 : 0, text: t });
+    events.emit("chat", { from: self, name: local.name, text: t, private: !!to, ...(priority && { priority }), own: true });
   }
   /** A quick message (0x0d, the game's `<<1>> says "<<2>>"`), shown here too. */
   function quick(text) {

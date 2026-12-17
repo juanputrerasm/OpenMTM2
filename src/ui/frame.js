@@ -5,7 +5,7 @@
 
   Classic: the original game's 640 x 480 screen. `UI\<backdrop>.BMP` fills the stage, the
   baked-in buttons along its bottom (Driver Check-in, Races, Garage, Multiplayer, GO, or
-  Continue) are laid over with invisible hotspots, and the screen's content goes in panels
+  Continue) are laid over with stateful button art, and the screen's content goes in panels
   placed on the art's own empty areas. The stage scales to the window. If the backdrop cannot
   be read the screen falls back to the modern skin.
 */
@@ -50,6 +50,43 @@ const NET_LOCATIONS = { START: 1, DRIVER: 2, RACES: 3, GARAGE: 4, NETWORK: 5, HA
 
 const images = new Map();
 
+// UI.POD stores normal, pressed, hover and disabled vertically. Some 40px buttons
+// have another eight animation frames below these four.
+
+const buttonSheets = new Map();
+export function buttonArt(assets, name, height = 40) {
+  if (!buttonSheets.has(name)) buttonSheets.set(name, (async () => {
+    const url = await uiImageUrl(assets, name);
+    if (!url) return null;
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (image.height < height * 4) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    const animated = (name === "GOBTN" || name === "ODRIVBTN") && image.height >= height * 12;
+    canvas.height = height * (animated ? 12 : 4);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(image, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const p = pixels.data;
+    for (let i = 0; i < p.length; i += 4) {
+      if (p[i] === 255 && p[i + 1] === 0 && p[i + 2] === 255) p[i + 3] = 0;
+    }
+    ctx.putImageData(pixels, 0, 0);
+    return { url: canvas.toDataURL(), animated };
+  })().catch(() => null));
+  return buttonSheets.get(name);
+}
+
+export function setButtonArt(button, art) {
+  const url = art?.url;
+  button.classList.toggle("pod-go", !!art?.animated);
+  button.classList.toggle("pod-button", !!url);
+  button.style.setProperty("--button-art", url ? `url(${url})` : "none");
+}
+
+
 /** The blob URL of a `UI\*.BMP`, cached; null when the install lacks it. */
 export function uiImageUrl(assets, name) {
   if (!images.has(name)) {
@@ -86,6 +123,7 @@ export function evoTrackPictureUrl(assets, game, stem) {
 export function clearUiImageCache() {
   for (const pending of images.values()) pending.then((url) => { if (url) URL.revokeObjectURL(url); }).catch(() => {});
   images.clear();
+  buttonSheets.clear();
 }
 
 /**
@@ -105,12 +143,14 @@ export function clearUiImageCache() {
 export async function frame(container, context, { title, backdrop, bar = "main", regions = { main: [24, 120, 592, 280] }, options = true, labels = [], modernLabels = null, modernRegions = {}, current = null, plainTitle = false, scene = null }) {
   // In a network game the others see where this player is (the Status column, MONSTER_EXE_ANALYSIS.md 14.3).
   if (context.net && NET_LOCATIONS[backdrop]) context.net.session.setLocation(NET_LOCATIONS[backdrop]);
-  const url = resolveSkin(context.settings.skin, context.exeVersion) === "classic" && backdrop ? await uiImageUrl(context.assets, backdrop) : null;
+  const classic = resolveSkin(context.settings.skin, context.exeVersion) === "classic";
+  const url = classic && backdrop ? await uiImageUrl(context.assets, backdrop) : null;
   const art = !!url;
   // Every menu screen can put the game in a headset, where the browser has one (docs/VR.md).
   const enterVr = context.xr ? vrButton(context, url ? "stage-vr" : "screen-vr") : null;
   const t = (text) => context.t?.(text) ?? text;
   const stage = el("div", { class: `stage${art ? "" : ` stage-modern${scene ? ` stage-scene-${scene}` : ""}`}`, role: "group", "aria-label": t(title) });
+  if (classic) stage.classList.add("classic-controls");
   if (art) stage.append(el("img", { class: "stage-backdrop", src: url, alt: "", draggable: "false" }));
   else {
     stage.append(el("h1", { class: plainTitle ? "stage-title stage-title-plain" : "stage-title" }, t(title)));
@@ -127,16 +167,30 @@ export async function frame(container, context, { title, backdrop, bar = "main",
     stage.append(panel);
     return [name, panel];
   }));
+  const sheets = {
+    driver: "DRVRGBTN", races: "RACESBTN", garage: "GARAGBTN", multi: "MULTIBTN", go: "GOBTN",
+    continue: "CONTBTN", aboutContinue: "CONTBTN", hall: "HALLBTN", replay: "REPLYBTN", startDriver: "ODRIVBTN",
+  };
   const goButtons = [];
   for (const [button, label, action, modernOnly] of BARS[bar] ?? []) {
     if (art && modernOnly) continue;
     const hotspot = el("button", {
       class: art ? "stage-hotspot" : `stage-button${action === current ? " current" : ""}${button === "go" ? " go" : ""}${PRIMARY_BUTTONS.has(button) ? " primary" : ""}`,
-      "aria-label": t(label), title: t(label), disabled: action === null,
+      "aria-label": t(label), title: t(label), disabled: action === null || (art && action === current),
+      "aria-current": art && action === current ? "page" : null,
       "data-menu-sound": action === "go" || action === "again" ? "GOOFF" : action && action !== "web" ? "STARTOFF" : null,
       onclick: () => navigate(context, action),
     }, art ? "" : t(label));
-    place(hotspot, BUTTONS[button]);
+    const rect = BUTTONS[button];
+    const x = { driver: 17, garage: 255, hall: 17, aboutContinue: 449 }[button] ?? rect[0];
+    const ignition = { startWeb: 62, startDemo: 214, startManual: 382 }[button];
+    if (art && ignition) {
+      place(hotspot, [ignition, 405, 50, 50]);
+      buttonArt(context.assets, "SMREDBTN", 50).then((sheet) => setButtonArt(hotspot, sheet));
+    } else {
+      place(hotspot, art && sheets[button] ? [x, button === "aboutContinue" ? 404 : 410, 115, 40] : rect);
+      if (art && sheets[button]) buttonArt(context.assets, sheets[button]).then((sheet) => setButtonArt(hotspot, sheet));
+    }
     stage.append(hotspot);
     if (action === "go") goButtons.push(hotspot);
   }

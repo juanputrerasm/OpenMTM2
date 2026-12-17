@@ -16,29 +16,18 @@ export function menuSoundFor(node) {
 }
 
 export function attachMenuSounds(doc, audio, settings) {
-  let lastHover = null;
-  const isButton = (target) => target?.closest?.("button:not(:disabled), .stage-hotspot:not(:disabled)");
-  const play = (name, gain) => playMenuSound(audio, settings, name, gain);
-  const onOver = (e) => {
-    const button = isButton(e.target);
-    if (!button || button === lastHover) return;
-    lastHover = button;
-    play("MOUSEON", 0.35);
-  };
-  const onOut = (e) => { if (!e.relatedTarget || !isButton(e.relatedTarget)) lastHover = null; };
   const onDown = () => audio.resume();
-  const onUp = (e) => {
+  // Only a completed pointer click makes a sound. Gamepad navigation plays
+  // its own sound before invoking click() with a zero click count.
+  const onClick = (e) => {
+    if (!e.detail) return;
     const name = menuSoundFor(e.target);
-    if (name) play(name, 0.6);
+    if (name) playMenuSound(audio, settings, name);
   };
-  doc.addEventListener("pointerover", onOver);
-  doc.addEventListener("pointerout", onOut);
   doc.addEventListener("pointerdown", onDown);
-  doc.addEventListener("pointerup", onUp);
+  doc.addEventListener("click", onClick, true);
   return () => {
-    doc.removeEventListener("pointerover", onOver);
-    doc.removeEventListener("pointerout", onOut);
     doc.removeEventListener("pointerdown", onDown);
-    doc.removeEventListener("pointerup", onUp);
+    doc.removeEventListener("click", onClick, true);
   };
 }

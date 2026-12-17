@@ -166,6 +166,9 @@ export function captionedMenu({ caption, all, choices, value = null, onChange })
     const stage = button.closest(".stage") ?? document.body;
     const at = placeIn(stage, button);
     Object.assign(list.style, { left: `${at.x}px`, top: `${at.y + button.offsetHeight}px`, minWidth: `${Math.max(120, button.offsetWidth)}px` });
+    if (button.classList.contains("track-type-box")) {
+      list.classList.add("track-type-options");
+    }
     stage.append(list);
     document.addEventListener("pointerdown", outside, true);
   });

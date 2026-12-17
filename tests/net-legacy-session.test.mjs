@@ -71,6 +71,10 @@ test("ready, location, chat (to all and private), and the host may start once al
   assert.equal(statusText(annSeen), "Ready");
   assert.deepEqual(heard.host.map((c) => [c.text, c.private]), [["hello everyone", false], ["just you", true]]);
   assert.deepEqual(heard.ben.map((c) => c.text), ["hello everyone"]);
+  ann.chat("urgent", null, true);
+  flush();
+  assert.equal(heard.host.at(-1).priority, true);
+  assert.equal(heard.ben.at(-1).private, false);
   assert.equal(host.canStart(), false, "Ben is not ready");
   ben.setReady(true);
   flush();

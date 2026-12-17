@@ -18,7 +18,7 @@ import {
   storedTeamPicks, teamPickerFor, trackForExtension,
 } from "../../game/extensions/loader.js";
 import { playMenuSound } from "../../audio/menu-sounds.js";
-import { cornerButtons, evoTrackPictureUrl, frame, trackPictureUrl, uiImageUrl } from "../frame.js";
+import { buttonArt, setButtonArt, cornerButtons, evoTrackPictureUrl, frame, trackPictureUrl, uiImageUrl } from "../frame.js";
 import { captionedMenu } from "../combo.js";
 import { msg } from "../../game/strings.js";
 
@@ -28,6 +28,56 @@ const SUPPORTED = new Set(["circuit", "rally", "summit", "drag", "freeroam"]);
 function prefetchRace() {
   const load = () => import("./race.js").catch(() => {});
   if (typeof requestIdleCallback === "function") requestIdleCallback(load, { timeout: 3000 }); else setTimeout(load, 500);
+}
+
+// The art leaves 189 pixels below the header, enough for seven rows and part of an eighth.
+// Keep the first row integral even when a trackpad or the scrollbar moves by a fraction.
+function classicTrackList(panel, table, filter, typeMenu, t, settings, show) {
+  const stage = panel.parentElement;
+  const type = typeMenu.element;
+  filter.classList.add("track-search-box");
+  type.classList.add("track-type-box");
+  const funnel = (control, key, className, label) => {
+    const button = el("button", { class: `track-funnel ${className}`, title: label, "aria-label": label });
+    const sync = () => {
+      control.hidden = !settings[key];
+      button.setAttribute("aria-expanded", String(!control.hidden));
+    };
+    button.onclick = () => {
+      settings[key] = control.hidden;
+      sync();
+      if (control.hidden) typeMenu.close();
+      saveSettings(settings);
+      show();
+      if (!control.hidden) control.focus({ preventScroll: true });
+    };
+    sync();
+    stage.append(button, control);
+    return button;
+  };
+  const search = funnel(filter, "trackFilterOpen", "track-search", t("Filter tracks"));
+  const types = funnel(type, "trackTypeOpen", "track-types", t("Track Type"));
+  filter.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); search.click(); }
+  });
+  panel.classList.add("classic-track-list");
+  panel.tabIndex = 0;
+  panel.setAttribute("aria-label", t("Tracks"));
+  panel.append(table);
+  const firstRow = () => Math.round(panel.scrollTop / 25);
+  panel.addEventListener("wheel", (e) => {
+    if (!e.deltaY || e.ctrlKey) return;
+    e.preventDefault();
+    panel.scrollTop = (firstRow() + Math.sign(e.deltaY)) * 25;
+  }, { passive: false });
+  return (selected) => {
+    search.classList.toggle("lit", !filter.hidden);
+    types.classList.toggle("lit", !type.hidden);
+    type.textContent = typeMenu.value ?? t("All");
+    type.title = type.textContent;
+    const first = selected ? Math.max(selected.rowIndex - 6, Math.min(firstRow(), selected.rowIndex)) : 0;
+    panel.scrollTop = first * 25;
+  };
 }
 
 export default async function mount(container, context) {
@@ -172,10 +222,10 @@ export default async function mount(container, context) {
     const allowed = allowedWeathers(track.weatherMask);
     const chosen = resolveWeather(settings.weather, track.weatherMask);
     weather.replaceChildren(
+      allowed.length > 1 ? el("option", { value: "random", selected: settings.weather === "random" }, `<${t("Random")}>`) : null,
       ...allowed.map((value) => el("option", {
         value, selected: settings.weather !== "random" && value === chosen,
       }, context.t(WEATHER_NAMES[value]))),
-      allowed.length > 1 ? el("option", { value: "random", selected: settings.weather === "random" }, t("Random")) : null,
     );
   };
   const showPreview = async () => {
@@ -300,7 +350,7 @@ export default async function mount(container, context) {
     remember();
   };
   // The filter above the list: tracks whose name, type or file holds what is typed.
-  const filter = el("input", { type: "search", class: "race-track-filter", placeholder: context.t("Filter tracks"), "aria-label": t("Filter tracks"), value: context.trackFilter ?? "" });
+  const filter = el("input", { type: "search", class: "race-track-filter", placeholder: context.t("Filter tracks"), "aria-label": t("Filter tracks"), value: settings.trackFilter ?? "" });
   const typeLabel = (item) => item.typeLabel ?? `${context.t(raceTypeName(item.raceType))}${item.game === "MTM1" ? " (MTM1)" : ""}`;
   // The Type drop-down at the filter's end (OpenMetalCrush's, user 2026-12-14): All, then each track type the list holds.
   const offeredTracks = () => {
@@ -309,13 +359,16 @@ export default async function mount(container, context) {
     return extension ? tracks.filter((item) => extension.acceptsTrack(item)) : tracks;
   };
   const typeMenu = captionedMenu({
-    caption: t("Type"), all: t("All"), value: context.trackType ?? null,
+    caption: t("Type"), all: t("All"), value: settings.trackType ?? null,
     choices: () => [...new Set(offeredTracks().map(typeLabel))].sort((a, b) => a.localeCompare(b)),
-    onChange: (value) => { context.trackType = value; show(); },
+    onChange: (value) => { settings.trackType = value; saveSettings(settings); show(); },
   });
   const listed = () => {
-    const words = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const offered = offeredTracks().filter((item) => !context.trackType || typeLabel(item) === context.trackType);
+    const words = (filter.hidden ? "" : filter.value).trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const tracks = offeredTracks();
+    const type = typeMenu.element.hidden ? null : typeMenu.value;
+    const offered = type && tracks.some((item) => typeLabel(item) === type)
+      ? tracks.filter((item) => typeLabel(item) === type) : tracks;
     if (!words.length) return offered;
     return offered.filter((item) => { const text = `${item.name} ${typeLabel(item)} ${item.file}`.toLowerCase(); return words.every((w) => text.includes(w)); });
   };
@@ -326,10 +379,31 @@ export default async function mount(container, context) {
     selectedLabel.title = selectedLabel.textContent;
   };
   const listHead = el("div", { class: "race-track-head" }, filter, typeMenu.element);
-  filter.addEventListener("input", () => { context.trackFilter = filter.value; show(); });
+  filter.addEventListener("input", () => { settings.trackFilter = filter.value; saveSettings(settings); show(); });
   // Typing in the box is not driving the menus.
   filter.addEventListener("keydown", (event) => event.stopPropagation());
+  // MTM2 uses the SIT map for its small list icon. MTM1 maps are full-screen zoom art.
+  const icons = new IntersectionObserver((entries, observer) => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting) continue;
+      observer.unobserve(target);
+      const stem = target.dataset.icon;
+      (async () => {
+        const url = (stem && await uiImageUrl(context.assets, stem)) || await uiImageUrl(context.assets, "TN-NEW");
+        if (url) target.src = url;
+      })();
+    }
+  });
+  const trackIcon = (item) => {
+    if (!ui.art) return null;
+    const stem = item.uiSmall || (item.game === "MTM2" && item.mapBmp) || item.logoBmp;
+    const img = el("img", { class: "track-icon", alt: "", "data-icon": stem || "" });
+    icons.observe(img);
+    return img;
+  };
+  let revealTrack;
   const show = () => {
+    icons.disconnect();
     const locked = !!extensionById(gameMode)?.trackLocked;
     filter.disabled = locked;
     table.setAttribute("aria-disabled", String(locked));
@@ -343,7 +417,10 @@ export default async function mount(container, context) {
         if (isFlyBy()) { const chosen = remember(); context.router.go("fly-by", { track, weather: chosen.weather }); }
         else context.router.go("garage");
       },
-    }, el("td", {}, item.name), el("td", {}, typeLabel(item)))));
+    }, el("td", {}, trackIcon(item), item.name), el("td", {}, typeLabel(item)))));
+    const selected = tableBody.querySelector(".selected");
+    if (revealTrack) revealTrack(selected);
+    else if (selected) selected.scrollIntoView({ block: "nearest", inline: "nearest" });
   };
 
   opponentsButton.addEventListener("click", async () => {
@@ -406,7 +483,6 @@ export default async function mount(container, context) {
   lengthLabel.textContent = lengthLabelFor(track.raceType, gameMode);
   showWeekend();
   showSelected();
-  show();
   showZoom();
   showLocale();
   await showPreview();
@@ -415,29 +491,64 @@ export default async function mount(container, context) {
   const ui = await frame(container, context, {
     title: msg("Races"), backdrop: "RACES", current: "races",
     regions: {
-      list: [42, 141, 274, 189], lengthLabel: [48, 350, 58, 24], length: [106, 350, 38, 24],
-      opponents: [343, 81, 132, 38], preview: [342, 124, 258, 210], mode: [300, 349, 109, 27], modeLabel: [237, 349, 58, 24],
+      list: [42, 141, 274, 189], lengthLabel: [48, 350, 58, 24], length: [107, 350, 35, 20],
+      opponents: [343, 83, 129, 32], preview: [343, 123, 255, 208], mode: [300, 350, 109, 26], modeLabel: [237, 349, 58, 24],
       // Length, mode and weather share one row, with weather at the far right.
-      selected: [42, 88, 296, 24], weather: [489, 349, 109, 24], weatherLabel: [427, 349, 58, 24],
+      selected: [42, 88, 296, 24], weather: [487, 350, 110, 26], weatherLabel: [427, 349, 58, 24],
     },
     // Without the art: the list takes its own column headings, and Mode sits beside Laps under the list, in the same type.
     // "SELECT TRACK" over the track picked, as Driver Check-in's "SELECT TRUCK" (OpenMetalCrush's, user 2026-12-14).
     modernLabels: [[msg("Select Track"), [42, 66, 274, 18]]],
     // Computer Opponents centred over the track's picture (OpenMetalCrush's).
-    modernRegions: { opponents: [371, 84, 200, 32], list: [42, 122, 274, 208], modeLabel: [150, 350, 70, 24], mode: [222, 350, 94, 24], weatherLabel: [427, 350, 58, 24], weather: [489, 350, 109, 24] },
+    modernRegions: { length: [106, 350, 38, 24], preview: [342, 124, 258, 210], opponents: [371, 84, 200, 32], list: [42, 122, 274, 208], modeLabel: [150, 350, 70, 24], mode: [222, 350, 94, 24], weatherLabel: [427, 350, 58, 24], weather: [489, 350, 109, 24] },
   });
   if (!cornerButtons(ui, weekendButton, tourneyButton)) ui.regions.list.parentElement.append(weekendButton, tourneyButton);
   frameGoButtons = ui.goButtons ?? [];
   updateGoButton();
   if (ui.classic) {
-    if (ui.art) { opponentsButton.textContent = ""; opponentsButton.title = t("Computer Opponents"); }
-    ui.regions.list.append(listHead, table);
+    if (ui.art) {
+      opponentsButton.textContent = "";
+      opponentsButton.title = t("Computer Opponents");
+      setButtonArt(opponentsButton, await buttonArt(context.assets, "OPPBTN", 32));
+    }
+    if (ui.art) {
+      ui.regions.selected.remove();
+      revealTrack = classicTrackList(ui.regions.list, table, filter, typeMenu, t, settings, show);
+    } else {
+      ui.regions.list.append(listHead, table);
+      ui.regions.selected.append(selectedLabel);
+    }
     ui.regions.lengthLabel.append(lengthLabel);
     ui.regions.length.append(laps);
+    if (ui.art) {
+      for (const dir of [1, -1]) {
+        const arrow = el("button", { type: "button", class: "lap-arrow", tabindex: -1, "aria-label": dir > 0 ? t("Increase") : t("Decrease") });
+        const step = () => {
+          if (laps.disabled) return;
+          laps.stepUp(dir);
+          laps.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        let timer;
+        const repeat = () => {
+          if (!arrow.isConnected || laps.disabled) return;
+          step();
+          timer = setTimeout(repeat, 100);
+        };
+        arrow.onpointerdown = (e) => {
+          if (e.button !== 0 || !e.isPrimary) return;
+          arrow.setPointerCapture(e.pointerId);
+          step();
+          timer = setTimeout(repeat, 400);
+        };
+        arrow.onlostpointercapture = () => clearTimeout(timer);
+        arrow.onclick = (e) => { if (!e.detail) step(); };
+        ui.regions.length.append(arrow);
+      }
+    }
     ui.regions.opponents.append(opponentsButton);
     ui.regions.preview.append(preview, info, previewFoot);
-    ui.regions.selected.append(selectedLabel);
-    ui.regions.weatherLabel.append(el("span", { class: "race-length-label" }, context.t("Weather")));
+    if (ui.art) ui.regions.weatherLabel.remove();
+    else ui.regions.weatherLabel.append(el("span", { class: "race-length-label" }, context.t("Weather")));
     ui.regions.weather.append(weather);
     ui.regions.modeLabel.append(modeLabel);
     ui.regions.mode.append(modeSelect, modeOptionsButton);
@@ -451,7 +562,8 @@ export default async function mount(container, context) {
       el("div", { class: "track-preview-modern" }, preview, info, previewFoot),
       el("div", { class: "screen-actions" }, goButton));
   }
-  return { unmount() { typeMenu.close(); ui.unmount?.(); } };
+  show();
+  return { unmount() { icons.disconnect(); typeMenu.close(); ui.unmount?.(); } };
 }
 
 /**

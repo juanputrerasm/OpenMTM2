@@ -36,7 +36,7 @@ export async function toggleFullscreen(doc = document) {
 
 /** The Fullscreen button, or null where it cannot work or is not needed. */
 export function fullscreenButton(t, className) {
-  if (isInstalled() || !canFullscreen()) return null;
+  if (!fullscreenNow(document) && (isInstalled() || !canFullscreen())) return null;
   const button = el("button", { class: className, onclick: () => toggleFullscreen() });
   const label = () => { button.textContent = fullscreenNow(document) ? t("Exit fullscreen") : t("Fullscreen"); };
   const onChange = () => {
@@ -55,7 +55,7 @@ const RESTORE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidde
 
 /** The window button: a box that puts the page full screen, the restore pair while it is; null where it cannot work. */
 export function fullscreenToggle(t, className) {
-  if (isInstalled() || !canFullscreen()) return null;
+  if (!fullscreenNow(document) && (isInstalled() || !canFullscreen())) return null;
   const button = el("button", { class: className, onclick: () => toggleFullscreen() });
   const show = () => {
     const full = !!fullscreenNow(document);

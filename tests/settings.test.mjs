@@ -303,3 +303,16 @@ test("Few dust is the default from version 14: a Normal saved before it was the 
   assert.equal(migrateSettings({ version: 14, aa: "msaa" }).aa, "msaa");
   assert.equal(DEFAULT_SETTINGS.aa, "auto");
 });
+
+test("track filters keep their values independently of visibility", async () => {
+  const { migrateSettings } = await import("../src/app/settings.js");
+  const settings = migrateSettings({});
+  assert.equal(settings.trackFilterOpen, false);
+  assert.equal(settings.trackTypeOpen, false);
+  Object.assign(settings, { trackFilter: "Mud", trackType: "Rally Race", trackTypeOpen: true });
+  const restored = migrateSettings(JSON.parse(JSON.stringify(settings)));
+  assert.equal(restored.trackFilter, "Mud");
+  assert.equal(restored.trackFilterOpen, false);
+  assert.equal(restored.trackType, "Rally Race");
+  assert.equal(restored.trackTypeOpen, true);
+});

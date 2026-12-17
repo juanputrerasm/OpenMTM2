@@ -251,6 +251,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   evoGrassRange: 2,           // the Evo grass slider: 0 None, 1 Near, 2 Medium, 3 Far, 4 Very far (render/evo-grass.js `GRASS_RADII`)
   terrainDetail: true,        // Community Patch 3: the terrain's detail normals where a track paints a mask, and HD tiles' normal maps
   reflections: true,          // Community Patch 3: the sky reflected in materials that ask for it (glass, paint)
+  trackFilter: "",
+  trackType: null,
+  trackFilterOpen: false,
+  trackTypeOpen: false,
   showHiddenTracks: true,     // the two hidden tracks are listed unless this is turned off
   graphics: "off",            // the scenery preset (game/graphics.js): auto, off, low, high, max or custom. Off is the game's own picture
   terrainSmoothing: false,    // the ground's facets rounded and cliffs given relief (game/terrain-relief.js; docs/VISUALS.md)

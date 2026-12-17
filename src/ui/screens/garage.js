@@ -11,16 +11,16 @@ import { playMenuSound } from "../../audio/menu-sounds.js";
 import { EVO_GARAGE_SLIDERS, EVO_TREADS, garageSummary } from "../../game/menu-data.js";
 import { CPR_COMPOUNDS, CPR_DIFFERENTIALS, CPR_GARAGE_SLIDERS, cprSetupFromGar, cprSetupToGar, stockCprSetup } from "../../game/cpr-garage.js";
 import { DEFAULT_EVO_GARAGE, cleanEvoGarage, driverTruck } from "../../game/profile.js";
-import { frame } from "../frame.js";
+import { buttonArt, frame, setButtonArt } from "../frame.js";
 import { truckKind } from "./drivers.js";
 import { TRACK_GAME_NAMES } from "../../game/menu-data.js";
 import { msg } from "../../game/strings.js";
 
-const TIRE_CUT_DOTS = [[459, 45], [428, 96], [408, 160]];
+const TIRE_CUT_DOTS = [[459, 46], [428, 94], [409, 161]];
 /** An Evo vehicle's fourth tire cut, Studded, beside Deep. */
 const STUDDED_DOT = [500, 160];
-const SUSPENSION_DOTS = [[447, 277], [490, 320], [546, 345]];
-const SLIDER_RECT = [44, 346, 280, 22];
+const SUSPENSION_DOTS = [[447, 278], [492, 320], [546, 345]];
+const SLIDER_RECT = [62, 347, 245, 21];
 /** The free part of the stage, left of the tire and suspension pictures, for the other games' settings. */
 const EXTRA_RECT = [20, 58, 372, 258];
 
@@ -44,7 +44,15 @@ export default async function mount(container, context) {
     type: "range", min: 600, max: 2000, step: 100, value: TRANSFER_ENDS - setup.transferSetting, "aria-label": t("Transfer gear"),
   });
   const summary = el("span", { class: "garage-summary" });
-  const refreshSummary = () => { summary.textContent = garageSummary(setup); };
+  let classic = false;
+  const refreshSummary = () => {
+    summary.textContent = classic ? String(setup.transferSetting) : garageSummary(setup);
+    if (classic) {
+      const fraction = (Number(transfer.value) - 600) / 1400;
+      transfer.style.setProperty("--gear-fill", `${3 + (SLIDER_RECT[2] - 6) * fraction}px`);
+      transfer.setAttribute("aria-valuetext", summary.textContent);
+    }
+  };
   transfer.addEventListener("input", () => {
     const next = TRANSFER_ENDS - Number(transfer.value);
     if (next !== setup.transferSetting) {
@@ -63,7 +71,7 @@ export default async function mount(container, context) {
   const evoVehicle = game === "EVO1" || game === "EVO2";
   const ui = await frame(container, context, {
     title: msg("Garage"), backdrop: "GARAGE", current: "garage",
-    regions: { summary: [328, 342, 104, 30], ...(game ? { extra: EXTRA_RECT } : {}) },
+    regions: { summary: [334, 347, 34, 21], ...(game ? { extra: EXTRA_RECT } : {}) },
     labels: [
       [msg("Tire Cut"), [330, 18, 120, 18]], ...dotLabels(evoVehicle ? [...TIRE_CUT_DOTS, STUDDED_DOT] : TIRE_CUT_DOTS, evoVehicle ? EVO_TREADS : TIRE_CUTS),
       [msg("Suspension"), [400, 230, 120, 18]], ...dotLabels(SUSPENSION_DOTS, SUSPENSIONS),
@@ -82,13 +90,26 @@ export default async function mount(container, context) {
     modernGarage(context, { stage, setup, save, game, kind: truckKindOf(catalog, driver), transfer, refreshSummary, setTread: evoTread });
     return { unmount: ui.unmount };
   }
+  classic = true;
+  refreshSummary();
+  if (ui.utilities) ui.utilities.style.top = "3px";
+  const [radio, left, right] = await Promise.all([
+    buttonArt(context.assets, "RADIOBTN", 25),
+    buttonArt(context.assets, "LEFT", 21),
+    buttonArt(context.assets, "RIGHT", 21),
+  ]);
+  // Right edges of the painted words in GARAGE.BMP. Studded has no painted label.
+  const labelEnds = { tireCut: [551, 503, 478], suspension: [514, 577, 613] };
   const rings = [];
   const dots = (centres, key, heading, names) => centres.forEach(([x, y], index) => {
     const ring = el("button", {
-      class: "garage-dot", title: `${t(heading)}: ${t(names[index])}`, "aria-label": `${t(heading)}: ${t(names[index])}`,
-      style: `left:${x - 13}px;top:${y - 13}px`,
-      onclick: () => { choose(key, index); refreshSummary(); save(); },
+      class: "garage-dot", "data-menu-sound": "none", title: `${t(heading)}: ${t(names[index])}`, "aria-label": `${t(heading)}: ${t(names[index])}`,
+      style: `left:${x - 12}px;top:${y - 12}px`,
+      onclick: () => { playMenuSound(context.menuAudio, context.settings, "RADIOOFF"); choose(key, index); refreshSummary(); save(); },
     });
+    const end = labelEnds[key][index];
+    if (end) ring.style.setProperty("--label-width", `${end - x - 12}px`);
+    setButtonArt(ring, radio);
     rings.push({ ring, key, index });
     stage.append(ring);
   });
@@ -104,14 +125,30 @@ export default async function mount(container, context) {
   dots(SUSPENSION_DOTS, "suspension", "Suspension", SUSPENSIONS);
   let evoRefresh = () => {};
   const refresh = () => {
-    rings.forEach(({ ring, key, index }) => ring.classList.toggle("on", (key === "tireCut" && evoVehicle ? treadOf() : setup[key]) === index));
+    rings.forEach(({ ring, key, index }) => {
+      const selected = (key === "tireCut" && evoVehicle ? treadOf() : setup[key]) === index;
+      ring.classList.toggle("on", selected);
+      ring.setAttribute("aria-pressed", String(selected));
+    });
     evoRefresh();
   };
   refresh();
   const [x, y, width, height] = SLIDER_RECT;
   transfer.className = "garage-slider";
   Object.assign(transfer.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
-  stage.append(transfer);
+  const arrow = (art, pos, direction, label) => {
+    const button = el("button", {
+      class: "garage-arrow", "aria-label": t(label), style: `left:${pos}px;top:${y}px`,
+      onclick: () => {
+        const before = transfer.value;
+        if (direction < 0) transfer.stepDown(); else transfer.stepUp();
+        if (transfer.value !== before) transfer.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+    });
+    setButtonArt(button, art);
+    return button;
+  };
+  stage.append(arrow(left, x - 21, -1, "More speed"), transfer, arrow(right, x + width, 1, "More acceleration"));
   if (evoVehicle) {
     const panel = evoPanel(context, setup, save, (index) => { setTread(index); refresh(); });
     evoRefresh = panel.refresh;
@@ -323,12 +360,13 @@ function modernGarage(context, { stage, setup, save, game, kind, transfer, refre
       box(stage, rect, heading, t);
       arc(3, [rect[0] + ox, rect[1] + oy], radius, 128, 232).forEach(([x, y], index) => {
         const ring = el("button", {
-          class: "garage-dot", title: `${t(heading)}: ${t(names[index])}`, "aria-label": `${t(heading)}: ${t(names[index])}`,
+          class: "garage-dot", "data-menu-sound": "none", title: `${t(heading)}: ${t(names[index])}`, "aria-label": `${t(heading)}: ${t(names[index])}`,
           style: `left:${x - 13}px;top:${y - 13}px`,
-          onclick: () => { setup[key] = index; show(); refreshSummary(); save(); },
+          onclick: () => { playMenuSound(context.menuAudio, context.settings, "RADIOOFF"); setup[key] = index; show(); refreshSummary(); save(); },
         });
         rings.push({ ring, key, index });
-        stage.append(ring, placed(el("div", { class: "stage-label garage-ring-name" }, t(names[index])), [x + 21, y - 9, 120, 18]));
+        ring.append(el("span", { class: "stage-label garage-ring-name" }, t(names[index])));
+        stage.append(ring);
       });
     };
     const show = () => rings.forEach(({ ring, key, index }) => ring.classList.toggle("on", setup[key] === index));
