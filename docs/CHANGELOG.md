@@ -4,6 +4,23 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
+## Unreleased
+
+### Classic menus
+
+- **Races** now shows track icons and keeps the selected track in view. Click either funnel to show a filter
+  above its column. You can type immediately after opening the name filter. Hiding a filter pauses it without
+  clearing it. Both filters remember their values and visibility when you restart the game.
+- **Multiplayer** shows a single Ready button with transparent corners. Chat uses black for regular messages,
+  red with a green exclamation badge for high priority, and blue for private messages. The priority checkbox
+  has separate check and uncheck sounds. Room controls have a solid background for readability.
+- **Garage** lets you click the tire and suspension labels as well as the buttons. Selections show a wheel nut
+  and play an air wrench sound. The transfer gear slider and readout are bright green.
+- **Classic menus** use the original button states and animated highlights. Hovering is silent. Driver Check-in
+  and Races controls fit their artwork more closely. Black fields use white text that turns yellow on hover or focus.
+- **Fullscreen** keeps the Restore button available when you switch screens. The new window and gear icons
+  match the classic artwork. The Monster Manual's Back button now sits at the bottom right, clear of POD Manager.
+
 ## v0.8.0
 
 OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its own content (docs/STANDALONE_ASSETS.md,
