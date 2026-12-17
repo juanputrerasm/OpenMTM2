@@ -602,3 +602,18 @@ test("a shift press is kept through a tick with no step and taken by one step on
   assert.ok(r.steps >= 2);
   assert.equal(session.state.controls.gear, gear + 1);
 });
+
+test("a throttled multiplayer tab advances the clock and coasts between one-second ticks", () => {
+  const session = createSession({
+    heights: new Uint8Array(65536).fill(50).buffer, weather: 0, difficulty: 1, boxes: [], ramps: [], course: [],
+    trucks: [{ truck: {}, start: { pos: [100, 106, 100], heading: 0 }, autopilot: false }],
+  });
+  for (let i = 1; i <= 120; i++) session.advance(i / 30, { accelerate: true });
+  const before = session.state.pos[2];
+  const origin = catchUpOrigin(0, 5000, session.now(), true);
+  assert.equal(origin, 0);
+  session.advance((5000 - origin) / 1000, {}, 5, true);
+  assert.ok(5 - session.now() <= STEP);
+  assert.ok(session.state.pos[2] > before);
+  assert.ok(catchUpOrigin(0, 60000, session.now(), true) > 0, "a suspended page still has a catch-up limit");
+});
