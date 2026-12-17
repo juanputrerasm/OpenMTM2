@@ -973,6 +973,10 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
   border-radius: 0;
   box-shadow: inset 1px 1px #777, inset -1px -1px #ddd;
 }
+/* Match the six-pixel text inset in OpenMetalCrush, including the border. */
+.stage:not(.stage-modern) :is(.stage-panel-mode select, .stage-panel-weather select,
+  .stage-panel-skill select, .stage-panel-name .combo-input, .stage-panel-truck .combo-input,
+  select.net-send-to) { padding-left: 5px; }
 :is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(input, select, textarea, .captioned-menu):is(:hover, :focus),
 :is(.stage.classic-controls, body:has(.classic-controls) dialog) .combo:hover input { color: yellow; }
 :is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(select option, .combo-list, .combo-row) { background: black; color: white; }
