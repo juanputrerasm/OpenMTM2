@@ -3,8 +3,8 @@
   "Threads and timing").
 
   Protocol (shared/worker-client.js): `init` sets up a session from plain data (terrain,
-  surfaces, the truck's geometry and start pose); each `tick { tMs, input }` steps until the
-  simulation has caught up with `tMs` (at most 0.25 s of catch-up) and replies with the last two
+  surfaces, the truck's geometry and start pose); each `tick { tMs, input, net, background }` steps until the
+  simulation has caught up with `tMs` (normally up to 0.25 s, up to 1.5 s in a hidden network race) and replies with the last two
   states so the main thread can interpolate between them.
 
   Everything here is portable: the same code runs in Node tests through `createSession`.
@@ -57,6 +57,8 @@ const same = (x, y) => x === y || (x !== x && y !== y);
 const posedAs = (b, out, k) => same(out[k], b.pos[0]) && same(out[k + 1], b.pos[1]) && same(out[k + 2], b.pos[2])
   && same(out[k + 3], b.matrix[2]) && same(out[k + 4], b.matrix[5]) && same(out[k + 5], b.matrix[6]);
 export const MAX_CATCH_UP = 0.25;
+// Hidden multiplayer timers can fire only once a second. Allow some jitter, but bound long stalls.
+const BACKGROUND_CATCH_UP = 1.5;
 /** The module's step and catch-up, which a CommPatch4 session replaces with its own (`createSession`). */
 const BASE_STEP = STEP, BASE_CATCH_UP = MAX_CATCH_UP;
 
@@ -98,12 +100,13 @@ export function closingSpeedOf(a, b) {
 }
 
 /**
- * The wall-clock origin (ms) of the next tick: wall time past `MAX_CATCH_UP` that the simulation
+ * The wall-clock origin (ms) of the next tick: wall time past the catch-up limit that the simulation
  * has fallen behind (a hitch, a hidden tab) is dropped, so a stall never fast-forwards the race.
  */
-export function catchUpOrigin(originMs, tMs, simSeconds) {
+export function catchUpOrigin(originMs, tMs, simSeconds, background = false) {
   const behind = (tMs - originMs) / 1000 - simSeconds;
-  return behind > MAX_CATCH_UP ? originMs + (behind - MAX_CATCH_UP) * 1000 : originMs;
+  const limit = background ? BACKGROUND_CATCH_UP : MAX_CATCH_UP;
+  return behind > limit ? originMs + (behind - limit) * 1000 : originMs;
 }
 /** Race time the fast simulation gives the trucks still racing (MONSTER_EXE_ANALYSIS.md 5). */
 const FAST_SIMULATION_S = 240;
@@ -3001,14 +3004,14 @@ export function createSession(init) {
   }
 
   /** Catch up with `seconds` of wall time; returns the states to interpolate between. */
-  function advance(seconds, input, wallS = null) {
+  function advance(seconds, input, wallS = null, background = false) {
     if (Number.isFinite(wallS)) { wallDt = wallNow ? Math.max(0, wallS - wallNow) : 0; wallNow = wallS; }
     if (cp4Net) { cp4Sync.frame(wallNow, wallDt); feedHits(); }
     if (input?.modeAction) { pendingAction = input.modeAction; input.modeAction = null; }
     // One-shot presses a tick with no step kept (a frame under 1/60 s, as on a 120 Hz screen): this tick's step takes them.
     if (input) for (const k of ONE_SHOT_INPUTS) if (carriedPresses[k]) input[k] = true;
     carriedPresses = {};
-    const target = Math.min(seconds, time + MAX_CATCH_UP);
+    const target = Math.min(seconds, time + (background ? BACKGROUND_CATCH_UP : MAX_CATCH_UP));
     let steps = 0;
     try {
       while (time + STEP <= target) {
@@ -3085,14 +3088,14 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
       origin = null;
       return session.snapshot();
     },
-    tick({ tMs, input, net }) {
+    tick({ tMs, input, net, background }) {
       if (!session) throw new Error("No session.");
       // Multiplayer: what arrived since the last tick (`[{ name, value }]`, the network commands), before the steps.
       for (const { name, value } of net ?? []) session.command(name, value);
       // The simulated time carries on from where it stopped (a new session, or after a pause).
       if (origin === null) origin = tMs - session.now() * 1000;
-      origin = catchUpOrigin(origin, tMs, session.now());
-      return session.advance((tMs - origin) / 1000, input, tMs / 1000);
+      origin = catchUpOrigin(origin, tMs, session.now(), background);
+      return session.advance((tMs - origin) / 1000, input, tMs / 1000, background);
     },
     /** The boxes the session registered as CP4 surface boxes, as indices in the init's `boxes` (game/surface-models.js). */
     surfaceBoxes() {
