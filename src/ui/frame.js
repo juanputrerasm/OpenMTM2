@@ -79,6 +79,33 @@ export function buttonArt(assets, name, height = 40) {
   return buttonSheets.get(name);
 }
 
+// Literal URLs let the offline file walker include all three fallback strips.
+const controlArt = {
+  GEARBTN: new URL("../../assets/ui/GEARBTN.png", import.meta.url),
+  MAXBTN: new URL("../../assets/ui/MAXBTN.png", import.meta.url),
+  RESTBTN: new URL("../../assets/ui/RESTBTN.png", import.meta.url),
+};
+
+async function skinControl(button, assets, normal, restore) {
+  // Keep the SVG visible until both states are ready, including after a fullscreen switch.
+  const load = async (name) => {
+    const sheet = await buttonArt(assets, name, 20);
+    if (sheet) return sheet.url;
+    const image = new Image();
+    image.src = controlArt[name].href;
+    await image.decode();
+    return image.src;
+  };
+  try {
+    const [up, down] = await Promise.all([load(normal), restore && load(restore)]);
+    button.style.setProperty("--button-art", `url(${up})`);
+    if (down) button.style.setProperty("--restore-art", `url(${down})`);
+    button.classList.add("pod-button");
+  } catch {
+    // Missing or invalid artwork leaves the built-in control intact.
+  }
+}
+
 export function setButtonArt(button, art) {
   const url = art?.url;
   button.classList.toggle("pod-go", !!art?.animated);
@@ -200,18 +227,8 @@ export async function frame(container, context, { title, backdrop, bar = "main",
   const fullscreen = fullscreenToggle(t, "stage-utility stage-square");
   const gear = options ? optionsButton(context, "stage-utility stage-square") : null;
   if (art) {
-    // Custom PODs can supply the same four-frame strips as the bundled controls.
-    const skin = (button, name, property = "--button-art") => {
-      if (!button) return;
-      button.classList.add("pod-button");
-      button.style.setProperty(property, `url(${new URL(`../../assets/ui/${name}.png`, import.meta.url)})`);
-      buttonArt(context.assets, name, 20).then((sheet) => {
-        if (sheet) button.style.setProperty(property, `url(${sheet.url})`);
-      });
-    };
-    skin(gear, "GEARBTN");
-    skin(fullscreen, "MAXBTN");
-    skin(fullscreen, "RESTBTN", "--restore-art");
+    if (gear) skinControl(gear, context.assets, "GEARBTN");
+    if (fullscreen) skinControl(fullscreen, context.assets, "MAXBTN", "RESTBTN");
   }
   const utilities = options || fullscreen
     ? el("div", { class: "stage-utilities" }, options ? podManagerButton(context, "stage-utility") : null, gear, fullscreen)

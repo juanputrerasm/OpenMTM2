@@ -147,6 +147,7 @@ test("the app itself: the walk from index.html reaches every script and styleshe
   // The app imports the library's modules themselves, not its index (which would load all of it).
   assert.ok(reached.has("src/vendor/openphotex/pod/parse.js"), "what the app imports of the vendored library is reached like the rest");
   assert.equal(reached.has("src/vendor/openphotex/index.js"), false, "the app imports the vendored library's modules, not its index");
+  for (const name of ["GEARBTN", "MAXBTN", "RESTBTN"]) assert.ok(reached.has(`assets/ui/${name}.png`), name);
   // The worker that answers from the copy is not in the copy.
   assert.equal(reached.has("sw.js"), false);
   // three.js and its add-ons come through the page's import map, at the version it pins.
