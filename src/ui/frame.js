@@ -64,7 +64,7 @@ export function buttonArt(assets, name, height = 40) {
     if (image.height < height * 4) return null;
     const canvas = document.createElement("canvas");
     canvas.width = image.width;
-    const animated = (name === "GOBTN" || name === "ODRIVBTN") && image.height >= height * 12;
+    const animated = (name === "GOBTN" || name === "ODRIVBTN" || name === "HALLGBTN") && image.height >= height * 12;
     canvas.height = height * (animated ? 12 : 4);
     const ctx = canvas.getContext("2d");
     ctx.drawImage(image, 0, 0);
@@ -196,7 +196,7 @@ export async function frame(container, context, { title, backdrop, bar = "main",
   }));
   const sheets = {
     driver: "DRVRGBTN", races: "RACESBTN", garage: "GARAGBTN", multi: "MULTIBTN", go: "GOBTN",
-    continue: "CONTBTN", aboutContinue: "CONTBTN", hall: "HALLBTN", replay: "REPLYBTN", startDriver: "ODRIVBTN",
+    continue: "CONTBTN", aboutContinue: "CONTBTN", hall: "HALLGBTN", replay: "REPLYBTN", startDriver: "ODRIVBTN",
   };
   const goButtons = [];
   for (const [button, label, action, modernOnly] of BARS[bar] ?? []) {
@@ -216,7 +216,11 @@ export async function frame(container, context, { title, backdrop, bar = "main",
       buttonArt(context.assets, "SMREDBTN", 50).then((sheet) => setButtonArt(hotspot, sheet));
     } else {
       place(hotspot, art && sheets[button] ? [x, button === "aboutContinue" ? 404 : 410, 115, 40] : rect);
-      if (art && sheets[button]) buttonArt(context.assets, sheets[button]).then((sheet) => setButtonArt(hotspot, sheet));
+      if (art && sheets[button]) {
+        buttonArt(context.assets, sheets[button])
+          .then((sheet) => !sheet && button === "hall" ? buttonArt(context.assets, "HALLBTN") : sheet)
+          .then((sheet) => setButtonArt(hotspot, sheet));
+      }
     }
     stage.append(hotspot);
     if (action === "go") goButtons.push(hotspot);
@@ -297,4 +301,15 @@ async function navigate(context, action) {
   const screens = { tournament: ["tournament"], drivers: ["drivers"], garage: ["garage"], hall: ["hall"], start: ["start"], races: ["race-select", { mode: context.raceConfig?.mode ?? "circuit" }] };
   const [name, params = {}] = screens[action];
   return router.go(name, params, { replace: true });
+}
+
+/** Only trim a padded minute. Leave DQ, lap counts and other results alone. */
+export const classicTime = (value) => value.replace(/^0(?=\d:)/, "");
+
+export function placeCell(assets, place, label) {
+  const cell = el("td", {}, label);
+  uiImageUrl(assets, `RESULT${place}`).then((url) => {
+    if (url) cell.replaceChildren(el("img", { class: "place-icon", src: url, alt: label }));
+  });
+  return cell;
 }

@@ -8,6 +8,8 @@ as it stood when it was written, and the plan's open items list is the one kept 
 
 ### Classic menus
 
+- **Winner's Circle and Hall of Fame** use larger place icons, black text, a blue selection and shorter
+  times. The Hall of Fame button sweeps gold, the record notice sits lower, and the globe fits its frame.
 - **Races** now shows track icons and keeps the selected track in view. Click either funnel to show a filter
   above its column. You can type immediately after opening the name filter. Hiding a filter pauses it without
   clearing it. Both filters remember their values and visibility when you restart the game.

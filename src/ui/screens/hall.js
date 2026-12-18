@@ -3,7 +3,7 @@ import { el } from "../dom.js";
 import { getHall } from "../../app/profile-store.js";
 import { TOURNAMENT_MODE, topFor, tournamentBoards } from "../../game/hall-of-fame.js";
 import { formatRaceTime, ordinal } from "../../game/race-setup.js";
-import { frame } from "../frame.js";
+import { classicTime, frame, placeCell } from "../frame.js";
 import { msg } from "../../game/strings.js";
 
 const DIFFICULTIES = [msg("Rookie"), msg("Intermediate"), msg("Professional")];
@@ -26,6 +26,8 @@ export default async function mount(container, context) {
   let selected = 0;
   const truckName = (entry) => truckNames.get(String(entry.truck).toUpperCase()) ?? String(entry.truck).replace(/\.TRK$/i, "");
 
+  const time = (seconds) => ui.art ? classicTime(formatRaceTime(seconds)) : formatRaceTime(seconds);
+
   /** The selected entry's details and its crowned truck. */
   const showSelected = (rows) => {
     const entry = rows[selected];
@@ -36,7 +38,7 @@ export default async function mount(container, context) {
     stats.replaceChildren(
       stat(context.t("Points"), String(Number.isFinite(entry.points) ? entry.points : 0)),
       line(""),
-      stat(context.t("Time"), Number.isFinite(entry.time) && entry.time > 0 ? formatRaceTime(entry.time) : ""));
+      stat(context.t("Time"), Number.isFinite(entry.time) && entry.time > 0 ? time(entry.time) : ""));
     slot.show(entry.truck ? String(entry.truck) : null);
   };
 
@@ -50,12 +52,12 @@ export default async function mount(container, context) {
         class: index === selected ? "selected" : null,
         onclick: () => { selected = index; show(classic); },
       },
-        el("td", {}, t(ordinal(index + 1))),
+        classic ? placeCell(context.assets, index + 1, t(ordinal(index + 1))) : el("td", {}, t(ordinal(index + 1))),
         el("td", {}, entry.name),
         el("td", {}, truckName(entry)),
         el("td", {}, context.t(DIFFICULTIES[entry.difficulty] ?? "")),
         el("td", {}, Number.isFinite(entry.points) && entry.points > 0 ? String(entry.points) : ""),
-        el("td", {}, Number.isFinite(entry.time) && entry.time > 0 ? formatRaceTime(entry.time) : ""),
+        el("td", {}, Number.isFinite(entry.time) && entry.time > 0 ? time(entry.time) : ""),
       ))),
     );
   };
@@ -68,8 +70,9 @@ export default async function mount(container, context) {
   const ui = await frame(container, context, {
     title: msg("Hall Of Fame"), backdrop: "HALLFAME", bar: "hall",
     labels: [[msg("Tracks"), [26, 404, 54, 20]]],
+    modernRegions: { hallPreview: [398, 75, 194, 146] },
     regions: {
-      hallInfo: [62, 137, 160, 80], hallStats: [227, 137, 150, 80], hallPreview: [398, 75, 194, 146],
+      hallInfo: [62, 137, 160, 80], hallStats: [227, 137, 150, 80], hallPreview: [397, 74, 194, 145],
       table: [29, 264, 582, 124], tracks: [82, 401, 181, 25],
     },
   });

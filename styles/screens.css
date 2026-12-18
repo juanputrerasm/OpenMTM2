@@ -369,10 +369,18 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
   background: none; border: 0; border-radius: 0; padding: 0; overflow: hidden;
 }
 .winner-label { color: #fff; display: inline-block; min-width: 46px; }
+.stage:not(.stage-modern) .winner-label { min-width: 49px; }
 .stage-panel-firstPreview canvas, .stage-panel-secondPreview canvas, .stage-panel-hallPreview canvas { display: block; width: 100%; height: 100%; }
 .place-icon { display: block; height: 14px; width: auto; }
 .hall-results tr { cursor: pointer; }
 .stage-panel-table .hall-results tr.selected td { background: #0a1fe0; color: #fff; }
+
+.stage:not(.stage-modern) :is(.stage-panel-firstName, .stage-panel-secondName, .stage-panel-firstStats, .stage-panel-secondStats, .stage-panel-hallInfo, .stage-panel-hallStats) { color: #ff0; }
+.stage:not(.stage-modern) .stage-panel-table :is(.winners-table, .hall-results) { height: auto; font-size: 12px; }
+.stage:not(.stage-modern) .stage-panel-table :is(.winners-table, .hall-results) td { color: #000; height: 25px; padding: 0 2px; }
+.stage:not(.stage-modern) .stage-panel-table :is(.winners-table, .hall-results) tr:is(.player, .selected) td { background: #00f; color: white; font-weight: normal; }
+.stage:not(.stage-modern) .stage-panel-table .place-icon { width: 40px; height: 24px; }
+.winner-note { position: absolute; top: 389px; left: 34px; width: 568px; font-size: 11px; line-height: 17px; font-weight: bold; color: #f2c14e; text-shadow: 1px 1px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The modern skin: the classic layout on a plain stage that draws what the art would. */
 .stage-view-modern { background: #0b0d12; }
