@@ -138,6 +138,14 @@ test("kicked or disconnected: the session ends with the reason", () => {
   assert.deepEqual(reasons, ["removed"], "once");
 });
 
+test("room chat preserves literal text and the recipient even with priority selected", () => {
+  const server = fakeServer(1);
+  const s = createRoomSession({ server, room: room(), me: { name: "Ann" } });
+  const text = "[!] " + "x".repeat(156);
+  s.chat(text, 2, true);
+  assert.deepEqual(server.requests.at(-1), { type: "chat", text, to: 2 });
+});
+
 test("team lines: sent to the teammates in the room where the server routes them, and marked when heard", () => {
   const server = fakeServer(1);
   const members = [room().members[0], { id: 2, name: "Ben" }, { id: 3, name: "Cal" }];
