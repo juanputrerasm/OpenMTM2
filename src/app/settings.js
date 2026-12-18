@@ -92,6 +92,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   detailLevel: 2,             // MONSTER.INI detailLevel: boxes with a higher priority are not drawn
   difficulty: 1,              // 0 Rookie, 1 Intermediate, 2 Professional
   laps: 3,
+  trackLengths: {},
   weather: 0,                 // 0 Clear ... 8 Pitch Black, or "random" (a track may not allow it)
   opponents: 3,               // MONSTER.INI defaultOpponents (built-in default 3)
   // Multiplayer (docs/MULTIPLAYER.md): the classic helper's port and pairing token, the last host typed, the room server and
@@ -331,10 +332,11 @@ export function loadSettings() {
 export const RACE_LENGTH_MIN = 1, RACE_LENGTH_MAX = 99;
 
 /**
- * A race's length on a track of `raceType` whose own is `trackDefault` (laps, or a Summit Rumble's minutes): the one
- * Options, Advanced, MTM2 sets for that kind of race while its switch is on (1 to 99), else the track's.
+ * Explicit Races edits override the race-type setting and track default. Demos omit the file.
  */
-export function raceLength(settings, raceType, trackDefault) {
+export function raceLength(settings, raceType, trackDefault, file) {
+  const saved = file && settings?.trackLengths?.[file];
+  if (Number.isInteger(saved) && saved >= RACE_LENGTH_MIN && saved <= RACE_LENGTH_MAX) return saved;
   const own = {
     circuit: settings?.defaultCircuitLapsOn ? settings.defaultCircuitLaps : null,
     rally: settings?.defaultRallyLapsOn ? settings.defaultRallyLaps : null,

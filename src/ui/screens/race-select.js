@@ -109,11 +109,8 @@ export default async function mount(container, context) {
   }
   // A track with no checkpoints has no race on it: it is driven in Free Roam.
   if (track.freeRoamOnly && gameMode === "default") gameMode = "freeroam";
-  /**
-   * The length box's value in a mode: an extension's declared setting, else Options' length for the track's kind of race
-   * while its switch is on (Advanced, MTM2; app/settings.js `raceLength`), else the track's laps.
-   */
-  const lengthFor = (mode, item) => extensionLength(settings, extensionById(mode)) ?? raceLength(settings, item.raceType, item.defaultLaps);
+  // Extension settings take precedence over the track's saved laps or minutes.
+  const lengthFor = (mode, item) => extensionLength(settings, extensionById(mode)) ?? raceLength(settings, item.raceType, item.defaultLaps, item.file);
   const lengthLabelFor = (type, mode) => t(extensionLengthLabel(type, mode));
 
   const validOpponentFiles = new Set(trucks.filter((item) => item.file !== driver.lastTruck).map((item) => item.file));
@@ -471,7 +468,13 @@ export default async function mount(container, context) {
   });
   updateModeOptions();
   updateDrivingUI();
-  laps.addEventListener("change", remember);
+  // Browsing tracks also calls remember(). Only an explicit edit overrides the defaults.
+  laps.addEventListener("change", () => {
+    if (gameMode === "default" && !laps.disabled && laps.value && laps.validity.valid) {
+      settings.trackLengths = { ...settings.trackLengths, [track.file]: laps.valueAsNumber };
+    }
+    remember();
+  });
   weather.addEventListener("change", remember);
   goButton.addEventListener("click", () => {
     const chosen = remember();

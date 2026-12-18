@@ -11,6 +11,7 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Races** now shows track icons and keeps the selected track in view. Click either funnel to show a filter
   above its column. You can type immediately after opening the name filter. Hiding a filter pauses it without
   clearing it. Both filters remember their values and visibility when you restart the game.
+  The game also remembers edited laps or Summit Rumble minutes separately for each track.
 - **Multiplayer** shows a single Ready button with transparent corners. Chat uses black for regular messages,
   red with a green exclamation badge for high priority, and blue for private messages. The priority checkbox
   has separate check and uncheck sounds. Room controls have a solid background for readability.
