@@ -12,6 +12,7 @@ as it stood when it was written, and the plan's open items list is the one kept 
   above its column. You can type immediately after opening the name filter. Hiding a filter pauses it without
   clearing it. Both filters remember their values and visibility when you restart the game.
   The game also remembers edited laps or Summit Rumble minutes separately for each track.
+  The location now runs vertically along the right edge, outside the track picture.
 - **Multiplayer** shows a single Ready button with transparent corners. Chat uses black for regular messages,
   red with a green exclamation badge for high priority, and blue for private messages. The priority checkbox
   has separate check and uncheck sounds. Room controls have a solid background for readability.

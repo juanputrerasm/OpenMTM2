@@ -248,12 +248,13 @@ export default async function mount(container, context) {
   };
   // An MTM1 track's zoom map (MTM1_MONSTER_EXE_ANALYSIS.md 2.10): the button is there when the map the SIT names is.
   const zoomButton = el("button", { class: "race-zoom", hidden: true, title: t("The track's map and description") }, t("Zoom"));
-  // The track's place (the SIT's Race Track Locale), left of Zoom in the picture's bottom corner.
+  // The classic frame moves the SIT locale beside the picture, leaving Zoom in the footer.
   const localeLabel = el("span", { class: "race-locale", hidden: true });
   const previewFoot = el("div", { class: "race-preview-foot" }, localeLabel, zoomButton);
   const showLocale = () => {
     const locale = (track.locale ?? "").trim();
     localeLabel.textContent = locale;
+    localeLabel.title = locale;
     localeLabel.hidden = !locale;
   };
   let zoomRequest = 0;
@@ -550,8 +551,10 @@ export default async function mount(container, context) {
     }
     ui.regions.opponents.append(opponentsButton);
     ui.regions.preview.append(preview, info, previewFoot);
-    if (ui.art) ui.regions.weatherLabel.remove();
-    else ui.regions.weatherLabel.append(el("span", { class: "race-length-label" }, context.t("Weather")));
+    if (ui.art) {
+      ui.regions.preview.parentElement.append(localeLabel);
+      ui.regions.weatherLabel.remove();
+    } else ui.regions.weatherLabel.append(el("span", { class: "race-length-label" }, context.t("Weather")));
     ui.regions.weather.append(weather);
     ui.regions.modeLabel.append(modeLabel);
     ui.regions.mode.append(modeSelect, modeOptionsButton);

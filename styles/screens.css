@@ -583,6 +583,11 @@ input.race-off { background: #777; color: #222; }
 .race-preview-foot { position: absolute; left: 4px; right: 4px; bottom: 4px; z-index: 2; display: flex; justify-content: flex-end; align-items: center; gap: 6px; pointer-events: none; }
 .race-preview-foot > * { pointer-events: auto; }
 .race-locale { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 1px 6px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; border-radius: 3px; background: rgba(0, 0, 0, 0.55); }
+.stage > .race-locale {
+  position: absolute; left: 607px; top: 123px; width: 21px; height: 208px;
+  writing-mode: vertical-rl; transform: rotate(180deg); text-orientation: sideways;
+  text-align: center; font-size: 13px; line-height: 21px; padding: 4px 0; background: rgba(0, 0, 0, 0.75);
+}
 .race-locale[hidden] { display: none; }
 .stage-panel .race-zoom, .race-zoom { position: static; flex: none; padding: 1px 8px; font: inherit; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 3px; background: rgba(0, 0, 0, 0.7); cursor: pointer; }
 .race-zoom:hover { background: rgba(60, 80, 160, 0.85); }
