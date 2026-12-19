@@ -37,10 +37,11 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MIME = Object.freeze({
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".webmanifest": "application/manifest+json",
+  ".webp": "image/webp", ".woff2": "font/woff2",
   ".svg": "image/svg+xml", ".png": "image/png", ".ini": "text/plain; charset=utf-8", ".txt": "text/plain; charset=utf-8",
 });
 /** What the app itself is made of; nothing else in the repository is served. */
-const APP_PATHS = Object.freeze(["index.html", "sw.js", "manifest.webmanifest", "icons", "src", "styles"]);
+const APP_PATHS = Object.freeze(["index.html", "sw.js", "manifest.webmanifest", "icons", "src", "styles", "assets"]);
 
 /** `--name value` and `--flag` arguments. */
 export function parseArgs(argv) {
@@ -104,7 +105,7 @@ export function fileFor(pathname, { root = ROOT, game = null } = {}) {
   return resolveUnder(root, path);
 }
 
-function handler(options) {
+export function handler(options) {
   return (request, response) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
       response.writeHead(405, { allow: "GET, HEAD" }).end();

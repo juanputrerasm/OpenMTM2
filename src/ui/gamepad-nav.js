@@ -12,7 +12,7 @@
   Keys, Gamepad changes them: game/input/pad-bindings.js). The sticks, triggers and bumpers drive (game/input/gamepad.js).
   While the Options screen waits for a button to bind (`context.padCapture`), the pad does nothing else.
 
-  The menu sounds are the mouse's: MOUSEON as the focus comes to a button, and a button's own sound when A presses it.
+  Moving focus is silent. A plays the same button sound as a mouse press.
 
   One loop polls the pad on every animation frame; nothing happens without a pad.
 */
@@ -90,7 +90,6 @@ export function startGamepadNav(context, win = window) {
   const sound = (name, gain) => { if (name) playMenuSound(context.menuAudio, context.settings ?? {}, name, gain); };
   const focus = (node) => {
     usePad();
-    if (node !== doc.activeElement && menuSoundFor(node)) sound("MOUSEON", 0.35);
     // A list's row takes the focus without joining the Tab order.
     if (!node.hasAttribute("tabindex") && node.getAttribute("role") === "option") node.tabIndex = -1;
     node.focus({ preventScroll: true });

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { classicTime } from "../src/ui/frame.js";
 import { winnerBoard, winnerCells } from "../src/ui/screens/results.js";
 
 test("Winner's Circle rows follow the artwork's seven columns", () => {
@@ -39,4 +40,9 @@ test("the headset's Winner's Circle: the table without the difficulty, the playe
   const rumble = winnerBoard([{ place: 1, name: "Player", truckName: "Bigfoot", score: 31.6, player: true }], { summit: true, laps: 5 });
   assert.deepEqual([...rumble.table[0]], ["1st", "Player", "Bigfoot", "32", ""]);
   assert.deepEqual(rumble.lines, []);
+});
+
+test("classic standings drop only a minute padding zero", () => {
+  assert.deepEqual(["00:21.50", "01:05.25", "10:05.25", "0/3", "DQ", ""].map(classicTime),
+    ["0:21.50", "1:05.25", "10:05.25", "0/3", "DQ", ""]);
 });

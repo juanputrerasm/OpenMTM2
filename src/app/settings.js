@@ -92,6 +92,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   detailLevel: 2,             // MONSTER.INI detailLevel: boxes with a higher priority are not drawn
   difficulty: 1,              // 0 Rookie, 1 Intermediate, 2 Professional
   laps: 3,
+  trackLengths: {},
   weather: 0,                 // 0 Clear ... 8 Pitch Black, or "random" (a track may not allow it)
   opponents: 3,               // MONSTER.INI defaultOpponents (built-in default 3)
   // Multiplayer (docs/MULTIPLAYER.md): the classic helper's port and pairing token, the last host typed, the room server and
@@ -251,6 +252,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   evoGrassRange: 2,           // the Evo grass slider: 0 None, 1 Near, 2 Medium, 3 Far, 4 Very far (render/evo-grass.js `GRASS_RADII`)
   terrainDetail: true,        // Community Patch 3: the terrain's detail normals where a track paints a mask, and HD tiles' normal maps
   reflections: true,          // Community Patch 3: the sky reflected in materials that ask for it (glass, paint)
+  trackFilter: "",
+  trackType: null,
+  trackFilterOpen: false,
+  trackTypeOpen: false,
   showHiddenTracks: true,     // the two hidden tracks are listed unless this is turned off
   graphics: "off",            // the scenery preset (game/graphics.js): auto, off, low, high, max or custom. Off is the game's own picture
   terrainSmoothing: false,    // the ground's facets rounded and cliffs given relief (game/terrain-relief.js; docs/VISUALS.md)
@@ -327,10 +332,11 @@ export function loadSettings() {
 export const RACE_LENGTH_MIN = 1, RACE_LENGTH_MAX = 99;
 
 /**
- * A race's length on a track of `raceType` whose own is `trackDefault` (laps, or a Summit Rumble's minutes): the one
- * Options, Advanced, MTM2 sets for that kind of race while its switch is on (1 to 99), else the track's.
+ * Explicit Races edits override the race-type setting and track default. Demos omit the file.
  */
-export function raceLength(settings, raceType, trackDefault) {
+export function raceLength(settings, raceType, trackDefault, file) {
+  const saved = file && settings?.trackLengths?.[file];
+  if (Number.isInteger(saved) && saved >= RACE_LENGTH_MIN && saved <= RACE_LENGTH_MAX) return saved;
   const own = {
     circuit: settings?.defaultCircuitLapsOn ? settings.defaultCircuitLaps : null,
     rally: settings?.defaultRallyLapsOn ? settings.defaultRallyLaps : null,

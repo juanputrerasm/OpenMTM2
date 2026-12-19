@@ -11,7 +11,7 @@ import { recordRace } from "../../game/profile.js";
 import { raceFromBoard } from "../../app/vr-lobby.js";
 import { createMenu } from "../../game/vr/menu.js";
 import { racePoints } from "../../game/race-points.js";
-import { frame, uiImageUrl } from "../frame.js";
+import { classicTime, placeCell, frame, uiImageUrl } from "../frame.js";
 import { takeRace } from "../../app/tournament.js";
 import { isExtensionMode } from "../../game/extensions/loader.js";
 import { msg } from "../../game/strings.js";
@@ -68,8 +68,8 @@ export default async function mount(container, context, { track, laps, difficult
   const me = rows.find((r) => r.player);
   const driver = currentDriver(await getProfiles(context));
   // Coming back from the replay mounts this screen again with the same rows: count the race once.
-  const counted = context.countedRows === rows;
-  context.countedRows = rows;
+  const counted = context.lastResults?.rows === rows;
+  if (!counted) context.lastResults = { track, laps, difficulty, rows, mode, truck, tournament };
   // A player who left the race to the autopilot (Leave and watch) gets no record, no points and no Hall of Fame place.
   const left = !!me?.left;
   if (me && !counted && !left) {
@@ -81,9 +81,9 @@ export default async function mount(container, context, { track, laps, difficult
   const pointList = racePoints(ordered, laps);
   const pointsOf = new Map(ordered.map((r, i) => [r, r.left ? 0 : summit || extension ? Math.round(r.score) : pointList[i]]));
   // A tournament's race (app/tournament.js): its points go to the tournament, once.
-  if (tournament && context.tournament) await takeRace(context, rows, rows.map((r) => pointsOf.get(r) ?? 0));
+  if (!counted && tournament && context.tournament) await takeRace(context, rows, rows.map((r) => pointsOf.get(r) ?? 0));
   // A finished race, or any Rumble, may earn a Hall of Fame place; an extension race does not.
-  let hallNote = null;
+  let hallNote = context.lastResults.hallNote ?? null;
   if (me && !counted && !left && !extension && (summit || (me.finished && !me.dq && me.raceTime > 0))) {
     const hall = await getHall(context);
     const rank = addEntry(hall, {
@@ -93,7 +93,7 @@ export default async function mount(container, context, { track, laps, difficult
     });
     if (rank) {
       saveHall(context);
-      hallNote = context.t("Hall of Fame: <<1>> on <<2>>.", context.t(ordinal(rank)), track.name);
+      hallNote = context.lastResults.hallNote = context.t("Hall of Fame: <<1>> on <<2>>.", context.t(ordinal(rank)), track.name);
     }
   }
   const sorted = ordered;
@@ -131,9 +131,17 @@ export default async function mount(container, context, { track, laps, difficult
   // The crowd cheers while the player's win is shown (0x519212): CROWD.WAV looping on its KLP, until the screen closes.
   const crowd = crowdCheers(me, summit) && !context.settings.sound?.muted ? context.menuAudio?.play("CROWD", { loop: true, gain: 1 }) : null;
   const slots = [];
+  const displayCells = (row) => {
+    const cells = winnerCells(row, { summit, extension, laps, difficulty, points: pointsOf.get(row) });
+    if (ui.art) {
+      cells[5] = classicTime(cells[5]);
+      cells[6] = classicTime(cells[6]);
+    }
+    return cells;
+  };
   const info = (row) => {
     if (!row) return [null, null];
-    const cells = winnerCells(row, { summit, extension, laps, difficulty, points: pointsOf.get(row) });
+    const cells = displayCells(row);
     const line = (text) => el("div", { class: "winner-line" }, text);
     const stat = (label, value) => el("div", { class: "winner-line" }, el("span", { class: "winner-label" }, `${label}: `), value);
     return [
@@ -153,25 +161,28 @@ export default async function mount(container, context, { track, laps, difficult
       slot.show(row?.file ?? null);
     }
   }
+  if (ui.art && hallNote) ui.regions.table.parentElement.append(el("div", { class: "winner-note", title: hallNote }, hallNote));
   ui.regions.table.append(
     el("table", { class: "results winners-table", title: hallNote ?? "" },
       // The art paints the column headings; the modern stage writes them.
       ...(ui.art ? [] : [el("thead", {}, el("tr", {}, ...[msg("Place"), msg("Player Name"), msg("Truck"), msg("Skill Level"), msg("Points"), msg("Time"), msg("Fast Lap")].map((h) => el("th", {}, context.t(h)))))]),
       el("tbody", {}, ...sorted.map((r) => {
-        const cells = winnerCells(r, { summit, extension, laps, difficulty, points: pointsOf.get(r) });
+        const cells = displayCells(r);
         cells[0] = context.t(cells[0]);
         cells[3] = context.t(cells[3]);
         cells[5] = context.t(cells[5]);
         // Left to the autopilot (Leave and watch): said beside the name.
         if (r.left) cells[1] = context.t("<<1>> (autopilot)", cells[1]);
-        const placeCell = el("td", {}, cells[0]);
-        if (ui.classic) uiImageUrl(context.assets, `RESULT${r.place}`).then((url) => {
-          if (url) placeCell.replaceChildren(el("img", { class: "place-icon", src: url, alt: cells[0] }));
-        });
-        return el("tr", { class: r.player ? "player" : null }, placeCell, ...cells.slice(1).map((cell) => el("td", {}, cell)));
+        const place = ui.classic ? placeCell(context.assets, r.place, cells[0]) : el("td", {}, cells[0]);
+        return el("tr", { class: r.player ? "player" : null }, place, ...cells.slice(1).map((cell) => el("td", {}, cell)));
       }))),
     // A mode's breakdown of the player's score (Freestyle's categories), under the table.
     ...(me?.detail?.length ? [el("div", { class: "result-detail" }, ...me.detail.map((line) => el("span", {}, line)))] : []));
+  if (ui.art) {
+    const table = ui.regions.table;
+    const player = table.querySelector("tr.player");
+    if (player) table.scrollTop = Math.max(0, player.offsetTop + player.offsetHeight - table.clientHeight);
+  }
   return {
     unmount() {
       crowd?.then((voice) => voice?.stop());

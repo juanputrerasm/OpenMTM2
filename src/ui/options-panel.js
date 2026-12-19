@@ -43,7 +43,7 @@ import { AI_SPEED, aiSpeedPercent, effectiveAiSpeed } from "../game/ai-speed.js"
  * From a race's pause menu (`inRace`): what would leave or replace the race, or change the mounted archives, is greyed
  * (`RACE_OFF`), and the settings a race reads at its start say "from the next race" (`NEXT_RACE`).
  */
-export const RACE_OFF = Object.freeze(new Set(["Hall of Fame", "Instant Replay", "Start screen", "About", "Load race...", "POD manager",
+export const RACE_OFF = Object.freeze(new Set(["Winner's Circle", "Hall of Fame", "Instant Replay", "Start screen", "About", "Load race...", "POD manager",
   "Add POD.INI", "Reload POD.INI", "Import settings", "Import drivers and Hall of Fame"]));
 export const NEXT_RACE = Object.freeze(new Set(["Physics", "Detail", "Texture size", "Roofed arenas lit as outdoors", "Waterfalls", "Evo grass",
   "Computer trucks drive as", "Computer opponents", "Start position", "Opponent frame rate", "Sonic trucks", "AI Speed", "Computer drivers",
@@ -553,7 +553,13 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   // Leaving the options for another screen: the same warning as Close first.
   const leaveFor = (go) => async () => { if (await close()) await go(); };
   const nav = (label, onclick) => el("button", { class: "nav", "data-menu-sound": "STARTOFF", onclick, disabled: raceOff(label), title: raceOff(label) ? t("Not while a race is on") : null }, t(label));
+  const winners = nav(msg("Winner's Circle"), leaveFor(() => context.router.go("results", context.lastResults)));
+  if (!inRace && !context.lastResults) {
+    winners.disabled = true;
+    winners.title = t("Finish a race to see the results.");
+  }
   const navButtons = el("div", { class: "options-nav" },
+    winners,
     nav(msg("Hall of Fame"), leaveFor(() => context.router.go("hall"))),
     nav(msg("Instant Replay"), async () => {
       const { pickReplayFile } = await import("./screens/replay.js");

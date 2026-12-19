@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { readFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { hasServedGame, installEntry, mayServeGame, urlSource } from "../src/install/url-source.js";
 import { inspectSource } from "../src/install/inspect-source.js";
 import { downloadInto } from "../src/worker/install-store.js";
-import { fileFor, parseArgs, resolveUnder } from "../tools/serve.mjs";
+import { fileFor, handler, parseArgs, resolveUnder } from "../tools/serve.mjs";
 
 /** A server that knows these paths exactly (case matters), as a plain file server does. */
 function fakeFetch(files) {
@@ -151,4 +153,20 @@ test("the development server: only the app's files and the game folder, names of
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("the development server delivers the classic window artwork over HTTP", async (t) => {
+  const server = createServer(handler({}));
+  t.after(() => server.close());
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const name of ["OPTNBTN", "MAXBTN", "RESTBTN"]) {
+    const path = `assets/ui/${name}.png`;
+    const response = await fetch(`${base}/${path}`);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers.get("content-type"), "image/png", path);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync(new URL("../" + path, import.meta.url)));
+  }
+  assert.equal(fileFor("/assets/../AGENTS.md"), null);
 });
