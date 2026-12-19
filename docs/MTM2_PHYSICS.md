@@ -83,12 +83,16 @@ The flat normal of the same triangle, `normalize(dh_x, 32, dh_z)`. Straight up o
 The surface at a point is the `.TTY` value of the texture under it (OpenPhotex reads `.TTY`):
 `type * 100 + depth`.
 
-- Inside a **ground box** (section 2.5), the ground box's top texture is used.
+- In a **cell with a ground box** (section 2.5: `.RA0` and `.RA1` differ, regardless of the box's
+  vertical placement; a box far above or below the truck, even far above or below the terrain while
+  the truck drives on the ground, counts too), the ground box's top texture is used (`.CL0` face 4:
+  a 2-byte texture word, bits 0-11 the texture index, or the narrow 6-byte form's byte). Without a
+  `.CL0` the top face is texture 0. This branch has no water rule.
 - **At or below the water level** (terrain height `<=` level, integer height units) the surface
-  is 1300 (deep water), or 800 (ice) in Snow. Ground boxes skip this rule.
+  is 1300 (deep water), or 800 (ice) in Snow. Cells with a ground box skip this rule.
 - **Ground at exactly 0** (height 0 in the game's units, after Snow raises it to the level) is
   neither its texture nor water: **Default (0)**, grip 1.0, no sinking, air density, with water
-  over it or not. `0x502210` returns 3 there (1 inside a ground box, 0 on open ground), and
+  over it or not. `0x502210` returns 3 there (1 for a cell with a ground box, 0 on open ground), and
   `0x503060` then skips both the `.CLR` read and the water test and returns `table[slot & 0xfff]`
   (`0x981c60`), the slot a local it never set (`[esp+0xc]` at `0x5030a1`). Its only caller,
   `0x4de180`, has just called `__ftol` three times, which leaves the FPU control word with

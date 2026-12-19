@@ -1037,6 +1037,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       textureValues: level.textureValues.slice(),
       ra0: level.groundBoxes.ra0 ? level.groundBoxes.ra0.slice() : null,
       ra1: level.groundBoxes.ra1 ? level.groundBoxes.ra1.slice() : null,
+      cl0: level.groundBoxes.cl0 ? level.groundBoxes.cl0.slice() : null,
       /**
        * A track format version 6 track's ground boxes (the specification's 8.3): `groundBoxDepth` 16 for u16 layers,
        * `groundBoxStepFt` the feet a step (2, or 1 / terrainHeightStep) and `groundBoxBaseFt` the base. Absent: MTM's.

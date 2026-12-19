@@ -316,10 +316,10 @@ function soundOf(t, ground) {
 
 /**
  * A session from plain data:
- * `{ heights, clr, textureValues, ra0, ra1, boxes, ramps, course, sonicTrack, waterLevelFt, weather, difficulty, trucks, race }`,
+ * `{ heights, clr, textureValues, ra0, ra1, cl0, boxes, ramps, course, sonicTrack, waterLevelFt, weather, difficulty, trucks, race }`,
  * with `trucks` a list of `{ truck: { anchors, scrapePoints }, start: { pos, heading }, autopilot }`
  * (the first is the player's), or the single-truck form `{ truck, start, autopilot }`.
- * `ra0` / `ra1` are the level's ground-box layers and `boxes` its collision boxes (track-build.js);
+ * `ra0` / `ra1` are the level's ground-box layers, `cl0` their face textures and `boxes` its collision boxes (track-build.js);
  * `race`, when given, is `{ checkpoints, laps }` and runs the race rules (MTM2_PHYSICS.md 14.24).
  */
 /** Whether every number in a built course segment is finite. */
@@ -449,7 +449,16 @@ export function createSession(init) {
   const cp4Split = cp4Model && (!!init.net || !!init.cp4SubstepsOffline);
   const STEP = cp4Model ? C4.cp4Substeps(rules, cp4Split).dt : BASE_STEP;
   const MAX_CATCH_UP = cp4Model ? 0x28f4 / 65536 : BASE_CATCH_UP;
-  const terrainGround = S.createTerrainGround(terrain, surfaces, weather, init.waterLevelFt ?? null, rules);
+  // The feet to a ground box's height step: MTM's 2, or a level's own (Hellbender's 1.5).
+  const groundBoxStepFt = init.groundBoxStepFt > 0 ? init.groundBoxStepFt : 2;
+  // A track format version 6 track's ground boxes (the specification's 8.3): u16 layers when `groundBoxDepth` is 16, and
+  // the terrain's base under both depths.
+  const groundBoxBaseFt = Number(init.groundBoxBaseFt) || 0;
+  const BoxGrid = init.groundBoxDepth === 16 ? Uint16Array : Uint8Array;
+  const ra0 = init.ra0 ? new BoxGrid(init.ra0) : null;
+  const ra1 = init.ra1 ? new BoxGrid(init.ra1) : null;
+  const cl0 = init.cl0 ? new Uint8Array(init.cl0) : null;
+  const terrainGround = S.createTerrainGround(terrain, surfaces, weather, init.waterLevelFt ?? null, rules, { ra0, ra1, cl0, cells: worldCells });
   // CPR's road layer lies over the terrain and is the ground where it does (OpenPhotex world/road.ts).
   const ground = init.road ? S.createRoadGround(terrainGround, init.road) : terrainGround;
   // Surfaces over the terrain that count only when they are under a truck (4x4 Evolution's rocks and decks): each
@@ -544,14 +553,6 @@ export function createSession(init) {
     steerSpeedSens: num(init.steerSpeedSens, 35, 0, 100),
   };
   const sonicTrack = !!init.sonicTrack;
-  // The feet to a ground box's height step: MTM's 2, or a level's own (Hellbender's 1.5).
-  const groundBoxStepFt = init.groundBoxStepFt > 0 ? init.groundBoxStepFt : 2;
-  // A track format version 6 track's ground boxes (the specification's 8.3): u16 layers when `groundBoxDepth` is 16, and
-  // the terrain's base under both depths.
-  const groundBoxBaseFt = Number(init.groundBoxBaseFt) || 0;
-  const BoxGrid = init.groundBoxDepth === 16 ? Uint16Array : Uint8Array;
-  const ra0 = init.ra0 ? new BoxGrid(init.ra0) : null;
-  const ra1 = init.ra1 ? new BoxGrid(init.ra1) : null;
   const groundBoxes = createGroundBoxCache(ra0, ra1, groundBoxStepFt, worldCells, groundBoxBaseFt);
   const levelBoxes = [];
   /** Moving objects: type 10 boxes and their SIT bvel (MTM2_PHYSICS.md 14.18). */

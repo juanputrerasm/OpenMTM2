@@ -881,6 +881,7 @@ async function mountRace(container, context, params, owned = []) {
     v6World: !!build.formatV6,
     ra0: build.sim.ra0?.buffer ?? null,
     ra1: build.sim.ra1?.buffer ?? null,
+    cl0: build.sim.cl0?.buffer ?? null,
     boxes: build.sim.boxes,
     // 4x4 Evolution 2's object paths and the track's script (game/evo-paths.js, worker/sim-worker.js).
     paths: build.sim.paths ?? [],
