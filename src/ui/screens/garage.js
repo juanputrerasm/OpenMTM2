@@ -92,7 +92,6 @@ export default async function mount(container, context) {
   }
   classic = true;
   refreshSummary();
-  if (ui.utilities) ui.utilities.style.top = "3px";
   const [radio, left, right] = await Promise.all([
     buttonArt(context.assets, "RADIOBTN", 25),
     buttonArt(context.assets, "LEFT", 21),
@@ -103,9 +102,9 @@ export default async function mount(container, context) {
   const rings = [];
   const dots = (centres, key, heading, names) => centres.forEach(([x, y], index) => {
     const ring = el("button", {
-      class: "garage-dot", "data-menu-sound": "none", title: `${t(heading)}: ${t(names[index])}`, "aria-label": `${t(heading)}: ${t(names[index])}`,
+      class: "garage-dot", "data-menu-sound": "RADIOOFF", title: `${t(heading)}: ${t(names[index])}`, "aria-label": `${t(heading)}: ${t(names[index])}`,
       style: `left:${x - 12}px;top:${y - 12}px`,
-      onclick: () => { playMenuSound(context.menuAudio, context.settings, "RADIOOFF"); choose(key, index); refreshSummary(); save(); },
+      onclick: () => { choose(key, index); refreshSummary(); save(); },
     });
     const end = labelEnds[key][index];
     if (end) ring.style.setProperty("--label-width", `${end - x - 12}px`);
@@ -360,9 +359,9 @@ function modernGarage(context, { stage, setup, save, game, kind, transfer, refre
       box(stage, rect, heading, t);
       arc(3, [rect[0] + ox, rect[1] + oy], radius, 128, 232).forEach(([x, y], index) => {
         const ring = el("button", {
-          class: "garage-dot", "data-menu-sound": "none", title: `${t(heading)}: ${t(names[index])}`, "aria-label": `${t(heading)}: ${t(names[index])}`,
+          class: "garage-dot", "data-menu-sound": "RADIOOFF", title: `${t(heading)}: ${t(names[index])}`, "aria-label": `${t(heading)}: ${t(names[index])}`,
           style: `left:${x - 13}px;top:${y - 13}px`,
-          onclick: () => { playMenuSound(context.menuAudio, context.settings, "RADIOOFF"); setup[key] = index; show(); refreshSummary(); save(); },
+          onclick: () => { setup[key] = index; show(); refreshSummary(); save(); },
         });
         rings.push({ ring, key, index });
         ring.append(el("span", { class: "stage-label garage-ring-name" }, t(names[index])));

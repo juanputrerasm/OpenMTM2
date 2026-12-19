@@ -81,20 +81,27 @@ export function buttonArt(assets, name, height = 40) {
 
 // Literal URLs let the offline file walker include all three fallback strips.
 const controlArt = {
-  GEARBTN: new URL("../../assets/ui/GEARBTN.png", import.meta.url),
+  OPTNBTN: new URL("../../assets/ui/OPTNBTN.png", import.meta.url),
   MAXBTN: new URL("../../assets/ui/MAXBTN.png", import.meta.url),
   RESTBTN: new URL("../../assets/ui/RESTBTN.png", import.meta.url),
 };
 
+const decodedControls = new Map();
+
 async function skinControl(button, assets, normal, restore) {
   // Keep the SVG visible until both states are ready, including after a fullscreen switch.
   const load = async (name) => {
-    const sheet = await buttonArt(assets, name, 20);
+    const sheet = await buttonArt(assets, name, name === "OPTNBTN" ? 19 : 20);
     if (sheet) return sheet.url;
-    const image = new Image();
-    image.src = controlArt[name].href;
-    await image.decode();
-    return image.src;
+    if (!decodedControls.has(name)) {
+      const image = new Image();
+      image.src = controlArt[name].href;
+      decodedControls.set(name, image.decode().then(() => image.src).catch((error) => {
+        decodedControls.delete(name);
+        throw error;
+      }));
+    }
+    return decodedControls.get(name);
   };
   try {
     const [up, down] = await Promise.all([load(normal), restore && load(restore)]);
@@ -244,13 +251,14 @@ export async function frame(container, context, { title, backdrop, bar = "main",
   // box like the desktop's maximise for full screen where the browser can do it (ui/display-mode.js), on every screen.
   // A screen's own corner buttons (Tournament, Classic TCP/IP) go in front of them (`utilities`).
   const fullscreen = fullscreenToggle(t, "stage-utility stage-square");
-  const gear = options ? optionsButton(context, "stage-utility stage-square") : null;
-  if (art) {
-    if (gear) skinControl(gear, context.assets, "GEARBTN");
+  const gear = options ? optionsButton(context, "stage-utility stage-square stage-options") : null;
+  if (classic) {
+    if (gear) skinControl(gear, context.assets, "OPTNBTN");
     if (fullscreen) skinControl(fullscreen, context.assets, "MAXBTN", "RESTBTN");
   }
+  const showPods = options && (current === "drivers" || current === "races");
   const utilities = options || fullscreen
-    ? el("div", { class: "stage-utilities" }, options ? podManagerButton(context, "stage-utility") : null, gear, fullscreen)
+    ? el("div", { class: "stage-utilities" }, showPods ? podManagerButton(context, "stage-utility") : null, gear, fullscreen)
     : null;
   if (utilities) stage.append(utilities);
   // The modern skin also has a way back from a screen with no bottom bar to leave by.

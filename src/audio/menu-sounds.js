@@ -19,24 +19,34 @@ export function menuSoundFor(node) {
 
 export function attachMenuSounds(doc, audio, settings) {
   let held = null;
+  let cancelled = null;
   const onDown = (e) => {
     audio.resume();
     if (e.button !== 0) return;
+    cancelled = null;
     const button = buttonFor(e.target);
     held = button ? { button, id: e.pointerId } : null;
-    if (button?.dataset.menuSound === "ROUNDON") playMenuSound(audio, settings, "ROUNDON");
+    if (button) playMenuSound(audio, settings, menuSoundFor(button));
   };
   const onOut = (e) => {
     if (!held || held.id !== e.pointerId || !held.button.contains(e.target) || held.button.contains(e.relatedTarget)) return;
+    if (e.buttons & 1) {
+      cancelled = held.button;
+      playMenuSound(audio, settings, "SILVRON");
+    }
     held = null;
-    if (e.buttons & 1) playMenuSound(audio, settings, "MOUSEON", 0.35);
   };
   const release = (e) => { if (held?.id === e.pointerId) held = null; };
   const onClick = (e) => {
-    // Gamepad activation already played its own sound. Ignition keys turn on pointerdown.
+    // A cancelled pointer gesture must not suppress keyboard or gamepad actions.
     if (!e.detail) return;
-    const name = menuSoundFor(e.target);
-    if (name && name !== "ROUNDON") playMenuSound(audio, settings, name);
+    // Browsers still synthesize a click if the pointer returns before release.
+    if (cancelled && buttonFor(e.target) === cancelled) {
+      cancelled = null;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
   };
   const listeners = { pointerdown: onDown, pointerout: onOut, pointerup: release, pointercancel: release, click: onClick };
   for (const [type, fn] of Object.entries(listeners)) doc.addEventListener(type, fn, true);

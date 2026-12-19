@@ -122,8 +122,8 @@ export function comboBox({ label, options = [], filter = false, maxlength = 80, 
   });
   // Without the filter, a name typed and left is entered as Enter would.
   input.addEventListener("change", () => { if (!filter && !isOpen() && input.value !== kept) { kept = input.value; onEnter(input.value); } });
-  arrow.addEventListener("pointerdown", (event) => {
-    event.preventDefault();
+  arrow.addEventListener("pointerdown", (event) => event.preventDefault());
+  arrow.addEventListener("click", () => {
     if (isOpen()) { close(); restore(); return; }
     typing = false;
     input.focus();

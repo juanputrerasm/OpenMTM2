@@ -678,6 +678,7 @@ input.race-off { background: #777; color: #222; }
 .net-lobby:not(.stage-modern) .net-region button.net-connect-button { background: transparent; border: 0; color: transparent; cursor: pointer; }
 .net-lobby:not(.stage-modern) .net-region button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
 .net-game-info { font-size: 11px; line-height: 1.4; text-shadow: 0 1px 2px #000; }
+.net-lobby:not(.stage-modern) .net-game-info { line-height: 13px; }
 .net-lobby .stage-panel-info { background: rgba(0, 0, 0, 0.55); padding: 3px 6px; }
 .net-go { font-weight: 800; }
 .net-go.blocked { opacity: 0.6; }
@@ -1049,8 +1050,23 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .stage .track-type-options:not(:has(.combo-row:hover)) .combo-row.on,
 .stage .track-type-options .combo-row:hover { color: yellow; }
 
-.stage .start-pods { position: absolute; left: 3px; top: 5px; max-width: 96px; padding-inline: 6px; }
-.stage .start-help { align-self: center; width: 20px; height: 20px; padding: 0; }
+.stage.classic-controls .stage-utilities { align-items: flex-start; padding-right: 84px; }
+.stage.classic-controls .stage-square, .stage.classic-controls .start-help {
+  align-self: flex-start; width: 20px; height: 20px; padding: 0; flex: none;
+}
+.stage.classic-controls .stage-square { position: absolute; top: 0; right: 0; }
+.stage.classic-controls .stage-options { top: 22px; width: 64px; height: 19px; image-rendering: auto; }
+/* Keep the center half at its original scale. Only compress the steel ends. */
+.stage.classic-controls .stage-options.pod-button { background-size: 80px 400% !important; }
+.stage.classic-controls .stage-options.pod-button::before,
+.stage.classic-controls .stage-options.pod-button::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 12px;
+  background: var(--button-art) left top / 48px 400% no-repeat;
+  background-position-y: inherit;
+}
+.stage.classic-controls .stage-options.pod-button::before { left: 0; }
+.stage.classic-controls .stage-options.pod-button::after { right: 0; background-position-x: right; }
+.stage.classic-controls .start-help { position: absolute; top: 0; right: 22px; }
 dialog.start-error { width: 333px; max-width: 96vw; padding: 2px; border: 2px outset #eee; background: #c0c0c0; color: black; font: 12px Arial, sans-serif; }
 .start-error strong { display: block; background: navy; color: white; padding: 1px 3px; }
 .start-error .inset { border: 2px inset #eee; padding: 2px; min-height: 20px; }

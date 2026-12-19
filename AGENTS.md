@@ -69,6 +69,10 @@ browser and reads the player's own install. `docs/PLAN.md` holds the current sta
 
 ## Tests
 
+- For browser checks use the project's `node tools/serve.mjs` with the same flags as the user's launch.
+  Reproduce reported issues at the user's actual URL when available. Verify new assets through that server
+  and check the rendered screen. A fixture or generic static server alone cannot verify the dev setup.
+
 - `node --test tests/` (Node 22.18 or newer). No test may depend on local game files by default: anything that
   reads them goes through `tests/helpers/stock.mjs` (`skipWithoutStock`, `skipLocal`), runs only with
   `OPENMTM2_STOCK=1`, mounts the retail archives alone and names what it checks instead of counting the install's.

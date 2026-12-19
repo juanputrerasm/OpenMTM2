@@ -16,9 +16,6 @@ export default async function mount(container, context) {
     if (ui.art) {
       const help = el("button", { class: "start-help", title: t("Help"), "aria-label": t("Help"), onclick: () => joke(t, stage) }, "?");
       setButtonArt(help, await buttonArt(context.assets, "HELPBTN", 20));
-      const pods = ui.utilities.firstElementChild;
-      pods.classList.add("start-pods");
-      stage.append(pods);
       ui.utilities.prepend(help);
     }
   } else {

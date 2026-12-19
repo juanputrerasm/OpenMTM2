@@ -156,7 +156,7 @@ export default async function mount(container, context) {
     title: net.name || msg("Multiplayer"), backdrop: "NETWORK", bar: "net", current: "multi",
     regions: {
       // The game's CB Radio (voice chat) is not offered: `radioCover` hides the button its art paints.
-      players: [33, 116, 573, 66], info: [380, 36, 226, 52], radioCover: [30, 189, 96, 26], connect: [432, 192, 87, 20], disconnect: [520, 192, 87, 20],
+      players: [33, 116, 573, 66], info: [380, 53, 226, 46], radioCover: [30, 189, 96, 26], connect: [432, 192, 87, 20], disconnect: [520, 192, 87, 20],
       messages: [33, 236, 573, 94], sendTo: [33, 372, 150, 20], private: [188, 373, 20, 20], entry: [211, 372, 334, 20], send: [551, 373, 55, 20],
       go: [508, 410, 115, 40],
     },

@@ -26,8 +26,8 @@ as it stood when it was written, and the plan's open items list is the one kept 
   focus and turns its text yellow without a focus outline. Up and Down step through dropdown choices.
 - **Menu sounds** stay quiet on hover. Dragging off a pressed button plays a tick, and turning a key on
   the main screen plays the ignition sound.
-- **Fullscreen** keeps the Restore button available when you switch screens. The new window and gear icons
-  match the classic artwork. The Monster Manual's Back button now sits at the bottom right, clear of POD Manager.
+- **Fullscreen** keeps the Restore button available when you switch screens. The window controls and Options
+  button match the classic artwork. The Monster Manual's Back button now sits at the bottom right, clear of POD Manager.
 
 ## v0.8.0
 

@@ -532,20 +532,7 @@ export default async function mount(container, context) {
           laps.stepUp(dir);
           laps.dispatchEvent(new Event("change", { bubbles: true }));
         };
-        let timer;
-        const repeat = () => {
-          if (!arrow.isConnected || laps.disabled) return;
-          step();
-          timer = setTimeout(repeat, 100);
-        };
-        arrow.onpointerdown = (e) => {
-          if (e.button !== 0 || !e.isPrimary) return;
-          arrow.setPointerCapture(e.pointerId);
-          step();
-          timer = setTimeout(repeat, 400);
-        };
-        arrow.onlostpointercapture = () => clearTimeout(timer);
-        arrow.onclick = (e) => { if (!e.detail) step(); };
+        arrow.onclick = step;
         ui.regions.length.append(arrow);
       }
     }
