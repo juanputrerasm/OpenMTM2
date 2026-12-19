@@ -19,3 +19,27 @@ test("moving between menu buttons is silent and activating one plays its own sou
   }
   detach();
 });
+
+test("ignition plays on press and only dragging outside while held ticks", () => {
+  const played = [];
+  const doc = new EventTarget();
+  doc.dataset = { menuSound: "ROUNDON" };
+  doc.closest = () => doc;
+  doc.contains = (node) => node === doc;
+  const detach = attachMenuSounds(doc, { resume() {}, play(name) { played.push(name); } }, {});
+  const send = (type, relatedTarget = null) => doc.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, button: 0, buttons: 1, relatedTarget }));
+  send("pointerdown");
+  send("pointerout", doc);
+  assert.deepEqual(played, ["ROUNDON"]);
+  send("pointerout");
+  send("pointerout");
+  send("pointerup");
+  doc.dispatchEvent(new CustomEvent("click", { detail: 1 }));
+  assert.deepEqual(played, ["ROUNDON", "MOUSEON"]);
+  doc.dataset = {};
+  send("pointerdown");
+  send("pointercancel");
+  send("pointerout");
+  assert.equal(played.length, 2);
+  detach();
+});

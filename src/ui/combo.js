@@ -102,8 +102,13 @@ export function comboBox({ label, options = [], filter = false, maxlength = 80, 
   input.addEventListener("keydown", (event) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (!isOpen()) { open(); return; }
       const step = event.key === "ArrowDown" ? 1 : -1;
+      if (!isOpen()) {
+        const current = entries.indexOf(kept);
+        const next = current < 0 ? 0 : current + step;
+        if (entries[next] !== undefined) pick(next);
+        return;
+      }
       highlight = Math.max(0, Math.min(rows.length - 1, highlight + step));
       draw();
     } else if (event.key === "Enter") {
@@ -151,6 +156,18 @@ export function captionedMenu({ caption, all, choices, value = null, onChange })
   const lit = () => button.classList.toggle("lit", current !== null);
   const outside = (event) => { if (event.target !== button && !list.contains(event.target)) close(); };
   const close = () => { list.remove(); document.removeEventListener("pointerdown", outside, true); };
+  button.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" || event.key === "Tab") { close(); return; }
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const names = [null, ...choices()];
+    const next = names.indexOf(current) + (event.key === "ArrowDown" ? 1 : -1);
+    if (next < 0 || next >= names.length) return;
+    close();
+    current = names[next];
+    lit();
+    onChange(current);
+  });
   button.addEventListener("click", () => {
     if (list.isConnected) { close(); return; }
     const names = [null, ...choices()];

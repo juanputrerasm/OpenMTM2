@@ -68,8 +68,8 @@ export default async function mount(container, context, { track, laps, difficult
   const me = rows.find((r) => r.player);
   const driver = currentDriver(await getProfiles(context));
   // Coming back from the replay mounts this screen again with the same rows: count the race once.
-  const counted = context.countedRows === rows;
-  context.countedRows = rows;
+  const counted = context.lastResults?.rows === rows;
+  if (!counted) context.lastResults = { track, laps, difficulty, rows, mode, truck, tournament };
   // A player who left the race to the autopilot (Leave and watch) gets no record, no points and no Hall of Fame place.
   const left = !!me?.left;
   if (me && !counted && !left) {
@@ -81,9 +81,9 @@ export default async function mount(container, context, { track, laps, difficult
   const pointList = racePoints(ordered, laps);
   const pointsOf = new Map(ordered.map((r, i) => [r, r.left ? 0 : summit || extension ? Math.round(r.score) : pointList[i]]));
   // A tournament's race (app/tournament.js): its points go to the tournament, once.
-  if (tournament && context.tournament) await takeRace(context, rows, rows.map((r) => pointsOf.get(r) ?? 0));
+  if (!counted && tournament && context.tournament) await takeRace(context, rows, rows.map((r) => pointsOf.get(r) ?? 0));
   // A finished race, or any Rumble, may earn a Hall of Fame place; an extension race does not.
-  let hallNote = null;
+  let hallNote = context.lastResults.hallNote ?? null;
   if (me && !counted && !left && !extension && (summit || (me.finished && !me.dq && me.raceTime > 0))) {
     const hall = await getHall(context);
     const rank = addEntry(hall, {
@@ -93,7 +93,7 @@ export default async function mount(container, context, { track, laps, difficult
     });
     if (rank) {
       saveHall(context);
-      hallNote = context.t("Hall of Fame: <<1>> on <<2>>.", context.t(ordinal(rank)), track.name);
+      hallNote = context.lastResults.hallNote = context.t("Hall of Fame: <<1>> on <<2>>.", context.t(ordinal(rank)), track.name);
     }
   }
   const sorted = ordered;

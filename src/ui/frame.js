@@ -177,7 +177,21 @@ export async function frame(container, context, { title, backdrop, bar = "main",
   const enterVr = context.xr ? vrButton(context, url ? "stage-vr" : "screen-vr") : null;
   const t = (text) => context.t?.(text) ?? text;
   const stage = el("div", { class: `stage${art ? "" : ` stage-modern${scene ? ` stage-scene-${scene}` : ""}`}`, role: "group", "aria-label": t(title) });
-  if (classic) stage.classList.add("classic-controls");
+  const followMouse = (event) => {
+    if (event.pointerType !== "mouse" || event.buttons || !stage.isConnected) return;
+    const target = event.target;
+    if (!stage.contains(target) && !target.closest("dialog")) return;
+    const field = target.closest(".combo")?.querySelector("input")
+      ?? target.closest("input, select, textarea, .captioned-menu");
+    if (!field || field.disabled || field === document.activeElement) return;
+    // Never steal focus while the pointer is travelling to an open list.
+    if (document.querySelector(".combo-list") || (CSS.supports("selector(select:open)") && document.activeElement?.matches("select:open"))) return;
+    field.focus({ preventScroll: true });
+  };
+  if (classic) {
+    stage.classList.add("classic-controls");
+    document.addEventListener("pointermove", followMouse);
+  }
   if (art) stage.append(el("img", { class: "stage-backdrop", src: url, alt: "", draggable: "false" }));
   else {
     stage.append(el("h1", { class: plainTitle ? "stage-title stage-title-plain" : "stage-title" }, t(title)));
@@ -212,6 +226,7 @@ export async function frame(container, context, { title, backdrop, bar = "main",
     const x = { driver: 17, garage: 255, hall: 17, aboutContinue: 449 }[button] ?? rect[0];
     const ignition = { startWeb: 62, startDemo: 214, startManual: 382 }[button];
     if (art && ignition) {
+      hotspot.dataset.menuSound = "ROUNDON";
       place(hotspot, [ignition, 405, 50, 50]);
       buttonArt(context.assets, "SMREDBTN", 50).then((sheet) => setButtonArt(hotspot, sheet));
     } else {
@@ -249,7 +264,11 @@ export async function frame(container, context, { title, backdrop, bar = "main",
   const observer = new ResizeObserver(fit);
   observer.observe(view);
   fit();
-  return { classic: true, art, regions: panels, goButtons, utilities, unmount: () => { observer.disconnect(); enterVr?.dispose(); } };
+  return { classic: true, art, regions: panels, goButtons, utilities, unmount: () => {
+    document.removeEventListener("pointermove", followMouse);
+    observer.disconnect();
+    enterVr?.dispose();
+  } };
 }
 
 /** The gear: Options. */

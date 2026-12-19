@@ -9,25 +9,38 @@ export function playMenuSound(audio, settings, name, gain = 0.6) {
   audio.play(name, { gain });
 }
 
+const buttonFor = (node) => node?.closest?.("button:not(:disabled), .stage-hotspot:not(:disabled)");
+
 /** The sound a press of `node` makes, as a click of it does: null for a control that is not a button. */
 export function menuSoundFor(node) {
-  const button = node?.closest?.("button:not(:disabled), .stage-hotspot:not(:disabled)");
+  const button = buttonFor(node);
   return button ? button.dataset.menuSound ?? "CONOPTUP" : null;
 }
 
 export function attachMenuSounds(doc, audio, settings) {
-  const onDown = () => audio.resume();
-  // Only a completed pointer click makes a sound. Gamepad navigation plays
-  // its own sound before invoking click() with a zero click count.
+  let held = null;
+  const onDown = (e) => {
+    audio.resume();
+    if (e.button !== 0) return;
+    const button = buttonFor(e.target);
+    held = button ? { button, id: e.pointerId } : null;
+    if (button?.dataset.menuSound === "ROUNDON") playMenuSound(audio, settings, "ROUNDON");
+  };
+  const onOut = (e) => {
+    if (!held || held.id !== e.pointerId || !held.button.contains(e.target) || held.button.contains(e.relatedTarget)) return;
+    held = null;
+    if (e.buttons & 1) playMenuSound(audio, settings, "MOUSEON", 0.35);
+  };
+  const release = (e) => { if (held?.id === e.pointerId) held = null; };
   const onClick = (e) => {
+    // Gamepad activation already played its own sound. Ignition keys turn on pointerdown.
     if (!e.detail) return;
     const name = menuSoundFor(e.target);
-    if (name) playMenuSound(audio, settings, name);
+    if (name && name !== "ROUNDON") playMenuSound(audio, settings, name);
   };
-  doc.addEventListener("pointerdown", onDown);
-  doc.addEventListener("click", onClick, true);
+  const listeners = { pointerdown: onDown, pointerout: onOut, pointerup: release, pointercancel: release, click: onClick };
+  for (const [type, fn] of Object.entries(listeners)) doc.addEventListener(type, fn, true);
   return () => {
-    doc.removeEventListener("pointerdown", onDown);
-    doc.removeEventListener("click", onClick, true);
+    for (const [type, fn] of Object.entries(listeners)) doc.removeEventListener(type, fn, true);
   };
 }
