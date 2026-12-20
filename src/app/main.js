@@ -132,7 +132,9 @@ async function boot() {
   const requiredMissing = installed ? baseMissing({ manifest, freePack }) : [];
   // An invite link (`?room=CODE&server=address`, app/net.js `inviteLink`) goes straight to that room.
   const invite = installed && !requiredMissing.length ? takeInvite() : null;
-  await router.go(invite ? "rooms" : installed && !requiredMissing.length ? "start" : "install", invite ? { invite } : requiredMissing.length ? { requiredMissing } : {});
+  // Options, Game: Skip start screen opens Driver Check-in instead of the Start screen at launch.
+  const first = installed && !requiredMissing.length ? (context.settings.skipStartScreen ? "drivers" : "start") : "install";
+  await router.go(invite ? "rooms" : first, invite ? { invite } : requiredMissing.length ? { requiredMissing } : {});
   // A track or truck downloaded from mtm2.com, dropped on any menu, goes to the POD manager (ui/pod-manager.js). Not
   // during a race or a replay, and not on Setup, which takes a dropped file as the game's own.
   const NO_DROP = new Set(["install", "race", "replay", "unsupported", "dev-track", "dev-drive"]);

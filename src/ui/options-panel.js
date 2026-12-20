@@ -1104,6 +1104,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Computer trucks right themselves"), "cp4CpuSelfRight", msg("Community Patch 4 beta 0.55: a computer truck lying over flips back onto its wheels and drives on; it calls the helicopter only when that does not free it. From the next race")),
       toggle(msg("Neutral from 1st only when slow"), "cp4LowSpeedNeutral", msg("Community Patch 4 beta 0.55's shifting: in 1st gear and rolling forward, Neutral and Reverse can be picked only at 30 mph or slower. From the next race")),
       sub(msg("OMTM2")),
+      toggle(msg("Skip start screen"), "skipStartScreen", msg("At launch, open Driver Check-in instead of the Start screen. Not in the games. From the next start")),
       row(msg("Terrain overlap"), el("input", { type: "checkbox", class: "opt-switch", checked: settings.terrainOverlap !== false, "aria-label": t("Terrain overlap"), "data-opt": "Terrain overlap", onchange: (event) => { settings.terrainOverlap = event.target.checked; save(); } }),
         msg("The ground tiles overlap by two pixels, as Monster Truck Madness 2 draws them. Off, they meet edge to edge, as MTM1 draws them. Some HD texture packs need it on. From the next race")),
       toggle(msg("Shift gears in automatic"), "shiftInAuto", msg("With Automatic gears: the shift keys and a gamepad's LB and RB still change gear, to shift down before a corner. The chosen gear holds until the engine reaches its redline or drops too low, then the automatic box takes over again. Not in the games")),
