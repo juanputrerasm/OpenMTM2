@@ -39,14 +39,16 @@ import { el } from "../dom.js";
 import { createRaceChat } from "../race-chat.js";
 import { ANNOUNCER, soloChatOn } from "../../game/chat.js";
 import { keepNetCommands, netConsoleCommands } from "../net-console.js";
+import { CAMERA_COMMAND_HELP, CAMERA_COMMAND_USAGE, cameraCommand, cameraCompletions } from "../camera-console.js";
 import { latencyMs } from "../../net/legacy-session.js";
 import { EXIT_CANCELLED } from "../../net/vendor/mtmnet/mtm2-packets.js";
-import { AI_BEHAVIOUR_NAMES, PHYSICS_MODELS, evoForestModelFt, physicsModel, resolveAiBehaviour, resolvePhysics, saveSettings, tileOverlapOf } from "../../app/settings.js";
+import { AI_BEHAVIOUR_NAMES, DEFAULT_SETTINGS, PHYSICS_MODELS, evoForestModelFt, physicsModel, resolveAiBehaviour, resolvePhysics, saveSettings, tileOverlapOf } from "../../app/settings.js";
 import { LOADING_BAR, raceAndSkill, raceInfoLines } from "../../game/loading-bar.js";
 import { raceTypeName } from "../../game/menu-data.js";
 import { createLoadingBoard } from "../loading-board.js";
 import { createFlyController } from "../fly-controller.js";
-import { LOOK_PITCH_MAX, createCameraLook, lookOptions, looksWith, turnedTarget } from "../../game/camera-look.js";
+import { flyStartPose } from "../../game/fly-camera.js";
+import { LOOK_PITCH_MAX, cameraWheelDelta, createCameraLook, keyZoomFactor, lookOptions, looksWith, turnedTarget } from "../../game/camera-look.js";
 import { WorkerClient } from "../../shared/worker-client.js";
 import { addDebugInfo, feet, onReport, reportError } from "../../shared/error-report.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "../../app/profile-store.js";
@@ -56,9 +58,10 @@ import { mergeBindings } from "../../game/input/bindings.js";
 import { SunFlare, sunBlocked } from "../../render/sun-flare.js";
 import { enableSunShadows } from "../../render/sun-shadows.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
-import { COCKPIT_HEAD, cockpitHeadTurn, cockpitPanelTurn, directionTurn, forgetKept, stepCockpitHead, tiltRange, turnsWithKeys, viewTurnWay, keepTurn, keptTurn, startView, cameraSystem, COCKPIT_EYE, HOOD_MODE, withHood, CAMERA_CLEAR_FT, CAMERA_MODES, CAMERA_PITCH_RATE, CAMERA_TILT_RATE, INERTIA_MODE, cameraMode, modeForShortcut, systemShortcut, systemViews, blimpCamera, blimpCameraNoCourse, courseCentroid, chaseMirrorFigures, chaseMirrorRect, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, nextMode, raceCamera, shortViews, zoomToFov, distanceZoom } from "../../game/cameras.js";
+import { COCKPIT_HEAD, cameraDisplayName, cockpitHeadTurn, cockpitPanelTurn, directionTurn, forgetKept, lookBackModes, raceDirection, shortcutView, stepCockpitHead, tiltRange, turnsWithKeys, viewTurnWay, keepTurn, keptTurn, startView, cameraSystem, COCKPIT_EYE, HOOD_MODE, withHood, CAMERA_CLEAR_FT, CAMERA_MODES, CAMERA_PITCH_RATE, CAMERA_TILT_RATE, INERTIA_MODE, cameraMode, modeForShortcut, systemViews, blimpCamera, blimpCameraNoCourse, courseCentroid, chaseMirrorFigures, chaseMirrorRect, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, nextMode, raceCamera, shortViews, zoomToFov, distanceZoom } from "../../game/cameras.js";
 import { blimpGround, createBlimp, hasBlimp } from "../../game/blimp.js";
 import { coverFor, echoTaps, soundRange, surfaceFamily } from "../../game/sound-model.js";
+import { start as grimeStart, step as grimeStep, tireKinds } from "../../game/truck-grime.js";
 import { createTireEffects } from "../../render/tire-effects.js";
 import { createOcclusion } from "../../render/occlusion.js";
 import { createStartLamps } from "../../render/start-lamps.js";
@@ -76,12 +79,15 @@ import { commentaryTables, createCommentaryQueue, createPhrasePicker, phraseText
 import { createCommentaryWatcher } from "../../game/commentary-events.js";
 import { createTruckAudio } from "../../audio/truck-audio.js";
 import { createWorldAudio } from "../../audio/world-audio.js";
-import { createWeatherScene } from "../../render/weather-scene.js";
+import { SPOT_INTENSITY, createWeatherScene } from "../../render/weather-scene.js";
 import { WEATHER_LOOK, WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt } from "../../game/weather.js";
-import { beamAir, headlightPool, lampsAtStart, toggleLamps } from "../../game/truck-lights.js";
+import { beaconLamps, beaconPools, beamAir, beamContrast, headlightPool, lampsAtStart, nearestBeaconPools, toggleLamps, weatherLamps } from "../../game/truck-lights.js";
 import { createRaceLine } from "../../render/race-line.js";
+import { HELI_PATH_LAYER, createHeliPath } from "../../render/heli-path.js";
+import { HELI_PATH_NAMES, HELI_PATH_USAGE, heliPathMode as nextHeliPathMode } from "../../game/heli-preview.js";
 import { createGoldMode } from "../gold-mode.js";
-import { createGamepadInput, padDeadZone } from "../../game/input/gamepad.js";
+import { legacyZoomShift } from "../../game/z-zoom.js";
+import { createGamepadInput, padCameraWithRotation, padDeadZone } from "../../game/input/gamepad.js";
 import { createTouchControls } from "../touch-controls.js";
 import { createRumble } from "../../game/input/rumble.js";
 import { createRumbleReadout } from "../rumble-readout.js";
@@ -203,7 +209,10 @@ export function zPhysicsLine(sound, physics) {
 
 /** The key that switches a watched race's free camera on and off. */
 export const SPECTATOR_FLY_KEY = "KeyB";
-export const SPECTATOR_CAPTION = msg("Spectator mode. Left, Right: another truck. V: view. B: free camera");
+/** What a spectator race says as it starts, in the free camera it starts in (OpenMetalCrush; user 2026-12-18). */
+export const SPECTATOR_CAPTION = msg("Spectator mode, free camera. B: watch the trucks. P: pause the race. Esc: pause menu");
+/** P holds a watched race and lets it go, without the pause menu (OpenMetalCrush; user 2026-12-18). */
+export const SPECTATOR_HOLD_KEY = "KeyP";
 
 /** Compile what `scene` draws for `camera` and upload its textures; a failure leaves it to the first frames. */
 async function warmScene(renderer, scene, camera) {
@@ -704,8 +713,12 @@ async function mountRace(container, context, params, owned = []) {
   const viewGround = viewGroundOn(viewMesh, ground, () => viewRefY);
   // What the external views see through on meshes: nothing (game/mesh-ground.js `viewBlocked`).
   const viewSight = viewBlocked(viewMesh);
+  // Each truck's beacons, Monster Patrol's turning lamps, which with "Truck lamps" light what is about it
+  // (game/truck-lights.js `beaconLamps`).
+  const beacons = entrants.map((e) => beaconLamps(build.truckModels[e.file]));
   const weatherScene = createWeatherScene({
     scene, camera, world, sun, ambient: ambientLight, skyAverage: background, look, drawDistance, backdrops: !!context.settings.backdrops, art: effectsArt,
+    beacons: visualSettings(context.settings).lamps && beacons.some((b) => b.length),
     onSun: (_, shadow) => shadows?.follow(sun, shadow), onLightning: () => worldAudio.thunder(),
     volume: scenery.volume, groundSurface: scenery.groundSurface, lightRig: scenery.lightRig,
     groundDetail: scenery.groundDetail, dressGround: scenery.dressGround, gloss: scenery.gloss, water: scenery.water, richLamps: visualSettings(context.settings).lamps,
@@ -733,10 +746,14 @@ async function mountRace(container, context, params, owned = []) {
   if (truckReflections) cleanups.push(() => truckReflections.dispose());
   // The light each truck's own lamps throw on the ground, with "Truck lamps" (game/truck-lights.js `headlightPool`).
   const pools = entrants.map((e) => headlightPool(build.truckModels[e.file]?.lights ?? []));
+  // Wet and dirty trucks (Options, Display, Effects; game/truck-grime.js), from the next race: every truck clean at the
+  // start, wet when it starts in the rain.
+  const grimeOn = context.settings.truckGrime !== false;
+  const grime = grimeOn ? entrants.map(() => grimeStart(weatherId)) : null;
   // One drawn truck per entrant, at the TRK's own anchors (the simulation clamps the wheelbase, §3.1).
   const drawn = entrants.map((e) => {
     const model = build.truckModels[e.file];
-    const object = createTruckObject(model, model.anchors, look, { richLamps });
+    const object = createTruckObject(model, model.anchors, look, { richLamps, grime: grimeOn });
     scenery.gloss?.dress(object.object);
     truckReflections?.dress(object.object);
     scene.add(object.object);
@@ -881,6 +898,7 @@ async function mountRace(container, context, params, owned = []) {
     v6World: !!build.formatV6,
     ra0: build.sim.ra0?.buffer ?? null,
     ra1: build.sim.ra1?.buffer ?? null,
+    cl0: build.sim.cl0?.buffer ?? null,
     boxes: build.sim.boxes,
     // 4x4 Evolution 2's object paths and the track's script (game/evo-paths.js, worker/sim-worker.js).
     paths: build.sim.paths ?? [],
@@ -913,6 +931,8 @@ async function mountRace(container, context, params, owned = []) {
     autoShift: context.settings.autoShift !== false,
     shiftInAuto: raceRules.shiftInAuto !== false,
     checkpointHeli: !!raceRules.checkpointHeli,
+    // The player's rescue timing (Options, Advanced, MTM2: Helicopter response; game/heli-flight.js `heliTiming`).
+    heliResponse: context.settings.heliResponse === "classic" ? "classic" : "fast",
     // Community Patch 4 beta 0.55's race rules (docs/CP4_EXE_ANALYSIS.md 24), each off unless switched on.
     cp4Rules055: {
       dragNoHeli: !!raceRules.cp4DragNoHeli, dragStayCrashed: !!raceRules.cp4DragStayCrashed, dragSidewaysDq: !!raceRules.cp4DragSidewaysDq,
@@ -1054,7 +1074,8 @@ async function mountRace(container, context, params, owned = []) {
   });
   cleanups.push(() => vr.dispose());
 
-  const keys = createKeyboardInput(window, context.settings.bindings);
+  // The keys as Options has them now, so a change saved mid-race drives at once (OMC app.rs, OpenMetalCrush PR #20).
+  const keys = createKeyboardInput(window, () => context.settings.bindings);
   const pad = createGamepadInput(navigator, () => context.settings.padPedals, () => context.settings.padBindings, () => padDeadZone(context.settings.padDeadZone));
   // The game's force feedback as the pad's rumble (game/input/rumble.js), while the player drives their own truck.
   const rumble = createRumble();
@@ -1137,13 +1158,15 @@ async function mountRace(container, context, params, owned = []) {
   const headOf = (file) => catalogTrucks?.find?.((c) => c.file === file)?.driverHead ?? null;
   const hoodHead = () => headOf(entrants[cameraTarget]?.file);
   const viewList = () => withHood(systemViews(context.settings.cameraSystem, zCameras()), !!hoodHead());
+  /** The view's name as the captions give it (game/cameras.js `cameraDisplayName`). */
+  const viewName = () => cameraDisplayName(cameraMode(viewMode), t);
   // A saved view the Camera key reaches: one of the system's, or with the short cycle on one of its views (which may be
   // another system's: MTM2's Chase Near under OMTM2's cameras); else the system's third.
   let viewMode = demo || spectator ? 4 : startView(context.settings.cameraSystem, zCameras(), Number(context.settings.view), !!context.settings.shortViewCycle, context.settings.shortViews), paused = false, finishing = false;
   // A saved Hood view comes back for the next Evolution race.
   if (!demo && !spectator && Number(context.settings.view) === HOOD_MODE.id && headOf(entrants.find((e) => e.player)?.file)) viewMode = HOOD_MODE.id;
   // Each truck's lamp switch (game/truck-lights.js) and the clock the blinking lamps and beacons run on.
-  const lamps = entrants.map(() => lampsAtStart(WEATHER_LOOK[weatherId]?.headlights));
+  const lamps = entrants.map(() => lampsAtStart(weatherLamps(weatherId, WEATHER_LOOK[weatherId]?.headlights)));
   let lampClockMs = 0;
   /** A network race's menu, open over the running race (Esc). */
   let netMenuOpen = false;
@@ -1155,7 +1178,20 @@ async function mountRace(container, context, params, owned = []) {
     if (on) stopRumble("paused");
     pauseMenu.hidden = !on;
     showVrMenu();
-    // Every sound stops but the music.
+    // Every sound stops but the music. Held with P, the race stays stopped when the menu closes.
+    audio.setEffectsPaused?.(on || raceHeld);
+    if (!on && !raceHeld) await sim.call("resume");
+  };
+  /**
+   * A watched race held or let go (P, `SPECTATOR_HOLD_KEY`): the simulation and its sounds stop, the menu is not shown,
+   * and the cameras still move (OpenMetalCrush; user 2026-12-18). A network race stops for no one.
+   */
+  let raceHeld = false;
+  const setHeld = async (on) => {
+    if (net || finishing || raceHeld === on) return;
+    raceHeld = on;
+    if (paused) return;
+    if (on) stopRumble("paused");
     audio.setEffectsPaused?.(on);
     if (!on) await sim.call("resume");
   };
@@ -1325,6 +1361,16 @@ async function mountRace(container, context, params, owned = []) {
   cleanups.push(host.on("visibility", (state) => { if (state !== "visible") setPaused(true); }));
 
   const keyMap = mergeBindings(context.settings.bindings);
+  /**
+   * The keys as Options has them now: a change saved mid-race takes effect at once (OMC app.rs, OpenMetalCrush PR #20 by
+   * och-dx). Changed in place, since GOLD mode holds the same bindings.
+   */
+  let keyMapOf = context.settings.bindings;
+  const freshKeys = () => {
+    if (context.settings.bindings === keyMapOf) return;
+    keyMapOf = context.settings.bindings;
+    Object.assign(keyMap, mergeBindings(keyMapOf));
+  };
   const playerPosition = () => latest?.poses[0].current.pos;
   /** The camera key (or a controller's button): the headset's next view, or the window's next camera. */
   const nextView = (shortcut = null, back = false) => {
@@ -1336,18 +1382,29 @@ async function mountRace(container, context, params, owned = []) {
         : nextInList(viewMode, viewList(), back));
       context.settings.view = viewMode;
       saveSettings(context.settings);
-      // "Chase Far of Bear Foot": the view's name and the truck being watched (0x52d180).
-      // The view's name is the moment's feedback, not the race's news: the caption bar, even with the chat box's log.
-      if (!demo) { const name = t("<<1>> of <<2>>", t(cameraMode(viewMode).name), truckName(entrants[cameraTarget]?.file ?? playerTruck)); caption.show(name, 2); vrMessage.set([name]); }
+      sayView();
     }
   };
+  /**
+   * "Chase Far (MTM2) of Bear Foot": the view's name with the camera systems that list it, so two views of one name are
+   * told apart (game/cameras.js `cameraDisplayName`), and the truck being watched (0x52d180). The view's name is the
+   * moment's feedback, not the race's news: the caption bar, even with the chat box's log.
+   */
+  function sayView() {
+    if (demo) return;
+    const name = t("<<1>> of <<2>>", viewName(), truckName(entrants[cameraTarget]?.file ?? playerTruck));
+    caption.show(name, 2);
+    vrMessage.set([name]);
+  }
   const onKey = (e) => {
     // The Options dialog and the instant replay take the keys while they are up.
     if (replaying || context.optionsDialog?.isConnected) return;
+    freshKeys();
     if (demo) { leaveDemo(); return; }
     if (watching && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !paused) {
       // B: the free camera. Left and Right: the truck watched (the free camera has those keys while it flies).
       if (e.code === SPECTATOR_FLY_KEY && flyer) { setFlying(!flyer.enabled); return; }
+      if (e.code === SPECTATOR_HOLD_KEY) { setHeld(!raceHeld); return; }
       // Not in GOLD's slew mode, whose arrows move the truck.
       if ((e.code === "ArrowRight" || e.code === "ArrowLeft") && !gold?.slewing) { watch(cameraTarget + (e.code === "ArrowRight" ? 1 : -1)); return; }
     }
@@ -1360,12 +1417,12 @@ async function mountRace(container, context, params, owned = []) {
     }
     // A combination (Ctrl, Alt or Cmd with a key) is never a single key's action: Ctrl + Y is no YeeHaw.
     if (e.ctrlKey || e.altKey || e.metaKey) return;
-    // Recenter Camera, and View Forward and View Backward pressed: the camera faces straight ahead or back (OpenMetalCrush
-    // PR #4 by och-dx, app.rs `key_down`).
+    // Recenter Camera, and Look Forward and Look Back pressed: the press is taken up with the camera's next frame
+    // (`pressDirection`; OpenMetalCrush PR #4 and #25 by och-dx, app.rs `key_down`).
     if (keyMap.recenterCamera.includes(e.code)) { e.preventDefault(); if (!e.repeat) recenterCamera(); return; }
     if (keyMap.viewForward.includes(e.code) || keyMap.viewBackward.includes(e.code)) {
       e.preventDefault();
-      if (!e.repeat) selectDirection(keyMap.viewBackward.includes(e.code));
+      if (!e.repeat) pressDirection(keyMap.viewBackward.includes(e.code));
       return;
     }
     // The game's Camera key (K, MONSTER_EXE_ANALYSIS.md 11): the camera goes to the truck before, or with Shift to the
@@ -1373,8 +1430,9 @@ async function mountRace(container, context, params, owned = []) {
     if (keyMap.nextTruck.includes(e.code) && !e.repeat && viewMode !== 0 && viewMode !== HOOD_MODE.id && !flyer?.enabled && !host.presenting) stepCameraTruck(e.shiftKey ? 1 : -1);
     if (keyMap.horn.includes(e.code) && !e.repeat) { truckAudio.horn(0, playerPosition()); netSend("horn"); }
     if (keyMap.yeehaw.includes(e.code) && !e.repeat) { truckAudio.yeehaw(0, playerPosition()); netSend("yeehaw"); }
-    // 1 to 9 and 0 pick the ten views (game/cameras.js), unless GOLD mode takes the key for its screenshot.
-    const shortcut = gold?.claims?.(e) ? null : systemShortcut(context.settings.cameraSystem, modeForShortcut(e));
+    // 1 to 9 and 0 pick the first ten views of the short cycle when it is on, else of the camera system (game/cameras.js
+    // `shortcutViews`, OpenMetalCrush PR #20 by och-dx), unless GOLD mode takes the key for its screenshot.
+    const shortcut = gold?.claims?.(e) ? null : shortcutView(context.settings.cameraSystem, context.settings.shortViewCycle ? context.settings.shortViews : null, modeForShortcut(e));
     if (shortcut !== null) e.preventDefault();
     if ((keyMap.camera.includes(e.code) || shortcut !== null) && !e.repeat) nextView(shortcut, e.shiftKey);
     if (keyMap.recenter.includes(e.code) && !e.repeat) host.recenter();
@@ -1463,7 +1521,8 @@ async function mountRace(container, context, params, owned = []) {
   const held = new Set();
   const onHold = (e) => {
     if (e.type === "keydown") held.add(e.code); else held.delete(e.code);
-    // View Backward (Backspace) looks back from the cab; not in a box being typed in.
+    freshKeys();
+    // Look Back (Backspace) looks back; not in a box being typed in.
     if (keyMap.viewBackward.includes(e.code) && e.type === "keydown" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? "")) e.preventDefault();
   };
   const letGo = () => held.clear();
@@ -1580,7 +1639,11 @@ async function mountRace(container, context, params, owned = []) {
   /** The ground under a point, as the effects find it (a deck, a rock, else the terrain), world feet. */
   const plainGround = groundHeightFn(terrain);
   const tireFloor = (x, z, y) => (scenery.floorAt ? scenery.floorAt(x, z, y) : plainGround(x, z));
-  const meshFloor = viewMesh ? (x, z, y) => viewMesh.surfaceBelow(x, (y ?? viewRefY) + 3, z, 40) ?? (scenery.floorAt ? scenery.floorAt(x, z, y) : ground(x, z)) : null;
+  // The drivable meshes the tires stand on: a CP4 track's, else the surface models (.SRF), on which a tire leaves its
+  // tracks and raises the dust of the type its .SRF gives (user 2026-12-17; before, the effects looked at the terrain
+  // under them).
+  const effectsMesh = viewMesh ?? surfaceModels;
+  const meshFloor = effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, (y ?? viewRefY) + 3, z, 40) ?? (scenery.floorAt ? scenery.floorAt(x, z, y) : ground(x, z)) : null;
   // What is wholly behind something else is left out of the race's own picture (render/occlusion.js). Not in a headset.
   const occlusion = context.settings.occlusionCulling !== false ? createOcclusion({ renderer, scene, camera }) : null;
   if (occlusion) {
@@ -1588,7 +1651,7 @@ async function mountRace(container, context, params, owned = []) {
     cleanups.push(() => occlusion.dispose());
   }
   let drawTally = null;
-  const tireFx = createTireEffects({ scene, art: effectsArt, ground, floor: meshFloor ?? scenery.floorAt, mesh: viewMesh ? (x, z, y) => viewMesh.surfaceBelow(x, y + 3, z, 40) : null, count: entrants.length, rich: scenery.particles, greyDust: !!context.settings.greyDust, dark: !!WEATHER_LOOK[weatherId]?.headlights });
+  const tireFx = createTireEffects({ scene, art: effectsArt, ground, floor: meshFloor ?? scenery.floorAt, mesh: effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, y + 3, z, 40) : null, count: entrants.length, rich: scenery.particles, greyDust: !!context.settings.greyDust, dark: !!WEATHER_LOOK[weatherId]?.headlights });
   cleanups.push(() => tireFx.dispose());
   // MTM1 particles (Options, Advanced; render/mtm1-particles.js) take the place of the dust, the spray and the tracks.
   const mtm1Particles = context.settings.mtm1Particles
@@ -1659,6 +1722,10 @@ async function mountRace(container, context, params, owned = []) {
   // The recovery helicopter and the pterodactyl (game/heli-flight.js).
   const helicopters = createHelicopters(build.heli, look, scene, entrants.length);
   if (helicopters) cleanups.push(() => helicopters.dispose());
+  // The console's `helipath` preview (render/heli-path.js), seen by the race camera only.
+  const heliPath = createHeliPath(scene);
+  camera.layers.enable(HELI_PATH_LAYER);
+  cleanups.push(() => heliPath.dispose());
   let blimpObject = null, blimpHum = null;
   if (blimp) {
     const library = createModelLibrary({ [build.blimp.model.name]: build.blimp.model }, build.blimp.textures, look);
@@ -1807,11 +1874,12 @@ async function mountRace(container, context, params, owned = []) {
   // A watched race: the truck the camera is on is the spectator's to choose, and the camera can be flown free
   // (ui/fly-controller.js, the fly-by's own).
   /**
-   * What the free camera of a watched race shows over the view, which the O key cycles: the race's lap and clock (0),
-   * those and the list of keys (1), then nothing (2), and round again.
+   * What the free camera of a watched race shows over the view, which the O key cycles, in the user's order (as
+   * OpenMetalCrush): nothing (0), the race's lap and clock (1), those and the list of keys (2), and round again. It
+   * starts at 2.
    */
-  let flyShows = 0;
-  const showFlyList = () => flyer?.showList(!!flyer.enabled && flyShows === 1);
+  let flyShows = 2;
+  const showFlyList = () => flyer?.showList(!!flyer.enabled && flyShows === 2);
   const flyer = spectator || canLeave ? createFlyController({ worldFt,
     canvas, settings: context.settings, save: () => saveSettings(context.settings), course: build.sim.course, courseOpen: !!build.sim.courseOpen,
     groundAt: groundHeightFn(terrain), say: (text, seconds) => say(text, seconds ?? 4), baseFov: fovFor(1, fovBase(context.settings)), font: hudFont, t,
@@ -1819,6 +1887,14 @@ async function mountRace(container, context, params, owned = []) {
     onListKey: () => { flyShows = (flyShows + 1) % 3; showFlyList(); },
   }) : null;
   if (flyer) { view.append(flyer.element); cleanups.push(() => flyer.dispose()); }
+  // Spectator mode starts in the free camera, where a fly-by starts: behind the course's first point, looking along
+  // it (OpenMetalCrush; user 2026-12-18). B goes to the trucks.
+  if (spectator && flyer) {
+    const start = flyStartPose(build.viewpoint, worldFt, groundHeightFn(terrain));
+    flyer.place(start.pos, start.yaw, -0.12);
+    flyer.setEnabled(true);
+    showFlyList();
+  }
   const flyTarget = new THREE.Vector3();
   /** The player is out of the race (Combat's wrecked or left): the race is watched to its end, on a truck still running. */
   const startWatching = () => {
@@ -1841,7 +1917,7 @@ async function mountRace(container, context, params, owned = []) {
   const stepCameraTruck = (way) => {
     if (watching) { watch(cameraTarget + way); return; }
     cameraTarget = (((cameraTarget + way) % entrants.length) + entrants.length) % entrants.length;
-    const name = t("<<1>> of <<2>>", t(cameraMode(viewMode).name), truckName(entrants[cameraTarget].file));
+    const name = t("<<1>> of <<2>>", viewName(), truckName(entrants[cameraTarget].file));
     caption.show(name, 2);
     vrMessage.set([name]);
   };
@@ -1858,7 +1934,7 @@ async function mountRace(container, context, params, owned = []) {
       flyer.setEnabled(false);
       // The race's camera takes its own lens back.
       lastView = -1;
-      caption.show(t("<<1>> of <<2>>", t(cameraMode(viewMode).name), truckName(entrants[cameraTarget].file)), 2);
+      caption.show(t("<<1>> of <<2>>", viewName(), truckName(entrants[cameraTarget].file)), 2);
     }
     return flyer.enabled;
   };
@@ -1868,11 +1944,23 @@ async function mountRace(container, context, params, owned = []) {
   /**
    * How far the Camera Left and Right keys (or the right stick) have turned the chase camera round the truck, or the
    * BlimpCam's and RaceCam's gaze (radians): the game's heading offset, a quarter turn a second (`0x52cd90`); kept for
-   * each view in the next races (`settings.cameraTurn`). View Forward and View Backward set it straight ahead or back.
+   * each view in the next races (`settings.cameraTurn`). Look Forward sets it straight ahead, and Look Back straight back
+   * where it is latched (`selectDirection`).
    */
   let headingBy = 0;
-  /** The head in the cockpit view (game/cameras.js `stepCockpitHead`): View Backward's look behind and the head's angle. */
+  /**
+   * The head in the cockpit view (game/cameras.js `stepCockpitHead`): Look Back's look behind and the head's angle. The
+   * Hood keeps a latched Look Back in `back` too.
+   */
   let cockpitHead = COCKPIT_HEAD;
+  /**
+   * The last Look Forward or Look Back press not yet taken up, `{ view, back }`, or null, and whether a view other than
+   * the cockpit is held back this frame (game/cameras.js `raceDirection`; OMC camera_rig.rs `direction_press`,
+   * `temporary_external_back`, OpenMetalCrush PR #25 by och-dx). A view held back is never kept as its turn.
+   */
+  let directionPress = null, heldBack = false;
+  /** A View or Camera key is held in the cockpit this frame: the mouse's look is set aside (`cockpitMouse`). */
+  let cockpitKeysHeld = false;
   const VIEW_TURN_RAD_PER_S = (CAMERA_PITCH_RATE / 65536) * Math.PI * 2;
   const held2 = (codes) => (codes ?? []).some((code) => held.has(code));
   /**
@@ -1880,9 +1968,12 @@ async function mountRace(container, context, params, owned = []) {
    * other has (OMC app.rs `camera_held`); only while the race is driven.
    */
   const cameraHeld = (id) => padDriving() && (held2(keyMap[id]) || pad.held(id));
+  /** The pad's camera input, without the right stick's turn and tilt when "Enable Right Stick Camera Control" is off. */
+  const padCamera = () => padCameraWithRotation(pad.camera(), context.settings.padCameraRotation !== false);
   const turnCamera = (dt) => {
-    if (dt <= 0 || !padDriving() || !turnsWithKeys(viewMode)) return;
-    const way = viewTurnWay(viewMode, cameraHeld("viewLeft"), cameraHeld("viewRight"), pad.camera().turn);
+    // Not while the view is held back: let go, it faces as it did.
+    if (dt <= 0 || !padDriving() || !turnsWithKeys(viewMode) || heldBack) return;
+    const way = viewTurnWay(viewMode, cameraHeld("viewLeft"), cameraHeld("viewRight"), padCamera().turn);
     if (!way) return;
     headingBy = (headingBy + way * VIEW_TURN_RAD_PER_S * Math.min(dt, 0.1)) % (Math.PI * 2);
     // Kept for this view in the next races, as its tilt and the wheel's zoom are.
@@ -1910,26 +2001,30 @@ async function mountRace(container, context, params, owned = []) {
     zoomSave = setTimeout(() => saveSettings(context.settings), 400);
   };
   /**
-   * Recenter Camera (OMC camera_rig.rs `recenter_camera`, OpenMetalCrush PR #4 by och-dx): the view's turn, tilt, mouse
-   * look and head back to the view's own, and its kept turn and tilt forgotten.
+   * Recenter Camera (OMC camera_rig.rs `recenter_camera`, OpenMetalCrush PR #4, #20 and #25 by och-dx): the view's turn,
+   * tilt, zoom, mouse look and head back to the view's own, and its kept turn, tilt and zoom forgotten.
    */
   const recenterCamera = () => {
     pitchBy = 0;
     headingBy = 0;
     cockpitHead = COCKPIT_HEAD;
+    directionPress = null;
+    heldBack = false;
     context.settings.cameraTilt = forgetKept(context.settings.cameraTilt, viewMode);
     context.settings.cameraTurn = forgetKept(context.settings.cameraTurn, viewMode);
+    mouseLook.resetZoom(viewMode);
     mouseLook.reset();
     mouseLook.setBack(false);
     chase.reset();
     keepCameraLater();
   };
   /**
-   * View Forward or View Backward pressed (OMC camera_rig.rs `select_direction`): an external view faces straight ahead or
-   * back, keeping its height and distance; in the cockpit the head faces ahead, or behind while View Backward is held.
+   * A direction set for good (OMC camera_rig.rs `select_direction`): an external view faces straight ahead or back,
+   * keeping its height and distance, kept for the next races; in the cockpit and from the Hood the head faces ahead, or
+   * behind.
    */
   const selectDirection = (back) => {
-    if (viewMode === 0) { cockpitHead = { back, yaw: 0, pitch: 0 }; return; }
+    if (viewMode === 0 || viewMode === HOOD_MODE.id) { cockpitHead = { ...cockpitHead, back, yaw: 0, pitch: 0 }; return; }
     if (!turnsWithKeys(viewMode)) return;
     headingBy = directionTurn(viewMode, back);
     context.settings.cameraTurn = keepTurn(context.settings.cameraTurn, viewMode, headingBy);
@@ -1938,7 +2033,31 @@ async function mountRace(container, context, params, owned = []) {
     chase.reset();
     keepCameraLater();
   };
-  /** The pad's Recenter Camera, View Forward, View Backward and mirror buttons, each press acting once (OMC app.rs `pad_race_keys`). */
+  /**
+   * The console's `camera` command changed the settings (OMC app.rs `camera_request`): a view picked is the view now; a
+   * reset starts the camera afresh, in the camera system's first view (`startView`), every view's tilt, turn and zoom
+   * forgotten; the switches are read as they are. A view picked or a reset is named, as the Camera key's is.
+   */
+  const followCameraSettings = (request) => {
+    if (request === "reset") {
+      viewMode = startView(context.settings.cameraSystem, zCameras(), null, !!context.settings.shortViewCycle, context.settings.shortViews);
+      context.settings.view = viewMode;
+      saveSettings(context.settings);
+      mouseLook.resetZooms();
+      directionPress = null;
+      heldBack = false;
+      lastView = -1;
+      chase.reset();
+    } else if (request?.view !== undefined) viewMode = request.view;
+    else return;
+    sayView();
+  };
+  /**
+   * Look Forward or Look Back pressed (OMC camera_rig.rs `press_direction`): taken up on the camera's next frame, after a
+   * new view is set up, by `raceDirection`.
+   */
+  const pressDirection = (back) => { directionPress = { view: viewMode, back }; };
+  /** The pad's Recenter Camera, Look Forward, Look Back and mirror buttons, each press acting once (OMC app.rs `pad_race_keys`). */
   const PAD_PRESSES = ["recenterCamera", "viewForward", "viewBackward", "toggleMirror"];
   let padPressedBefore = {};
   const padCameraPresses = () => {
@@ -1947,8 +2066,8 @@ async function mountRace(container, context, params, owned = []) {
     padPressedBefore = now;
     if (!padDriving()) return;
     if (pressed("recenterCamera")) recenterCamera();
-    if (pressed("viewForward")) selectDirection(false);
-    if (pressed("viewBackward")) selectDirection(true);
+    if (pressed("viewForward")) pressDirection(false);
+    if (pressed("viewBackward")) pressDirection(true);
     if (pressed("toggleMirror")) toggleMirror();
   };
   /**
@@ -1964,10 +2083,14 @@ async function mountRace(container, context, params, owned = []) {
    */
   const cockpit2dShown = () => viewMode === 0 && dashMode() === 0 && !host.presenting && !flyer?.enabled && seatCockpit3d() === null;
   /** The 3D cockpit's view: View Backward's turn (radians, right) and the head's yaw and pitch (`cockpitHead`). */
-  let cockpit3dView = { turn: 0, yaw: 0, pitch: 0 }, cockpit3dFov = false;
+  let cockpit3dView = { turn: 0, yaw: 0, pitch: 0 };
   const cockpit3dBody = new THREE.Matrix4();
-  /** Shift held, or GOLD's Z mode on: the Camera Up and Down keys are the zoom's (ui/gold-mode.js), not the tilt's. */
-  const tiltKeysZoom = () => !!gold?.zooming || held.has("ShiftLeft") || held.has("ShiftRight");
+  /**
+   * GOLD's Z mode on, or Shift held with the Z-mode cameras option: the Camera Up and Down keys are the zoom's
+   * (ui/gold-mode.js), not the tilt's. Shift alone is an ordinary key, and a network race has no GOLD mode (OMC gold.rs
+   * `legacy_zoom_shift`, OpenMetalCrush PR #25 by och-dx).
+   */
+  const tiltKeysZoom = () => legacyZoomShift({ offline: !!gold, zMode: !!gold?.zooming, zCameras: zCameras(), shift: held.has("ShiftLeft") || held.has("ShiftRight") });
   /**
    * Tilt the chase camera, or the BlimpCam's and RaceCam's gaze, while Camera Up or Down is held, at the game's rate,
    * held within the pitches it allows (game/cameras.js `tiltRange`). Not the cockpit, whose head the same keys turn.
@@ -1981,7 +2104,7 @@ async function mountRace(container, context, params, owned = []) {
     let way = (cameraHeld("cameraUp") ? 1 : 0) - (cameraHeld("cameraDown") ? 1 : 0);
     if (context.settings.cameraTiltSwap) way = -way;
     // A gamepad's right stick, as far as it is pushed (game/input/gamepad.js `padCamera`).
-    if (!way) way = pad.camera().tilt;
+    if (!way) way = padCamera().tilt;
     if (!way) return;
     pitchBy = Math.max(range[0], Math.min(range[1], pitchBy + way * CAMERA_TILT_RATE * dt));
     // Kept for this view in the next races, as the wheel's zoom is (the game's sticky view keeps one view's pitch, 0x52b780).
@@ -2014,8 +2137,15 @@ async function mountRace(container, context, params, owned = []) {
   // The BlimpCam (3) and the RaceCam (4) frame the truck themselves: the mouse does not turn them (the wheel still zooms).
   // The mouse looks round on every view but the BlimpCam and RaceCam: round the truck on the chase views, round the cab
   // in the cockpit (3D, 2D or none) and from the Hood (user 2026-12-15).
-  const onLookMove = (e) => { if (lookFree() && viewMode !== 3 && viewMode !== 4 && looksWith(lookOptions(context.settings), e.buttons)) mouseLook.move(e.movementX ?? 0, e.movementY ?? 0); };
-  const onLookWheel = (e) => { if (lookFree() && viewMode !== 0 && viewMode !== HOOD_MODE.id) { e.preventDefault(); mouseLook.wheel(viewMode, e.deltaY); } };
+  const onLookMove = (e) => { if (lookFree() && viewMode !== 3 && viewMode !== 4 && !(viewMode === 0 && cockpit2dShown()) && looksWith(lookOptions(context.settings), e.buttons)) mouseLook.move(e.movementX ?? 0, e.movementY ?? 0); };
+  // The wheel zooms every view but the Hood, the cockpit's lens too (OpenMetalCrush PR #20 by och-dx), with "Enable Mouse
+  // Wheel Zoom", apart from the mouse's look (game/camera-look.js `cameraWheelDelta`).
+  const onLookWheel = (e) => {
+    if (!lookFree() || viewMode === HOOD_MODE.id) return;
+    e.preventDefault();
+    const dy = cameraWheelDelta(context.settings, e.deltaY);
+    if (dy !== null) mouseLook.wheel(viewMode, dy);
+  };
   canvas.addEventListener("pointermove", onLookMove);
   canvas.addEventListener("wheel", onLookWheel, { passive: false });
   cleanups.push(() => { canvas.removeEventListener("pointermove", onLookMove); canvas.removeEventListener("wheel", onLookWheel); });
@@ -2023,30 +2153,52 @@ async function mountRace(container, context, params, owned = []) {
   // Switching views changes the camera at once, as the game does: only a chase camera's heading takes time to catch up (game/cameras.js).
   const placeCamera = (p, dt) => {
     chaseMirrorPose = p;
+    freshKeys();
     padCameraPresses();
     if (viewMode !== lastView) {
       lastView = viewMode;
       pitchBy = keptTilt(viewMode);
       headingBy = keptTurn(context.settings.cameraTurn, viewMode);
       cockpitHead = COCKPIT_HEAD;
+      heldBack = false;
       mouseLook.reset();
       if (!cameraMode(viewMode).dist) chase.reset();
       camera.fov = fovFor(viewMode, fovBase(context.settings));
       camera.updateProjectionMatrix();
     }
+    // Look Forward and Look Back (OMC camera_rig.rs `step_race_direction`): a press taken up on the view it was made on,
+    // and Look Back held on a view other than the cockpit while it is momentary. Paused or in a menu nothing is held,
+    // which lets a view held back go.
+    const direction = raceDirection(viewMode, directionPress, { viewForward: cameraHeld("viewForward"), viewBackward: cameraHeld("viewBackward") }, heldBack, lookBackModes(context.settings));
+    directionPress = null;
+    if (direction.select !== null) selectDirection(direction.select);
+    if (direction.edge) {
+      // Either way at once, not swung round by the chase's lag; the Hood's head faces ahead.
+      heldBack = direction.back;
+      if (viewMode === HOOD_MODE.id) cockpitHead = COCKPIT_HEAD;
+      else chase.reset();
+    }
+    // Camera Zoom In and Camera Zoom Out held, on the keys or the pad's buttons (OMC camera_rig.rs `step_zoom`): every
+    // view but the Hood, the cockpit's lens too, kept with the wheel's zoom.
+    if (viewMode !== HOOD_MODE.id) mouseLook.scaleZoom(viewMode, keyZoomFactor(cameraHeld("zoomIn"), cameraHeld("zoomOut"), dt));
     tiltCamera(dt);
     turnCamera(dt);
     // The head in the cockpit, the 2D one and the 3D one alike (OMC camera_rig.rs `step_cockpit`): the Camera keys or
-    // the right stick set its angle and it comes back ahead when they are let go; View Backward held looks behind.
+    // the right stick set its angle and it comes back ahead when they are let go; Look Back looks behind, while held or
+    // till Look Forward as "Momentary Look Back (Cockpit)" says.
     if (viewMode === 0) {
       const keys = Object.fromEntries(["viewLeft", "viewRight", "cameraUp", "cameraDown", "viewForward", "viewBackward"].map((id) => [id, cameraHeld(id)]));
       keys.shift = tiltKeysZoom();
-      cockpitHead = stepCockpitHead(cockpitHead, keys, padDriving() ? pad.camera() : null, dt, !!context.settings.cameraTiltSwap);
+      cockpitHead = stepCockpitHead(cockpitHead, keys, padDriving() ? padCamera() : null, dt, !!context.settings.cameraTiltSwap, lookBackModes(context.settings).cockpit);
+      // A View or Camera Up/Down key held looks from straight ahead, the mouse's look set aside until it is let go, as
+      // Look Back is (user 2026-12-17).
+      cockpitKeysHeld = keys.viewLeft || keys.viewRight || keys.viewForward || keys.viewBackward || (!keys.shift && (keys.cameraUp || keys.cameraDown));
+    } else {
+      cockpitKeysHeld = false;
     }
     // The keys' or the pad's head turn plus the mouse's (the mouse turns right for a positive yaw here, the other way
     // round from the chase views' look).
-    cockpit3dView = { turn: cockpitHead.back ? Math.PI : 0, yaw: cockpitHead.yaw - mouseLook.mouseYaw, pitch: mouseCockpitPitch(cockpitHead.pitch) };
-    mouseLook.setBack(viewMode === 0 && cameraHeld("viewBackward"));
+    cockpit3dView = { turn: cockpitHead.back ? Math.PI : 0, yaw: cockpitHead.yaw - cockpitMouseYaw(), pitch: mouseCockpitPitch(cockpitHead.pitch) };
     mouseLook.step(dt);
     // The BlimpCam and RaceCam set their own zoom each frame, from their distance to the truck.
     const zoom = placeCameraNow(p, dt);
@@ -2055,8 +2207,14 @@ async function mountRace(container, context, params, owned = []) {
       if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
     }
   };
+  /**
+   * Whether the mouse turns the head in the cockpit: not while a camera key is held (`cockpitKeysHeld`), nor over the 2D
+   * cockpit's art, whose four pictures are the cab (user 2026-12-17).
+   */
+  const cockpitMouse = () => !cockpitKeysHeld && !cockpit2dShown();
+  const cockpitMouseYaw = () => (cockpitMouse() ? mouseLook.mouseYaw : 0);
   /** The cockpit head's pitch with the mouse's added, held to the look's range. */
-  const mouseCockpitPitch = (pitch) => Math.max(-LOOK_PITCH_MAX, Math.min(LOOK_PITCH_MAX, pitch + mouseLook.pitch));
+  const mouseCockpitPitch = (pitch) => Math.max(-LOOK_PITCH_MAX, Math.min(LOOK_PITCH_MAX, pitch + (cockpitMouse() ? mouseLook.pitch : 0)));
   const placeCameraNow = (p, dt) => {
     const yaw = p.euler[2];
     // The Hood: rigid in the body frame, on a vehicle that has one (another truck watched falls back to the cockpit).
@@ -2069,7 +2227,9 @@ async function mountRace(container, context, params, owned = []) {
         const eye = evoHoodEye(head);
         camera.position.set(eye[0], eye[1], -eye[2]).applyMatrix4(body);
         camera.quaternion.copy(cockpitEye.quaternion);
-        // The mouse looks round from there as in the cockpit.
+        // Look Back, held or latched (OMC camera_rig.rs: the Hood takes the external views' Look Back option), then the
+        // mouse looks round from there as in the cockpit.
+        if (heldBack || cockpitHead.back) camera.rotateY(Math.PI);
         if (mouseLook.mouseYaw) camera.rotateY(mouseLook.mouseYaw);
         if (mouseLook.pitch) camera.rotateX(mouseLook.pitch);
         cockpitEye.position.copy(camera.position);
@@ -2080,6 +2240,11 @@ async function mountRace(container, context, params, owned = []) {
       // The cockpit: the eye 4 ft up and 1 ft ahead of the truck's origin, turning with the whole body (0x553cf0).
       const body = new THREE.Matrix4().fromArray(toSceneMatrix(p.matrix, p.pos));
       body.decompose(cockpitEye.position, cockpitEye.quaternion, scratchScale);
+      // The cockpit's zoom is its lens, the 3D cockpit's own or the game's (OMC camera_rig.rs `cockpit_zoomed_fov`).
+      const lens = (base) => {
+        const fov = zoomToFov(mouseLook.zoom(0), base);
+        if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
+      };
       // The 3D cockpit: its own eye and lens, and the head turned as the 2D cockpit's is.
       if (cockpit3dShown()) {
         cockpit3dBody.copy(body);
@@ -2087,15 +2252,14 @@ async function mountRace(container, context, params, owned = []) {
         seated.pose(body);
         seated.placeCamera(camera, body, cockpit3dView);
         cockpitEye.position.copy(camera.position);
-        if (Math.abs(camera.fov - seated.verticalFov) > 1e-3) { camera.fov = seated.verticalFov; camera.updateProjectionMatrix(); }
-        cockpit3dFov = true;
+        lens(seated.verticalFov);
         return null;
       }
-      if (cockpit3dFov) { cockpit3dFov = false; camera.fov = fovFor(0, fovBase(context.settings)); camera.updateProjectionMatrix(); }
+      lens(fovFor(0, fovBase(context.settings)));
       camera.position.set(COCKPIT_EYE[0], COCKPIT_EYE[1], -COCKPIT_EYE[2]).applyMatrix4(body);
       camera.quaternion.copy(cockpitEye.quaternion);
       // The head turned as in the 3D cockpit (render/cockpit3d.js `placeCamera`): round, then up. The camera's x is the truck's right.
-      const turn = cockpitHeadTurn(cockpitHead) - mouseLook.mouseYaw, headPitch = mouseCockpitPitch(cockpitHead.pitch);
+      const turn = cockpitHeadTurn(cockpitHead) - cockpitMouseYaw(), headPitch = mouseCockpitPitch(cockpitHead.pitch);
       if (turn) camera.rotateY(-turn);
       if (headPitch) camera.rotateX(headPitch);
       cockpitEye.position.copy(camera.position);
@@ -2109,14 +2273,17 @@ async function mountRace(container, context, params, owned = []) {
     const stood = mode === 3 ? (centroid ? blimpCamera(sim, centroid) : blimpCameraNoCourse(sim, yaw, viewGround))
       : mode === 4 ? (raceCamera(straights, sim, p.course ?? 0, viewGround) ?? blimpCameraNoCourse(sim, yaw, viewGround)) : null;
     const placed = clearStandingView(viewSight, p.pos, stood && { ...stood, position: stood.position.map((v, k) => v + off[k]), target: stood.target.map((v, k) => v + off[k]) }, distanceZoom);
+    // Held back (`raceDirection`): straight back from the view's own forward, the mouse's look set aside, whatever its
+    // turn; let go, it faces as it did (OMC camera_rig.rs, 762a4e8).
+    const turnBy = heldBack ? directionTurn(mode, true) : headingBy, lookYaw = heldBack ? 0 : mouseLook.yaw;
     // These two stand still and frame the truck: the Camera keys and the mouse turn their gaze, the wheel changes their lens.
-    const gazeYaw = headingBy + mouseLook.yaw, gazePitch = (pitchBy / 65536) * Math.PI * 2 + mouseLook.pitch;
+    const gazeYaw = turnBy + lookYaw, gazePitch = (pitchBy / 65536) * Math.PI * 2 + mouseLook.pitch;
     const special = placed && { ...placed, target: turnedTarget(placed.position, placed.target, gazeYaw, gazePitch), zoom: placed.zoom * mouseLook.zoom(mode) };
     // Z mode's orbit swings the chase views; the Inertia view follows the watched truck's speed; the mouse looks round.
     const view = special ?? chase.update(mode, p.pos, yaw, viewGround, dt, {
-      turn: headingBy, speedFt: latest?.poses[cameraTarget]?.current.speed ?? latest?.poses[0]?.current.speed ?? 0,
+      turn: turnBy, speedFt: latest?.poses[cameraTarget]?.current.speed ?? latest?.poses[0]?.current.speed ?? 0,
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0,
-      look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch }, scale: mouseLook.zoom(mode), solid: boxSolid, blocked: viewSight,
+      look: { yaw: lookYaw, pitch: mouseLook.pitch }, scale: mouseLook.zoom(mode), solid: boxSolid, blocked: viewSight,
       inertiaLens: !!context.settings.inertiaLens, surfaces: surfaceSight, matrix: p.matrix,
       followSlope: !!context.settings.cameraFollowSlope,
     });
@@ -2192,8 +2359,8 @@ async function mountRace(container, context, params, owned = []) {
     // Rumble's time left; the keys list is the only other thing over the view. O cycles them (`flyShows`).
     const flying = !!flyer?.enabled;
     view.classList.toggle("race-flying", flying);
-    flyHud.element.hidden = !flying || flyShows === 2;
-    if (flying && flyShows !== 2) {
+    flyHud.element.hidden = !flying || flyShows === 0;
+    if (flying && flyShows !== 0) {
       const leader = race.trucks.find((x) => x.place === 1) ?? race.trucks[0];
       flyHud.set(summit
         ? [[t("Time Remaining:"), formatRaceTime(race.summit?.left ?? 0)]]
@@ -2466,7 +2633,7 @@ async function mountRace(container, context, params, owned = []) {
     });
   }
   function tickRace(now) {
-    if (ready && !busy && !paused && !finishing) {
+    if (ready && !busy && !paused && !raceHeld && !finishing) {
       busy = true;
       const background = backgroundPending;
       backgroundPending = false;
@@ -2596,7 +2763,7 @@ async function mountRace(container, context, params, owned = []) {
     if (latest) {
       // An answer that came late is carried on to the frame's time, so the trucks never stand still for a frame and then
       // jump two (game/draw-time.js). Not while the simulation is held: then the race stands where it was.
-      const alpha = ready && !paused && !finishing ? drawAlpha(latest.alpha, latest.tMs, latest.step, drawMs) : latest.alpha;
+      const alpha = ready && !paused && !raceHeld && !finishing ? drawAlpha(latest.alpha, latest.tMs, latest.step, drawMs) : latest.alpha;
       drawAheadS = (alpha - latest.alpha) * (latest.step ?? 0);
       const shown = latest.poses.map((p, i) => seated(interpolatePose(p.previous, p.current, alpha, worldFt), i));
       // The world is a torus (MONSTER_EXE_ANALYSIS.md "The wrapping world"): every truck is drawn, heard and labelled
@@ -2615,7 +2782,7 @@ async function mountRace(container, context, params, owned = []) {
       }
       shownPoses = shown;
       tireFx.update({
-        dt: paused ? 0 : dt, listener: [camera.position.x, camera.position.y, -camera.position.z], flags: effectFlags(),
+        dt: (paused || raceHeld) ? 0 : dt, listener: [camera.position.x, camera.position.y, -camera.position.z], flags: effectFlags(),
         noDust: weatherScene.weather === 4 || weatherScene.weather === 5,
         // With the light as the weather has it, dust is as dim as the ground it rose from.
         light: scenery.lightRig ? Math.min(1, weatherScene.lightLevel() * 1.15) : 1,
@@ -2628,26 +2795,41 @@ async function mountRace(container, context, params, owned = []) {
           tires: latest.poses[i].sound?.tires ?? null, radius: seats[i].radius, wheels: seats[i].wheels, tread: seats[i].tread,
         })),
       });
-      evoLife?.update(paused ? 0 : dt, camera, shown.map((p) => p.pos));
+      evoLife?.update((paused || raceHeld) ? 0 : dt, camera, shown.map((p) => p.pos));
       evoParticles?.update({
-        dt: paused ? 0 : dt, camera,
+        dt: (paused || raceHeld) ? 0 : dt, camera,
         trucks: shown.map((p, i) => ({ object: drawn[i], pose: p, tires: latest.poses[i].sound?.tires ?? null, radius: seats[i].radius })),
       });
       mtm1Particles?.update({
-        dt: paused ? 0 : dt, camera, pixelSize: Math.max(1, Math.round((host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height) / 480)),
+        dt: (paused || raceHeld) ? 0 : dt, camera, pixelSize: Math.max(1, Math.round((host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height) / 480)),
         trucks: shown.map((p, i) => ({ object: drawn[i], pose: p, tires: latest.poses[i].sound?.tires ?? null, radius: seats[i].radius })),
       });
       contactShade?.update(shown, scenery.lightRig?.rig?.shadow ?? 1, weatherScene.weather === 5 ? build.waterLevelFt ?? null : null);
-      helicopters?.update(shown.map((p) => p.heli ?? null), paused ? 0 : dt);
-      lampClockMs += paused ? 0 : dt * 1000;
+      helicopters?.update(shown.map((p) => p.heli ?? null), (paused || raceHeld) ? 0 : dt);
+      lampClockMs += (paused || raceHeld) ? 0 : dt * 1000;
       const night = !!WEATHER_LOOK[weatherScene.weather]?.headlights;
       trackLights?.update(camera, night);
       const lampWeather = weatherScene.weather;
       startLamps?.update(camera, { daylight: WEATHER_LOOK[lampWeather]?.light ?? 1 });
+      // Wet and dirty trucks: each truck's grime on by what its tires stood on and the weather (not while the race is
+      // held), its body splashed above the tops of its tires.
+      if (grime) {
+        latest.poses.forEach((p, i) => {
+          const sound = p.sound;
+          if (!drawn[i] || !grime[i]) return;
+          if (sound?.tires && !paused && !raceHeld) {
+            grime[i] = grimeStep(grime[i], {
+              weather: weatherScene.weather, inWater: !!sound.inWater, speedFtS: sound.speed ?? 0,
+              tires: tireKinds(sound.tires.map((t) => [t.onGround, t.surface])),
+            }, dt);
+          }
+          drawn[i].setGrime(grime[i], (seats[i]?.radius ?? 3) + 0.3);
+        });
+      }
       shown.forEach((p, i) => drawn[i].update(p, camera, {
         lamps: lamps[i], clockMs: lampClockMs, night, cockpit: i === 0 && viewMode === 0,
         // For the port's own lamps: what there is in the air to show a beam, and how light the day is.
-        air: beamAir(lampWeather), daylight: WEATHER_LOOK[lampWeather]?.light ?? 1,
+        air: beamAir(lampWeather) * beamContrast(WEATHER_LOOK[lampWeather]?.light ?? 1), daylight: WEATHER_LOOK[lampWeather]?.light ?? 1,
       }));
       if (!latest.damageHandled) {
         latest.damageHandled = true;
@@ -2669,7 +2851,7 @@ async function mountRace(container, context, params, owned = []) {
       if (!finishing) worldAudio.update(dt, heard, movedPositions);
       {
         const now = performance.now() / 1000;
-        if (raceNow && !paused && !finishing) {
+        if (raceNow && !paused && !raceHeld && !finishing) {
           const triggers = watcher.update({
             now, race: raceNow, watched: cameraTarget, blimp: viewMode === 3, weather: weatherId, lamps,
             checkpoints: build.sim.checkpoints?.length ?? 0,
@@ -2682,8 +2864,12 @@ async function mountRace(container, context, params, owned = []) {
       audio.setListener(camera.position, forwardVector, camera.up);
       nameTags.setTransparency(context.settings.nameTransparency);
       nameTags.update(camera, viewSize[0], viewSize[1], truckLabels(latest.race?.extension), shown.map((p) => p.pos), entrants.map((_, i) => i === 0 && viewMode === 0), extensionMarks(latest.race?.extension));
+      // The beacons' light, by the same clock as their lamps (game/truck-lights.js `beaconPools`), with "Truck lamps".
+      const beaconLights = richLamps ? nearestBeaconPools(shown.flatMap((p, i) => (beacons[i]?.length
+        ? beaconPools(p, build.truckModels[entrants[i].file].lights, beacons[i], { lamps: lamps[i], night }, drawn[i].lampKnocks(), WEATHER_LOOK[lampWeather]?.light ?? 1, lampClockMs, SPOT_INTENSITY)
+        : [])), [camera.position.x, camera.position.y, -camera.position.z]) : [];
       weatherScene.update(dt, shown.map((p, i) => ({ x: p.pos[0], y: p.pos[1], z: p.pos[2], heading: p.euler[2], lit: lamps[i] === 2, pool: pools[i], matrix: p.matrix })),
-        { floorFt: eyeWaterNow, viewHeight: host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height, lite: host.presenting });
+        { floorFt: eyeWaterNow, viewHeight: host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height, lite: host.presenting, beacons: beaconLights });
       // In a headset the seat follows the player's truck and the flat camera takes the head's place. The
       // RaceCam's truck (cameraTarget, another one once the player has finished) is the flat camera's only:
       // the cab and the seat's settings are the player's truck's, and a headset is never moved without warning.
@@ -2693,6 +2879,10 @@ async function mountRace(container, context, params, owned = []) {
         if (flyer.apply(camera, flyTarget)) camera.updateProjectionMatrix();
       } else placeCamera(shown[cameraTarget] ?? shown[0], dt);
       if (!host.presenting) placeSplit(shown, dt);
+      // The console's `helipath`: the drop or the route, at the copies nearest the player's truck, drawn from where it is.
+      const preview = latest.heliPreview;
+      const nearPlayer = (p) => nearestCopy(p, shown[0].pos, worldFt);
+      heliPath.update(preview?.drop ? [shown[0].pos, nearPlayer(preview.drop)] : preview?.path ? preview.path.map(nearPlayer) : null, camera, canvas.height);
       // The truck the cockpit view sits in is not drawn from inside it (the player's own, or the one the camera is on).
       const inside = viewMode === 0 && !host.presenting && !flyer?.enabled ? cameraTarget : -1;
       drawn.forEach((d, i) => { d.object.visible = i !== inside; });
@@ -2729,7 +2919,8 @@ async function mountRace(container, context, params, owned = []) {
         const modeTarget = latest.race?.extension ? extensionFinderTarget(latest.race.extension, 0, shown.map((p) => inWorld(p.pos))) : undefined;
         const target = modeTarget !== undefined ? modeTarget : (!gameMode || keepsRace) && next ? next.gate.position : null;
         cockpit.setFinder({
-          visible: context.settings.finder !== false && !!target && !summit && !freeRoam,
+          // No finder over the free camera (OpenMetalCrush; user 2026-12-18).
+          visible: context.settings.finder !== false && !!target && !summit && !freeRoam && !flyer?.enabled,
           angle: target ? finderAngle(inWorld(shown[0].pos), shown[0].euler[2], target) : 90,
           number: modeTarget !== undefined ? "" : (latest.race?.trucks[0].checkpoint ?? 0) + 1,
         });
@@ -2739,7 +2930,8 @@ async function mountRace(container, context, params, owned = []) {
         if (context.settings.mapCheckpoint === false || summit || freeRoam || (gameMode && !keepsRace)) return null;
         if (modeState && extensionFinderTarget(modeState, focus, []) === null) return null;
         const rt = latest.race?.trucks[focus];
-        return { gates: mapGates, current: rt && !rt.finished ? (rt.checkpoint ?? 0) : -1 };
+        // Over the free camera no truck's next checkpoint is marked: every one is drawn blue (OpenMetalCrush; user 2026-12-18).
+        return { gates: mapGates, current: rt && !rt.finished && !flyer?.enabled ? (rt.checkpoint ?? 0) : -1 };
       };
       if (minimap.visible) {
         const focus = watching ? cameraTarget : 0;
@@ -2766,7 +2958,7 @@ async function mountRace(container, context, params, owned = []) {
       extensionScene.updateMarker(itPose && !insideIt ? itPose.pos : null, camera, now / 1000);
       // What the mode draws as the race runs (Combat's loose wheels, debris, smoke and the sparks of a bare axle).
       extensionScene.update?.({
-        state: extensionNow ?? null, wheels: latest?.wheels ?? null, poses: shownPoses, drawn, dt: paused ? 0 : dt, camera, effects: tireFx, flags: effectFlags(),
+        state: extensionNow ?? null, wheels: latest?.wheels ?? null, poses: shownPoses, drawn, dt: (paused || raceHeld) ? 0 : dt, camera, effects: tireFx, flags: effectFlags(),
         near: (pos) => nearestCopy(pos, shownPoses?.[cameraTarget]?.pos ?? pos, worldFt), floorAt: (x, z, y) => tireFloor(x, z, y),
       });
     }
@@ -2774,7 +2966,7 @@ async function mountRace(container, context, params, owned = []) {
     host.menu.update(now);
     if (!paused) caption.update(dt);
     // The water bobs a quarter foot every eight seconds (frozen in Snow), and under it the world is fogged to 320 ft with no sky.
-    if (blimp && !paused) {
+    if (blimp && !paused && !raceHeld) {
       blimp.update(dt);
       // The blimp flies in the simulation's world: drawn at the copy nearest the camera.
       const blimpAt = nearestCopy(blimp.state.pos, [camera.position.x, 0, -camera.position.z], worldFt);
@@ -2800,7 +2992,7 @@ async function mountRace(container, context, params, owned = []) {
     audio.setUnderwater?.(under);
     // How far under the eye is, for the lens: it comes on over the first half foot (docs/VISUALS.md, "Under water").
     scenery.underwater(under && eyeWater !== null ? (eyeWater - camera.position.y) / 0.5 : 0, {
-      dt: paused ? 0 : dt, levelFt: eyeWater, viewHeight: host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height,
+      dt: (paused || raceHeld) ? 0 : dt, levelFt: eyeWater, viewHeight: host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height,
     });
     tireFx.setWater(water ? water.userData.levelFt + water.position.y : null, build.lakes);
     if (latest && shownPoses) {
@@ -2819,7 +3011,7 @@ async function mountRace(container, context, params, owned = []) {
     // After the sky is placed: the port's water shows it.
     // The wheels stir the water and the puddles (render/water-ripples.js).
     // How fast each wheel turns, as the simulation says: its tread beats the water white (game/water.js `wheelStir`).
-    if (shownPoses) scenery.stir(shownPoses.map((p, i) => (p && drawn[i] ? { hubs: p.tires.map((_, k) => drawn[i].tireHub(k)), radiusFt: seats[i].radius, spins: latest?.poses[i]?.sound?.tires?.map((tire) => tire.spin) ?? null, hull: hullPointsOf(drawn[i]) } : null)), paused ? 0 : dt);
+    if (shownPoses) scenery.stir(shownPoses.map((p, i) => (p && drawn[i] ? { hubs: p.tires.map((_, k) => drawn[i].tireHub(k)), radiusFt: seats[i].radius, spins: latest?.poses[i]?.sound?.tires?.map((tire) => tire.spin) ?? null, hull: hullPointsOf(drawn[i]) } : null)), (paused || raceHeld) ? 0 : dt);
     waterSurface?.update(dt, weatherScene.weather, { sun, light: weatherScene.lightLevel(), sky, fog: scene.fog, background, levelFt: water ? water.userData.levelFt + water.position.y : null });
     lakeSurface?.update(dt, weatherScene.weather);
     // A headset draws everything twice: terrain past the fog's end, which nothing can be seen of, is left out.
@@ -2827,7 +3019,7 @@ async function mountRace(container, context, params, owned = []) {
     if (falls.length) {
       const moves = [];
       for (const fall of falls) {
-        const matrix = stepLean(fall, paused ? 0 : dt);
+        const matrix = stepLean(fall, (paused || raceHeld) ? 0 : dt);
         if (!matrix) continue;
         if (!fall.drawn) moves.push({ sitIndex: fall.id, matrix });
         else if (!fall.done) poseFallingTree(fall.drawn, matrix);
@@ -2843,7 +3035,7 @@ async function mountRace(container, context, params, owned = []) {
     // 4x4 Evolution's grass lies down under the trucks (render/evo-grass.js), game feet.
     if (build.grass && context.settings.evoGrass !== false && shownPoses) world.userData.grassPressers = shownPoses.flatMap((p, i) => (p ? [[p.pos[0], p.pos[2], seats[i].presses]] : []));
     updateTrackWorld(world, camera, dt, { viewRange: host.presenting ? sight : undefined, fineRange: host.presenting ? HEADSET_FINE_RANGE_FT : undefined, forestModelFt: evoForestModelFt(context.settings) });
-    animateRex(paused ? 0 : dt);
+    animateRex((paused || raceHeld) ? 0 : dt);
     if (shadows) {
       shadows.setupMaterials();
       shadows.invalidateIfMoved();
@@ -2978,6 +3170,8 @@ async function mountRace(container, context, params, owned = []) {
       ].join("\n");
     };
     const SKILLS = ["rookie", "intermediate", "professional", "sonic"];
+    // `helipath`: 0 off, 1 the drop, 2 the whole route (render/heli-path.js).
+    let heliPathMode = 0;
     const weatherNames = WEATHER_NAMES.map((n) => n.toLowerCase().replace(/\s+/g, ""));
     const commands = {
       info: {
@@ -3166,6 +3360,28 @@ async function mountRace(container, context, params, owned = []) {
           if (on === "0" && track.freeRoamOnly) return t("This track has no checkpoints: free roam only.");
           restart({ freeRoam: on === "1" });
           return t("Free roam <<1>>.", said(on === "1"));
+        },
+      },
+      // OpenMetalCrush's debug overlay (render/heli-path.js). Each new race starts with it off.
+      helipath: {
+        usage: HELI_PATH_USAGE, help: msg("cycle helicopter preview (0 off, 1 direct, 2 full path)"),
+        complete: () => ["off", "direct", "path"],
+        run: (args) => {
+          const mode = nextHeliPathMode(args, heliPathMode);
+          if (mode === null) return usage(HELI_PATH_USAGE, t(HELI_PATH_NAMES[heliPathMode]));
+          sim.call("command", { name: "heliPath", value: mode }).catch(() => {});
+          heliPathMode = mode;
+          return t("Helicopter preview <<1>>.", t(HELI_PATH_NAMES[mode]));
+        },
+      },
+      // OpenMetalCrush's (race_console.rs, the user's request 2026-12-10): the camera from the console, its settings kept
+      // for the next races as the Options keep them, and the race's camera following at once (ui/camera-console.js).
+      camera: {
+        usage: CAMERA_COMMAND_USAGE, help: CAMERA_COMMAND_HELP, complete: cameraCompletions,
+        run: (args) => {
+          const { text, request } = cameraCommand(context.settings, args, { defaults: DEFAULT_SETTINGS, t });
+          if (request) { saveSettings(context.settings); followCameraSettings(request); }
+          return text;
         },
       },
       exit: { help: msg("closes the console"), run: () => { gameConsole?.setOpen(false); } },

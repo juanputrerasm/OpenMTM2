@@ -11,12 +11,13 @@ import * as mtm2Sim from "../vendor/openphotex/sim/mtm2/index.js";
 import { smoothNormals } from "../shared/smooth-normals.js";
 import { BAR_HALF_WIDTH_FT, SHOCK_HALF_WIDTH_FT, ribbonCorners, ribbonNormal, suspensionParts } from "../game/suspension.js";
 import { EVO_BAR_HALF_FT, EVO_SHOCK_HALF_FT, evoSuspensionParts, stripCorners } from "../game/evo-suspension.js";
-import { BRAKE_ON, EVO_LAMP_PASSES, beamShows, blinkOn, evoLampFacing, evoLampLevel, evoLampLights, freshKnock, knockLamp, lampHeading, lampLevel, lampTone, lensGlow, lightIntensity, throwsBeam } from "../game/truck-lights.js";
+import { BRAKE_ON, EVO_LAMP_PASSES, beamShows, blinkOn, coloredBeamChannel, filteredHeadlightPixels, evoLampFacing, evoLampLevel, evoLampLights, freshKnock, knockLamp, lampHeading, lampLevel, lampTone, lensGlow, lightIntensity, throwsBeam } from "../game/truck-lights.js";
 import { TRUCK_GLASS_ORDER, createModelLibrary, dataTexture } from "./track-scene.js";
 import { BEAM_AXIS, BEAM_INTENSITY, SHAFT_INTENSITY, aimShaft, beamGeometry, beamMaterial, shaftGeometry, shaftMaterial } from "./light-beam.js";
 import { GLOSS } from "./gloss.js";
 import { mergeModelParts } from "./part-merge.js";
 import { classicFogDims, fogDims } from "./atmosphere.js";
+import { dressTruckGrime } from "./truck-grime.js";
 
 /** A model's meshes as a group; `joined` (render/part-merge.js) has the parts to draw a model with in place of its own. */
 /**
@@ -77,7 +78,8 @@ function meshesOf(library, model, joined = null) {
  * @param {object} truck the asset worker's truck build (worker/truck-build.js)
  * @param {[number, number, number][]} hubs wheel anchors used by the simulation (FR, FL, RR, RL)
  * @param {string} look the look (settings.look)
- * @param {{ richLamps?: boolean }} [options] `richLamps` draws the lamps as the port's own ("Truck lamps", docs/VISUALS.md)
+ * @param {{ richLamps?: boolean, grime?: boolean }} [options] `richLamps` draws the lamps as the port's own ("Truck lamps",
+ *   docs/VISUALS.md); `grime` lets the truck be drawn wet and dirty ("Wet and dirty trucks", render/truck-grime.js `setGrime`)
  */
 /** A drawn truck's twelve hull points in the world (`hullPoint`), game feet, those it has: for what its body stirs. */
 export function hullPointsOf(object) {
@@ -86,7 +88,7 @@ export function hullPointsOf(object) {
   return out;
 }
 
-export function createTruckObject(truck, hubs, look, { richLamps = false } = {}) {
+export function createTruckObject(truck, hubs, look, { richLamps = false, grime = false } = {}) {
   const library = createModelLibrary(
     Object.fromEntries(Object.values(truck.parts).filter(Boolean).map((m) => [m.name, m])), truck.textures, look);
   // Each model's parts joined where only their textures tell them apart (render/part-merge.js): a truck is some two
@@ -165,6 +167,13 @@ export function createTruckObject(truck, hubs, look, { richLamps = false } = {})
   const bars = suspension ? ribbons(suspension.barTexture, 4, BAR_HALF_WIDTH_FT) : evoSuspension ? ribbons(evoSuspension.barTexture, 4, EVO_BAR_HALF_FT) : null;
   const shocks = suspension ? ribbons(suspension.shockTexture, 8, SHOCK_HALF_WIDTH_FT) : evoSuspension ? ribbons(evoSuspension.shockTexture, 8, EVO_SHOCK_HALF_FT) : null;
   const shafts = suspension && truck.parts.driveshaft ? [0, 1].map(() => { const g = meshesOf(library, truck.parts.driveshaft, joined); root.add(g); return g; }) : [];
+  // Wet and dirty trucks (render/truck-grime.js): the bars and shocks take the body's, as does the far truck's one piece.
+  const grimed = grime ? dressTruckGrime({
+    body: [bodyGroup, bars?.mesh, shocks?.mesh, farGroup], wheels: tires.map((t) => t.pivot), gear: [...axles, ...shafts],
+  }) : null;
+  /** The truck's grime as last set (`setGrime`), its mud line over the hubs, and the hubs' height as drawn. */
+  let grimeNow = null, grimeLineFt = 0, hubFt = 0;
+  const _center = new THREE.Vector3();
   /** Axles a mode has taken off (Combat's wrecks, `setAxle`): front, rear. Their model, bars, shocks and shaft are gone. */
   const axleGone = [false, false];
   /**
@@ -304,6 +313,8 @@ export function createTruckObject(truck, hubs, look, { richLamps = false } = {})
         }
       }
     },
+    /** Each lamp's knock now (game/truck-lights.js `freshKnock`), by the truck's lights: where its beacons' light comes from. */
+    lampKnocks() { return lamps.knocks?.() ?? []; },
     /** Put every vertex back: the damage is repaired. */
     repair() {
       // Dents still waiting in a batch are undone with the rest.
@@ -338,6 +349,16 @@ export function createTruckObject(truck, hubs, look, { richLamps = false } = {})
       axleGone[k] = !!hidden;
       if (shafts[k]) shafts[k].visible = !hidden;
       show();
+    },
+    /**
+     * Its wet and dirty look (game/truck-grime.js `step`), for a truck made with `grime`: `lineFt` is the height over its
+     * hubs above which the body is splashed less and less (the tops of its tires).
+     */
+    setGrime(g, lineFt) {
+      if (!grimed) return;
+      grimeNow = g;
+      grimeLineFt = lineFt;
+      grimed.set(g, lineFt, hubFt);
     },
     /** A copy of tire `i`'s wheel to draw on its own (it shares the truck's geometry and materials), or null. */
     tireModel(i) {
@@ -431,6 +452,14 @@ export function createTruckObject(truck, hubs, look, { richLamps = false } = {})
         g.position.set(0, axle.travel, -tires[k * 2].hub[2]);
         g.rotation.set(0, 0, axle.articulation);
       });
+      if (grimed) {
+        // The hubs' height over the body's origin as the wheels are drawn, and where the truck's middle is.
+        hubFt = tires.reduce((sum, t, i) => sum + pose.axles[i < 2 ? 0 : 1].travel + (truck.tireLift?.[i] ?? 0), 0) / tires.length;
+        if (grimeNow) grimed.set(grimeNow, grimeLineFt, hubFt);
+        _center.setFromMatrixPosition(m4);
+        if (root.parent) _center.applyMatrix4(root.parent.matrixWorld);
+        grimed.place(_center.x, _center.y, _center.z);
+      }
       let viewerLocal = [0, 8, -30];
       if (camera) {
         ensureWorld();
@@ -516,8 +545,19 @@ export function interpolatePose(a, b, alpha, worldFt = 8192) {
     })),
     steer: lerp(a.steer, b.steer),
     rearSteer: lerp(a.rearSteer, b.rearSteer),
-    heli: a.heli && b.heli ? { ...b.heli, pos: [lerp(a.heli.pos[0], b.heli.pos[0]), lerp(a.heli.pos[1], b.heli.pos[1]), lerp(a.heli.pos[2], b.heli.pos[2])] } : b.heli ?? null,
+    heli: a.heli && b.heli ? interpolateHeli(a.heli, b.heli, t, worldFt) : b.heli ?? null,
   };
+}
+
+/**
+ * The helicopter between two steps, on the truck's draw time (its one step ahead included), so the airframe stays over
+ * the load between ticks: blended from the copy of where it was beside where it is, turned the short way round
+ * (OpenMetalCrush app.rs `heli_draw`). Whether it is drawn follows the current step.
+ */
+function interpolateHeli(a, b, t, worldFt) {
+  const from = nearestCopy(a.pos, b.pos, worldFt);
+  const turn = ((((b.heading - a.heading + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  return { ...b, pos: [0, 1, 2].map((k) => from[k] + (b.pos[k] - from[k]) * t), heading: a.heading + turn * t };
 }
 
 /*
@@ -626,6 +666,7 @@ function createRichLamps(truck) {
       }
     },
     unknock() { for (const item of items) item.knock = freshKnock(); },
+    knocks() { return items.map((item) => item.knock); },
     /** `viewer` is the camera in the body's game axes, `eyeWorld` in the scene's. */
     update(state, clockMs, viewer, eyeWorld) {
       const seconds = clockMs / 1000;
@@ -706,11 +747,15 @@ function createLamps(truck, look, rich = false) {
   const group = new THREE.Group();
   group.name = "lamps";
   const textures = new Map();
-  const texture = (name, repeat = false) => {
+  // `channel`: a coloured headlight's cone, its art in the lamp's colour and 40% white (game/truck-lights.js
+  // `filteredHeadlightPixels`), a copy of its own, so a lens or a lamp sharing the art keeps it as painted.
+  const texture = (name, repeat = false, channel = null) => {
     if (!name || !truck.lightTextures?.[name]) return null;
-    const key = `${name}|${repeat}`;
+    const key = `${name}|${repeat}|${channel ?? ""}`;
     if (!textures.has(key)) {
-      const t = dataTexture(truck.lightTextures[name], look === "classic" ? "enhanced" : look, repeat);
+      const image = truck.lightTextures[name];
+      const art = channel === null ? image : { ...image, rgba: filteredHeadlightPixels(image.rgba, channel) };
+      const t = dataTexture(art, look === "classic" ? "enhanced" : look, repeat);
       textures.set(key, t);
     }
     return textures.get(key);
@@ -728,7 +773,8 @@ function createLamps(truck, look, rich = false) {
       lens.visible = false;
       group.add(lens);
     }
-    const fuzz = light.coneLength > 0 ? texture(light.coneTexture, true) : null;
+    // A headlight's red or blue cone in its colour (`coloredBeamChannel`); a roof lamp's as it is.
+    const fuzz = light.coneLength > 0 ? texture(light.coneTexture, true, light.type === 0 ? coloredBeamChannel(light) : null) : null;
     if (fuzz) {
       beam = new THREE.Mesh(beamGeometry(light.coneLength, light.coneBase, light.coneRim), beamMaterial(fuzz, light.coneLength));
       beam.position.set(light.pos[0], light.pos[1], -light.pos[2]);
@@ -755,6 +801,7 @@ function createLamps(truck, look, rich = false) {
         item.beam?.position.set(item.light.pos[0], item.light.pos[1], -item.light.pos[2]);
       }
     },
+    knocks() { return items.map((item) => item.knock); },
     /** `viewer` is the camera in the body's game axes. */
     update(state, clockMs, viewer) {
       const seconds = clockMs / 1000;

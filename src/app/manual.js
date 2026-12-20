@@ -81,10 +81,10 @@ export const MANUAL = Object.freeze([
       {
         id: "cab", title: msg("Looking around from the cab"),
         body: [
-          msg("In the cockpit, the right stick or Camera keys set the head angle. Let go to look straight ahead again. Hold View Backward to look behind; let go to look forward. View Forward and Recenter Camera return the view to the centre."),
+          msg("In the cockpit, the right stick or Camera keys set the head angle. Let go to look straight ahead again. Hold Look Back to look behind; let go to look forward. Look Forward and Recenter Camera return the view to the centre."),
           { keys: [
             ["viewLeft", msg("Look left")], ["viewRight", msg("Look right")], ["cameraUp", msg("Look up")], ["cameraDown", msg("Look down")],
-            ["viewForward", msg("Look forward")], ["viewBackward", msg("Look behind while held")], ["toggleMirror", msg("Rear-view mirror on and off")],
+            ["viewForward", msg("Look Forward")], ["viewBackward", msg("Look behind while held")], ["toggleMirror", msg("Rear-view mirror on and off")],
           ] },
           msg("The mirror starts off, as it did in the game. The Dashboard key goes round the full cockpit, the gauges alone, and no dashboard."),
         ],
@@ -94,12 +94,12 @@ export const MANUAL = Object.freeze([
         body: [
           msg("Chase Near and Chase Far follow the truck from behind, nearer or farther. Chase Front, Left and Right look at it from those sides, and the two Big views fill the screen with it."),
           msg("BlimpCam watches from the blimp over the course. RaceCam picks the trackside camera nearest the truck, as television does."),
-          msg("The Camera key, or a digit, picks a view. The Camera direction keys and right stick rotate the external camera; releasing them keeps the selected angle. View Forward and View Backward switch directions, and Recenter Camera resets the angle for that camera mode."),
+          msg("The Camera key, or a digit, picks a view. The Camera direction keys and right stick rotate the external camera; releasing them keeps the selected angle. Look Forward and Look Back switch directions, and Recenter Camera resets the angle for that camera mode."),
           { keys: [
             ["viewLeft", msg("Camera to the left")], ["viewRight", msg("Camera to the right")], ["cameraUp", msg("Camera higher")], ["cameraDown", msg("Camera lower")],
-            ["viewForward", msg("Look forward")], ["viewBackward", msg("Look backward")], ["recenterCamera", msg("Reset camera angle")],
+            ["viewForward", msg("Look Forward")], ["viewBackward", msg("Look Back")], ["recenterCamera", msg("Reset camera angle and zoom")],
           ] },
-          msg("The mouse looks round as well, and its wheel zooms; Options, Advanced has the switches."),
+          msg("The mouse looks round as well. Use Camera Zoom In, Camera Zoom Out or the mouse wheel to change distance (field of view in fixed views or the cockpit). Options, Keys, Gamepad and Mouse have the camera input switches."),
         ],
       },
       {

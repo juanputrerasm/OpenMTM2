@@ -11,10 +11,11 @@ import { offlineStatusText } from "../app/offline.js";
 import { loadStrings } from "../app/strings-store.js";
 import { locName, msg } from "../game/strings.js";
 import { chatSettings, setMuted, soloChatOn } from "../game/chat.js";
-import { ACTIONS, DEFAULT_BINDINGS, codeLabel, conflictFor, mergeBindings } from "../game/input/bindings.js";
+import { ACTIONS, ACTION_GROUPS, DEFAULT_BINDINGS, codeLabel, conflictFor, mergeBindings } from "../game/input/bindings.js";
 import { PAD_PEDALS, choosePad, testRumble } from "../game/input/gamepad.js";
 import { PAD_ACTIONS, bindPadButton, mergePadBindings, newPress, padButtonLabel } from "../game/input/pad-bindings.js";
 import { TOUCH_MODES } from "../game/input/touch.js";
+import { HELI_RESPONSES } from "../game/heli-flight.js";
 
 /** The Rumble effects slider's steps (game/input/rumble.js RUMBLE_LEVELS). */
 const RUMBLE_LEVEL_NAMES = [msg("Hits"), msg("Hits + ground"), msg("All")];
@@ -24,7 +25,7 @@ import { GRAPHICS_HINT, GRAPHICS_PRESETS, RENDER_SCALES, applyGraphics, detectGr
 import { graphicsHardware } from "../app/graphics-hardware.js";
 import { VISUAL_OPTIONS } from "../game/visuals.js";
 import { CPU_NAMES, CPU_NAME_MAX, START_PLACES, cpuNames, ordinal } from "../game/race-setup.js";
-import { CAMERA_SYSTEMS, FOV_ACROSS_MAX, FOV_ACROSS_MIN, GAME_FOV_ACROSS_DEG, SHORT_VIEW_CHOICES, shortViews } from "../game/cameras.js";
+import { CAMERA_SYSTEMS, FOV_ACROSS_MAX, FOV_ACROSS_MIN, GAME_FOV_ACROSS_DEG, SHORT_VIEW_CHOICES, cameraDisplayName, shortViews } from "../game/cameras.js";
 import { EXTENSIONS, REPAIR_CHOICES, setExtensionSetting, settingsForExtension } from "../game/extensions/loader.js";
 import { FPS_LIMITS } from "../render/frame-limit.js";
 import { MAP_LINE_MAX, MAP_LINE_MIN, MAP_TRANSPARENCY_MAX, mapLineScale, mapTransparency } from "../render/minimap.js";
@@ -50,7 +51,9 @@ export const NEXT_RACE = Object.freeze(new Set(["Physics", "Detail", "Texture si
   "MTM1 Classic preset", "MTM2 Classic preset", "OpenMTM2 preset",
   // Community Patch 4 beta 0.55's race rules.
   "No helicopter in drags", "Crashed drag trucks stay crashed", "Sideways drag landing disqualifies", "Helicopter to the segment start",
-  "Computer trucks right themselves", "Neutral from 1st only when slow"]));
+  "Computer trucks right themselves", "Neutral from 1st only when slow",
+  // The player's rescue timing (game/heli-flight.js `heliTiming`).
+  "Helicopter response"]));
 
 export async function mountOptionsPanel(container, context, { close: closeNow = () => {}, tab = null, extension: onlyExtension = null, inRace = false } = {}) {
   const t = (text, ...args) => context.t(text, ...args);
@@ -95,14 +98,48 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   const bindings = mergeBindings(settings.bindings);
   const note = el("p", { class: "muted" }, t("Pick an action, then press the key to use for it. Escape cancels."));
   let listening = null, escapeAt = -Infinity;
-  const keyRows = el("div", { class: "bindings" });
-  const showKeys = () => keyRows.replaceChildren(...ACTIONS.map((action) => el("div", { class: "form-row" },
+  /**
+   * The Keyboard and Gamepad pages' actions under their groups' headings (game/input/bindings.js `ACTION_GROUPS`; OMC
+   * options.rs, OpenMetalCrush PR #20 and #25 by och-dx), and after the camera's actions the camera's own rows
+   * (`afterCamera`). `from` is the group the page has already headed.
+   */
+  const groupedRows = (actions, rowOf, afterCamera, from = null) => {
+    const out = [];
+    let group = from;
+    for (const action of actions) {
+      if (action.group !== group) {
+        if (group === "camera") out.push(...afterCamera());
+        group = action.group;
+        out.push(el("h3", {}, t(ACTION_GROUPS[group].label)));
+      }
+      out.push(rowOf(action));
+    }
+    if (group === "camera") out.push(...afterCamera());
+    return out;
+  };
+  /**
+   * Look Back held or latched, on both device pages (OMC options.rs `look_back_options`, OpenMetalCrush PR #25 by
+   * och-dx): one setting each, the two pages' switches kept alike.
+   */
+  const lookBackRows = () => [
+    el("h3", {}, t("Camera Behavior")),
+    syncedToggle(msg("Momentary Look Back (Cockpit)"), "momentaryCockpitLookBack"),
+    el("p", { class: "muted" }, t("Checked: Hold Look Back to look behind you from the cockpit; release to look forward. Unchecked: The rear view stays active until you press Look Forward.")),
+    syncedToggle(msg("Momentary Look Back (External Views)"), "momentaryExternalLookBack"),
+    el("p", { class: "muted" }, t("Checked: Hold Look Back to look behind the truck in external views; release to look forward. Unchecked: The rear view stays active until you press Look Forward.")),
+  ];
+  const keyRows = el("div", { class: "bindings-groups" });
+  const showKeys = () => keyRows.replaceChildren(...groupedRows(ACTIONS, (action) => el("div", { class: "form-row" },
     el("span", { class: "binding-label" }, context.t(action.label)),
     el("button", {
       class: listening === action.id ? "pick selected" : "pick",
       onclick: () => { listening = action.id; note.textContent = t("Press a key for \"<<1>>\"...", t(action.label)); showKeys(); },
-    }, listening === action.id ? "..." : bindings[action.id].map(codeLabel).join(" / ")))));
-  showKeys();
+    }, listening === action.id ? "..." : bindings[action.id].length ? bindings[action.id].map(codeLabel).join(" / ") : t("Unassigned"))), () => [
+    // The number keys' views are fixed keys, listed with the camera's (Options, Advanced, Cameras picks them).
+    el("div", { class: "form-row", title: t("Fixed camera shortcuts: 1-0 or Numpad 1-0. They select the first ten views of the Short camera cycle when it is on, else the Camera system's views.") },
+      el("span", { class: "binding-label" }, t("Direct Camera Selection")), el("span", { class: "opt-fixed" }, "1-0 / Numpad 1-0")),
+    ...lookBackRows(),
+  ]));
 
   const onKey = (event) => {
     if (!listening) return;
@@ -129,7 +166,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   // wait of PAD_WAIT_MS cancels. While waiting the pad does nothing else (ui/gamepad-nav.js `context.padCapture`).
   const PAD_WAIT_MS = 8000;
   const padNote = el("p", { class: "muted" }, t("The left stick steers and the triggers or the left stick work the pedals (Gamepad pedals). Pick an action, then press the gamepad button to use for it."));
-  const padRows = el("div", { class: "bindings" });
+  const padRows = el("div", { class: "bindings-groups" });
   let padListening = null, padFrame = 0;
   const padButtons = () => {
     const pad = choosePad(navigator.getGamepads ? [...navigator.getGamepads()] : []);
@@ -142,12 +179,16 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   };
   const showPad = () => {
     const pb = mergePadBindings(settings.padBindings);
-    padRows.replaceChildren(...PAD_ACTIONS.map((action) => el("div", { class: "form-row" },
+    padRows.replaceChildren(...groupedRows(PAD_ACTIONS, (action) => el("div", { class: "form-row" },
       el("span", { class: "binding-label" }, context.t(action.label)),
       el("button", {
         class: padListening === action.id ? "pick selected" : "pick",
         onclick: () => listenPad(action),
-      }, padListening === action.id ? "..." : pb[action.id].length ? pb[action.id].map(padButtonLabel).map((n) => t(n)).join(" / ") : t("None")))));
+      }, padListening === action.id ? "..." : pb[action.id].length ? pb[action.id].map(padButtonLabel).map((n) => t(n)).join(" / ") : t("None"))), () => [
+      ...lookBackRows(),
+      // The right stick's turn and tilt (game/input/gamepad.js `padCameraWithRotation`, OpenMetalCrush PR #20 by och-dx).
+      toggle(msg("Enable Right Stick Camera Control"), "padCameraRotation", msg("Disables both axes of the right stick for camera rotation only. Camera buttons and zoom still work.")),
+    ], "driving"));
   };
   const listenPad = (action) => {
     stopPadListen();
@@ -187,7 +228,6 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     showPad();
   };
   window.addEventListener("keydown", onPadEscape, true);
-  showPad();
 
   // Every option is one row of the same height: its name on the left, its control on the right.
   /** A label's words, with "(from the next race)" in a race for the settings a race keeps (`NEXT_RACE`). */
@@ -230,6 +270,38 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       onchange: (event) => { settings[key] = event.target.checked; save(); },
     }), title);
   };
+  /** A switch shown on more than one page: changed on one, the others show it too (`showDraft`). */
+  const syncedToggle = (label, key, title = null) => {
+    const r = toggle(label, key, title);
+    r.querySelector("input").addEventListener("change", () => showDraft());
+    return r;
+  };
+  /**
+   * The Keys page's Mouse (OMC options.rs, OpenMetalCrush PR #20 by och-dx): the mouse's look and the wheel's zoom are
+   * switched apart (game/camera-look.js `cameraWheelDelta`), and the rows below them say which way the wheel zooms.
+   */
+  const mouseRows = () => {
+    const wheelWay = (zoomIn) => (settings.mouseWheelZoom === false ? t("Disabled") : (settings.mouseWheelZoomReverse === true) === zoomIn ? t("Wheel down") : t("Wheel up"));
+    const zoomIn = el("span", { class: "opt-fixed" }), zoomOut = el("span", { class: "opt-fixed" });
+    const wheel = toggle(msg("Enable Mouse Wheel Zoom"), "mouseWheelZoom", msg("Use the mouse wheel for Camera Zoom In and Camera Zoom Out."));
+    const reverse = toggle(msg("Reverse Mouse Wheel Zoom"), "mouseWheelZoomReverse");
+    const show = () => {
+      reverse.querySelector("input").disabled = settings.mouseWheelZoom === false;
+      zoomIn.textContent = wheelWay(true);
+      zoomOut.textContent = wheelWay(false);
+    };
+    for (const r of [wheel, reverse]) r.querySelector("input").addEventListener("change", show);
+    show();
+    return [
+      el("h3", {}, t(ACTION_GROUPS.camera.label)),
+      toggle(msg("Enable Mouse Camera Control"), "freeLook", msg("Mouse movement rotates the race camera; does not affect menu navigation or wheel zoom.")),
+      wheel, reverse,
+      row(msg("Camera Zoom In"), zoomIn), row(msg("Camera Zoom Out"), zoomOut),
+    ];
+  };
+  // The Keyboard and Gamepad pages' rows, once the switches among them can be made.
+  showKeys();
+  showPad();
   /**
    * A switch and a number beside it, 1 to 99 (Advanced, MTM2's race lengths): `onKey` the switch's setting, `key` the
    * number's; the number is greyed while the switch is off.
@@ -430,10 +502,13 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   /** The views of the short camera cycle (`shortViews`): at least one. */
   const editShortViews = () => {
     const chosen = new Set(shortViews(settings.shortViews));
-    const boxes = SHORT_VIEW_CHOICES.map((view) => el("input", { type: "checkbox", class: "opt-switch", checked: chosen.has(view.id), "aria-label": t(view.name) }));
-    const warn = el("p", { class: "muted" }, t("The Camera key steps through the views ticked here, in this order."));
+    // Each view by its name and the camera systems that list it, so the views of one name are told apart
+    // (game/cameras.js `cameraDisplayName`, OpenMetalCrush PR #20 by och-dx).
+    const names = SHORT_VIEW_CHOICES.map((view) => cameraDisplayName(view, t));
+    const boxes = SHORT_VIEW_CHOICES.map((view, i) => el("input", { type: "checkbox", class: "opt-switch", checked: chosen.has(view.id), "aria-label": names[i] }));
+    const warn = el("p", { class: "muted" }, t("V cycles through all checked views. Number keys 1-0 select the first ten checked views in this order."));
     subDialog(msg("Short camera cycle"), el("div", { class: "options-sub-list" }, warn,
-      ...SHORT_VIEW_CHOICES.map((view, i) => el("label", { class: "opt-row" }, el("span", { class: "opt-label" }, context.t(view.name)), el("span", { class: "opt-control" }, boxes[i])))), () => {
+      ...SHORT_VIEW_CHOICES.map((view, i) => el("label", { class: "opt-row" }, el("span", { class: "opt-label" }, names[i]), el("span", { class: "opt-control" }, boxes[i])))), () => {
       const ids = SHORT_VIEW_CHOICES.filter((_, i) => boxes[i].checked).map((view) => view.id);
       // None ticked keeps the list as it was.
       if (ids.length) { settings.shortViews = ids; save(); }
@@ -823,6 +898,8 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       el("h3", {}, t("Effects")),
       toggle(msg("Lens flare"), "sunFlare", msg("With Smooth textures: the sun's flare across the screen. Off keeps the sun and moon")),
       toggle(msg("Tire tracks"), "tireTracks"), toggle(msg("Water splashes"), "waterSplash"),
+      // The port's own (game/truck-grime.js): the trucks take the ground's muck and the weather's water.
+      toggle(msg("Wet and dirty trucks"), "truckGrime", msg("The wheels and the body pick up mud, dust and snow off the ground they run on, and get wet in the rain and in water; rain slowly rinses them, deep water washes them and they dry out of the rain. Not in the games. From the next race")),
       // One amount for both pictures (game/tire-effects.js `CLASSIC_DUST`, `RICH_DUST`): Few is the game's own puffs.
       slider(msg("Dust"), {
         min: 0, max: 3, step: 1, value: dustLevel(settings), format: (v) => DUST_LEVEL_NAMES[v],
@@ -881,11 +958,14 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       Object.assign(bindings, mergeBindings({})); settings.bindings = {}; save(); note.textContent = t("Keys reset."); showKeys();
     })), choose(msg("Fly-by controls"), "flyControls", FLY_SCHEMES.map((id) => FLY_SCHEME_NAMES[id]), [...FLY_SCHEMES]),
       sub(msg("Gamepad")),
+      el("h3", {}, t(ACTION_GROUPS.driving.label)),
       // The left stick as the pedals too makes a thumb that drifts while steering press them (game/input/gamepad.js).
       choose(msg("Gamepad pedals"), "padPedals", [msg("Triggers"), msg("Left stick"), msg("Triggers and left stick")], [...PAD_PEDALS]),
-      el("h3", {}, t("Gamepad buttons")), padNote, padRows, el("div", { class: "opt-actions" }, button(msg("Reset gamepad"), () => {
+      row(msg("Steering"), el("span", { class: "opt-fixed" }, t("Left stick"))),
+      padNote, padRows, el("div", { class: "opt-actions" }, button(msg("Reset gamepad"), () => {
         stopPadListen(); settings.padBindings = {}; save(); padNote.textContent = t("Gamepad buttons reset."); showPad();
       })),
+      el("h3", {}, t("Gamepad Tuning")),
       // A pad as the game's joystick (analog) or as its gamepad, whose stick presses the keys (MONSTER_EXE_ANALYSIS.md section 7).
       choose(msg("Gamepad steering"), "padSteering", [msg("Analog"), msg("Digital (1998 gamepad)")], ["analog", "digital"]),
       // Community Patch 3's steering models (CP3_EXE_ANALYSIS.md "Steering model"; OpenPhotex controls `joystickSteer`).
@@ -935,6 +1015,9 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         const said = await testRumble();
         target.textContent = said === "ok" ? t("Rumble: strong motor, then weak motor") : said === "no gamepad" ? t("No gamepad connected") : t("This browser or pad has no rumble");
       })),
+      // The mouse's camera switches (OMC options.rs, the Keys page's Mouse, OpenMetalCrush PR #20 by och-dx).
+      sub(msg("Mouse")),
+      ...mouseRows(),
       sub(msg("Touch")),
       // The race's touch overlay (ui/touch-controls.js): Auto on a phone or tablet with no mouse, keyboard or gamepad.
       Object.assign(choose(msg("Touch controls"), "touchControls", [msg("Auto"), msg("On"), msg("Off")], [...TOUCH_MODES]), {
@@ -966,6 +1049,8 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       row(msg("MTM2 Caption bar"), el("input", { type: "checkbox", class: "opt-switch", checked: !!settings.captionBar, "aria-label": t("MTM2 Caption bar"), "data-opt": "MTM2 Caption bar",
         onchange: (event) => { settings.captionBar = event.target.checked; save(); showSoloChat(); } }),
         msg("The race's messages and the text commentary in the game's caption bar at the bottom of the screen, as MTM2 shows them. Turns off the chat box in single-player races. From the next race")),
+      choose(msg("Helicopter response"), "heliResponse", [msg("Fast (7 s)"), msg("Classic (15 s)")], [...HELI_RESPONSES],
+        msg("Fast takes 1.5 seconds to arrive and 5.5 seconds to carry the truck. Classic takes 5 seconds to arrive and 10 seconds to carry it. Both follow the same route.")),
       toggle(msg("Full Autopilot"), "fullAutopilot", msg("The truck drives itself")),
       toggle(msg("Show hidden tracks"), "showHiddenTracks"),
       toggle(msg("Kooky horn"), "kookyHorn", msg("Three horns instead of one")),
@@ -1095,17 +1180,17 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Helicopter to the last checkpoint"), "checkpointHeli", msg("The Helicopter key (H) sets the truck down 32 feet behind the last checkpoint it passed, facing on, as 4x4 Evolution 2's H key does, instead of at the nearest point of the course. Checkpoints sit at the corners, so it is the start of the stretch you are on. Useful on bridges. From the next race")),
       sub(msg("Cameras")),
       choose(msg("Camera system"), "cameraSystem", Object.values(CAMERA_SYSTEMS).map((c) => c.name), Object.keys(CAMERA_SYSTEMS)),
-      el("p", { class: "muted" }, t("The views the Camera key (V) and the number keys step through, whatever the physics. OMTM2: the cockpit, Chase Near and Chase Far, with the standard lens. MTM2: the game's ten. MTM1: its five, with the Goodyear Blimp. EVO: 4x4 Evolution 2's cockpit, Inertia (farther back the faster you go), Sky Cam, Chase Near and Chase Far")),
+      el("p", { class: "muted" }, t("The default views for the Camera key (V) and number keys when Short Camera Cycle is off, whatever the physics. OMTM2: the cockpit, Chase Near and Chase Far, with the standard lens. MTM2: the game's ten. MTM1: its five, with the Goodyear Blimp. EVO: 4x4 Evolution 2's cockpit, Inertia (farther back the faster you go), Sky Cam, Chase Near and Chase Far")),
       toggle(msg("Inertia widens the lens"), "inertiaLens", msg("With Z-mode cameras: the Inertia view stays at Chase Near's distance and widens its lens as the truck speeds up, to a quarter of Chase Near's zoom, so the ground seems to rush at the screen. Off, it pulls back instead, keeping the game's lens")),
       row(msg("Short camera cycle"), el("span", { class: "opt-slider" },
         el("input", { type: "checkbox", class: "opt-switch", checked: !!settings.shortViewCycle, "aria-label": t("Short camera cycle"), "data-opt": "Short camera cycle", onchange: (event) => { settings.shortViewCycle = event.target.checked; save(); } }),
         button(msg("Views..."), () => editShortViews())),
-      msg("The Camera key (V) steps through the views in the list only: the cockpit, Chase Near and Chase Far unless changed")),
+      msg("The Camera key (V) cycles through all selected views. Number keys 1-0 select the first ten checked views in the same order.")),
       toggle(msg("Camera clearance"), "cameraClearance", msg("The chase camera keeps a few feet over the ground, easing back down after a crest. Off, it may touch the ground, as in the game")),
       toggle(msg("Follow the slope"), "cameraFollowSlope", msg("The chase camera keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Off, it stays level with the horizon, as in the game")),
       toggle(msg("Z-mode cameras"), "zModeCameras", msg("Zoom with Shift and - or + (hold them to zoom on smoothly; a gamepad's D-pad left and right), orbit with Insert and Delete, and the Inertia view, in any race without GOLD mode. The zoom is kept for the next races")),
       toggle(msg("Reverse camera tilt"), "cameraTiltSwap", msg("Keypad plus raises the chase camera and keypad minus lowers it; the game's keys do the opposite. A gamepad's right stick tilts it either way")),
-      toggle(msg("Free look"), "freeLook", msg("On the external cameras the mouse looks round, easing back after two seconds; the wheel zooms either way")),
+      // The main mouse look switch is on the Keys page's Mouse (`freeLook`, "Enable Mouse Camera Control").
       toggle(msg("Click to look"), "freeLookDrag", msg("With Free look: the mouse looks round only while a button is held on the picture, so moving it off the screen does not turn the camera")),
       toggle(msg("Reverse free look"), "freeLookInvert", msg("The mouse's look turns the other way, up and down and left and right")),
       toggle(msg("Hold free look"), "freeLookHold", msg("A look stays where the mouse leaves it, without easing back")),

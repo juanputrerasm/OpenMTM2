@@ -4,7 +4,7 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
-## Unreleased
+## v0.8.1
 
 ### Classic menus
 
@@ -28,6 +28,57 @@ as it stood when it was written, and the plan's open items list is the one kept 
   the main screen plays the ignition sound.
 - **Fullscreen** keeps the Restore button available when you switch screens. The window controls and Options
   button match the classic artwork. The Monster Manual's Back button now sits at the bottom right, clear of POD Manager.
+
+### From OpenMetalCrush and its pull requests
+
+- **Helicopter response** (Options, Advanced, MTM2): Fast (1.5 s to arrive, 5.5 s to carry the truck), the default and
+  the OpenMTM2 preset's, or Classic (5 s and 10 s), the MTM2 Classic preset's. A rescue flies straight legs over the
+  terrain, ground boxes and solid models (the upper convex hull, its 8 ft clearance eased in over the first 16 ft),
+  lets the truck go 8 ft over a drop raised onto solid decks, and keeps the helicopter clear of water. The race
+  console's `helipath` (0 off, 1 direct, 2 path, or a cycle) draws the drop or the route through the scenery, with a
+  ring where the truck lands (OpenMetalCrush PR #19 by CH-MM5).
+- **Camera options** (OpenMetalCrush PR #20 by och-dx): Camera Zoom In and Out keys (Numpad * and /); held, or the
+  mouse wheel, they zoom every view but the Hood, the cockpit's lens included, and Recenter Camera resets the zoom.
+  Options, Keys groups the actions by purpose, a Mouse page holds the mouse camera, the wheel zoom and its direction,
+  and the Gamepad page a switch for the right stick's camera control. With the short camera cycle on, the number keys
+  pick its first ten views. A view's name says its camera system where two have it ("Chase Far (MTM2)"). Shift alone
+  no longer stops the camera tilt keys. Key bindings saved in Options during a race apply at once.
+- **Look Back** held or latched, chosen apart for the cockpit and for the outside views; a held Look Back no longer
+  changes the view's own turn, and the Hood looks back as the cockpit does (OpenMetalCrush PR #25 by och-dx).
+- **The race console's `camera`**: the camera settings, a view by number or name, the Options' camera page, or the
+  camera settings back to their defaults; not in a network race.
+- **Spectator mode** starts in the free camera, where a fly-by starts. P holds the race and lets it go without the
+  pause menu (Escape's), the cameras still moving. Over the free camera every map checkpoint is blue and the finder is
+  off. O cycles nothing, the lap and clock, then those and the keys, starting with all of it.
+- **Paint's sun glint follows the weather**: a small point in Clear, smaller at Dusk and Night, none when overcast, where
+  Community Patch 3's sun highlight is off too. Night's sky is darker (0.35), and the backdrops at Dusk and Night are
+  shaded as the far terrain is.
+- **Truck lamps** (OpenMetalCrush PR #25 by och-dx): red and blue headlights (Grave Digger, Hitman, Equalizer) light
+  their beams and pools 60% in their colour and 40% white; with "Truck lamps" Monster Patrol's beacons light what is
+  round them in their own colours; MTM1 trucks have headlights and tail lamps, placed by hand-measured estimates.
+- **Wet and dirty trucks** (Options, Display, Effects; on by default and in the OpenMTM2 preset, off in the MTM1 and
+  MTM2 Classic presets; from the next race): the wheels and the body pick up mud, dust and snow from the ground each
+  tire runs on, as fast as the truck runs; rain wets and rinses a truck, deep water washes it, and out of the rain it
+  dries. Drawn as a soft film over the art, the tread more than the sidewalls and the body below its mud line, darker
+  and shiny with Glossy paint when wet. Replays draw clean trucks (OpenMetalCrush).
+- **Lamps in Foggy, Dense Fog, Rain and Snow**: a race in those weathers starts with every truck's lamps on, replays
+  too; the beams, pools and lit ground stay the game's lamp weathers'. With "Truck lamps" a beam shows by how dark the
+  day is: full from Night's light down, about half in Dusk and Rain, a trace in the fogs and Snow (OpenMetalCrush).
+- **The smoothed ground's normals** are kept as floats, so a low sun no longer lights a hill in faint terraces.
+- **The POD manager** lists the archives POD.INI names whose files were not in the game folder, last and in red, as
+  missing.
+- **Ground boxes' top texture** is the surface where a ground box's bottom is under the point (MONSTER.EXE `0x502210`),
+  as `.CL0` face 4 gives it (OpenPhotex 4ac15ba; OpenMetalCrush PR #26 by CH-MM5, corrected to the game's rule).
+- **Fixed with OpenMetalCrush (2026-12-18)**: the cockpit's camera keys turn the head at once, and the mouse's look
+  waits while they are held; Foggy, Dense Fog, Snow and Pitch Black draw no sky and no backdrop, the fog as a volume or
+  not; what the fog hides wholly in those weathers takes the fog's own colour, so far scenery is no paler than it; an
+  MTM1 track's start lights take MTM1's palette entries (0x9c, 0xd6) and light; the helicopter lifts and sets trucks on
+  a converted track's ground models, not inside them (mcm1conversion's Sky Lane).
+- **The mouse cursor** is hidden in a race and shown again in its menus (PR #9 by CH-MM5).
+- **A network race in a hidden tab** keeps its physics and clock running on a timer, with neutral controls and up to
+  1.5 s of catch-up (PR #10 by CH-MM5).
+- **A zero-frame sound** (Shenandoah's SHENANDO.WAV) or a tracker module that renders nothing is treated as missing,
+  and a replacement that decodes to nothing falls back to the WAV (PR #12 by CH-MM5).
 
 ## v0.8.0
 

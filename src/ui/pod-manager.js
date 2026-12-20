@@ -125,19 +125,25 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
       status.textContent = error.message;
       return;
     }
+    // The listed archives whose files are not there come last, shown as missing (OpenMetalCrush; user 2026-12-18).
+    const mountedPods = pods.filter((p) => !p.missing);
     const move = (i, by) => run(t("Moving..."), async () => {
-      const keys = pods.map((p) => p.key);
+      const keys = mountedPods.map((p) => p.key);
       [keys[i], keys[i + by]] = [keys[i + by], keys[i]];
       await context.assets.call("setMountOrder", { keys });
     });
-    body.replaceChildren(...pods.map((pod, i) => el("tr", {},
+    const missingRow = (pod) => el("tr", { class: "pod-missing" },
+      el("td", { class: "num" }, "-"), el("td", {}, pod.name), el("td", {}, ""), el("td", {}, pod.source),
+      el("td", { title: t("Listed, but the file is not there: nothing of it is mounted") }, t("Missing")),
+      el("td", {}, ""), el("td", {}, ""), el("td", {}, ""), el("td", {}, ""), el("td", {}));
+    body.replaceChildren(...mountedPods.map((pod, i) => el("tr", {},
       el("td", { class: "num" }, String(i + 1)), el("td", {}, pod.name), el("td", {}, pod.game ?? "?"), el("td", {}, pod.source),
       el("td", {}, pod.format.toUpperCase()), el("td", { class: "num" }, String(pod.entries)), el("td", { class: "num" }, String(pod.tracks)),
       el("td", { class: "num" }, String(pod.trucks ?? 0)), el("td", { class: "num" }, megabytes(pod.size)),
       el("td", { class: "pod-actions" },
         // The free pack's archives stay first (worker/free-pack-store.js freePackFirst): they and the one after them do not move up.
-        el("button", { title: t("Mount earlier"), disabled: pod.free || i === 0 || pods[i - 1].free, onclick: () => move(i, -1) }, t("Up")),
-        el("button", { title: t("Mount later"), disabled: pod.free || i === pods.length - 1, onclick: () => move(i, 1) }, t("Down")),
+        el("button", { title: t("Mount earlier"), disabled: pod.free || i === 0 || mountedPods[i - 1].free, onclick: () => move(i, -1) }, t("Up")),
+        el("button", { title: t("Mount later"), disabled: pod.free || i === mountedPods.length - 1, onclick: () => move(i, 1) }, t("Down")),
         pod.removable && el("button", {
           class: "danger", title: pod.install ? t("Unmount it: it stays copied, and Reload POD.INI (Options, Data) mounts it again") : t("Delete it from this browser"),
           onclick: () => run(t("Removing <<1>>...", pod.name), async () => {
@@ -146,7 +152,8 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
           }),
         }, t("Remove")),
         pod.install && !pod.removable && el("span", { class: "muted", title: t("OpenMTM2 needs this archive to run") }, t("Required")),
-        pod.free && el("span", { class: "muted", title: t("OpenMTM2's own content: it answers before every other archive") }, t("Free pack"))))));
+        pod.free && el("span", { class: "muted", title: t("OpenMTM2's own content: it answers before every other archive") }, t("Free pack"))))),
+      ...pods.filter((p) => p.missing).map(missingRow));
   }
 
   /** The picked files with each ZIP opened: every POD it holds is added in its place (shared/zip.js). */

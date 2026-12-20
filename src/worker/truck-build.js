@@ -186,18 +186,135 @@ export async function buildTruckRender(vfs, trkName, paletteResolver) {
   const suspensionImages = await Promise.all(suspensionArt.map((name) => loadArtTexture(vfs, name, paletteResolver)));
   suspensionArt.forEach((name, i) => { textures[name] = suspensionImages[i]; });
   // The lamps (game/truck-lights.js): each with its lens bitmap and, when it throws a beam, the cone's texture.
-  const lights = (manifest.lights ?? []).map((l) => ({
+  let lights = (manifest.lights ?? []).map((l) => ({
     type: l.type ?? 0, pos: [l.pos?.x ?? 0, l.pos?.y ?? 0, l.pos?.z ?? 0], radius: l.bitmapRadius ?? 0,
     heading: l.heading ?? 0, pitch: l.pitch ?? 0, spin: l.spinSpeed ?? 0,
     coneLength: l.coneLength ?? 0, coneBase: l.coneBaseRadius ?? 0, coneRim: l.coneRimRadius ?? 0,
     coneTexture: (l.coneTexture ?? "").toUpperCase(), source: (l.sourceBitmap ?? "").toUpperCase(),
     msOn: l.msOn ?? 0, msOff: l.msOff ?? 0,
   }));
+  // An MTM1 manifest has no lamp records: such a truck is given lamps (`mtm1Lamps`), lit with MTM2's lamp art.
+  const synthesized = manifest.dialect === "MTM1" && !lights.length && parts.body ? mtm1Lamps(parts.body, manifest.truckName) : [];
+  if (synthesized.length) lights = synthesized;
+  const lampView = synthesized.length ? (vfs.scoped?.(vfs.family) ?? vfs).preferGame?.("MTM2") ?? vfs : null;
+  const lampPalettes = lampView ? createPaletteResolver(lampView, "MTM2", null) : null;
   const lightNames = [...new Set(lights.flatMap((l) => [l.source, l.coneLength > 0 ? l.coneTexture : ""]).filter(Boolean))];
-  const lightImages = await Promise.all(lightNames.map((name) => loadArtTexture(vfs, name, paletteResolver)));
+  const lightImages = await Promise.all(lightNames.map((name) => (lampView
+    ? loadArtTexture(lampView, name, lampPalettes).then((image) => image ?? generatedMtm1LampArt(name))
+    : loadArtTexture(vfs, name, paletteResolver))));
   const lightTextures = Object.fromEntries(lightNames.map((name, i) => [name, lightImages[i]]));
   const scrapePoints = (manifest.scrapePoints ?? []).map((v) => [v.x, v.y, v.z]);
   return { file: title, name: manifest.truckName, parts, anchors, scrapePoints, textures, suspension, lights, lightTextures, missing: truckMissing(manifest, parts, wanted.keys(), textures) };
+}
+
+/*
+  Lamps for an MTM1 truck (OpenMetalCrush PR #25, "Custom Patch"). MTM1's manifests predate the TRK's lamp records, so
+  its trucks had none: each is given two headlights and two tail lamps on its own body, a truck with lamps of its own
+  left as it is. The places are the PR author's estimates, fitted by hand to the stock MTM1 bodies (and to the MTM1
+  pack's renamed copies of them), not anything the game says; another MTM1 body takes places from its size. Each pair is
+  put on the body's outermost face at its height, so no lamp hangs in the air.
+*/
+/**
+ * Where a line along the body's length at (`x`, `y`) leaves the body (`body` a decoded model, worker/models.js), game z
+ * (the models hold the scene's, mirrored): the outermost face's at the front or the back, a fifth of a foot past it.
+ * Null where the line meets no face.
+ */
+export function lampSurfaceZ(body, x, y, front) {
+  let outer = null;
+  for (const mesh of body.meshes ?? []) {
+    const p = mesh.positions;
+    for (let t = 0; t + 9 <= p.length; t += 9) {
+      const a0 = p[t], a1 = p[t + 1];
+      const b0 = p[t + 3] - a0, b1 = p[t + 4] - a1, c0 = p[t + 6] - a0, c1 = p[t + 7] - a1;
+      const det = b0 * c1 - b1 * c0;
+      if (!Number.isFinite(det) || Math.abs(det) < 1e-8) continue;
+      const dx = x - a0, dy = y - a1;
+      const u = (dx * c1 - dy * c0) / det, v = (b0 * dy - b1 * dx) / det;
+      if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+      const z = -((1 - u - v) * p[t + 2] + u * p[t + 5] + v * p[t + 8]);
+      if (Number.isFinite(z) && (outer === null || (front ? z > outer : z < outer))) outer = z;
+    }
+  }
+  return outer === null ? null : outer + (front ? 0.2 : -0.2);
+}
+
+/** The stock MTM1 bodies' lamp places, estimated by hand: headlight x and y, tail lamp x and y, body feet (`mtm1Lamps`). */
+const MTM1_LAMP_PLACES = Object.freeze({
+  BEARFOOT: [2.35, 1.1, 3, 1.65], RAMPAGE: [2.35, 1.1, 3, 1.65],
+  BIGFOOT: [2.3, 1.5, 2.93, 1.65], OVERKILL: [2.3, 1.5, 2.93, 1.65],
+  BOOGEY: [2.64, 1.1, 2.9, 1.35],
+  CRUSHER: [2.4, 1, 2.82, 1.48],
+  GRAVE: [2.48, 1.1, 2.7, 1.25], DIGGER: [2.48, 1.1, 2.7, 1.25],
+  MONSTER: [2.45, 1, 2.85, 1.48],
+  POWERBIG: [2.5, 1.45, 2.88, 1.6], WILDFOOT: [2.5, 1.45, 2.88, 1.6],
+  SAMSON: [2.35, 1, 2.82, 1.48],
+  SNAKEBIT: [0.64, 1.18, 2.78, 1.5], SNAKEBITE: [0.64, 1.18, 2.78, 1.5],
+});
+
+/**
+ * An MTM1 truck's lamps, as worker/truck-build.js reads a TRK's (`body` its decoded body model, `truckName` the TRK's
+ * name): a pair of headlights throwing a beam and a pair of tail lamps, each pair either side of the body's middle on its
+ * outermost face (`lampSurfaceZ`). Grave Digger's headlights are red. A pair whose place meets no face near the body's
+ * end is tried at three places from the body's size, and left out if none does.
+ */
+export function mtm1Lamps(body, truckName) {
+  const bounds = body?.bounds;
+  if (!bounds) return [];
+  const span = [0, 1, 2].map((i) => bounds.max[i] - bounds.min[i]);
+  if (span.some((d) => !Number.isFinite(d) || d <= 0)) return [];
+  let stem = String(body.name ?? "").toUpperCase();
+  while (stem.endsWith(".BIN")) stem = stem.slice(0, -4);
+  if (stem.startsWith("MTM1")) stem = stem.slice(4);
+  const place = MTM1_LAMP_PLACES[stem] ?? null;
+  const redHead = stem === "GRAVE" || stem === "DIGGER" || String(truckName ?? "").toUpperCase().includes("GRAVE DIGGER");
+  const centreX = (bounds.min[0] + bounds.max[0]) * 0.5;
+  const midY = bounds.min[1] + span[1] * 0.55;
+  const lights = [];
+  for (const front of [true, false]) {
+    const guess = place ? (front ? [place[0], place[1]] : [place[2], place[3]]) : [span[0] * (front ? 0.37 : 0.44), midY];
+    // A body of another shape: nearby places before none.
+    const candidates = [guess, [span[0] * 0.37, midY], [span[0] * 0.3, midY], [span[0] * 0.3, bounds.min[1] + span[1] * 0.47]];
+    const end = front ? bounds.max[2] : bounds.min[2];
+    let pair = null;
+    for (const [dx, y] of candidates) {
+      const left = centreX - dx, right = centreX + dx;
+      const zl = lampSurfaceZ(body, left, y, front);
+      if (zl === null) continue;
+      const zr = lampSurfaceZ(body, right, y, front);
+      if (zr === null) continue;
+      if (Math.abs(zl - end) <= span[2] * 0.25 && Math.abs(zr - end) <= span[2] * 0.25) { pair = [[left, y, zl], [right, y, zr]]; break; }
+    }
+    if (!pair) continue;
+    for (const pos of pair) {
+      lights.push({
+        type: front ? 0 : 1, pos, radius: front ? 1.15 : 0.87, heading: front ? 0 : Math.PI, pitch: 0, spin: 0,
+        coneLength: front ? 75 : 0, coneBase: front ? 0.7 : 0, coneRim: front ? 11 : 0,
+        coneTexture: !front ? "" : redHead ? "REDFUZZ.RAW" : "LITEFUZZ.RAW", source: front && !redHead ? "HEADLITE.RAW" : "BRAKLITE.RAW",
+        msOn: 0, msOff: 0,
+      });
+    }
+  }
+  return lights;
+}
+
+/**
+ * A glow for an MTM1 truck's lamp when no mounted archive has MTM2's art for it (`name`): 32 x 32, white or red, a round
+ * glow for a lens and an even half for a cone (the beam fades it along its length itself). Black is no light.
+ */
+export function generatedMtm1LampArt(name) {
+  const size = 32;
+  const red = name === "BRAKLITE.RAW" || name === "REDFUZZ.RAW";
+  const beam = name.endsWith("FUZZ.RAW");
+  const rgba = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = ((x + 0.5) * 2) / size - 1, dy = ((y + 0.5) * 2) / size - 1;
+      const fade = beam ? 0.5 : Math.max(0, 1 - Math.hypot(dx, dy)) ** 2;
+      const value = Math.min(255, Math.floor(255 * fade));
+      rgba.set([value, red ? 0 : value, red ? 0 : value, 255], (y * size + x) * 4);
+    }
+  }
+  return { width: size, height: size, rgba, source: "GENERATED" };
 }
 
 /**

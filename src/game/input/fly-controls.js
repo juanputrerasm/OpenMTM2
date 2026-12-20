@@ -72,7 +72,7 @@ const AXIS_WORDS = Object.freeze({
  * The keys of a scheme as lines for the screen (the fly-by's O key), "Up: forward", and after them the keys every
  * scheme has. `following` adds what the keys do while the camera follows the course; `t` is the message table.
  */
-export function flyKeyLines(scheme, { following = false, course = true, t = createStrings() } = {}) {
+export function flyKeyLines(scheme, { following = false, course = true, watched = false, t = createStrings() } = {}) {
   const table = FLY_KEYS[scheme] ?? FLY_KEYS.traxx, words = AXIS_WORDS[scheme === "traxx" ? "traxx" : "craft"];
   const lines = [];
   for (const [axis, keys] of Object.entries(table)) {
@@ -82,6 +82,9 @@ export function flyKeyLines(scheme, { following = false, course = true, t = crea
   if (following) lines.push(t("Up, Down: follow faster, slower"));
   lines.push(t("C: change the controls"));
   if (course) lines.push(following ? t("T: stop following the course") : t("T: follow the course"));
-  lines.push(t("O: show or hide this list"), t("Esc: pause"));
+  lines.push(t("O: show or hide this list"));
+  // A watched race: P holds the race, Escape opens the pause menu (OpenMetalCrush; user 2026-12-18).
+  if (watched) lines.push(t("P: pause the race"), t("Esc: pause menu"));
+  else lines.push(t("Esc: pause"));
   return lines;
 }

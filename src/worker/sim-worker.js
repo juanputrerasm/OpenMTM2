@@ -23,7 +23,7 @@ import { createExtensionSession, createMutatorSession, extensionSessionGround, e
 import { createEvoPathRunner } from "../game/evo-paths.js";
 import { applyCprAids, cprAids, cprCarFigures, cprCourse, createCprDriver, createWidthLookup, spinCorrection } from "../game/cpr-driver.js";
 import { cprAnchorsForSag, evoRestHubs } from "../shared/cpr-anchors.js";
-import { courseLookAhead, courseWindow, createFlight, departVisual, flightVisual, nearestCourseSpot, spotOnSegment, stepFlight, timerVisual } from "../game/heli-flight.js";
+import { CLEARANCE_FT, CRUISE_FT, clearWater, courseLookAhead, courseWindow, createFlight, departVisual, fitRescuePath, flightVisual, nearestCourseSpot, pathVertices, spotOnSegment, stepFlight, terrainClearance, timerVisual } from "../game/heli-flight.js";
 import { CLOSE_FT, STOPPED_FT_S, joinedSegment, obstacleAhead, offCourse, pickRoute } from "../game/course-route.js";
 import { createRacerRecovery, racerRecovering, racerRecoveryBefore, racerRecoveryStep } from "../game/racer-recovery.js";
 import { MISS_CLEAR, missReported, nearNextCheckpoint, updateMissHold } from "../game/miss-hold.js";
@@ -33,6 +33,7 @@ import { createEvoDriver, evoAiLine, evoDriveStep } from "../game/evo-driver.js"
 import { AVOID, boxObstacles, groundBoxWalls } from "../game/obstacle-avoid.js";
 import { createMeshGround, meshLimitDropFt, meshObstacles } from "../game/mesh-ground.js";
 import { createCourseGround } from "../game/course-ground.js";
+import { REF_ABOVE_FT } from "../game/spawn-ground.js";
 import { repairCourse } from "../game/course-repair.js";
 import { replyError, sendWorkerFaults } from "../shared/worker-faults.js";
 import { aiSpeedFactor } from "../game/ai-speed.js";
@@ -86,6 +87,106 @@ export function boxTopUnder(b, x, z, limit) {
     }
   }
   return enter >= 0 && enter <= leave ? limit - enter : null;
+}
+
+/**
+ * The player's rescue drop raised onto a solid box under it (OpenMetalCrush session.rs `raise_heli_drop`): cast down
+ * from over the box, once per rescue. `pos` is changed.
+ */
+export function raiseHeliDrop(pos, b, worldFt = S.WORLD_FT) {
+  const dx = S.wrapDelta(pos[0] - b.pos[0], worldFt), dz = S.wrapDelta(pos[2] - b.pos[2], worldFt);
+  if (Math.abs(dx) > b.radius || Math.abs(dz) > b.radius) return pos;
+  const top = boxTopUnder(b, b.pos[0] + dx, b.pos[2] + dz, b.pos[1] + b.radius + 1);
+  if (top !== null) pos[1] = Math.max(pos[1], top);
+  return pos;
+}
+
+/**
+ * The rescue's clearance (OpenMetalCrush session.rs `RescueCorridor`): obstacles projected onto the length and width
+ * of the path swept from `a` to `b`, `pad` feet each side. A continuous test catches even a thin wall between two
+ * simulation ticks. Each obstacle adds points ([fraction of the way, height]) the route must pass over
+ * (game/heli-flight.js `fitRescuePath`).
+ */
+export function createRescueCorridor(a, b, pad, worldFt = S.WORLD_FT) {
+  const dx = b[0] - a[0], dz = b[2] - a[2];
+  const len = Math.hypot(dx, dz);
+  const along = len > 0 ? [dx / len, dz / len] : [1, 0];
+  const centre = [a[0] + dx * 0.5, a[2] + dz * 0.5], half = len * 0.5;
+  /**
+   * Both ends of a solid span must be cleared. Taper the margin near pickup and release so padding alone never forces
+   * a vertical leg at either end.
+   */
+  const clear = (points, lo, hi, top) => {
+    const length = 2 * half;
+    if (length === 0) { points.push([0.5, top + pad]); return; }
+    const inset = (gap) => (Math.max(Math.min(Math.max(gap, 0), length) - pad, Math.min(length, 8) * 0.25)) / length;
+    const height = top + pad;
+    points.push([inset(half + lo), height]);
+    points.push([1 - inset(half - hi), height]);
+  };
+  return {
+    centre, along, half, pad, clear,
+    /** A box: its whole extent, or with a usable collision mesh only the faces over this route. */
+    include(box, points) {
+      const [x, z] = along;
+      const ddx = S.wrapDelta(box.pos[0] - centre[0], worldFt), ddz = S.wrapDelta(box.pos[2] - centre[1], worldFt);
+      const u = ddx * x + ddz * z, v = ddz * x - ddx * z;
+      const reach = half + pad;
+      if (Math.abs(u) > reach + box.radius || Math.abs(v) > pad + box.radius) return;
+      const m = box.matrix;
+      const alongBox = [0, 1, 2].map((k) => x * m[k] + z * m[k + 6]);
+      const acrossBox = [0, 1, 2].map((k) => x * m[k + 6] - z * m[k]);
+      const up = [m[3], m[4], m[5]];
+      const extent = (axis) => Math.abs(axis[0]) * box.half[0] + Math.abs(axis[1]) * box.half[1] + Math.abs(axis[2]) * box.half[2];
+      if (C4.shapeUsable(box.shape)) {
+        // A single collision mesh can span several streets. Only count faces over this route.
+        const tris = box.shape.tris;
+        for (let i = 0; i + 8 < box.shape.count * 9; i += 9) {
+          const span = (axis) => {
+            const project = (k) => axis[0] * tris[k] + axis[1] * tris[k + 1] + axis[2] * tris[k + 2];
+            const p = project(i), q = project(i + 3), r = project(i + 6);
+            return [Math.min(p, q, r), Math.max(p, q, r)];
+          };
+          const [lo, hi] = span(acrossBox);
+          if (v + lo > pad || v + hi < -pad) continue;
+          const [from, to] = span(alongBox);
+          if (u + from <= reach && u + to >= -reach) clear(points, u + from, u + to, box.pos[1] + span(up)[1]);
+        }
+      } else if (Math.abs(u) <= reach + extent(alongBox) && Math.abs(v) <= pad + extent(acrossBox)) {
+        clear(points, u - extent(alongBox), u + extent(alongBox), box.pos[1] + extent(up));
+      }
+    },
+    /**
+     * The terrain every eight feet, eased in over the first 16 ft (`terrainClearance`), and the ground boxes beside it.
+     * `world`: `{ height(x, z), ra0, ra1, cells, baseFt, stepFt }`.
+     */
+    groundClearance(world, points) {
+      const [ax, az] = along;
+      // Expand by half a step so no grid cell slips between samples.
+      const count = Math.max(1, Math.ceil(half / 4));
+      const r = pad + 4, n = world.cells;
+      const cells = (p) => {
+        const out = [];
+        for (let c = Math.floor((p - r) / 32); c <= Math.floor((p + r) / 32); c++) out.push(c);
+        return out;
+      };
+      const wrapCell = (c) => ((c % n) + n) % n;
+      for (let i = 0; i <= count; i++) {
+        const d = half * ((2 * i) / count - 1);
+        const x = centre[0] + d * ax, z = centre[1] + d * az;
+        const terrain = world.height(x, z);
+        if (i > 0 && i < count) points.push([i / count, terrain + terrainClearance(d + half)]);
+        if (world.ra0 && world.ra1) {
+          for (const row of cells(z)) {
+            for (const col of cells(x)) {
+              const k = wrapCell(row) * n + wrapCell(col);
+              if (world.ra0[k] !== world.ra1[k]) clear(points, d - 4, d + 4, world.baseFt + world.ra1[k] * world.stepFt);
+            }
+          }
+        }
+      }
+    },
+  };
 }
 
 export function closingSpeedOf(a, b) {
@@ -319,7 +420,7 @@ function soundOf(t, ground) {
 
 /**
  * A session from plain data:
- * `{ heights, clr, textureValues, ra0, ra1, boxes, ramps, course, sonicTrack, waterLevelFt, weather, difficulty, trucks, race }`,
+ * `{ heights, clr, textureValues, ra0, ra1, cl0, boxes, ramps, course, sonicTrack, waterLevelFt, weather, difficulty, trucks, race }`,
  * with `trucks` a list of `{ truck: { anchors, scrapePoints }, start: { pos, heading }, autopilot }`
  * (the first is the player's), or the single-truck form `{ truck, start, autopilot }`.
  * `ra0` / `ra1` are the level's ground-box layers and `boxes` its collision boxes (track-build.js);
@@ -464,8 +565,11 @@ export function createSession(init) {
   // cells (a box is in every cell it reaches).
   const WALL_CELL_FT = 64;
   const wallCells = new Map();
+  // Every wall once, for the player's rescue route (`planHelicopter`).
+  const wallBoxes = [];
   for (const w of init.walls ?? []) {
     const box = S.createBox(w.pos, w.size, 0, [0, 0, w.psi]);
+    wallBoxes.push(box);
     // A box turned every way (4x4 Evolution's tilted collision boxes and rock faces, worker/evo-track-build.js): its
     // matrix as given, row-major with the box's axes as columns; it reaches as far as its whole diagonal.
     if (w.matrix) { box.matrix.set(w.matrix); box.radius = Math.hypot(...box.half); }
@@ -556,6 +660,9 @@ export function createSession(init) {
   const ra0 = init.ra0 ? new BoxGrid(init.ra0) : null;
   const ra1 = init.ra1 ? new BoxGrid(init.ra1) : null;
   const groundBoxes = createGroundBoxCache(ra0, ra1, groundBoxStepFt, worldCells, groundBoxBaseFt);
+  // The surface under a tire on or in a ground box is the box's top texture, with no water rule (MONSTER.EXE 0x502210,
+  // OpenPhotex `groundBoxWordAt`; OpenMetalCrush PR #26, CH-MM5): a box whose bottom is below the tire, not one over it.
+  if (ra0 && ra1) terrainGround.groundBoxes = S.createGroundBoxTops(ra0, ra1, init.cl0 ? new Uint8Array(init.cl0) : null, worldCells, groundBoxBaseFt, groundBoxStepFt);
   const levelBoxes = [];
   /** Moving objects: type 10 boxes and their SIT bvel (MTM2_PHYSICS.md 14.18). */
   const movingObjects = [];
@@ -796,11 +903,16 @@ export function createSession(init) {
     // On meshes the helicopter flies over the mesh (`heliGround`), not the terrain under the city: in the air the
     // ground's height is the drivable surface under the course height it carries the truck to, so a truck set back on a
     // freeway is set down on its deck, not on the street below. Only in the air; the wheels never see it.
+    // Up to `REF_ABOVE_FT` (15 ft, spawn-ground.js) over the course height or the carried truck, whichever is higher: a
+    // converted track's course runs under its jumps and its terrain lies far under the ground models (mcm1conversion's
+    // Sky Lane), and at 6 ft over the course the helicopter carried computer trucks through the hills and set them down
+    // inside the ground (OpenMetalCrush, user 2026-12-18).
     const heliGround = triMeshes ? Object.create(ownGround, {
       height: { value: (x, z) => {
         const seg = recovery.segment, prev = recovery.previous;
         const ref = !seg ? state.pos[1] : !S.isArc(seg) ? seg.start[1] : prev && !S.isArc(prev) ? prev.end[1] : state.pos[1];
-        return triMeshes.surfaceBelow(x, ref + 6, z, 80) ?? ownGround.height(x, z);
+        const from = Number.isFinite(state.pos[1]) ? Math.max(ref, state.pos[1]) : ref;
+        return triMeshes.surfaceBelow(x, from + REF_ABOVE_FT, z, 400) ?? ownGround.height(x, z);
       } },
     }) : null;
     // Shift gears in automatic (Advanced, OMTM2; OpenPhotex `autoOverride`): the player's box takes LB / RB and the keys.
@@ -2036,6 +2148,8 @@ export function createSession(init) {
       for (const t of race.trucks) if (!t.finished) t.finishLap = race.laps;
       return race.laps;
     }
+    // The console's `helipath`: 0 off, 1 the drop, 2 the whole route (OpenMetalCrush's debug overlay).
+    if (name === "heliPath") return (heliPathMode = [0, 1, 2].includes(value) ? value : 0);
     if (name === "reverse") return (apCtx.reversed = !apCtx.reversed);
     // A player who left the race (Leave and watch) cannot take the wheel back.
     // With a value (0 to 2) that level is set; without one the levels go round (Ctrl+T).
@@ -2729,7 +2843,18 @@ export function createSession(init) {
       if (t.flight) { flyTruck(t); continue; }
       extensionSession?.afterTruckStep?.(t);
       mutator?.afterTruckStep(t);
-      if (t.heliGround) t.ctx.ground = t.state.heliTimer > 0 ? t.heliGround : t.ownGround;
+      if (t.heliGround) {
+        const flying = t.state.heliTimer > 0;
+        // A lift just begun (`liftOff`) set its hover over the truck's own ground, the bare terrain under the meshes:
+        // from now on it is carried over `heliGround`, so the hover is made over that, and a truck inside or under the
+        // ground is set over it (`liftOff`'s own rule for a truck under its ground). OpenMetalCrush, user 2026-12-18.
+        if (flying && !t.onHeliGround && t.state.hover > 0) {
+          const hover = t.state.pos[1] - t.heliGround.height(t.state.pos[0], t.state.pos[2]);
+          t.state.hover = hover < 0 ? S.truckRadius(t.params) * 2 : hover;
+        }
+        t.onHeliGround = flying;
+        t.ctx.ground = flying ? t.heliGround : t.ownGround;
+      }
       if (t.cprCar) Cp.stepCprTruck(t.state, t.params, t.ctx, STEP);
       else if (evoModel) E.stepEvoTruck(t.state, t.params, t.ctx, STEP);
       else S.stepTruck(t.state, t.params, t.ctx, STEP);
@@ -2800,19 +2925,68 @@ export function createSession(init) {
    * Every third call brings the pterodactyl instead (the game's counter at `0x651798`).
    */
   let heliCalls = 0;
+  // Options, Advanced, MTM2: Helicopter response, the rescue's clock ("fast" or "classic"; game/heli-flight.js `heliTiming`).
+  const heliResponse = init.heliResponse === "classic" ? "classic" : "fast";
+  // The console's `helipath` preview, off at the start of every race.
+  let heliPathMode = 0;
   // On a track built of meshes the course runs over decks and bridges, with the terrain (often water) far under them:
   // the truck is set down on the drivable surface at the course's own height there, and in the air it clears what
   // lies under it, not the terrain alone.
-  const courseGround = (x, z, y) => (triMeshes && Number.isFinite(y) ? triMeshes.surfaceBelow(x, y + 6, z, 80) : null) ?? ground.height(x, z);
+  // Up to `REF_ABOVE_FT` over the course (the computer trucks' course height, course-ground.js, keeps 6); where the course
+  // runs inside the ground (a converted track's course under a jump), with only the bare terrain under it and the meshes
+  // over the terrain all round (the ground is the meshes, not a bridge over a road), the lowest mesh face over it within
+  // `BURIED_UP_FT` (OpenMetalCrush session.rs `course_ground`, user 2026-12-18).
+  const BURIED_UP_FT = 40, COVER_RADIUS_FT = 48;
+  const meshAbove = (x, z, h) => h !== null && h !== undefined && h > ground.height(x, z) + 0.01;
+  const lowestFaceAbove = (x, z, from, up) => {
+    let top = from + up, lowest = null;
+    for (let k = 0; k < 8; k++) {
+      const h = triMeshes.surfaceBelow(x, top, z, top - from);
+      if (!(h > from) || !meshAbove(x, z, h)) break;
+      lowest = h;
+      top = h - 0.05;
+      if (top <= from) break;
+    }
+    return lowest;
+  };
+  const meshCoversRound = (x, z) => {
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, px = x + Math.sin(a) * COVER_RADIUS_FT, pz = z + Math.cos(a) * COVER_RADIUS_FT;
+      const t = ground.height(px, pz), h = triMeshes.surfaceBelow(px, t + BURIED_UP_FT, pz, BURIED_UP_FT);
+      if (!(h > t + 0.5)) return false;
+    }
+    return true;
+  };
+  const courseGround = (x, z, y) => {
+    if (!triMeshes || !Number.isFinite(y)) return ground.height(x, z);
+    const found = triMeshes.surfaceBelow(x, y + REF_ABOVE_FT, z, 80 + REF_ABOVE_FT);
+    if (meshAbove(x, z, found)) return found;
+    const buried = lowestFaceAbove(x, z, y + REF_ABOVE_FT, BURIED_UP_FT);
+    return (buried !== null && meshCoversRound(x, z) ? buried : found) ?? ground.height(x, z);
+  };
   const flightGround = (x, z, y) => (triMeshes && Number.isFinite(y) ? triMeshes.surfaceBelow(x, y, z, 400) : null) ?? ground.height(x, z);
   function callHelicopter(t) {
-    if (t.recovery.summit || !(!race || S.raceStarted(race)) || gold.slew || dragNoHeli) return;
+    if (!canCallHelicopter(t)) return;
     if (t.flight) { releaseTruck(t); return; }
-    // A truck on its roof is counting down to the game's own reset (a negative timer): the call still goes through.
-    if (t.state.heliTimer > 0) return;
-    // An extension may refuse the call (Cops & Robbers: the robber, out of deep water).
-    if (extensionSession?.heliAllowed?.(trucks.indexOf(t)) === false) return;
     heliCalls = (heliCalls + 1) % 3;
+    t.flight = planHelicopter(t);
+    t.state.heliTimer = 1;
+    t.exit = null;
+  }
+  /** Whether the Helicopter key would act now: a second press releases the truck. */
+  function canCallHelicopter(t) {
+    if (t.recovery.summit || !(!race || S.raceStarted(race)) || gold.slew || dragNoHeli) return false;
+    if (t.flight) return true;
+    // A truck on its roof is counting down to the game's own reset (a negative timer): the call still goes through.
+    // An extension may refuse the call (Cops & Robbers: the robber, out of deep water).
+    return !(t.state.heliTimer > 0) && extensionSession?.heliAllowed?.(trucks.indexOf(t)) !== false;
+  }
+  /**
+   * Where the helicopter would set truck `t` down, as a flight with a straight route: the spot, at the copy of the world
+   * nearest the truck, raised onto a ground box, a solid wall or a solid box without a collision mesh under it
+   * (OpenMetalCrush session.rs `plan_drop`).
+   */
+  function planDrop(t) {
     const driven = course.length ? S.orientedCourse(course, apCtx.reversed) : [];
     const here = t.state.pos;
     // An extension may name its own spot (Hockey: the rink's centre).
@@ -2824,9 +2998,50 @@ export function createSession(init) {
       ?? (racing && rules055.heliSegmentStart && t === player ? segmentStartSpot(t) : null)
       ?? nearestCourseSpot(driven, here, courseGround, { around: racing ? t.state.ap.segment : null })
       ?? { pos: [here[0], courseGround(here[0], here[2], here[1]), here[2]], heading: t.state.euler[2] };
-    t.flight = createFlight(t.state, spot, { teryl: heliCalls === 2, height: flightGround });
-    t.state.heliTimer = 1;
-    t.exit = null;
+    const target = [here[0] + wrapDelta(spot.pos[0] - here[0]), spot.pos[1], here[2] + wrapDelta(spot.pos[2] - here[2])];
+    const flight = createFlight(t.state, { pos: target, heading: spot.heading }, { teryl: heliCalls === 2, height: flightGround });
+    const drop = flight.path.drop;
+    if (ra0 && ra1) for (const b of groundBoxes.around(drop[0], drop[2], [])) raiseHeliDrop(drop, b, worldFt);
+    const near = [];
+    wallsAround(drop[0], drop[2], 0, near);
+    for (const b of near) if (!b.tree) raiseHeliDrop(drop, b, worldFt);
+    for (const b of levelBoxes) if (b.inert && !b.ghost && !b.shape) raiseHeliDrop(drop, b, worldFt);
+    return flight;
+  }
+  /**
+   * The player's rescue (OpenMetalCrush session.rs `plan_helicopter`): the drop, and a route over the terrain, the ground
+   * boxes, the walls and the solid boxes between (game/heli-flight.js `fitRescuePath`), flown on the Helicopter response's
+   * clock (Options, Advanced, MTM2). Obstacles are checked at pickup, so moving objects can change position later.
+   */
+  function planHelicopter(t) {
+    const flight = planDrop(t);
+    flight.response = heliResponse;
+    const { start: here, drop } = flight.path;
+    // Include the truck and the rotor disc in the horizontal sweep.
+    const corridor = createRescueCorridor(here, drop, Math.max(t.radius, 11), worldFt);
+    // Keep a diagonal descent on open ground without climbing 30 feet for a short hop.
+    const cruise = corridor.half === 0 ? CRUISE_FT : Math.min(CLEARANCE_FT + corridor.half * 0.5, CRUISE_FT);
+    const points = [[0.5, drop[1] + cruise]];
+    corridor.groundClearance({ height: (x, z) => ground.height(x, z), ra0, ra1, cells: worldCells, baseFt: groundBoxBaseFt, stepFt: groundBoxStepFt }, points);
+    for (const b of wallBoxes) if (!b.tree) corridor.include(b, points);
+    for (const b of levelBoxes) if (!b.ghost) corridor.include(b, points);
+    fitRescuePath(flight.path, points);
+    return flight;
+  }
+  /** The `helipath 1` preview: where the player's truck would be set down, the flight's own once it is carried; or null. */
+  function helicopterDrop() {
+    if (player.flight) return [...player.flight.path.drop];
+    return canCallHelicopter(player) ? planDrop(player).path.drop : null;
+  }
+  function heliPreview() {
+    if (heliPathMode === 1) { const drop = helicopterDrop(); return drop ? { drop } : null; }
+    if (heliPathMode === 2) { const path = helicopterPath(); return path ? { path } : null; }
+    return null;
+  }
+  /** The `helipath 2` preview: the route's corners, kept as planned at pickup during the rescue; or null. */
+  function helicopterPath() {
+    if (player.flight) return pathVertices(player.flight.path);
+    return canCallHelicopter(player) ? pathVertices(planHelicopter(player).path) : null;
   }
   /**
    * 4x4 Evolution 2's H key (EVO2_EXE_ANALYSIS.md 11, Advanced: Helicopter to the last checkpoint): 32 ft behind the last
@@ -2896,6 +3111,8 @@ export function createSession(init) {
       } else if (!t.flight) {
         s.heliVisual = timerVisual(s.heliTimer, s.pos, s.euler[2]);
       }
+      // Keep the airframe clear of the waves.
+      if (s.heliVisual) clearWater(s.heliVisual, terrainGround.waterLevelAt ? terrainGround.waterLevelAt(s.heliVisual.pos[0], s.heliVisual.pos[2]) : terrainGround.waterLevelFt);
     }
   }
 
@@ -3055,6 +3272,8 @@ export function createSession(init) {
       // 4x4 Evolution trees touched since the last reply: `{ id, pos, dir, speed }`, game feet.
       fallen: fallen.length ? (() => { const out = fallen; fallen = []; return out; })() : null,
       gold: { reversed: !!apCtx.reversed, apLevel: player.apLevel, slew: gold.slew, weather },
+      // The console's `helipath`: `{ drop }` (1) or `{ path }` (2), the route's corners, for the page to draw; else null.
+      heliPreview: heliPreview(),
       // The track script's Message() lines since the last reply (4x4 Evolution 2).
       messages: messages.length ? messages : null,
       // Multiplayer: the state of each truck this machine owns (the player's, and the computer trucks' on the host).
@@ -3074,6 +3293,7 @@ export function createSession(init) {
     state: player.state, params: player.params, trucks, race, ground, levelBoxes, course, rumbleField, crushCars,
     extension: extensionSession?.debug ?? null,
     step, advance, raceView, finishRace, command, gold, now: () => time, snapshot: () => snapshot(player.state), netState,
+    helicopterDrop, helicopterPath,
     /** The indices in `init.boxes` of the boxes registered as CP4 surface boxes (.SRF models), in their order. */
     surfaceBoxSources: () => surfaceBoxSources.filter((_, i) => surfaceBoxes[i].surfaceBox),
   };

@@ -32,7 +32,7 @@ import { WORLD_FT } from "../shared/scene-frame.js";
 import { SHARED_NOISE_GLSL, billowNoise, cloudNoise, detailNoise } from "./noise-textures.js";
 
 /*
-  The state, nine groups of four numbers:
+  The state, ten groups of four numbers:
     0  on (1) or off (0), thickness in the deck per foot, 1 / scale height, the height of the layer's top where the eye is
     1  where the far fade starts, where it ends (feet), drift 0 to 1, seconds
     2  the way to the sun (scene axes), glow 0 to 1
@@ -43,8 +43,9 @@ import { SHARED_NOISE_GLSL, billowNoise, cloudNoise, detailNoise } from "./noise
     7  the billows' height (feet), their noise's scale per foot, how steeply the sun's light climbs (rise over run),
        whether the far fade dissolves the world into the track's backdrop (1) instead of fading it to the fog's colour
     8  the top's shape (game/atmosphere.js `fogProfile`): cap, cap feet, crisp feet, wisps
+    9  whether the fog's own colour fills the picture behind the world (1: the weather draws no sky), three unused
 */
-const STATE = new Float32Array(36);
+const STATE = new Float32Array(40);
 /** A floor at height nothing, until a track gives the fog its own (`atmosphere.floor`). */
 const NO_FLOOR = new THREE.DataTexture(new Uint16Array([0]), 1, 1, THREE.RedFormat, THREE.HalfFloatType);
 NO_FLOOR.needsUpdate = true;
@@ -60,7 +61,7 @@ const glsl = (n) => n.toFixed(5);
 const MOST_SLICES = 6, MOST_STEPS = FOG_TOP.steps;
 
 const COMMON = /* glsl */ `
-uniform vec4 mtmFog[ 9 ];
+uniform vec4 mtmFog[ 10 ];
 uniform sampler2D mtmFogFloor, mtmFogBillow;
 // The fog's banks are the cloud noise the ground reads too (render/noise-textures.js \`SHARED_NOISE_GLSL\`).
 ${SHARED_NOISE_GLSL}
@@ -331,7 +332,12 @@ vec4 mtmFogOver( vec3 fogColor, vec3 viewPosition ) {
   float hidden = max( through.x, mtmFogFarFade( dist ) );
   // What the far fade takes beyond what the fog along the line hides is seen as the fog is from where the eye stands.
   float light = mix( mtmFogHere(), through.y, through.x / max( hidden, 1e-4 ) );
-  return vec4( mtmFogTint( fogColor, dir ) * light * hidden, hidden );
+  vec3 seen = mtmFogTint( fogColor, dir ) * light;
+  // Where the weather draws no sky the fog's own colour fills the picture behind the world, so what the fog hides
+  // wholly takes that colour, not a brighter one lit toward the sun: no far silhouette paler than the fog (user
+  // 2026-12-18).
+  seen = mix( seen, fogColor, mtmFog[ 9 ].x * hidden );
+  return vec4( seen * hidden, hidden );
 }
 // A fragment at \`viewPosition\` (view space, feet) seen through the fog.
 vec3 mtmFogApply( vec3 color, vec3 fogColor, vec3 viewPosition ) {
@@ -686,6 +692,8 @@ export const atmosphere = {
     STATE[19] = lite ? FOG_BANKS.liteSlices : FOG_BANKS.slices;
     STATE[25] = lite ? FOG_TOP.liteSteps : FOG_TOP.steps;
   },
+  /** Whether the fog's own colour fills the picture behind the world (the weather draws no sky): see `mtmFogOver`. */
+  fills(on) { STATE[36] = on ? 1 : 0; },
   /** The fog's colour, when it changes (lightning lights it). */
   color(color) {
     fogGiven.copy(color);

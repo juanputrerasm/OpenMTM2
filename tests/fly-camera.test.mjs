@@ -87,6 +87,11 @@ test("the list of keys the O key shows: each scheme's own, then the common ones"
   assert.ok(hb.includes("T: stop following the course") && hb.includes("Up, Down: follow faster, slower"));
   assert.ok(!hb.some((line) => line.startsWith("Mouse")));
   assert.ok(!flyKeyLines("tv", { course: false }).some((line) => line.includes("the course")));
+  assert.equal(traxx.at(-1), "Esc: pause");
+  // A watched race's free camera: P holds the race, Escape opens the pause menu.
+  const watched = flyKeyLines("traxx", { watched: true });
+  assert.deepEqual(watched.slice(-2), ["P: pause the race", "Esc: pause menu"]);
+  assert.ok(!watched.includes("Esc: pause"));
 });
 
 test("following the course: the straights joined into a loop, the camera carried along it over the ground", async () => {

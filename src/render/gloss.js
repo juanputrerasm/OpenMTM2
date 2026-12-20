@@ -24,7 +24,7 @@
   picture of the surroundings to keep, so a headset can afford it.
 */
 import * as THREE from "three";
-import { DEFAULT_GROUND, PAINT, meanTone, skyTones } from "../game/lighting.js";
+import { DEFAULT_GROUND, PAINT, meanTone, skyTones, sunGlint } from "../game/lighting.js";
 import { WEATHER_LOOK } from "../game/weather.js";
 import { addShaderHook } from "./shader-hooks.js";
 import { skyOf } from "./track-scene.js";
@@ -42,6 +42,8 @@ const VERTEX = `\tvGlossRound = normalMatrix * normalize( position * vec3( ${BUL
 const PARS = /* glsl */ `
 varying vec3 vGlossRound;
 uniform vec3 uGlossZenith, uGlossHorizon, uGlossGround, uGlossSunLight;
+// the sun's glint in this weather: its strength and the power its lobe is raised to
+uniform vec2 uGlossGlint;
 // the way to the sun (scene axes), and how much stronger everything shines for being wet
 uniform vec4 uGlossSun;
 `;
@@ -49,6 +51,12 @@ uniform vec4 uGlossSun;
 /* After the light is summed and before it is written: `outgoingLight` takes what the surface mirrors. */
 const shine = (amount) => /* glsl */ `
 {
+  float glossAmount = ${amount.toFixed(3)};
+  #ifdef TRUCK_GRIME
+  // Wet and dirty trucks (render/truck-grime.js): the cover dulls the paint's shine, and water gives the tires and the
+  // cover one.
+  glossAmount = max( glossAmount * ( 1.0 - 0.85 * grimeFilm ), grimeWet * mix( 0.55, 0.3, grimeFilm ) );
+  #endif
   // A face mirrors as if it bulged a little, as a real panel does: what it shows then changes across it.
   vec3 glossN = normalize( mix( normalize( normal ), normalize( vGlossRound ) * ( gl_FrontFacing ? 1.0 : - 1.0 ), ${PAINT.round.toFixed(3)} ) );
   vec3 glossV = normalize( vViewPosition );
@@ -63,10 +71,12 @@ const shine = (amount) => /* glsl */ `
   vec3 glossOpen = diffuseColor.rgb * uGlossSunLight * ( glossFacing * 0.3183099 );
   float glossReached = clamp( dot( reflectedLight.directDiffuse, vec3( 0.3333 ) ) / max( dot( glossOpen, vec3( 0.3333 ) ), 1e-4 ), 0.0, 1.0 ) * step( 1e-3, glossFacing );
   float glossToSun = max( dot( glossBack, uGlossSun.xyz ), 0.0 );
-  vec3 glossGlint = uGlossSunLight * ( pow( glossToSun, 260.0 ) * 1.6 + pow( glossToSun, 18.0 ) * ${PAINT.broadGlint.toFixed(3)} ) * glossReached;
+  // The glint's strength and tightness by the weather (game/lighting.js sunGlint): none under a cloud, a small point in
+  // Clear, smaller at Dusk and under Night's moon.
+  vec3 glossGlint = uGlossSunLight * ( pow( glossToSun, uGlossGlint.y ) * 1.6 + pow( glossToSun, 18.0 ) * ${PAINT.broadGlint.toFixed(3)} ) * glossReached * uGlossGlint.x;
   // What it mirrors, only where it is in the light: as far as the sun reaches a surface turned to it; for one turned
-  // away, the open sky it faces${amount < 1 ? " (none for the running gear, which sits under the body)" : ""}.
-  float glossOpenSky = ${amount < 1 ? "0.0" : "0.5 * pow( clamp( glossUp.y * 0.5 + 0.5, 0.0, 1.0 ), 2.0 )"};
+  // away, the open sky it faces (none for the running gear, which sits under the body, nor for paint that shines less).
+  float glossOpenSky = glossAmount >= 1.0 ? 0.5 * pow( clamp( glossUp.y * 0.5 + 0.5, 0.0, 1.0 ), 2.0 ) : 0.0;
   float glossLit = glossFacing > 1e-3 ? glossReached : glossOpenSky;
   // Community Patch 3's shine mask, where a normal map carries one (render/track-scene.js, shineMask): 1 elsewhere.
   #ifdef CP3_SHINE_MASK
@@ -74,7 +84,7 @@ const shine = (amount) => /* glsl */ `
   #else
   float glossMask = 1.0;
   #endif
-  outgoingLight += glossMask * ${amount.toFixed(3)} * uGlossSun.w * ( ( ${FACE_ON.toFixed(3)} + ${(GLANCING - FACE_ON).toFixed(3)} * glossGlance ) * glossSky * glossLit + ${amount.toFixed(3)} * glossGlint );
+  outgoingLight += glossMask * glossAmount * uGlossSun.w * ( ( ${FACE_ON.toFixed(3)} + ${(GLANCING - FACE_ON).toFixed(3)} * glossGlance ) * glossSky * glossLit + glossAmount * glossGlint );
 }
 `;
 
@@ -88,6 +98,7 @@ export function createGloss({ world, sun, groundArt = null }) {
   const uniforms = {
     uGlossZenith: { value: new THREE.Color() }, uGlossHorizon: { value: new THREE.Color() }, uGlossGround: { value: new THREE.Color() },
     uGlossSunLight: { value: new THREE.Color() }, uGlossSun: { value: new THREE.Vector4(0, 1, 0, 1) },
+    uGlossGlint: { value: new THREE.Vector2(sunGlint(0).strength, sunGlint(0).power) },
   };
   const ground = groundArt ? meanTone(groundArt) : [...DEFAULT_GROUND];
   let seen = null, tones = skyTones(null);
@@ -95,26 +106,27 @@ export function createGloss({ world, sun, groundArt = null }) {
   return {
     /**
      * Make a truck's materials shine: `object` is its root (render/truck-object.js, whose
-     * `userData.gloss` on a part says how strongly it does; the body's paint is 1).
+     * `userData.gloss` on a part says how strongly it does; the body's paint is 1). A part with wet and dirty trucks'
+     * grime (render/truck-grime.js) shines when wet, however little it does dry.
      */
     dress(object) {
       object.traverse((mesh) => {
         if (!mesh.isMesh) return;
         let amount = null;
         for (let node = mesh; node && amount === null; node = node.parent) amount = node.userData.gloss ?? null;
-        if (!amount) return;
         for (const material of [mesh.material].flat()) {
+          if (!amount && material?.userData.truckGrime === undefined) continue;
           // Only what the scene lights has light to add to; a material shared by two parts is dressed once.
           if (!(material?.isMeshLambertMaterial || material?.isMeshPhongMaterial) || material.userData.glossed) continue;
           material.userData.glossed = true;
-          addShaderHook(material, `gloss:${amount.toFixed(3)}`, 30, (shader) => {
+          addShaderHook(material, `gloss:${(amount ?? 0).toFixed(3)}`, 30, (shader) => {
             Object.assign(shader.uniforms, uniforms);
             shader.vertexShader = shader.vertexShader
               .replace("#include <common>", `#include <common>\n${VERTEX_PARS}`)
               .replace("#include <begin_vertex>", `#include <begin_vertex>\n${VERTEX}`);
             shader.fragmentShader = shader.fragmentShader
               .replace("#include <common>", `#include <common>\n${PARS}`)
-              .replace("#include <opaque_fragment>", `${shine(amount)}\n#include <opaque_fragment>`);
+              .replace("#include <opaque_fragment>", `${shine(amount ?? 0)}\n#include <opaque_fragment>`);
           });
         }
       });
@@ -135,6 +147,8 @@ export function createGloss({ world, sun, groundArt = null }) {
       const way = uniforms.uGlossSun.value;
       way.set(sun.position.x, sun.position.y, sun.position.z, 0).normalize();
       way.w = look.precipitation === "rain" ? WET : 1;
+      const glint = sunGlint(weather);
+      uniforms.uGlossGlint.value.set(glint.strength, glint.power);
     },
     dispose() {},
   };

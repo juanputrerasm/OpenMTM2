@@ -21,7 +21,7 @@ export function createTerrainGround(terrain, surface, weather = 0, waterLevelFt 
         },
         normal: (x, z, out) => groundNormalAt(terrain, x, z, out, snow),
         surface: (x, y, z) => (surface
-            ? terrainSurfaceValue(terrain, surface, x, z, g.waterLevelFt, snow, rules.deepWater, rules.surfaceAtPoint ? y : null)
+            ? terrainSurfaceValue(terrain, surface, x, z, g.waterLevelFt, snow, rules.deepWater, rules.surfaceAtPoint ? y : null, g.groundBoxes ? { boxes: g.groundBoxes, y } : null)
             : 200),
         waterLevelFt,
         waterLevelAt: terrain.lakes ? (x, z) => terrainWaterLevelAt(terrain, x, z, g.waterLevelFt) : undefined,

@@ -35,15 +35,12 @@ export const PAD_DRIVE_ACTIONS = Object.freeze(["shiftUp", "shiftDown", "handbra
 export const PAD_CAMERA_ACTIONS = Object.freeze(["viewLeft", "viewRight", "cameraUp", "cameraDown", "viewForward", "viewBackward", "recenterCamera"]);
 const PAD_READ_BY_RACE = new Set([...PAD_CAMERA_ACTIONS, "toggleMirror"]);
 
-/** The pad's own actions that have no key. */
-const PAD_ONLY = [
-  { id: "zoomOut", label: msg("Zoom out") },
-  { id: "zoomIn", label: msg("Zoom in") },
-];
-
-/** The actions a button can be given: the keys' actions less the ones the sticks and triggers do, and the zoom. */
+/**
+ * The actions a button can be given: the keys' actions, in their groups and order, less the ones the sticks and triggers
+ * do (OMC input/pad_bindings.rs `pad_actions`). The camera's zoom is a key's action too since OpenMetalCrush PR #20.
+ */
 const NOT_ON_BUTTONS = new Set(["accelerate", "brake", "left", "right", "chat"]);
-export const PAD_ACTIONS = Object.freeze([...ACTIONS.filter((a) => !NOT_ON_BUTTONS.has(a.id)), ...PAD_ONLY]);
+export const PAD_ACTIONS = Object.freeze(ACTIONS.filter((a) => !NOT_ON_BUTTONS.has(a.id)));
 
 export const DEFAULT_PAD_BINDINGS = Object.freeze({
   shiftUp: Object.freeze([PAD.RB]),

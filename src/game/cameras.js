@@ -10,7 +10,7 @@ import { msg } from "./strings.js";
 import { VIEW_MARGIN_FT } from "./mesh-ground.js";
 import { clearSight, createLoopView } from "./surface-models.js";
 import { LOOK_PITCH_MAX } from "./camera-look.js";
-import { stepCockpitLook } from "./cockpit3d.js";
+import { cockpitLookTarget, stepCockpitLook } from "./cockpit3d.js";
 
 const TURN = 65536;
 const ANGLE = (units) => (units / TURN) * Math.PI * 2;
@@ -136,6 +136,40 @@ export const cameraSystem = (id) => CAMERA_SYSTEMS[id] ?? CAMERA_SYSTEMS[DEFAULT
 export const systemViews = (id, inertia = false) => [...cameraSystem(id).views, ...(inertia ? [INERTIA_MODE.id] : [])];
 /** The view a number key picks in a system (`modeForShortcut`'s index): the system's views in order, else null. */
 export const systemShortcut = (id, index) => (index === null ? null : cameraSystem(id).views[index] ?? null);
+/**
+ * The ten number keys' views (OMC cameras.rs `shortcut_views`, OpenMetalCrush PR #20 by och-dx): with the short cycle on
+ * (`short`, its list), the first ten views it holds in its order; else the camera system's views. A slot past the end
+ * picks nothing.
+ */
+export function shortcutViews(system, short = null) {
+  const views = short ? shortViews(short) : [...cameraSystem(system).views];
+  return views.slice(0, 10);
+}
+/** The view a number key picks (`modeForShortcut`'s index) among `shortcutViews`, or null. */
+export const shortcutView = (system, short, index) => (index === null ? null : shortcutViews(system, short)[index] ?? null);
+
+/** The camera systems a caption may name after a view, the port's own and OMC's included (`cameraDisplayName`). */
+const SYSTEM_SUFFIXES = ["OMTM2", "MTM2", "MTM1", "EVO", "OMC", "OpenMTM2", "Z-mode"];
+/**
+ * A view's name with the camera systems that list it (OMC cameras.rs `camera_display_name`, OpenMetalCrush PR #20 by
+ * och-dx), so the views of the same name are told apart: "Chase Far (MTM2)", "Chase Far (OMTM2)", "Cockpit (OMTM2 /
+ * MTM2 / MTM1 / EVO)". The Inertia view of the Z-mode cameras option is the port's own: "Inertia (OpenMTM2 / Z-mode)".
+ * `tr` translates the name; a translation that already ends in systems in brackets has them replaced, since a
+ * language's wording may name the wrong ones.
+ */
+export function cameraDisplayName(mode, tr = (text) => text) {
+  if (!mode) return "";
+  let name = String(tr(mode.name) ?? "").trim();
+  for (let m; (m = /^(.*)\(([^()]*)\)$/.exec(name));) {
+    const parts = m[2].split("/").map((part) => part.trim().toLowerCase());
+    if (!parts.every((part) => SYSTEM_SUFFIXES.some((system) => system.toLowerCase() === part))) break;
+    name = m[1].trimEnd();
+  }
+  if (!name) name = mode.name;
+  const systems = mode.id === INERTIA_MODE.id ? "OpenMTM2 / Z-mode"
+    : Object.values(CAMERA_SYSTEMS).filter((system) => system.views.includes(mode.id)).map((system) => system.name).join(" / ");
+  return `${name} (${systems})`;
+}
 
 /** The mode after `mode` going forward (View) or back (Shift + View), wrapping 0 to 9 (`count` 11 takes the Inertia view in). */
 export const nextMode = (mode, back = false, count = CAMERA_MODES.length) => (Math.min(mode, count - 1) + (back ? count - 1 : 1)) % count;
@@ -202,6 +236,27 @@ export function tiltRange(mode) {
  */
 export const directionTurn = (mode, back) => (back ? Math.PI : 0) - ((cameraMode(mode)?.offset ?? 0) / 65536) * Math.PI * 2;
 /**
+ * Whether Look Back is held only (momentary) or latched by its press, in the cockpit and in the other views (Options,
+ * Keys, Camera Behavior: `momentaryCockpitLookBack`, `momentaryExternalLookBack`, both on by default; OMC settings.rs,
+ * OpenMetalCrush PR #25 by och-dx).
+ */
+export const lookBackModes = (settings) => ({ cockpit: settings?.momentaryCockpitLookBack !== false, external: settings?.momentaryExternalLookBack !== false });
+/**
+ * Look Forward and Look Back in a race for a frame (OMC camera_rig.rs `step_race_direction`, OpenMetalCrush PR #25 by
+ * och-dx, and 762a4e8). `press` is the last press not yet acted on, `{ view, back }` or null, taken up only on the view
+ * it was made on; `keys` the actions held (`viewForward`, `viewBackward`); `heldBack` whether the view was held back last
+ * frame; `modes` `lookBackModes`. Returns `select`, the direction a press sets for good (`selectDirection`; null for
+ * none): Look Forward always, Look Back where it is latched. And `back`, a view other than the cockpit held back this
+ * frame only (momentary): it looks straight back past the truck while held and, let go, faces as it did, its own turn
+ * untouched and nothing kept. `edge` is true when `back` changed: the chase's lag is dropped, so it turns at once.
+ */
+export function raceDirection(view, press, keys, heldBack, modes) {
+  const momentary = view === 0 ? modes.cockpit : modes.external;
+  const select = press && press.view === view && (!press.back || !momentary) ? !!press.back : null;
+  const back = view !== 0 && momentary && !!keys.viewBackward && !keys.viewForward;
+  return { select, back, edge: back !== !!heldBack };
+}
+/**
  * The way the Camera Left and Right keys (or the right stick, `padTurn`, right positive) turn an external view: +1 left,
  * -1 right, a key over the stick (OMC camera_rig.rs `turn`). The BlimpCam and RaceCam turn their gaze, the other way.
  */
@@ -211,17 +266,21 @@ export function viewTurnWay(mode, left, right, padTurn = 0) {
   return fixedGaze(mode) ? -way : way;
 }
 
-/** The head in the cockpit view: View Backward's look behind and the head's angle, radians (yaw right, pitch up). */
-export const COCKPIT_HEAD = Object.freeze({ back: false, yaw: 0, pitch: 0 });
+/** The head in the cockpit view: Look Back's look behind and the head's angle, radians (yaw right, pitch up). */
+export const COCKPIT_HEAD = Object.freeze({ back: false, yaw: 0, pitch: 0, keys: false });
 /**
- * The head in the cockpit for a frame (OMC camera_rig.rs `step_cockpit`, OpenMetalCrush PR #4 by och-dx). `keys` are the
- * camera actions held (`viewLeft`, `viewRight`, `cameraUp`, `cameraDown`, `viewForward`, `viewBackward`, and `shift`,
- * Shift or Z mode taking the tilt keys for the zoom); `pad` the right stick (`turn` right, `tilt` up, -1..1). View
- * Forward or View Backward held centre the head, the second looking behind while held; otherwise the Camera keys or the
- * stick set the head's angle (game/cockpit3d.js `stepCockpitLook`), and letting go brings it back ahead.
+ * The head in the cockpit for a frame (OMC camera_rig.rs `step_cockpit`, OpenMetalCrush PR #4 and #25 by och-dx). `keys`
+ * are the camera actions held (`viewLeft`, `viewRight`, `cameraUp`, `cameraDown`, `viewForward`, `viewBackward`, and
+ * `shift`, Z mode's zoom taking the tilt keys); `pad` the right stick (`turn` right, `tilt` up, -1..1). Look Forward or
+ * Look Back held centre the head; with `momentary` (Options, Keys, "Momentary Look Back (Cockpit)", on by default) the
+ * head looks behind only while Look Back is held, and without it the look behind stays as the last press left it
+ * (`selectDirection`) until Look Forward is pressed. Otherwise the Camera keys or the stick set the head's angle
+ * (game/cockpit3d.js `stepCockpitLook`), and letting go brings it back ahead: the keys at once, the stick eased.
  */
-export function stepCockpitHead(head, keys, pad, dt, tiltSwap = false) {
-  if (keys.viewForward || keys.viewBackward) return { back: !!keys.viewBackward && !keys.viewForward, yaw: 0, pitch: 0 };
+export function stepCockpitHead(head, keys, pad, dt, tiltSwap = false, momentary = true) {
+  const back = momentary ? !!keys.viewBackward && !keys.viewForward : !!head?.back;
+  if (keys.viewForward || keys.viewBackward) return { back, yaw: 0, pitch: 0, keys: true };
+  const held = !!(keys.viewLeft || keys.viewRight || (!keys.shift && (keys.cameraUp || keys.cameraDown)));
   const x = (keys.viewRight ? 1 : 0) - (keys.viewLeft ? 1 : 0);
   let y = (keys.cameraUp ? 1 : 0) - (keys.cameraDown ? 1 : 0);
   if (tiltSwap) y = -y;
@@ -229,10 +288,12 @@ export function stepCockpitHead(head, keys, pad, dt, tiltSwap = false) {
     x: keys.viewLeft || keys.viewRight ? x : Number(pad?.turn) || 0,
     y: !keys.shift && (keys.cameraUp || keys.cameraDown) ? y : Number(pad?.tilt) || 0,
   };
-  const look = stepCockpitLook(head, stick, dt);
-  return { back: false, yaw: look.yaw, pitch: look.pitch };
+  // The keys turn the head at once, and let go it faces ahead at once, as View Backward does: no swing between (user
+  // 2026-12-18; OMC camera_rig.rs `step_cockpit`). The pad's stick still eases it.
+  const look = held || head?.keys ? cockpitLookTarget(stick) : stepCockpitLook(head, stick, dt);
+  return { back, yaw: look.yaw, pitch: look.pitch, keys: held };
 }
-/** The head's whole turn, radians right: behind with View Backward, plus the head's yaw. */
+/** The head's whole turn, radians right: behind with Look Back, plus the head's yaw. */
 export const cockpitHeadTurn = (head) => (head.back ? Math.PI : 0) + head.yaw;
 /**
  * The 2D cockpit's panel for the head (game angle units, render/cockpit.js `panelForLook`): the game has only four

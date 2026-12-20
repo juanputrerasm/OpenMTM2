@@ -17,6 +17,23 @@ import { nearestCopy } from "../shared/scene-frame.js";
 export const FLY_SCHEMES = Object.freeze(["traxx", "tv", "hb"]);
 export const FLY_SCHEME_NAMES = Object.freeze({ traxx: "Traxx", tv: "Terminal Velocity", hb: "Hellbender" });
 
+/** Where the fly-by's camera starts: this far behind the course's first point and this high above the ground, ft. */
+export const START_BACK_FT = 60;
+export const START_UP_FT = 40;
+
+/**
+ * The fly-by's start (and a spectator race's free camera's, OpenMetalCrush `fly_by::start_pose`): behind the course's
+ * first straight (`viewpoint`, worker/track-build.js), looking along it, above the ground. `{ pos, yaw }`.
+ */
+export function flyStartPose(viewpoint, worldFt, groundAt) {
+  const first = viewpoint?.start ?? [worldFt / 2, 0, worldFt / 2];
+  const ahead = viewpoint?.end ?? [first[0], first[1], first[2] + 100];
+  const yaw = Math.atan2(ahead[0] - first[0], ahead[2] - first[2]);
+  const pos = [first[0] - Math.sin(yaw) * START_BACK_FT, 0, first[2] - Math.cos(yaw) * START_BACK_FT];
+  pos[1] = groundAt(pos[0], pos[2]) + START_UP_FT;
+  return { pos, yaw };
+}
+
 const DEG = Math.PI / 180;
 /**
  * JSTrackViewer's own rates (3000 and 2000 world units a second, 80 and 60 degrees) cross a track in five seconds, which

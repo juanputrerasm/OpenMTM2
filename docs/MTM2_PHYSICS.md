@@ -83,7 +83,10 @@ The flat normal of the same triangle, `normalize(dh_x, 32, dh_z)`. Straight up o
 The surface at a point is the `.TTY` value of the texture under it (OpenPhotex reads `.TTY`):
 `type * 100 + depth`.
 
-- Inside a **ground box** (section 2.5), the ground box's top texture is used.
+- Inside a **ground box** (section 2.5), the ground box's top texture is used (`.CL0` face 4, bits 0-11 the
+  texture index; texture 0 without a `.CL0`). `0x502210` counts a cell's box only where `.RA0` and `.RA1` differ
+  and the box bottom (`.RA0`, 1/64 ft) is below the point, `trunc(trunc(y * 256) / 4)`; on a cell's exact west or
+  south edge the neighbour with the higher top is used. Below the box bottom the cell is open ground.
 - **At or below the water level** (terrain height `<=` level, integer height units) the surface
   is 1300 (deep water), or 800 (ice) in Snow. Ground boxes skip this rule.
 - **Ground at exactly 0** (height 0 in the game's units, after Snow raises it to the level) is

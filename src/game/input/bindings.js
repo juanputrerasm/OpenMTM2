@@ -3,53 +3,74 @@
   The options screen stores only what the player changed, in `settings.bindings`.
 */
 import { msg } from "../strings.js";
-/** `label` is the game's own tag for the action (the options screen shows it through `context.t`). */
+/**
+ * The groups the actions are listed in on Options' Keyboard and Gamepad pages, by what they are for (OMC
+ * input/bindings.rs `ActionGroup`, OpenMetalCrush PR #20 by och-dx); `label` is the page's heading.
+ */
+export const ACTION_GROUPS = Object.freeze({
+  driving: Object.freeze({ id: "driving", label: msg("Driving Controls") }),
+  camera: Object.freeze({ id: "camera", label: msg("Camera Controls") }),
+  misc: Object.freeze({ id: "misc", label: msg("Miscellaneous Controls") }),
+  multiplayer: Object.freeze({ id: "multiplayer", label: msg("Multiplayer & Chat") }),
+});
+const action = (id, label, group) => Object.freeze({ id, label, group });
+/**
+ * The actions in the order the options list them, each group together, the opposite camera actions in pairs. `label`
+ * is the game's own tag for the action (the options screen shows it through `context.t`). The ids are what the saved
+ * bindings keep.
+ */
 export const ACTIONS = Object.freeze([
-  { id: "accelerate", label: msg("Accelerate") },
-  { id: "brake", label: msg("Brake") },
-  { id: "left", label: msg("Turn Left") },
-  { id: "right", label: msg("Turn Right") },
-  { id: "shiftUp", label: msg("Shift Up") },
-  { id: "shiftDown", label: msg("Shift Down") },
+  action("accelerate", msg("Accelerate"), "driving"),
+  action("brake", msg("Brake"), "driving"),
+  action("left", msg("Turn Left"), "driving"),
+  action("right", msg("Turn Right"), "driving"),
+  action("shiftUp", msg("Shift Up"), "driving"),
+  action("shiftDown", msg("Shift Down"), "driving"),
   // 4x4 Evolution's own (its "Emergency Brake"): held, the rear brakes lock; only an Evolution truck has one.
-  { id: "handbrake", label: msg("Emergency Brake") },
+  action("handbrake", msg("Emergency Brake"), "driving"),
   // 4x4 Evolution's own: the transfer case, 2WD, 4WD High, 4WD Low, round again (Evo physics, a four-wheel-drive vehicle).
-  { id: "driveMode", label: msg("Drive Mode") },
-  { id: "helicopter", label: msg("Helicopter") },
-  { id: "autoStage", label: msg("Auto Stage") },
-  { id: "horn", label: msg("Horn") },
-  { id: "yeehaw", label: msg("YeeHaw") },
-  { id: "camera", label: msg("Camera") },
-  // The game's Camera key (MONSTER_EXE_ANALYSIS.md 11): the camera to the truck before, with Shift to the next one.
-  { id: "nextTruck", label: msg("Next truck") },
-  { id: "dashboard", label: msg("Dashboard") },
-  { id: "hud", label: msg("Timing display") },
-  { id: "fps", label: msg("FPS counter") },
+  action("driveMode", msg("Drive Mode"), "driving"),
+
   // The game's four View keys (MONSTER_EXE_ANALYSIS.md 11) as continuous camera rotation, apart from the forward and
   // backward view shortcuts, the recentre and the rear-view mirror (OpenMetalCrush PR #4 by och-dx): held, they swing a
-  // chase camera round the truck and tilt it, and in the cockpit they set the head's angle.
-  { id: "cameraUp", label: msg("Camera Up") },
-  { id: "cameraDown", label: msg("Camera Down") },
-  { id: "viewLeft", label: msg("Camera Left") },
-  { id: "viewRight", label: msg("Camera Right") },
-  { id: "viewForward", label: msg("View Forward") },
-  { id: "viewBackward", label: msg("View Backward") },
-  { id: "recenterCamera", label: msg("Recenter Camera") },
-  { id: "toggleMirror", label: msg("Toggle Rearview Mirror") },
-  { id: "map", label: msg("Map") },
-  // Not one of the game's: the OpenMTM2 map's zoom (render/open-map.js), a step in or out a press.
-  { id: "mapZoomIn", label: msg("Map zoom in") },
-  { id: "mapZoomOut", label: msg("Map zoom out") },
-  { id: "names", label: msg("Names") },
-  { id: "finder", label: msg("Finder") },
-  { id: "dragBeams", label: msg("Drag beam lines") },
-  { id: "headlights", label: msg("Headlights") },
-  { id: "crashDamage", label: msg("Crash Damage") },
-  { id: "pause", label: msg("Pause") },
-  // The game's Chat key: in a network race, opens the box to type a line (ui/race-chat.js), where Tab turns it to the team.
-  { id: "chat", label: msg("Chat") },
+  // chase camera round the truck and tilt it, and in the cockpit they set the head's angle. The zoom keys (PR #20) zoom
+  // the view as the wheel does.
+  action("viewLeft", msg("Camera Left"), "camera"),
+  action("viewRight", msg("Camera Right"), "camera"),
+  action("cameraUp", msg("Camera Up"), "camera"),
+  action("cameraDown", msg("Camera Down"), "camera"),
+  action("zoomIn", msg("Camera Zoom In"), "camera"),
+  action("zoomOut", msg("Camera Zoom Out"), "camera"),
+  action("viewBackward", msg("Look Back"), "camera"),
+  action("viewForward", msg("Look Forward"), "camera"),
+  action("camera", msg("Camera"), "camera"),
+  action("recenterCamera", msg("Recenter Camera"), "camera"),
+  // The game's Camera key (MONSTER_EXE_ANALYSIS.md 11): the camera to the truck before, with Shift to the next one.
+  action("nextTruck", msg("Next truck"), "camera"),
+  action("dashboard", msg("Dashboard"), "camera"),
+  action("toggleMirror", msg("Toggle Rearview Mirror"), "camera"),
   // Not one of the game's: in a headset, makes where the head is the driving position (docs/VR.md).
-  { id: "recenter", label: msg("Recentre VR view") },
+  action("recenter", msg("Recentre VR view"), "camera"),
+
+  action("autoStage", msg("Auto Stage"), "misc"),
+  action("horn", msg("Horn"), "misc"),
+  action("headlights", msg("Headlights"), "misc"),
+  action("helicopter", msg("Helicopter"), "misc"),
+  action("crashDamage", msg("Crash Damage"), "misc"),
+  action("yeehaw", msg("YeeHaw"), "misc"),
+  action("hud", msg("Timing display"), "misc"),
+  action("fps", msg("FPS counter"), "misc"),
+  action("map", msg("Map"), "misc"),
+  // Not one of the game's: the OpenMTM2 map's zoom (render/open-map.js), a step in or out a press.
+  action("mapZoomIn", msg("Map zoom in"), "misc"),
+  action("mapZoomOut", msg("Map zoom out"), "misc"),
+  action("names", msg("Names"), "misc"),
+  action("finder", msg("Finder"), "misc"),
+  action("dragBeams", msg("Drag beam lines"), "misc"),
+  action("pause", msg("Pause"), "misc"),
+
+  // The game's Chat key: in a network race, opens the box to type a line (ui/race-chat.js), where Tab turns it to the team.
+  action("chat", msg("Chat"), "multiplayer"),
 ]);
 
 export const DEFAULT_BINDINGS = Object.freeze({
@@ -76,11 +97,15 @@ export const DEFAULT_BINDINGS = Object.freeze({
   viewLeft: Object.freeze(["Insert"]),
   viewRight: Object.freeze(["End"]),
   recenterCamera: Object.freeze(["Delete"]),
+  // The camera's zoom, as the wheel's (OMC input/bindings.rs `default_keys`, OpenMetalCrush PR #20 by och-dx).
+  zoomIn: Object.freeze(["NumpadMultiply"]),
+  zoomOut: Object.freeze(["NumpadDivide"]),
   // Held: the chase camera tilts (game/cameras.js `CAMERA_PITCH_RATE`), as the game's keypad minus and plus: Camera Up
   // raises the camera to look down on the truck, Camera Down lowers it. In the cockpit they tilt the head up and down.
   cameraUp: Object.freeze(["Minus", "NumpadSubtract"]),
   cameraDown: Object.freeze(["Equal", "NumpadAdd"]),
-  // Pressed in a chase view they face the camera forward or back; in the cockpit View Backward looks behind while held.
+  // Look Forward and Look Back: held, Look Back looks behind (or pressed, with the Momentary Look Back options off);
+  // Look Forward faces the view ahead.
   viewForward: Object.freeze(["Home"]),
   viewBackward: Object.freeze(["Backspace"]),
   toggleMirror: Object.freeze(["KeyM"]),
@@ -105,7 +130,8 @@ const savedCodes = (codes) => (Array.isArray(codes) && codes.every((c) => typeof
  * The defaults with the player's changes on top; unknown actions are ignored and a saved empty list unbinds the action
  * (OMC input/bindings.rs `merge_bindings`). Settings saved before the separate camera actions are brought over: the old
  * default Delete on View Right gives way to Recenter Camera, the old Tab and M pair of the map leaves M to the
- * rear-view mirror, and the new View Forward and View Backward defaults never take a key the player gave to another action.
+ * rear-view mirror, and the new Look Forward, Look Back and camera zoom defaults never take a key the player gave to
+ * another action.
  */
 export function mergeBindings(saved) {
   const merged = {};
@@ -122,7 +148,7 @@ export function mergeBindings(saved) {
     if (ACTIONS.some(({ id }) => id !== "toggleMirror" && merged[id].includes("KeyM"))) merged.toggleMirror = [];
   }
   // Do not steal a custom key from an older control when adding the new defaults.
-  for (const id of ["viewForward", "viewBackward"]) {
+  for (const id of ["viewForward", "viewBackward", "zoomIn", "zoomOut"]) {
     if (has(id)) continue;
     merged[id] = merged[id].filter((code) => !ACTIONS.some((other) => other.id !== id && merged[other.id].includes(code)));
   }

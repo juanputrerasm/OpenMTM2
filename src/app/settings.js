@@ -131,10 +131,12 @@ export const DEFAULT_SETTINGS = Object.freeze({
   padRumbleStrength: 70,      // MONSTER.INI forceFeedbackStrength, 0 to 100 (the game's default 70)
   padRumbleLevel: 3,          // the Rumble effects: 1 hits only, 2 hits and ground, 3 hits, ground and engine (game/input/rumble.js)
   padPedals: "triggers",      // a gamepad's throttle and brake: "triggers", "stick" (the left stick's y) or "both" (game/input/gamepad.js)
+  padCameraRotation: true,    // the right stick turns and tilts the camera (game/input/gamepad.js `padCameraWithRotation`); the pad's camera buttons either way
   touchControls: "auto",      // the race's touch overlay: "auto" (touch-only devices), "on" or "off" (game/input/touch.js)
   bindings: Object.freeze({}), // key code overrides by action, see game/input/bindings.js
   aiBehaviour: "omtm2",       // how the computer trucks drive: "omtm2" (the port's), "physics" (by the race's physics), "mtm2", "mtm1" or "evo" (Advanced, Computer trucks)
   checkpointHeli: false,      // the Helicopter key sets the truck down 32 ft behind the last checkpoint passed, as 4x4 Evolution 2's H (Advanced, EVO)
+  heliResponse: "fast",       // the player's rescue timing: "fast" (1.5 s to arrive, 5.5 s to carry) or "classic" (5 s and 10 s), the same route (Advanced, MTM2; game/heli-flight.js)
   cameraSystem: "omtm2",      // the Camera key's views: "omtm2", "mtm2", "mtm1" or "evo" (game/cameras.js CAMERA_SYSTEMS), apart from the physics
   inertiaLens: false,         // the Inertia view opens its lens with speed instead of pulling back (game/cameras.js inertiaView; the port's)
   mapCheckpoint: true,        // the course map marks the checkpoints, the next one in its own colour (render/minimap.js; the port's)
@@ -177,7 +179,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   zModeCameras: false,        // Z mode's zoom and cameras in any race, without GOLD or slew mode, and the Inertia view
   fullAutopilot: false,       // the game's "Full Autopilot": the player's truck drives itself
   cprSkill: "rookie",         // CART Precision Racing's Skill Level under its physics (game/cpr-driver.js `cprAids`): rookie, intermediate, professional
-  freeLook: true,             // the mouse looks round the external cameras (game/camera-look.js); the wheel zooms either way
+  freeLook: true,             // the mouse looks round the cameras (game/camera-look.js; Options, Keys, Mouse, "Enable Mouse Camera Control")
+  mouseWheelZoom: true,       // the mouse wheel zooms the camera, apart from the mouse's look (game/camera-look.js `cameraWheelDelta`)
+  mouseWheelZoomReverse: false, // ... the other way round: wheel down zooms in
+  momentaryCockpitLookBack: true, // Look Back looks behind from the cockpit only while held; off, a press keeps it until Look Forward (game/cameras.js `raceDirection`)
+  momentaryExternalLookBack: true, // ... and in the other views
   freeLookInvert: false,      // the mouse's look turned the other way
   freeLookHold: false,        // a look stays where it is left, without easing back after two seconds
   freeLookDrag: false,        // the mouse looks round only while a button is held on the picture
@@ -221,6 +227,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   dustEffects: true,          // MONSTER.INI smokeEffectFlag: dust puffs behind the wheels on soft ground
   tireTracks: true,           // MONSTER.INI tireTrackFlag: treads left on soft ground (the game reads it but never draws them)
   waterSplash: true,          // drops thrown up where wheels run through water, more with speed (not in the game)
+  truckGrime: true,           // wet and dirty trucks: mud, dust and snow off the ground, wet in the rain and in water (game/truck-grime.js; not in the game)
   waterReflections: false,    // MONSTER.INI reflectionFlag: the world mirrored in the game's water (render/water-mirror.js)
   truckReflections: false,    // MONSTER.INI truckReflectionFlag: CLOUDENV over the trucks' bodies (render/truck-reflection.js)
   sparks: true,               // sparks from hull contacts (not in the game); false is the slider's None
@@ -412,6 +419,8 @@ export function migrateSettings(stored) {
     if (Number.isFinite(stored[key])) stored[key] = Math.min(CP4_NORMAL_STRENGTH.max, Math.max(CP4_NORMAL_STRENGTH.min, stored[key]));
     else delete stored[key];
   }
+  // Older MTM2 Classic saves predate the Helicopter response. Keep any explicit override.
+  if (stored.physics === "mtm2" && !("heliResponse" in stored)) stored.heliResponse = "classic";
   if (!GRAPHICS_PRESETS.some((preset) => preset.id === stored.graphics)) delete stored.graphics;
   const extensions = extensionSettingDefaults();
   for (const [id, defaults] of Object.entries(extensions)) extensions[id] = { ...defaults, ...(stored.extensions?.[id] ?? {}) };
@@ -459,13 +468,13 @@ export function clearSettings(storage = globalThis.localStorage) {
 
 /**
  * The "MTM1 Classic preset" (Options, Advanced): every MTM1 choice on, the 1996 physics, the original backdrops shown,
- * no port dust or sparks (MTM1's own particles stand in), the enhanced graphics off and the textures smoothed.
+ * no port dust or sparks (MTM1's own particles stand in) nor wet and dirty trucks, the enhanced graphics off and the textures smoothed.
  * Changes `settings` in place.
  */
 export function applyMtm1Classic(settings) {
   Object.assign(settings, {
     mtm1EarthSky: true, terrainOverlap: false, mtm1TrucksApart: true, originalBackdrops: true, mtm1Particles: true, mtm1Sounds: true,
-    backdrops: true, dustAmount: 0, dustEffects: false, sparkAmount: 0, sparks: false,
+    backdrops: true, dustAmount: 0, dustEffects: false, sparkAmount: 0, sparks: false, truckGrime: false,
     physics: "mtm1", graphics: "off", look: "enhanced", hdWeather: false, cameraClearance: true, cameraFollowSlope: false,
     cameraSystem: "mtm1", aiBehaviour: "mtm1", shiftInAuto: false, mapCheckpoint: false, mapTransparency: 0, captionBar: true,
     mapStyle: "classic", nameTransparency: 0, systemFont: false,
@@ -484,13 +493,13 @@ export const NO_CP4_RULES = Object.freeze({
 });
 
 /**
- * The "MTM2 Classic preset" (Options, Advanced): the 1998 game's own picture, cameras, computer drivers and truck names in the commentary. No MTM1 choice, the original backdrops and
- * grey dust, the game's few puffs, no sparks or splashes, MTM2's water and truck reflections and the backdrops, none of
+ * The "MTM2 Classic preset" (Options, Advanced): the 1998 game's own picture, cameras, computer drivers and truck names in the commentary, and the Classic helicopter response. No MTM1 choice, the original backdrops and
+ * grey dust, the game's few puffs, no sparks, splashes or wet and dirty trucks, MTM2's water and truck reflections and the backdrops, none of
  * Community Patch 3's weather or reflections, and the enhanced graphics off. Changes `settings` in place.
  */
 export function applyMtm2Classic(settings) {
   Object.assign(settings, NO_MTM1, {
-    physics: "mtm2", originalBackdrops: true, greyDust: true, hdWeather: false, reflections: false, waterSplash: false,
+    physics: "mtm2", heliResponse: "classic", originalBackdrops: true, greyDust: true, hdWeather: false, reflections: false, waterSplash: false, truckGrime: false,
     dustAmount: 1, dustEffects: true, sparkAmount: 0, sparks: false,
     waterReflections: true, truckReflections: true, backdrops: true, graphics: "off", cameraClearance: true, cameraFollowSlope: false,
     cameraSystem: "mtm2", aiBehaviour: "mtm2", shiftInAuto: false, mapCheckpoint: false, commentaryTruckNames: true, ...NO_CP4_RULES,
@@ -501,13 +510,13 @@ export function applyMtm2Classic(settings) {
 
 /**
  * The "OpenMTM2 preset" (Options, Advanced, and Setup's Enhanced graphics): the port's own picture. No MTM1 or MTM2
- * choice (MTM1's trucks stay listed apart, which hides nothing), the track backdrops (HD ones where an archive has them), tire tracks, splashes, Few dust and the normal sparks, every enhanced part, the glossy
- * paint among them (Max), and Community Patch 3's terrain detail, HD weather and reflections. Changes `settings` in place.
+ * choice (MTM1's trucks stay listed apart, which hides nothing), the track backdrops (HD ones where an archive has them), tire tracks, splashes, wet and dirty trucks, Few dust and the normal sparks, every enhanced part, the glossy
+ * paint among them (Max), Community Patch 3's terrain detail, HD weather and reflections, and the Fast helicopter response. Changes `settings` in place.
  */
 export function applyOpenMtm2(settings) {
   Object.assign(settings, NO_MTM1, {
-    mtm1TrucksApart: true, originalBackdrops: false, greyDust: false, waterReflections: false, truckReflections: false, backdrops: true,
-    tireTracks: true, waterSplash: true, dustAmount: 1, dustEffects: true, sparkAmount: 2, sparks: true,
+    heliResponse: "fast", mtm1TrucksApart: true, originalBackdrops: false, greyDust: false, waterReflections: false, truckReflections: false, backdrops: true,
+    tireTracks: true, waterSplash: true, truckGrime: true, dustAmount: 1, dustEffects: true, sparkAmount: 2, sparks: true,
     ...GRAPHICS_FLAGS.max, glossyPaint: true, graphics: "max", look: "enhanced",
     terrainDetail: true, hdWeather: true, reflections: true, cameraClearance: true, cameraFollowSlope: true, groundBoxGrain: false,
     cameraSystem: "omtm2", aiBehaviour: "omtm2", shiftInAuto: true, mapCheckpoint: true, commentaryTruckNames: false,

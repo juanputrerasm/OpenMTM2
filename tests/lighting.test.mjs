@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_GROUND, DEFAULT_TONES, SHADOW_CASCADE_ENDS_FT, SHADOW_FAR_FT, TONE_KNEE,
-  lightRig, meanTone, skyTones, tileTones, sunDirection, toneCurve,
+  backdropShade, lightRig, meanTone, skyShade, skyTones, sunGlint, tileTones, sunDirection, toneCurve,
 } from "../src/game/lighting.js";
 import { WEATHER_LOOK } from "../src/game/weather.js";
 
@@ -182,4 +182,36 @@ test("paint mirrors little square on and half at a glance, rubber hardly at all;
   const rig = lightRig(0, { toSun: TO_SUN });
   const sunlit = 0.5 * (rig.sun.strength * luma(rig.sun.color) * TO_SUN[1] + luma(rig.sky)) / Math.PI;
   assert.ok(sunlit < LENS.glowFrom, `mid-grey ground in the sun: ${sunlit}`);
+});
+
+test("paint's sun glint and the sky and backdrop by the weather, as OpenMetalCrush has them (light_rig.rs)", () => {
+  // No glint under a cloud, a tighter one at Dusk and under Night's moon than in Clear.
+  assert.deepEqual(sunGlint(0), { strength: 0.6, power: 1200 });
+  assert.deepEqual(sunGlint(6), { strength: 0.5, power: 4000 });
+  assert.deepEqual(sunGlint(7), { strength: 0.4, power: 4000 });
+  for (const weather of [1, 2, 3, 4, 5, 8]) assert.equal(sunGlint(weather).strength, 0, `weather ${weather}`);
+  assert.ok(sunGlint(6).power > sunGlint(0).power);
+  // Night's sky drawn darker, the rest as painted.
+  assert.equal(skyShade(7), 0.35);
+  for (const weather of [0, 1, 2, 3, 4, 5, 6, 8]) assert.equal(skyShade(weather), 1);
+  // The backdrop where the sun does not light it: Dusk's dark and warm, Night's dark and grey, the rest left alone.
+  assert.deepEqual(backdropShade(6), [0.06, 0.045, 0.04]);
+  assert.deepEqual(backdropShade(7), [0.06, 0.06, 0.06]);
+  assert.ok(backdropShade(6)[0] < 0.1 && backdropShade(6)[2] < backdropShade(6)[0], "Dusk's dark and warm");
+  for (const weather of [0, 1, 2, 3, 4, 5, 8]) assert.equal(backdropShade(weather), null);
+});
+
+test("the weather sets paint's glint, Community Patch 3's sun highlight, the sky's shade and the backdrop's", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const gloss = read("../src/render/gloss.js");
+  assert.match(gloss, /pow\( glossToSun, uGlossGlint\.y \) \* 1\.6/);
+  assert.match(gloss, /uniforms\.uGlossGlint\.value\.set\(glint\.strength, glint\.power\)/);
+  const weather = read("../src/render/weather-scene.js");
+  assert.match(weather, /setSkyWeather\(skyOf\(world\), current\);\n\s*setSunShine\(current\);/);
+  // The sun's highlight is scaled where each directional light is read, so the lamps' pools keep theirs.
+  assert.match(read("../src/render/sun-shine.js"), /replaceAll\("getDirectionalLightInfo\(", "material\.specularStrength \*= uSunShine;/);
+  const scene = read("../src/render/track-scene.js");
+  assert.match(scene, /const shade = backdropShade\(weather\);/);
+  assert.match(scene, /sky\.material\.color\.setScalar\(shade\);/);
 });

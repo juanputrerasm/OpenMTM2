@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { groupParts, joinParts, planLayers } from "../shared/part-layers.js";
 import { addShaderHook } from "./shader-hooks.js";
+import { SUN_SHINE_KEY, sunShine } from "./sun-shine.js";
 
 /** The textures the port repaints or swaps while a race runs (track-scene.js `setStartLights`, start-lamps.js, drag-tree-lamps.js): their parts stay apart. */
 const LIVE_TEXTURES = new Set(["STRTRED.RAW", "STRTGRN.RAW", "TRLFACE.RAW"]);
@@ -41,6 +42,8 @@ function materialKind(m) {
     m.type, hex(m.color), m.side, m.transparent ? 1 : 0, m.opacity, m.alphaTest, m.depthWrite ? 1 : 0, m.depthTest ? 1 : 0, m.blending, m.flatShading ? 1 : 0,
     m.alphaToCoverage ? 1 : 0, m.shininess ?? "-", hex(m.specular), hex(m.emissive), m.emissiveIntensity ?? "-", m.envMap?.id ?? "-", m.combine ?? "-", m.reflectivity ?? "-",
     m.vertexColors ? 1 : 0, m.fog ? 1 : 0, m.toneMapped ? 1 : 0,
+    // Community Patch 3's sun highlight, off in the weathers that hide the sun (render/sun-shine.js).
+    m.userData.sunShine ? 1 : 0,
     // A part drawn over another in its plane (track-scene.js `liftOverlay`) keeps its depth offset, and its own draw.
     m.polygonOffset ? `${m.polygonOffsetFactor},${m.polygonOffsetUnits}` : 0,
   ].join("|");
@@ -64,7 +67,9 @@ function joins(part) {
   if (names.length !== 3 || !geometry.attributes.position || !geometry.attributes.normal || !geometry.attributes.uv) return false;
   if (!(m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshBasicMaterial)) return false;
   if (m.normalMap || m.aoMap || m.emissiveMap || m.alphaMap || m.specularMap || m.lightMap || m.bumpMap) return false;
-  if (m.userData.shaderHooks || Object.prototype.hasOwnProperty.call(m, "onBeforeCompile")) return false;
+  // A shader of its own, but for the sun's highlight by the weather, which the joined part's material is given again.
+  const hooks = m.userData.shaderHooks;
+  if (hooks ? !hooks.every((hook) => hook.key === SUN_SHINE_KEY) : Object.prototype.hasOwnProperty.call(m, "onBeforeCompile")) return false;
   if (LIVE_TEXTURES.has(m.userData.textureName)) return false;
   return !m.map || textureKind(m.map) !== null;
 }
@@ -106,6 +111,7 @@ function layersMaterial(source, stack) {
   const material = source.clone();
   material.map = null;
   material.userData = { textureName: null, mapLayers: true };
+  if (source.userData.sunShine) sunShine(material);
   // What the source was told to be drawn as (render/atmosphere.js `fadesToBackdrop`), but for the sun's shadows, which
   // each material is set up for by itself (render/sun-shadows.js).
   const defines = Object.entries(source.defines ?? {}).filter(([name]) => !/CSM|SHADOW/.test(name));

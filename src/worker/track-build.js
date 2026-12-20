@@ -232,6 +232,12 @@ async function loadEarthSky(vfs) {
 }
 
 /** A track of another kind (Terminal Velocity's, 4x4 Evolution's) under MTM1's sky, when Options asks for it. */
+/**
+ * The level palette indices the start lights' textures are filled with (off, red, green): MONSTER.EXE 2.00.42
+ * `FUN_00548de0` (MONSTER_EXE_ANALYSIS.md 6.1), and MTM1's `0x41d830` (MTM1_MONSTER_EXE_ANALYSIS.md 5.6).
+ */
+export const START_LIGHT_INDICES = [0, 1, 2], MTM1_START_LIGHT_INDICES = [0, 0x9c, 0xd6];
+
 async function withMtm1Sky(vfs, render, weather, mtm1) {
   if (!render || mtm1?.sky !== true || weatherSkyStem(weather, null)) return render;
   const sky = await loadEarthSky(vfs);
@@ -1026,9 +1032,10 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     sky,
     /**
      * The start lights' fill colours (MONSTER_EXE_ANALYSIS.md 6.1): level palette indices 0
-     * (off), 1 (the red lamps' colour) and 2 (the green lamps'), as RGB.
+     * (off), 1 (the red lamps' colour) and 2 (the green lamps'), as RGB; on an MTM1 track MTM1's own,
+     * 0x9c and 0xd6 (MTM1_MONSTER_EXE_ANALYSIS.md 5.6), whose palettes hold black at 2.
      */
-    startLightColours: level.palette ? [0, 1, 2].map((i) => Array.from(level.palette.subarray(i * 3, i * 3 + 3))) : null,
+    startLightColours: level.palette ? (mtm1Track ? MTM1_START_LIGHT_INDICES : START_LIGHT_INDICES).map((i) => Array.from(level.palette.subarray(i * 3, i * 3 + 3))) : null,
     /** The drag tree's lamp colours (game/drag-tree-face.js `TREE_FACE_INDICES`): level palette index to RGB. */
     dragTreeColours: level.palette ? Object.fromEntries(TREE_FACE_INDICES.map((i) => [i, Array.from(level.palette.subarray(i * 3, i * 3 + 3))])) : null,
     /** For the simulation worker (copies; the render arrays are transferred separately). */
@@ -1037,6 +1044,8 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       textureValues: level.textureValues.slice(),
       ra0: level.groundBoxes.ra0 ? level.groundBoxes.ra0.slice() : null,
       ra1: level.groundBoxes.ra1 ? level.groundBoxes.ra1.slice() : null,
+      // The ground boxes' faces: a tire on or in a box takes its top's texture (OpenPhotex `groundBoxWordAt`).
+      cl0: level.groundBoxes.ra0 && level.groundBoxes.cl0 ? level.groundBoxes.cl0.slice() : null,
       /**
        * A track format version 6 track's ground boxes (the specification's 8.3): `groundBoxDepth` 16 for u16 layers,
        * `groundBoxStepFt` the feet a step (2, or 1 / terrainHeightStep) and `groundBoxBaseFt` the base. Absent: MTM's.

@@ -1416,6 +1416,14 @@
   "text": "Salpicaduras de agua"
  },
  {
+  "tag": "Wet and dirty trucks",
+  "text": "Camiones mojados y sucios"
+ },
+ {
+  "tag": "The wheels and the body pick up mud, dust and snow off the ground they run on, and get wet in the rain and in water; rain slowly rinses them, deep water washes them and they dry out of the rain. Not in the games. From the next race",
+  "text": "Las ruedas y la carrocería recogen barro, polvo y nieve del suelo por el que ruedan, y se mojan con la lluvia y en el agua; la lluvia los enjuaga poco a poco, el agua profunda los lava y se secan fuera de la lluvia. No está en los juegos. Desde la próxima carrera"
+ },
+ {
   "tag": "Dust",
   "text": "Polvo"
  },
@@ -2416,8 +2424,8 @@
   "text": "Correr de todos modos"
  },
  {
-  "tag": "Spectator mode. Left, Right: another truck. V: view. B: free camera",
-  "text": "Modo espectador. Izquierda, Derecha: otro camión. V: vista. B: cámara libre"
+  "tag": "Spectator mode, free camera. B: watch the trucks. P: pause the race. Esc: pause menu",
+  "text": "Modo espectador, cámara libre. B: ver los camiones. P: pausar la carrera. Esc: menú de pausa"
  },
  {
   "tag": "This track could not be loaded",
@@ -3042,6 +3050,21 @@
  {
   "tag": "Esc: pause",
   "text": "Esc: pausa"
+ },
+ {
+  "tag": "P: pause the race",
+  "text": "P: pausar la carrera"
+ },
+ {
+  "tag": "Esc: pause menu",
+  "text": "Esc: menú de pausa"
+ }, {
+  "tag": "Missing",
+  "text": "Falta"
+ },
+ {
+  "tag": "Listed, but the file is not there: nothing of it is mounted",
+  "text": "En la lista, pero el archivo no está: no se monta nada de él"
  },
  {
   "tag": "Start Screen",
@@ -7054,6 +7077,38 @@
  {
   "tag": "OMTM2: the port's computer drivers, which weave less, catch slides, steer round objects, back out when stuck and take another course when cut off. Same as physics: the drivers of the race's physics model, MTM2's under CART Precision Racing. MTM2 and MTM1: each game's own autopilot alone, as they drove in 1998 and 1996. EVO: 4x4 Evolution's drivers on their race lines. From the next race",
   "text": "OMTM2: los pilotos de la computadora de OpenMTM2, que zigzaguean menos, corrigen derrapes, esquivan objetos, retroceden cuando se atascan y toman otro recorrido cuando se les corta el paso. Igual que la física: los pilotos del modelo de física de la carrera, los de MTM2 con CART Precision Racing. MTM2 y MTM1: solo el piloto automático de cada juego, como conducían en 1998 y 1996. EVO: los pilotos de 4x4 Evolution sobre sus líneas de carrera. Desde la próxima carrera"
+ },
+ {
+  "tag": "Helicopter response",
+  "text": "Respuesta del helicóptero"
+ },
+ {
+  "tag": "Fast (7 s)",
+  "text": "Rápida (7 s)"
+ },
+ {
+  "tag": "Classic (15 s)",
+  "text": "Clásica (15 s)"
+ },
+ {
+  "tag": "Fast takes 1.5 seconds to arrive and 5.5 seconds to carry the truck. Classic takes 5 seconds to arrive and 10 seconds to carry it. Both follow the same route.",
+  "text": "En el modo rápido, el helicóptero tarda 1,5 segundos en llegar y 5,5 segundos en trasladar el camión. En el modo clásico tarda 5 segundos en llegar y 10 segundos en trasladarlo. Ambos siguen la misma ruta."
+ },
+ {
+  "tag": "cycle helicopter preview (0 off, 1 direct, 2 full path)",
+  "text": "alterna la vista previa del helicóptero (0 desactivada, 1 directa, 2 ruta completa)"
+ },
+ {
+  "tag": "Helicopter preview <<1>>.",
+  "text": "Vista previa del helicóptero: <<1>>."
+ },
+ {
+  "tag": "Direct",
+  "text": "Directa"
+ },
+ {
+  "tag": "Path",
+  "text": "Ruta"
  },
  {
   "tag": "Helicopter to the last checkpoint",

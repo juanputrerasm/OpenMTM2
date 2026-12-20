@@ -9,6 +9,14 @@
 /** The lamp switch the truck starts a race with: on when the weather lights the lamps. */
 export const lampsAtStart = (weatherHeadlights) => (weatherHeadlights ? 2 : 0);
 
+/**
+ * Whether a race in `weather` starts with every truck's lamps on: the game's lamp weathers (Dusk, Night, Pitch Black:
+ * `WEATHER_LOOK`'s `headlights`) and, as OpenMetalCrush (`truck_lights::weather_lamps`, user 2026-12-08), Foggy, Dense
+ * Fog, Rain and Snow, where the game left them off. The weather's other lamp rules (the beams in the base look, the
+ * pools, the lit ground) stay the game's. `headlights` is the weather's own flag.
+ */
+export const weatherLamps = (weather, headlights) => !!headlights || (weather >= 2 && weather <= 5);
+
 /** The Headlights key: the switch goes from off to on and from on to off. */
 export const toggleLamps = (lamps) => (lamps ? 0 : 2);
 
@@ -108,13 +116,68 @@ export function lensFacesViewer(light, viewer) {
      under the brakes whether the lamps are on or not.
 */
 
+/*
+  Coloured headlights (OpenMetalCrush PR #25, "Custom Patch"): a headlight or roof lamp whose TRK names the game's red or
+  blue cone art (REDFUZZ.RAW, BLUEFUZZ.RAW) throws light of that colour, its beam, its pool on the ground and, in the
+  classic look, its cone (`filteredHeadlightPixels`). A headlight is 60% the colour and 40% white, in linear light; a
+  roof lamp keeps the pure colour.
+*/
+/** The white in a coloured headlight's light, linear. */
+export const HEADLIGHT_WHITE_SHARE = 0.4;
+
+/** Which channel a headlight's or roof lamp's coloured cone art lights (0 red, 2 blue), or null for another lamp. */
+export function coloredBeamChannel(light) {
+  if (!(light.type === 0 || light.type === 3) || !(light.coneLength > 0)) return null;
+  const name = String(light.coneTexture ?? "").toUpperCase();
+  if (name === "REDFUZZ.RAW") return 0;
+  if (name === "BLUEFUZZ.RAW") return 2;
+  return null;
+}
+
+/** A coloured headlight's or roof lamp's tone, linear (`coloredBeamChannel`), or null for one in the usual warm white. */
+export function headlightBeamTone(light) {
+  const channel = coloredBeamChannel(light);
+  if (channel === null) return null;
+  const tone = Array(3).fill(light.type === 0 ? HEADLIGHT_WHITE_SHARE : 0);
+  tone[channel] = 1;
+  return tone;
+}
+
 /**
- * A lit lamp's own colour, linear, by its type: a headlight's warm white, a tail or brake
- * lamp's red (the game's lamp art is a pink that no tail lamp is), a reversing lamp's white.
- * Null for a lamp of another kind, which keeps the colour of its own art.
+ * A coloured headlight's cone art in the classic look (sRGB bytes, `rgba`): each texel's strongest channel goes to the
+ * lamp's `channel` and 40% of it, in linear light, to the others, so the cone keeps its pattern and black stays black.
+ * Alpha is kept. A copy; the art itself is left for the lenses and lamps that share it.
+ */
+export function filteredHeadlightPixels(rgba, channel) {
+  const white = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) {
+    const s = i / 255;
+    const linear = s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    white[i] = srgbByte(linear * HEADLIGHT_WHITE_SHARE);
+  }
+  const out = new Uint8Array(rgba);
+  for (let i = 0; i < out.length; i += 4) {
+    const peak = Math.max(out[i], out[i + 1], out[i + 2]);
+    out[i] = out[i + 1] = out[i + 2] = white[peak];
+    out[i + channel] = peak;
+  }
+  return out;
+}
+
+/** A linear value, 0 to 1, as an sRGB byte. */
+function srgbByte(c) {
+  const v = Math.min(1, Math.max(0, c));
+  const s = v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055;
+  return Math.round(s * 255);
+}
+
+/**
+ * A lit lamp's own colour, linear, by its type: a headlight's warm white (or the colour of its cone art,
+ * `headlightBeamTone`), a tail or brake lamp's red (the game's lamp art is a pink that no tail lamp is), a reversing
+ * lamp's white. Null for a lamp of another kind, which keeps the colour of its own art.
  */
 export function lampTone(light) {
-  if (light.type === 0 || light.type === 3) return [1, 0.92, 0.8];
+  if (light.type === 0 || light.type === 3) return headlightBeamTone(light) ?? [1, 0.92, 0.8];
   if (light.type === 1) return [1, 0.045, 0.02];
   if (light.type === 5) return [1, 0.97, 0.92];
   return null;
@@ -156,6 +219,18 @@ export const BEAM_AIR = Object.freeze({ 0: 0.04, 1: 0.08, 2: 1.3, 3: 1.7, 4: 0.6
 export const beamAir = (weather) => BEAM_AIR[weather] ?? BEAM_AIR[0];
 
 /**
+ * How much of a beam shows against the weather's own light (OpenMetalCrush `truck_lights::beam_contrast`, user
+ * 2026-12-08): a beam is light added to the air, which the eye sees only against the dark. Full from Night's light
+ * (0.25) down, fading as the day comes up to `BEAM_DAY_SHARE` in daylight: faint in Dusk and Rain, a trace in Foggy,
+ * Dense Fog and Snow. It weighs `beamAir`.
+ */
+export const BEAM_DAY_SHARE = 0.08;
+export function beamContrast(daylight) {
+  const dark = Math.min(1, Math.max(0, (1 - daylight) / 0.75));
+  return BEAM_DAY_SHARE + (1 - BEAM_DAY_SHARE) * dark ** 1.5;
+}
+
+/**
  * How strongly a lit headlight lights the ground before it, against its strength in the dark
  * (render/weather-scene.js): by day the sun's own light drowns it.
  */
@@ -164,11 +239,16 @@ export const headlightReach = (daylight = 1) => Math.min(1, Math.max(0.06, 1.2 -
 /** How far past its drawn cone a lamp's light still reaches the ground, as a share of the cone's length. */
 export const POOL_REACH = 2;
 
+/** The pools' warm white, linear (sRGB 0xfff2d8). */
+export const POOL_COLOUR = Object.freeze([1, 0.887923, 0.686685]);
+
 /**
  * The light a truck's own lamps throw on the ground ("Truck lamps"), as its TRK defines them: from its headlights (type 0),
  * or its roof lamps (type 3) when it has none, every one of them that throws a beam. `pos` is their middle and `dir`
  * their mean aim, body game axes; `angle` the half-angle of a cone that holds all their cones (each cone's own, widened
- * by how far apart the lamps stand); `reach` how far it lights, feet. Null for a truck whose lamps throw no beam.
+ * by how far apart the lamps stand); `reach` how far it lights, feet; `colour` its light, linear: `POOL_COLOUR`, or with
+ * coloured headlights (`headlightBeamTone`) the mean of the lamps' tones, `POOL_COLOUR` for a lamp of the usual white.
+ * Null for a truck whose lamps throw no beam.
  */
 export function headlightPool(lights = []) {
   const beams = lights.filter(throwsBeam);
@@ -184,7 +264,9 @@ export function headlightPool(lights = []) {
   const spread = Math.max(...lamps.map((l) => Math.hypot(l.pos[0] - pos[0], l.pos[1] - pos[1])));
   const coneLength = Math.max(...lamps.map((l) => l.coneLength));
   const angle = Math.max(...lamps.map((l) => Math.atan2(Math.max(l.coneRim, l.coneBase) + spread, l.coneLength)));
-  return { pos, dir, angle: Math.min(angle, Math.PI / 3), reach: coneLength * POOL_REACH };
+  const tones = lamps.map(headlightBeamTone);
+  const colour = tones.some(Boolean) ? [0, 1, 2].map((k) => tones.reduce((sum, t) => sum + (t ?? POOL_COLOUR)[k], 0) / lamps.length) : [...POOL_COLOUR];
+  return { pos, dir, angle: Math.min(angle, Math.PI / 3), reach: coneLength * POOL_REACH, colour };
 }
 
 /**
@@ -226,6 +308,9 @@ export function placeHeadlightPools(slots, trucks, { rich, headlights, daylight,
     const near = nearest[i]?.t;
     if (!near) { light.intensity = 0; return; }
     light.intensity = reach;
+    // The truck's own lamps' colour, its pool placed or the game's (`headlightPool`).
+    const colour = near.pool?.colour ?? POOL_COLOUR;
+    light.color?.setRGB(colour[0], colour[1], colour[2]);
     if (rich && near.pool && near.matrix) {
       // The truck's own lamps: from their middle, along their aim, as wide and as far as their cones.
       const m = near.matrix, { pos, dir } = near.pool;
@@ -250,6 +335,143 @@ export const DEFAULT_POOL = Object.freeze({ angle: 0.55, distance: 300 });
 
 /** Whether a lamp is one that throws light ahead of the truck: a headlight or a roof lamp, with a cone. */
 export const throwsBeam = (light) => (light.type === 0 || light.type === 3) && light.coneLength > 0;
+
+/*
+  Monster Patrol's beacons (OpenMetalCrush PR #25, "Custom Patch"), with "Truck lamps": the truck's own turning and
+  blinking lamps, as its TRK places, switches, times and turns them, light what is about it in their own colours, by the
+  phases the game gives them; a lamp that is off throws nothing. Their lenses and beams are drawn as before.
+*/
+/** A beacon's light against a headlight pool's, the reach of its light (feet), and how many the scene lights at once. */
+export const BEACON = Object.freeze({ share: 0.5, rangeFt: 95, slots: 4 });
+
+/**
+ * The colour of the bright part of a lamp's art (`rgba`, sRGB bytes), linear, its strongest channel 1; null for art with
+ * nothing bright in it. Texels are weighed by their alpha and the cube of their brightness.
+ */
+export function beaconColour(rgba) {
+  const rgb = [0, 0, 0];
+  for (let i = 0; i + 3 < rgba.length; i += 4) {
+    const a = rgba[i + 3] / 255, peak = Math.max(rgba[i], rgba[i + 1], rgba[i + 2]) / 255;
+    if (peak < 0.08 || a < 0.05) continue;
+    const weight = a * peak ** 3;
+    for (let k = 0; k < 3; k++) rgb[k] += weight * (rgba[i + k] / 255) ** 2.2;
+  }
+  const most = Math.max(...rgb);
+  return most > 0 ? rgb.map((c) => c / most) : null;
+}
+
+/** The colour a lamp art's name says it is: red, blue or white (LITEFUZZ.RAW is white); null when it says none. */
+function colourFromName(name) {
+  const upper = String(name ?? "").toUpperCase();
+  if (upper.includes("RED")) return [1, 0, 0];
+  if (upper.includes("BLUE")) return [0, 0, 1];
+  if (upper.includes("WHITE") || upper === "LITEFUZZ.RAW") return [1, 1, 1];
+  return null;
+}
+
+/**
+ * A truck's beacons (`truck`: `{ name, lights, lightTextures }`, worker/truck-build.js): only Monster Patrol's, its
+ * lamps that turn or blink, tail and reversing lamps aside, each `{ lamp, colour }` with the index of its light and its
+ * colour, linear. A lamp with a cone takes its cone art's colour (Monster Patrol's white and blue lenses are both
+ * HEADLITE, its cones BLUEFUZZ, REDFUZZ or LITEFUZZ), by its name, then by its picture; failing that, its lens's picture,
+ * then its lens's name. A lamp with no colour to tell is left out.
+ */
+export function beaconLamps(truck) {
+  const name = String(truck?.name ?? "").replace(/[^0-9a-z]/gi, "").toLowerCase();
+  if (!name.includes("monsterpatrol")) return [];
+  const art = (name) => {
+    const image = name ? truck.lightTextures?.[name] : null;
+    return image?.rgba ? beaconColour(image.rgba) : null;
+  };
+  const out = [];
+  (truck.lights ?? []).forEach((l, lamp) => {
+    if (l.type === 1 || l.type === 5 || !(Math.abs(l.spin ?? 0) > 1e-6 || (l.msOn > 0 && l.msOff > 0))) return;
+    const colour = (l.coneLength > 0 ? colourFromName(l.coneTexture) ?? art(l.coneTexture) : null) ?? art(l.source) ?? colourFromName(l.source);
+    if (colour) out.push({ lamp, colour });
+  });
+  return out;
+}
+
+/** A lamp's direction in the body's game axes: heading about the vertical, pitch up from the horizon. */
+const lampWay = (heading, pitch) => [Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), Math.cos(heading) * Math.cos(pitch)];
+
+/**
+ * The light a truck's beacons (`beaconLamps`) throw this frame, as the headlights' pools do (render/weather-scene.js):
+ * each lit one (`lampLevel` with `state` as the lamps take it, never from the cockpit, and `blinkOn` at `clockMs`) from a
+ * foot and a fifth over its lens, a turning one along its aim (tipped down at least 0.35 rad) in a 1.35 rad cone, a still
+ * one straight down in a 2.35 rad one; `strength` (a pool's in the dark) times `BEACON.share`, as strongly as the day
+ * (`daylight`) leaves it to be seen, shared among those lit. Those of one colour and aim are one light, placed by their
+ * shares. `pose` is the truck's `{ pos, matrix }` (game feet, row-major body to world), `knocks` the lamps' knocks
+ * (`freshKnock`, by light). Each `{ position, target, angle, penumbra, distance, intensity, colour }`, scene axes.
+ */
+export function beaconPools(pose, lights, beacons, state, knocks, daylight, clockMs, strength) {
+  const m = pose.matrix;
+  const turn = (v) => [0, 1, 2].map((r) => m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2]);
+  const seen = { ...state, cockpit: false };
+  const active = [];
+  for (const b of beacons) {
+    const lamp = lights[b.lamp];
+    if (!lamp) continue;
+    const level = lampLevel(lamp, seen);
+    if (level > 0 && blinkOn(lamp, clockMs)) active.push({ b, lamp, level });
+  }
+  const count = Math.max(1, active.length);
+  const groups = [];
+  for (const { b, lamp, level } of active) {
+    const knock = knocks?.[b.lamp] ?? freshKnock();
+    const local = [0, 1, 2].map((j) => lamp.pos[j] + knock.pos[j]);
+    local[1] += 1.2;
+    const at = turn(local);
+    const spinning = Math.abs(lamp.spin ?? 0) > 1e-6;
+    const dir = turn(spinning ? lampWay(lampHeading(lamp, clockMs / 1000) + knock.heading, Math.min(lamp.pitch + knock.pitch, -0.35)) : [0, -1, 0]);
+    const pos = [0, 1, 2].map((j) => pose.pos[j] + at[j]);
+    const target = [0, 1, 2].map((j) => pos[j] + dir[j] * 10);
+    const light = {
+      position: [pos[0], pos[1], -pos[2]], target: [target[0], target[1], -target[2]],
+      angle: spinning ? 1.35 : 2.35, penumbra: spinning ? 1 : 0.6, distance: BEACON.rangeFt,
+      intensity: (strength * BEACON.share * level * headlightReach(daylight)) / count, colour: b.colour,
+    };
+    // A beacon of the colour and aim of one already lit joins it: Monster Patrol has seven turning lamps and three beams.
+    const same = groups.find((g) => g.angle === light.angle && g.colour.every((c, k) => c === light.colour[k])
+      && [0, 1, 2].reduce((sum, i) => sum + ((g.target[i] - g.position[i]) - (light.target[i] - light.position[i])) ** 2, 0) < 1);
+    if (!same) { groups.push(light); continue; }
+    const total = same.intensity + light.intensity, share = light.intensity / total;
+    for (let i = 0; i < 3; i++) {
+      same.position[i] += (light.position[i] - same.position[i]) * share;
+      same.target[i] += (light.target[i] - same.target[i]) * share;
+    }
+    same.intensity = total;
+  }
+  return groups;
+}
+
+/**
+ * Aim the scene's beacon spot lights (`slots`) as `beacons` (`nearestBeaconPools`) has them, the spare ones put out. They
+ * are shown and hidden with the headlights' pools (`poolSlots`, after `placeHeadlightPools`), all of them while either
+ * has light to give, so a lit material's shader is still built for two states only.
+ */
+export function placeBeaconPools(poolSlots, slots, beacons) {
+  const on = !!poolSlots[0]?.visible || beacons.length > 0;
+  for (const light of poolSlots) light.visible = on;
+  slots.forEach((light, i) => {
+    light.visible = on;
+    const b = beacons[i];
+    if (!b) { light.intensity = 0; return; }
+    light.position.set(b.position[0], b.position[1], b.position[2]);
+    light.target.position.set(b.target[0], b.target[1], b.target[2]);
+    light.angle = b.angle;
+    light.penumbra = b.penumbra;
+    light.distance = b.distance;
+    light.intensity = b.intensity;
+    light.color?.setRGB(b.colour[0], b.colour[1], b.colour[2]);
+  });
+}
+
+/** The beacons' lights (`beaconPools`) nearest the camera (`camera`, game feet), `BEACON.slots` at most. */
+export function nearestBeaconPools(lights, camera) {
+  const distance = (p) => Math.hypot(p.position[0] - camera[0], p.position[2] + camera[2]);
+  return [...lights].sort((a, b) => distance(a) - distance(b)).slice(0, BEACON.slots);
+}
 
 /*
   The start gantry's lamps (MONSTER_EXE_ANALYSIS.md 6.1), as the port draws them with "Truck lamps". The game fills

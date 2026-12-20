@@ -26,3 +26,11 @@ export function zoomKeyWay(bindings, code) {
   if (bindings?.cameraDown?.includes(code)) return 1;
   return 0;
 }
+
+/**
+ * Whether the Camera Up and Down keys are Z mode's zoom keys this frame rather than the camera's tilt (OMC gold.rs
+ * `legacy_zoom_shift`, OpenMetalCrush PR #25 by och-dx): only where GOLD mode can be (`offline`, a race that is not a
+ * network one), with Z mode on (`zMode`), or with Shift held (`shift`) and the Z-mode cameras option on (`zCameras`).
+ * Shift alone is an ordinary key and leaves the tilt be.
+ */
+export const legacyZoomShift = ({ offline = false, zMode = false, zCameras = false, shift = false } = {}) => !!offline && (!!zMode || (!!shift && !!zCameras));

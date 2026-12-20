@@ -6,7 +6,7 @@
   `{ id, ok, payload | error }`, unsolicited events `{ event, payload }`, and `{ ready: true }`
   once this module graph has loaded.
 */
-import { VIDEOS_DIR, copyInstall, readManifest, removeInstall, replaceVideos, syncInstall } from "./install-store.js";
+import { VIDEOS_DIR, copyInstall, missingInstallArchives, readManifest, removeInstall, replaceVideos, syncInstall } from "./install-store.js";
 import { installFreePack, readFreeManifest, removeFreePack } from "./free-pack-store.js";
 import { readFile } from "../shared/opfs.js";
 import { parseVideoLists } from "../game/videos.js";
@@ -217,9 +217,13 @@ const handlers = {
     return setMountOrder(keys);
   },
 
-  /** Every mounted archive, in mount order (the POD manager). */
+  /**
+   * Every mounted archive, in mount order (the POD manager), then the install's POD.INI entries whose files are not
+   * there (`missing`, nothing of them mounted).
+   */
   async podList() {
-    return describeMounts(await mounted());
+    const [mounts, missing] = await Promise.all([mounted().then(describeMounts), readManifest().then(missingInstallArchives).catch(() => [])]);
+    return [...mounts, ...missing.map((name) => ({ key: `missing:${name}`, name, source: "Base MTM2 install", missing: true }))];
   },
 
   /** `mtm1Apart`: also the MTM1 trucks that MTM2's shadow, as `MTM1:<file>` (Options, Advanced, "Keep MTM1 trucks apart"). */

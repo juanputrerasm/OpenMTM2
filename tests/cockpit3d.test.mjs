@@ -144,7 +144,7 @@ test("the mirror: its corners about C, drawn when the eye is before it and the v
 });
 
 // OpenMetalCrush PR #4 (och-dx): the stick gives an absolute head angle, reached at a bounded rate (cockpit3d.rs tests).
-test("cockpit look: the stick sets the head's angle, reached at 540 degrees a second, held to 150 and 35", () => {
+test("cockpit look: the stick sets the head's angle, reached at 540 degrees a second, held to 90 and 35", () => {
   let look = stepCockpitLook({ yaw: 0, pitch: 0 }, { x: 1, y: 0 }, 0.1);
   close(look.yaw, LOOK_RECENTER_RATE * 0.1);
   const target = { yaw: LOOK_YAW_MAX * 0.5, pitch: LOOK_PITCH_MAX };
@@ -154,7 +154,7 @@ test("cockpit look: the stick sets the head's angle, reached at 540 degrees a se
   look = stepCockpitLook({ yaw: 2.6, pitch: 0.6 }, { x: 1, y: 1 }, 0.25);
   close(look.yaw, LOOK_YAW_MAX);
   close(look.pitch, LOOK_PITCH_MAX);
-  close(LOOK_YAW_MAX * 180 / Math.PI, 150, 0.01);
+  close(LOOK_YAW_MAX * 180 / Math.PI, 90, 0.01);
   close(LOOK_PITCH_MAX * 180 / Math.PI, 35, 0.01);
   assert.deepEqual(stepCockpitLook({ yaw: 1, pitch: -0.5 }, { x: 1, y: 1 }, 0), { yaw: 1, pitch: -0.5 });
   assert.deepEqual(stepCockpitLook(target, { x: 0.5, y: 0 }, 0.25), { yaw: target.yaw, pitch: 0 }, "one axis returns while the other is held");

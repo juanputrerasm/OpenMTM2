@@ -61,9 +61,10 @@ export function createWeatherVolume({ scene, camera, sun, ground = null, groundT
      * the scene has no fog at all. Sets the fog's range to the volume's, which a headset may
      * then draw in. `clearRange` is where a clear day's haze fades the distance out (`{ startFt,
      * endFt }`): not the game's fog of a foggy weather, which a fog with a top is seen beyond. `backdrop`: the track's
-     * backdrop is drawn, which thins a clear day's haze (game/atmosphere.js `CLEAR_BACKDROP_THIN`).
+     * backdrop is drawn, which thins a clear day's haze (game/atmosphere.js `CLEAR_BACKDROP_THIN`). `fills`: no sky is
+     * drawn and the fog's colour fills the picture behind the world (render/atmosphere.js `fills`).
      */
-    fog({ underwater = false, clearRange = null, backdrop = false } = {}) {
+    fog({ underwater = false, clearRange = null, backdrop = false, fills = false } = {}) {
       // A weather without fog of its own, or one with a top (Foggy), fades out where a clear day's haze does: `clearRange`,
       // or the scene's fog where it is a clear day's.
       const range = clearRange ?? (scene.fog?.isFog ? { startFt: scene.fog.near, endFt: scene.fog.far } : null);
@@ -75,6 +76,7 @@ export function createWeatherVolume({ scene, camera, sun, ground = null, groundT
       toSun.copy(sun.position).normalize();
       glow.copy(GLOW).multiplyScalar(WEATHER_LOOK[current].light);
       atmosphere.set(volume, { color: fogColor, sun: toSun, glowColor: glow, glow: volume.glow * WEATHER_LOOK[current].sun, sunShare: WEATHER_LOOK[current].sun });
+      atmosphere.fills(fills);
     },
     /**
      * Once a frame. `flash` is lightning's extra light (0 when there is none), `light` the

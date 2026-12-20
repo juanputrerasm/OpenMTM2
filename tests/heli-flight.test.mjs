@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { APPROACH_S, CARRY_S, SET_DOWN_S, courseLookAhead, createFlight, departVisual, flightVisual, nearestCourseSpot, stepFlight, timerVisual, wrapPi } from "../src/game/heli-flight.js";
+import {
+  APPROACH_FT, APPROACH_S, CARRY_S, CLEARANCE_FT, HANG_FT, SET_DOWN_S, clearWater, courseLookAhead, createFlight, createRescuePath, departVisual,
+  fitRescuePath, flightVisual, heliTiming, nearestCourseSpot, pathTravel, stepFlight, terrainClearance, timerVisual, wrapPi,
+} from "../src/game/heli-flight.js";
 
 const flat = () => 0;
 const straight = { ctype: 1, start: [0, 0, 0], end: [0, 0, 100] };
@@ -44,11 +47,15 @@ test("the flight holds the truck for the approach, then carries it to the spot, 
   assert.ok(Math.abs(s.euler[0]) < 1e-9 && Math.abs(s.euler[1]) < 1e-9 && Math.abs(wrapPi(s.euler[2])) < 1e-9);
 });
 
-test("the truck never dips below the ground on the way", () => {
+test("the truck never dips below the ground on the way, and keeps 8 ft over it past the first 16 ft", () => {
   const hill = (x) => Math.max(0, 60 - Math.abs(x - 15) * 4);
   const s = { pos: [0, 2, 0], euler: [0, 0, 0] };
   const flight = createFlight(s, { pos: [30, hill(30), 0], heading: 1 }, { height: hill });
-  while (!stepFlight(flight, s, 1 / 60)) if (flight.t > APPROACH_S) assert.ok(s.pos[1] >= hill(s.pos[0]) + 7.9);
+  while (!stepFlight(flight, s, 1 / 60)) {
+    if (flight.t <= APPROACH_S) continue;
+    assert.ok(s.pos[1] >= hill(s.pos[0]) - 1e-9);
+    if (s.pos[0] >= 16) assert.ok(s.pos[1] >= hill(s.pos[0]) + 7.9);
+  }
 });
 
 test("helicopter placement: spiralling in, hanging over the truck, leaving", () => {
@@ -100,8 +107,12 @@ test("the worker sets a truck down on the course's surface on a track of meshes,
   const { readFileSync } = await import("node:fs");
   const worker = readFileSync(new URL("../src/worker/sim-worker.js", import.meta.url), "utf8");
   assert.match(worker, /nearestCourseSpot\(driven, here, courseGround,/);
-  assert.match(worker, /createFlight\(t\.state, spot, \{ teryl: heliCalls === 2, height: flightGround \}\)/);
-  assert.match(worker, /const courseGround = \(x, z, y\) => \(triMeshes && Number\.isFinite\(y\) \? triMeshes\.surfaceBelow\(x, y \+ 6, z, 80\) : null\) \?\? ground\.height\(x, z\);/);
+  assert.match(worker, /createFlight\(t\.state, \{ pos: target, heading: spot\.heading \}, \{ teryl: heliCalls === 2, height: flightGround \}\)/);
+  // Up to 15 ft over the course (spawn-ground.js `REF_ABOVE_FT`), and the mesh over a course that runs inside the ground.
+  assert.match(worker, /const found = triMeshes\.surfaceBelow\(x, y \+ REF_ABOVE_FT, z, 80 \+ REF_ABOVE_FT\);/);
+  assert.match(worker, /return \(buried !== null && meshCoversRound\(x, z\) \? buried : found\) \?\? ground\.height\(x, z\);/);
+  // The helicopter carries a computer truck over the surface under the course height or the truck, 15 ft up.
+  assert.match(worker, /return triMeshes\.surfaceBelow\(x, from \+ REF_ABOVE_FT, z, 400\) \?\? ownGround\.height\(x, z\);/);
   assert.match(worker, /const LYING_FT_S = 10, LYING_S = 0\.5;/);
   assert.match(worker, /if \(triMeshes\) resetLying\(t\);/);
 });
@@ -120,4 +131,70 @@ test("CP4 beta 0.55: the look-ahead point is 100 ft on along the course from its
   near(b[2], 250);
   near(b[0], 50 + (100 - 20 - Math.PI * 25));
   assert.equal(courseLookAhead([], [0, 0, 0], 100), null);
+});
+
+// OpenMetalCrush heli_flight.rs `underwater_rescue_clears_water`.
+test("the helicopter over a truck under water is kept 4 ft over the waves", () => {
+  const truck = [10, 140, 20];
+  const heli = timerVisual(9, truck, 0);
+  clearWater(heli, null);
+  assert.equal(heli.pos[1], 152);
+  clearWater(heli, 185);
+  assert.deepEqual(heli.pos, [10, 189, 20]);
+  const high = clearWater(timerVisual(14, truck, 0), 185);
+  assert.equal(high.pos[1], 312);
+});
+
+// OpenMetalCrush heli_flight.rs `both_responses_synchronise_pickup_and_release_on_the_same_path`.
+test("Fast and Classic: the same route on their own clocks, picked up and let go in step", () => {
+  const flat = () => 0;
+  for (const [response, approach, carry] of [["fast", 1.5, 5.5], ["classic", 5, 10]]) {
+    assert.deepEqual(heliTiming(response), [approach, carry]);
+    const s = { pos: [0, 8, 0], euler: [0, 0, 0] };
+    const f = createFlight(s, { pos: [100, 0, 0], heading: 0 }, { height: flat, response });
+    fitRescuePath(f.path, [[0.5, 30]]);
+    assert.equal(stepFlight(f, s, approach / 2), false);
+    assert.equal(flightVisual(f, s).pos[1], 8 + HANG_FT + APPROACH_FT / 2);
+    assert.equal(stepFlight(f, s, approach / 2), false);
+    assert.deepEqual(s.pos, [0, 8, 0]);
+    assert.deepEqual(flightVisual(f, s).pos, [0, 8 + HANG_FT, 0]);
+    assert.equal(stepFlight(f, s, carry / 2), false);
+    assert.deepEqual(s.pos, [50, 30, 0]);
+    assert.equal(stepFlight(f, s, carry / 2), true);
+    assert.deepEqual(s.pos, [100, 8, 0]);
+  }
+  // Fast is the old seven seconds in all.
+  assert.equal(heliTiming("fast")[0] + heliTiming("fast")[1], APPROACH_S + CARRY_S + SET_DOWN_S);
+});
+
+// OpenMetalCrush heli_flight.rs `pickup_and_release_move_forward_without_a_height_jump`.
+test("pickup and release move forward without a jump in height", () => {
+  assert.equal(terrainClearance(0), 0);
+  assert.equal(terrainClearance(8), 4);
+  assert.equal(terrainClearance(16), 8);
+  assert.equal(terrainClearance(100), 8);
+  const s = { pos: [0, 3, 0], euler: [0, 0, 0] };
+  const flight = createFlight(s, { pos: [128, 0, 0], heading: 0 }, { height: () => 0 });
+  fitRescuePath(flight.path, [[0.5, 30]]);
+  stepFlight(flight, s, APPROACH_S);
+  assert.deepEqual(s.pos, [0, 3, 0]);
+  let previous = [...s.pos];
+  for (let i = 0; i < 330; i++) {
+    stepFlight(flight, s, 1 / 60);
+    assert.ok(s.pos[0] > previous[0]);
+    assert.ok(Math.abs(s.pos[1] - previous[1]) < 1);
+    if (s.pos[0] >= 16) assert.ok(s.pos[1] >= CLEARANCE_FT);
+    previous = [...s.pos];
+  }
+  assert.ok(Math.abs(s.pos[0] - 128) < 1e-8);
+  assert.ok(Math.abs(s.pos[1] - 8) < 1e-8);
+});
+
+// OpenMetalCrush heli_flight.rs `steep_and_shallow_legs_take_time_in_proportion_to_their_lengths`.
+test("steep and shallow legs take time in proportion to their lengths", () => {
+  const path = createRescuePath([0, 0, 0], [13, -4, 0]);
+  // A five-foot climb along the diagonal, then ten feet across.
+  fitRescuePath(path, [[3 / 13, 4]]);
+  assert.deepEqual(pathTravel(path, 1 / 3), [3, 4, 0]);
+  assert.deepEqual(pathTravel(path, 2 / 3), [8, 4, 0]);
 });

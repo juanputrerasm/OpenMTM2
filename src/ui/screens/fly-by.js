@@ -15,7 +15,7 @@ import { saveSettings, tileOverlapOf } from "../../app/settings.js";
 import { createAudio } from "../../audio/audio-engine.js";
 import { createWorldAudio } from "../../audio/world-audio.js";
 import { groundHeightFn } from "../../game/cameras.js";
-import { FLY_SCHEMES, FLY_SCHEME_NAMES, cameraLine } from "../../game/fly-camera.js";
+import { FLY_SCHEMES, FLY_SCHEME_NAMES, cameraLine, flyStartPose } from "../../game/fly-camera.js";
 import { FLY_HELP } from "../../game/input/fly-controls.js";
 import { createFlyController } from "../fly-controller.js";
 import { createLevelMovers } from "../../game/level-movers.js";
@@ -46,9 +46,6 @@ import { msg } from "../../game/strings.js";
 import { GRASS_RADII, grassLevel } from "../../render/evo-grass.js";
 
 const TERRAIN_CELL_FT = 32;
-/** Where the camera starts: this far behind the course's first point and this high above the ground, ft. */
-const START_BACK_FT = 60;
-const START_UP_FT = 40;
 
 export default async function mount(container, context, params) {
   const { track } = params;
@@ -212,9 +209,6 @@ export default async function mount(container, context, params) {
   // The level's moving objects (trains): no simulation runs here, so the fly-by steps them (game/level-movers.js).
   const movers = createLevelMovers(build.sim, terrain);
   const movedPositions = new Map();
-  const first = build.viewpoint?.start ?? [worldFt / 2, 0, worldFt / 2];
-  const ahead = build.viewpoint?.end ?? [first[0], first[1], first[2] + 100];
-  const yaw = Math.atan2(ahead[0] - first[0], ahead[2] - first[2]);
   const say = (text, seconds = 5) => caption.show(t(text), seconds);
   let paused = false;
   let gameConsole = null;
@@ -225,9 +219,8 @@ export default async function mount(container, context, params) {
     font: await loadFont(context.assets, "FNT1_480"), t,
   });
   const fly = flyer.fly;
-  const startAt = [first[0] - Math.sin(yaw) * START_BACK_FT, 0, first[2] - Math.cos(yaw) * START_BACK_FT];
-  startAt[1] = groundAt(startAt[0], startAt[2]) + START_UP_FT;
-  flyer.place(startAt, yaw, -0.12);
+  const start = flyStartPose(build.viewpoint, worldFt, groundAt);
+  flyer.place(start.pos, start.yaw, -0.12);
   flyer.setEnabled(true);
   view.append(flyer.element);
   cleanups.push(() => flyer.dispose());

@@ -4,7 +4,9 @@ import { readFileSync } from "node:fs";
 import {
   BEAM_AIR, TAIL_RUNNING, beamAir, beamShows, blinkOn, headlightReach, lampHeading, lampLevel, lampTone, lampsAtStart, lensFacesViewer, lensGlow,
   START_LAMPS, headlightPool, lightIntensity, placeHeadlightPools, startLampCount, startLampGlow, startLampsLit, throwsBeam, toggleLamps,
+  BEACON, POOL_COLOUR, BEAM_DAY_SHARE, beamContrast, weatherLamps, beaconColour, beaconLamps, beaconPools, filteredHeadlightPixels, nearestBeaconPools, placeBeaconPools,
 } from "../src/game/truck-lights.js";
+import { generatedMtm1LampArt, lampSurfaceZ, mtm1Lamps } from "../src/worker/truck-build.js";
 import { WEATHER_LOOK } from "../src/game/weather.js";
 
 const off = { lamps: 0, braking: false, reverse: false, cockpit: false, night: false };
@@ -15,6 +17,17 @@ test("the lamp switch starts on at dusk and night and the key toggles it", () =>
   assert.equal(lampsAtStart(false), 0);
   assert.equal(toggleLamps(0), 2);
   assert.equal(toggleLamps(2), 0);
+  // The weathers a race starts lit in: the game's (Dusk, Night, Pitch Black) and OpenMetalCrush's Foggy, Dense Fog, Rain
+  // and Snow (truck_lights.rs `the_switch`).
+  assert.deepEqual(WEATHER_LOOK.map((w, i) => weatherLamps(i, w.headlights)), [false, false, true, true, true, true, true, true, true]);
+});
+
+test("a beam shows by how dark the day is: full from Night's light down, a trace in daylight", () => {
+  // OpenMetalCrush truck_lights.rs `a_beam_is_seen_by_what_is_in_the_air_and_the_pools_as_the_day_lets_them`.
+  assert.equal(beamContrast(0.25), 1);
+  assert.equal(beamContrast(0.015), 1);
+  assert.ok(beamContrast(0.5) >= 0.4 && beamContrast(0.5) < 0.65);
+  assert.ok(beamContrast(0.9) < 0.15 && beamContrast(1) === BEAM_DAY_SHARE);
 });
 
 test("headlights follow the switch, also from the cockpit", () => {
@@ -121,7 +134,8 @@ test("a beam is seen by what is in the air: plainly in fog and at night, faintly
 function poolSlot() {
   const point = () => ({ x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } });
   const position = point();
-  return { intensity: -1, visible: true, position, target: { position: point() } };
+  const color = { r: 0, g: 0, b: 0, setRGB(r, g, b) { this.r = r; this.g = g; this.b = b; } };
+  return { intensity: -1, visible: true, position, target: { position: point() }, color };
 }
 
 test("switching the headlights on puts a pool on the ground; the pools are shown together while any is lit and hidden together while none is", () => {
@@ -187,7 +201,7 @@ test("the race builds the shaders for the pools shown and for the pools hidden b
   const race = read("../src/ui/screens/race.js");
   assert.match(race, /if \(!poolsWarmed\) \{ poolsWarmed = true; weatherScene\.warmPools\(\(\) => scenery\.compile\(camera\)\); \}/);
   assert.match(race, /if \(\(poolsWarmed && steadyFrames >= WARM_FRAMES\) \|\| now - warmStart > WARM_LIMIT_MS\) \{/);
-  assert.match(race, /if \(ready && !busy && !paused && !finishing\) \{/);
+  assert.match(race, /if \(ready && !busy && !paused && !raceHeld && !finishing\) \{/);
   // A shader is built for the picture the scene is drawn into as well as for its lights.
   assert.match(read("../src/render/scenery.js"), /const into = lens \? lens\.target : aa \? aa\.flat : null;/);
 });
@@ -270,4 +284,151 @@ test("4x4 Evolution's lamp groups: paired with the TRK's lights, lit and facing 
   assert.equal(evoLampFacing(head(0), [0, 1.7, -100]), 0);
   assert.equal(evoLampFacing(brake(0), [100, 2, -6.7]), 0.7);
   assert.ok(evoLampFacing(brake(0), [0, 2, -100]) > 0.99);
+});
+
+/*
+  OpenMetalCrush PR #25's truck lighting ("Custom Patch"): coloured headlights, Monster Patrol's beacons and MTM1 trucks'
+  lamps (race_looks.rs, track_scene.rs, truck.rs and their tests).
+*/
+const beamLamp = (type, coneTexture, extra = {}) => ({ type, pos: [0, 0, 0], heading: 0, pitch: 0, coneLength: 75, coneBase: 0, coneRim: 0, coneTexture, ...extra });
+
+test("a headlight's red or blue cone art colours its light, 60% colour and 40% white; a roof lamp keeps the pure colour", () => {
+  const lamps = [beamLamp(0, "REDFUZZ.RAW"), beamLamp(0, "BLUEFUZZ.RAW"), beamLamp(0, "LITEFUZZ.RAW"), beamLamp(1, "REDFUZZ.RAW"), beamLamp(3, "LITEFUZZ.RAW"), beamLamp(3, "REDFUZZ.RAW")];
+  assert.deepEqual(lampTone(lamps[0]), [1, 0.4, 0.4]);
+  assert.deepEqual(lampTone(lamps[1]), [0.4, 0.4, 1]);
+  assert.deepEqual(lampTone(lamps[5]), [1, 0, 0], "roof lamps keep their original tone");
+  assert.deepEqual(lampTone(lamps[2]), [1, 0.92, 0.8]);
+  assert.deepEqual(lampTone(lamps[3]), [1, 0.045, 0.02]);
+  assert.deepEqual(lampTone(beamLamp(0, "REDFUZZ.RAW", { coneLength: 0 })), [1, 0.92, 0.8], "no cone, no coloured beam");
+  // The pool on the ground: the lamps' mean, the usual warm white for a lamp without a colour.
+  assert.deepEqual(headlightPool(lamps.slice(2)).colour, [...POOL_COLOUR]);
+  assert.deepEqual(headlightPool(lamps.slice(0, 1)).colour, [1, 0.4, 0.4]);
+  assert.deepEqual(headlightPool(lamps.slice(1, 2)).colour, [0.4, 0.4, 1]);
+  const mixed = headlightPool([lamps[0], lamps[2]]).colour;
+  [0, 1, 2].forEach((k) => assert.ok(Math.abs(mixed[k] - ([1, 0.4, 0.4][k] + POOL_COLOUR[k]) / 2) < 1e-12));
+});
+
+test("the pools on the ground take each truck's lamps' colour, its own pool placed or the game's", () => {
+  const red = headlightPool([beamLamp(0, "REDFUZZ.RAW", { coneBase: 0.7, coneRim: 11 })]);
+  const blue = headlightPool([beamLamp(0, "BLUEFUZZ.RAW", { coneBase: 0.7, coneRim: 11 })]);
+  const white = headlightPool([beamLamp(0, "LITEFUZZ.RAW", { coneBase: 0.7, coneRim: 11 })]);
+  const matrix = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const trucks = [40, 80, 120].map((z, i) => ({ x: 0, y: 0, z, heading: 0, lit: true, pool: [red, blue, white][i], matrix }));
+  for (const rich of [false, true]) {
+    const slots = [poolSlot(), poolSlot(), poolSlot(), poolSlot()];
+    placeHeadlightPools(slots, trucks, { rich, headlights: true, daylight: 0, strength: 2.4, cameraX: 0, cameraZ: 0 });
+    assert.deepEqual([slots[0].color.r, slots[0].color.g, slots[0].color.b], [1, 0.4, 0.4]);
+    assert.deepEqual([slots[1].color.r, slots[1].color.g, slots[1].color.b], [0.4, 0.4, 1]);
+    assert.deepEqual([slots[2].color.r, slots[2].color.g, slots[2].color.b], [...POOL_COLOUR]);
+    assert.equal(slots[0].intensity, slots[1].intensity);
+    assert.equal(slots[1].intensity, slots[2].intensity);
+    assert.equal(slots[3].intensity, 0);
+  }
+  // A replay's: no matrix, so the game's pool, in the truck's colour.
+  const slots = [poolSlot()];
+  placeHeadlightPools(slots, [{ x: 0, y: 0, z: 40, heading: 0, lit: true, pool: red }], { rich: true, headlights: true, daylight: 0, strength: 2.4, cameraX: 0, cameraZ: 0 });
+  assert.deepEqual([slots[0].color.r, slots[0].color.g, slots[0].color.b], [1, 0.4, 0.4]);
+  assert.equal(slots[0].distance, undefined, "the game's pool, where the game puts it");
+});
+
+test("a coloured headlight's classic cone keeps its pattern, black stays black, the art itself untouched", () => {
+  const raw = Uint8Array.from([255, 0, 0, 255, 0, 0, 0, 123, 128, 0, 0, 255]);
+  assert.deepEqual([...filteredHeadlightPixels(raw, 0)], [255, 170, 170, 255, 0, 0, 0, 123, 128, 83, 83, 255]);
+  assert.deepEqual([...filteredHeadlightPixels(raw, 2).slice(0, 4)], [170, 170, 255, 255]);
+  assert.deepEqual([...raw], [255, 0, 0, 255, 0, 0, 0, 123, 128, 0, 0, 255]);
+});
+
+test("only Monster Patrol's turning and blinking lamps are beacons, in their art's colours", () => {
+  const red = { width: 2, height: 1, rgba: Uint8Array.from([255, 0, 0, 255, 255, 255, 255, 0]) };
+  const truck = {
+    name: "Monster Patrol",
+    lightTextures: { "RED.RAW": red },
+    lights: [
+      { type: -1, spin: 3, source: "RED.RAW", pos: [0, 0, 0] },
+      { type: 4, msOn: 100, msOff: 200, source: "BLUE.RAW", pos: [0, 0, 0] },
+      { type: 0, source: "RED.RAW", pos: [0, 0, 0] },
+      { type: 1, spin: 1, source: "RED.RAW", pos: [0, 0, 0] },
+    ],
+  };
+  assert.deepEqual(beaconLamps(truck), [{ lamp: 0, colour: [1, 0, 0] }, { lamp: 1, colour: [0, 0, 1] }]);
+  assert.deepEqual(beaconColour(Uint8Array.from([255, 255, 255, 255])), [1, 1, 1]);
+  assert.equal(beaconColour(Uint8Array.from([255, 255, 255, 0])), null);
+  assert.deepEqual(beaconLamps({ ...truck, name: "Another Truck" }), []);
+});
+
+test("a beacon's light follows its lamp's phases and colour, and is put out with it", () => {
+  const lamp = { type: -1, pos: [1, 8, 2], heading: 0, pitch: 0, spin: Math.PI * 2, msOn: 300, msOff: 700 };
+  const lights = [lamp, { ...lamp, spin: 0 }];
+  const beacons = [{ lamp: 0, colour: [1, 0, 0] }, { lamp: 1, colour: [0, 0, 1] }];
+  const state = { lamps: 0, night: true, cockpit: true };
+  const pose = { pos: [0, 0, 10], matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+  const on = beaconPools(pose, lights, beacons, state, [], 0, 0, 2.4);
+  assert.equal(on.length, 2);
+  assert.deepEqual(on[0].colour, [1, 0, 0]);
+  assert.deepEqual(on[1].colour, [0, 0, 1]);
+  assert.ok(on.every((l) => l.position[1] > 8 && l.position[2] === -12), "a little over the lens, the scene's z mirrored");
+  assert.ok(Math.abs(on.reduce((sum, l) => sum + l.intensity, 0) - 2.4 * BEACON.share) < 1e-9, "shared among those lit");
+  assert.deepEqual([on[0].angle, on[0].penumbra, on[1].angle, on[1].penumbra], [1.35, 1, 2.35, 0.6]);
+  assert.deepEqual(beaconPools(pose, lights, beacons, state, [], 0, 300, 2.4), [], "blinked off");
+  assert.deepEqual(beaconPools(pose, lights, beacons, { lamps: 0, night: false }, [], 0, 0, 2.4), [], "a beacon that is off throws nothing");
+  const turned = beaconPools(pose, lights, beacons, state, [], 0, 250, 2.4);
+  assert.ok(turned[0].target[0] > on[0].target[0], "a turning one turns");
+  assert.deepEqual(turned[1].target, on[1].target, "a still one points down");
+  // One colour and aim is one light, its strength the sum.
+  const twin = beaconPools(pose, [lamp, lamp], [{ lamp: 0, colour: [1, 0, 0] }, { lamp: 1, colour: [1, 0, 0] }], state, [], 0, 0, 2.4);
+  assert.equal(twin.length, 1);
+  assert.ok(Math.abs(twin[0].intensity - 2.4 * BEACON.share) < 1e-9);
+  // The nearest to the camera, four at most.
+  const many = Array.from({ length: 6 }, (_, i) => ({ ...on[0], position: [0, 0, -(100 - i * 10)] }));
+  assert.deepEqual(nearestBeaconPools(many, [0, 0, 0]).map((l) => l.position[2]), [-50, -60, -70, -80]);
+});
+
+test("the beacons' spot lights are shown and hidden with the pools', the spare ones put out", () => {
+  const pools = [poolSlot(), poolSlot()], slots = [poolSlot(), poolSlot()];
+  pools.forEach((p) => { p.visible = false; });
+  const light = { position: [1, 2, 3], target: [1, 0, 3], angle: 1.35, penumbra: 1, distance: 95, intensity: 0.5, colour: [0, 0, 1] };
+  placeBeaconPools(pools, slots, [light]);
+  assert.deepEqual([...pools, ...slots].map((s) => s.visible), [true, true, true, true]);
+  assert.deepEqual([slots[0].intensity, slots[1].intensity], [0.5, 0]);
+  assert.deepEqual([slots[0].color.r, slots[0].color.g, slots[0].color.b], [0, 0, 1]);
+  assert.deepEqual([slots[0].target.position.x, slots[0].target.position.y, slots[0].target.position.z], [1, 0, 3]);
+  // Each frame after the pools are placed (`placeHeadlightPools`), which hide them again while none is lit.
+  pools.forEach((p) => { p.visible = false; });
+  placeBeaconPools(pools, slots, []);
+  assert.deepEqual([...pools, ...slots].map((s) => s.visible), [false, false, false, false]);
+});
+
+test("an MTM1 truck's lamps sit on its body along the body's own axis, headlights forward (Grave Digger's red)", () => {
+  // Two square panels across the body, at game z -6 and 8 (the model holds the scene's z, mirrored).
+  const positions = [];
+  for (const z of [-8, 6]) positions.push(-3, 0, z, 3, 0, z, 3, 3, z, -3, 0, z, 3, 3, z, -3, 3, z);
+  const body = { name: "MTM1GRAVE.BIN", bounds: { min: [-3, 0, -6], max: [3, 3, 8] }, meshes: [{ positions: Float32Array.from(positions) }] };
+  assert.ok(Math.abs(lampSurfaceZ(body, 0, 1, true) - 8.2) < 1e-6);
+  const lamps = mtm1Lamps(body, "Grave Digger");
+  assert.equal(lamps.length, 4);
+  for (const l of lamps.slice(0, 2)) {
+    assert.equal(l.type, 0);
+    assert.ok(Math.abs(l.pos[2] - 8.2) < 1e-6);
+    assert.equal(l.coneTexture, "REDFUZZ.RAW");
+    assert.equal(l.source, "BRAKLITE.RAW");
+    assert.equal(l.coneLength, 75);
+  }
+  for (const l of lamps.slice(2)) {
+    assert.equal(l.type, 1);
+    assert.ok(Math.abs(l.pos[2] + 6.2) < 1e-6);
+    assert.equal(l.heading, Math.PI);
+    assert.equal(l.coneLength, 0);
+  }
+  assert.ok(lamps[0].pos[0] < 0 && lamps[1].pos[0] > 0);
+  assert.deepEqual(mtm1Lamps({ name: "EMPTY.BIN", meshes: [], bounds: null }, "Empty"), []);
+  // Another MTM1 truck's headlights are white, in MTM2's art.
+  const other = mtm1Lamps({ ...body, name: "BIGFOOT.BIN" }, "Bigfoot");
+  assert.deepEqual(other.filter((l) => l.type === 0).map((l) => [l.source, l.coneTexture]), [["HEADLITE.RAW", "LITEFUZZ.RAW"], ["HEADLITE.RAW", "LITEFUZZ.RAW"]]);
+  // Without MTM2's lamp art, a glow of the port's own: a lens round and fading, a cone even, red or white.
+  const lens = generatedMtm1LampArt("HEADLITE.RAW"), tail = generatedMtm1LampArt("BRAKLITE.RAW"), cone = generatedMtm1LampArt("LITEFUZZ.RAW");
+  assert.deepEqual([lens.width, lens.height, lens.rgba.length], [32, 32, 32 * 32 * 4]);
+  const at = (image, x, y) => [...image.rgba.slice((y * 32 + x) * 4, (y * 32 + x) * 4 + 4)];
+  assert.ok(at(lens, 16, 16)[0] > 200 && at(lens, 0, 0)[0] === 0);
+  assert.deepEqual(at(tail, 16, 16).slice(1, 3), [0, 0]);
+  assert.deepEqual(at(cone, 0, 0), [127, 127, 127, 255]);
 });

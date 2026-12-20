@@ -108,6 +108,28 @@ test("points that share a place share a height, so cells meet to the last bit", 
   }
 });
 
+test("a vertex's normal is kept whole, not in bytes whose steps terraced a hill's light under a low sun", () => {
+  // OpenMetalCrush relief_mesh.rs `put`: a byte's step of 1/127 tipped the normal by up to 0.45 degrees.
+  const { mesh } = meshOf(testLevel());
+  for (const lod of [mesh.fine, mesh.coarse]) {
+    assert.ok(lod.normals instanceof Float32Array);
+    let between = 0;
+    for (let v = 0; v < lod.normals.length / 3; v++) {
+      const n = [lod.normals[v * 3], lod.normals[v * 3 + 1], lod.normals[v * 3 + 2]];
+      assert.ok(Math.abs(Math.hypot(...n) - 1) < 1e-6, `vertex ${v}: unit length`);
+      assert.ok(n[1] > 0, `vertex ${v}: facing up`);
+      if (n.some((c) => Math.abs(c * 127 - Math.round(c * 127)) > 1e-3)) between++;
+    }
+    assert.ok(between > 0, "some normals lie between the byte steps");
+  }
+  // Two points that share a place share a normal, so cells meet in their light as in their height.
+  const seen = new Map();
+  for (let v = 0; v < mesh.fine.positions.length / 3; v++) {
+    const k = key(position(mesh.fine, v)), n = [0, 1, 2].map((i) => mesh.fine.normals[v * 3 + i]).join(",");
+    if (seen.has(k)) assert.equal(n, seen.get(k), k); else seen.set(k, n);
+  }
+});
+
 test("the two levels of detail meet point for point on every chunk border, and nowhere need more", () => {
   const { mesh } = meshOf(testLevel());
   const border = (lod) => {

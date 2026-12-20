@@ -273,6 +273,17 @@ export async function installMounts(manifest) {
   }));
 }
 
+/**
+ * The archives the install's POD.INI lists whose files were not in the player's folder, so nothing of them is mounted
+ * (the POD manager shows them last as missing, as OpenMetalCrush's does; user 2026-12-18). In POD.INI order.
+ */
+export async function missingInstallArchives(manifest) {
+  if (!manifest) return [];
+  const ini = parsePodIni(await readTextFile(`${INSTALL_DIR}/POD.INI`).catch(() => ""));
+  const copied = new Set(manifest.archives.map((a) => a.name));
+  return [...new Set(ini.keys)].filter((name) => !copied.has(name));
+}
+
 export async function mountInstall(manifest) {
   return createVfs(await installMounts(manifest));
 }

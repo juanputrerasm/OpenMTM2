@@ -148,7 +148,7 @@ test("the MTM1 Classic preset turns every MTM1 choice and the backdrops on, dust
   const { applyMtm1Classic } = await import("../src/app/settings.js");
   const settings = applyMtm1Classic({ graphics: "max", physics: "mtm2", look: "classic", backdrops: false, sparks: true, sparkAmount: 3, dustEffects: true, dustAmount: 3 });
   for (const key of ["mtm1EarthSky", "mtm1TrucksApart", "originalBackdrops", "mtm1Particles", "mtm1Sounds", "backdrops"]) assert.equal(settings[key], true, key);
-  for (const key of ["sparks", "dustEffects"]) assert.equal(settings[key], false, key);
+  for (const key of ["sparks", "dustEffects", "truckGrime"]) assert.equal(settings[key], false, key);
   assert.equal(settings.sparkAmount, 0);
   assert.equal(settings.dustAmount, 0);
   assert.equal(settings.look, "enhanced");
@@ -171,7 +171,7 @@ test("version 9 turns MTM2's water and truck reflections off and makes MTM1's sk
 test("the MTM2 Classic preset: no MTM1 choice, the 1998 game's own picture and none of the patch's weather or reflections", async () => {
   const { applyMtm1Classic, applyMtm2Classic } = await import("../src/app/settings.js");
   const settings = applyMtm2Classic(applyMtm1Classic({ graphics: "max", sparks: true, sparkAmount: 3, waterSplash: true, reflections: true, hdWeather: true }));
-  for (const key of ["mtm1EarthSky", "mtm1TrucksApart", "mtm1Particles", "mtm1Sounds", "hdWeather", "reflections", "waterSplash", "sparks"]) assert.equal(settings[key], false, key);
+  for (const key of ["mtm1EarthSky", "mtm1TrucksApart", "mtm1Particles", "mtm1Sounds", "hdWeather", "reflections", "waterSplash", "sparks", "truckGrime"]) assert.equal(settings[key], false, key);
   for (const key of ["originalBackdrops", "greyDust", "waterReflections", "truckReflections", "backdrops", "dustEffects"]) assert.equal(settings[key], true, key);
   assert.equal(settings.terrainOverlap, true);
   assert.equal(settings.physics, "mtm2");
@@ -184,7 +184,7 @@ test("the OpenMTM2 preset: no MTM1 or MTM2 choice, the port's effects with norma
   const { VISUAL_OPTIONS } = await import("../src/game/visuals.js");
   const settings = applyOpenMtm2(applyMtm1Classic({ waterReflections: true, truckReflections: true, greyDust: true }));
   for (const key of ["mtm1EarthSky", "mtm1Particles", "mtm1Sounds", "originalBackdrops", "greyDust", "waterReflections", "truckReflections"]) assert.equal(settings[key], false, key);
-  for (const key of ["tireTracks", "waterSplash", "terrainDetail", "hdWeather", "reflections", "backdrops"]) assert.equal(settings[key], true, key);
+  for (const key of ["tireTracks", "waterSplash", "truckGrime", "terrainDetail", "hdWeather", "reflections", "backdrops"]) assert.equal(settings[key], true, key);
   assert.equal(settings.physics, "auto");
   assert.equal(settings.dustAmount, 1);
   assert.equal(settings.sparkAmount, 2);
@@ -315,4 +315,33 @@ test("track filters keep their values independently of visibility", async () => 
   assert.equal(restored.trackFilterOpen, false);
   assert.equal(restored.trackType, "Rally Race");
   assert.equal(restored.trackTypeOpen, true);
+});
+
+// OpenMetalCrush settings.rs `helicopter_response_follows_presets_and_keeps_manual_overrides`.
+test("the Helicopter response: Fast by default and in the OpenMTM2 preset, Classic in MTM2 Classic, a choice kept", async () => {
+  const { DEFAULT_SETTINGS, applyMtm2Classic, applyOpenMtm2, migrateSettings } = await import("../src/app/settings.js");
+  assert.equal(DEFAULT_SETTINGS.heliResponse, "fast");
+  // As saved by this version.
+  const s = migrateSettings({});
+  assert.equal(s.heliResponse, "fast");
+  applyMtm2Classic(s);
+  assert.equal(s.heliResponse, "classic");
+  // An MTM2 Classic save from before the setting takes Classic.
+  const old = JSON.parse(JSON.stringify(s));
+  delete old.heliResponse;
+  assert.equal(migrateSettings(old).heliResponse, "classic");
+  s.heliResponse = "fast";
+  assert.equal(migrateSettings(JSON.parse(JSON.stringify(s))).heliResponse, "fast");
+  applyMtm2Classic(s);
+  applyOpenMtm2(s);
+  assert.equal(s.heliResponse, "fast");
+});
+
+test("wet and dirty trucks are on by default and in the OpenMTM2 preset, off in the MTM1 and MTM2 Classic presets", async () => {
+  // OpenMetalCrush's `truck_grime` setting, as it has it (game/truck-grime.js).
+  const { DEFAULT_SETTINGS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2 } = await import("../src/app/settings.js");
+  assert.equal(DEFAULT_SETTINGS.truckGrime, true);
+  assert.equal(applyMtm1Classic({ truckGrime: true }).truckGrime, false);
+  assert.equal(applyMtm2Classic({ truckGrime: true }).truckGrime, false);
+  assert.equal(applyOpenMtm2({ truckGrime: false }).truckGrime, true);
 });

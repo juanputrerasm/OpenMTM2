@@ -15,13 +15,14 @@
   the weather's colours, instead of the white sun and white ambient light set here.
 */
 import * as THREE from "three";
-import { setBackdropWeather } from "./track-scene.js";
+import { setBackdropWeather, setSkyWeather, skyOf } from "./track-scene.js";
+import { setSunShine } from "./sun-shine.js";
 import { setFogVolumeWeather } from "./fog-volumes.js";
 import { setWaterfallWeather } from "./waterfalls.js";
 import { UNDERWATER_FOG_FT, WEATHER_LOOK } from "../game/weather.js";
 import { UNDERWATER, lightAtDepth } from "../game/water.js";
 import { BACKDROP_DARK } from "../game/atmosphere.js";
-import { DEFAULT_POOL, placeHeadlightPools } from "../game/truck-lights.js";
+import { BEACON, DEFAULT_POOL, placeBeaconPools, placeHeadlightPools } from "../game/truck-lights.js";
 import { atmosphere, fadesToBackdrop } from "./atmosphere.js";
 import { joinSheets } from "../game/sheets.js";
 import { createBillboards } from "./billboards.js";
@@ -29,7 +30,7 @@ import { ambientFog } from "../game/ambience.js";
 
 const SUN_BASE = 2.2, AMBIENT_BASE = 0.9;
 /** A headlight's pool: about the irradiance of a clear day's sun on the ground it meets. */
-const SPOT_INTENSITY = 2.4;
+export const SPOT_INTENSITY = 2.4;
 const BOX_FT = 90, RAIN_COUNT = 1800, SNOW_COUNT = 1600, SPOTS = 4;
 /*
   A flake's size. three.js sizes points as if every view were 90 degrees tall, so the same size
@@ -61,6 +62,7 @@ function sprite() {
  *   lightRig?: object|null (render/light-rig.js), groundDetail?: object|null (render/ground-detail.js), gloss?: object|null (render/gloss.js),
  *   dressGround?: (material) => material (render/scenery.js: what the ground's own material was given),
  *   richLamps?: boolean ("Truck lamps": the headlights' pools follow each truck's lamp switch, game/truck-lights.js),
+ *   beacons?: boolean (with "Truck lamps", a truck in the scene has beacons that light what is about it, game/truck-lights.js `beaconLamps`),
  *   water?: object|null (render/water-surface.js: under it the scene's fog is the water's) }} env
  */
 export function createWeatherScene(env) {
@@ -139,6 +141,15 @@ export function createWeatherScene(env) {
     root.add(light, light.target);
     return light;
   });
+  // A beacon truck's turning lamps (Monster Patrol's), with "Truck lamps": more spot lights, shown and hidden with the
+  // pools', so that a lit material still has two shaders only (`placeBeaconPools`).
+  const beaconSpots = env.beacons ? Array.from({ length: BEACON.slots }, () => {
+    const light = new THREE.SpotLight(0xffffff, 0, BEACON.rangeFt, 1.35, 1, 0);
+    light.visible = false;
+    root.add(light, light.target);
+    return light;
+  }) : [];
+  const allSpots = [...spots, ...beaconSpots];
 
   // The track's own ambience (game/ambience.js, the .TXV's keys): its light tint on every light, its haze in Clear weather.
   const ambience = world.userData.ambience ?? null;
@@ -202,7 +213,10 @@ export function createWeatherScene(env) {
     }
     // The fog as a volume, where the weather has fog of its own and the camera is above the water; a fog with a top is
     // seen beyond as far as a clear day's haze lets the eye see.
-    volume?.fog({ underwater, clearRange: { startFt: Math.min(2500, drawDistance * 0.35), endFt: Math.min(7000, drawDistance * 0.9) }, backdrop: hasBackdrop });
+    // The weathers that show fog alone hide the backdrop as they hide the sky (`skyShown`): the fog takes the far land.
+    const backdrops = world.getObjectByName("backdrops");
+    if (backdrops) backdrops.visible = !w.noSky;
+    volume?.fog({ underwater, clearRange: { startFt: Math.min(2500, drawDistance * 0.35), endFt: Math.min(7000, drawDistance * 0.9) }, backdrop: hasBackdrop && !w.noSky, fills: !!w.noSky });
     // The backdrop's veil is the fog's colour: it follows the fog, also back out of the water.
     veilBackdrop();
   }
@@ -228,6 +242,10 @@ export function createWeatherScene(env) {
     // Before the fog is set: the fog glows toward the sun, and the rig says where this weather's sun is.
     lightRig?.set(current);
     applyFog();
+    // Night's sky drawn darker, and Community Patch 3's sun highlight off where the weather hides the sun
+    // (game/lighting.js `skyShade`, `sunGlint`).
+    setSkyWeather(skyOf(world), current);
+    setSunShine(current);
     const lit = w.headlights || look === "enhanced";
     for (const s of surfaces) s.mesh.material = lit ? s.lit : s.unlit;
     rain.object.visible = !volume && w.precipitation === "rain";
@@ -267,7 +285,7 @@ export function createWeatherScene(env) {
    * and snow stop at it), `viewHeight` the picture's height in pixels. `lite` (a headset) asks
    * the parts that can for their lighter drawing.
    */
-  function update(dt, trucks = [], { floorFt = null, viewHeight = 900, lite = false } = {}) {
+  function update(dt, trucks = [], { floorFt = null, viewHeight = 900, lite = false, beacons = [] } = {}) {
     time += dt;
     const w = WEATHER_LOOK[current];
     // The lens came on or went off (render/lens.js): the veil's colour is encoded for where the picture goes now.
@@ -304,16 +322,18 @@ export function createWeatherScene(env) {
       rich: !!env.richLamps, headlights: w.headlights, daylight: w.light, strength: SPOT_INTENSITY,
       cameraX: camera.position.x, cameraZ: camera.position.z,
     });
+    // The beacons' light (`beacons`, game/truck-lights.js `beaconPools`, nearest the camera first).
+    if (beaconSpots.length) placeBeaconPools(spots, beaconSpots, beacons);
   }
 
   return {
     get weather() { return current; },
     get underwater() { return underwater; },
     /**
-     * Whether the sky is drawn: not under water, nor in the weathers that show fog alone (the game's way). With the fog as a
-     * volume the sky is drawn in every weather and the fog veils it (render/weather-volume.js).
+     * Whether the sky is drawn: not under water, nor in the weathers that show fog alone (the game's way), with the fog as
+     * a volume too: the volume's fog let the clouds and the backdrop through Foggy (OpenMetalCrush, user 2026-12-18).
      */
-    get skyShown() { return !underwater && (!!volume || !WEATHER_LOOK[current].noSky); },
+    get skyShown() { return !underwater && !WEATHER_LOOK[current].noSky; },
     /** The camera went under the water or came up: the fog changes (the sky is hidden by the caller). */
     setUnderwater(on) { if (on !== underwater) { underwater = on; applyFog(); } },
     set, update, lightLevel,
@@ -329,11 +349,11 @@ export function createWeatherScene(env) {
       const shown = spots[0].visible;
       try {
         for (const on of env.richLamps ? [!shown, shown] : [shown]) {
-          for (const light of spots) light.visible = on;
+          for (const light of allSpots) light.visible = on;
           build();
         }
       } finally {
-        for (const light of spots) light.visible = shown;
+        for (const light of allSpots) light.visible = shown;
       }
     },
     /** A new draw distance (feet): the fog follows it. */

@@ -248,7 +248,7 @@ export function buildReliefMesh({ heights, clr, lte, atlas, footprint = null, hi
         vertexTotal += v; triangleTotal += t;
       }
     }
-    const positions = new Float32Array(vertexTotal * 3), normals = new Int8Array(vertexTotal * 3);
+    const positions = new Float32Array(vertexTotal * 3), normals = new Float32Array(vertexTotal * 3);
     const uvs = new Float32Array(vertexTotal * 2), colors = new Uint8Array(vertexTotal * 3);
     const lying = snow ? new Uint8Array(vertexTotal) : null;
     const indices = new Uint32Array(triangleTotal * 3);
@@ -270,10 +270,12 @@ export function buildReliefMesh({ heights, clr, lte, atlas, footprint = null, hi
       if (y > fv[1]) fv[1] = y;
       slopeAt(base, row, col, i, j);
       const dx = slope[0], dz = slope[1], length = Math.hypot(dx, 1, dz);
-      // Game-frame normal (-dx, 1, -dz); the scene mirrors z.
-      normals[vertex * 3] = Math.round((-dx / length) * 127);
-      normals[vertex * 3 + 1] = Math.round((1 / length) * 127);
-      normals[vertex * 3 + 2] = Math.round((dz / length) * 127);
+      // Game-frame normal (-dx, 1, -dz); the scene mirrors z. Kept whole, not in normalized bytes: their steps of 1/127
+      // tipped the light by as much as 0.45 degrees from one vertex to the next, which under a low sun (Dusk) shaded a
+      // smooth hill in faint terraces along its contours (OpenMetalCrush relief_mesh.rs `put`).
+      normals[vertex * 3] = -dx / length;
+      normals[vertex * 3 + 1] = 1 / length;
+      normals[vertex * 3 + 2] = dz / length;
       const u = i / FINE, v = j / FINE, un = 1 - u, vn = 1 - v;
       const w0 = un * vn, w1 = u * vn, w2 = u * v, w3 = un * v;
       uvs[vertex * 2] = w0 * tile[0] + w1 * tile[2] + w2 * tile[4] + w3 * tile[6];

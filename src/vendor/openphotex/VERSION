@@ -1,3 +1,3 @@
-openphotex 1.7.6 (3697de8)
+openphotex 1.7.6 (4ac15ba)
 Vendored build of https://github.com/juanputrerasm/OpenPhotex. Do not edit these files;
 change OpenPhotex and re-run its 'npm run vendor -- <this folder>'.

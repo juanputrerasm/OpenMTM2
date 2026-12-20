@@ -42,7 +42,8 @@ export function mirrorSky(into, { sky = null, fog = null, background = null, lig
   const map = sky && sky.visible !== false ? sky.material?.map ?? null : null;
   into.on.value = map ? 1 : 0;
   into.map.value = map;
-  if (sky?.userData.cap) into.cap.value.copy(sky.userData.cap.material.color);
+  // The cap as the art has it, as the dome's own art is mirrored: not the weather's shade on the drawn sky (track-scene.js `setSkyWeather`).
+  if (sky?.userData.cap) into.cap.value.copy(sky.userData.cap.userData?.color ?? sky.userData.cap.material.color);
   const horizon = fog?.color ?? background;
   if (horizon) into.horizon.value.copy(horizon).multiplyScalar(map ? 1 : light);
   // What the dark weathers' darkness takes of what stands at the horizon (game/atmosphere.js), it takes of the sky's mirror image there.

@@ -4,7 +4,8 @@
   is frozen; the helicopter spirals in, hooks it, carries it in the air to the nearest point of the
   course, turning it to face along the course and levelling it, and sets it down. In a race only the part of the
   course round the truck's own segment is searched (`courseWindow`), so at a crossroads it is not set down on
-  another part of the lap.
+  another part of the lap. On the way it flies straight segments over the terrain, ground boxes and solid models
+  between pickup and release (`fitRescuePath`, as OpenMetalCrush flies it), and lets go 8 ft over the surface.
 
   The CPU trucks keep the game's own flight (MONSTER_EXE_ANALYSIS.md 8.2, 0x46ed90): `timerVisual`
   places the helicopter for that flight from the truck's `heliTimer`.
@@ -23,12 +24,21 @@ export const CARRY_S = 4;
 export const SET_DOWN_S = 1.5;
 export const DEPART_S = 3;
 export const APPROACH_FT = 60;
-/** Height above the ground at which the truck travels, and at which it is let go. */
+/** Normal cruise height above the ground. */
 export const CRUISE_FT = 30;
-export const DROP_FT = 6;
-/** The helicopter never takes the truck lower than this over the ground. */
+/** Minimum ground clearance after pickup, also the release height. */
 export const CLEARANCE_FT = 8;
 const DEPART_RATE_FT = 40;
+
+/** Ease into ground clearance over the first half tile. Solid obstacles keep their full margin. */
+export const terrainClearance = (distanceFt) => CLEARANCE_FT * Math.min(distanceFt / 16, 1);
+
+/**
+ * The player's rescue timing (Options, Advanced, MTM2: Helicopter response), `[approach, carry]` in seconds: Fast is
+ * 1.5 s to reach the truck and 5.5 s to carry it, Classic 5 s and 10 s. Only the clock changes, never the route.
+ */
+export const HELI_RESPONSES = Object.freeze(["fast", "classic"]);
+export const heliTiming = (response) => (response === "classic" ? [5, 10] : [APPROACH_S, CARRY_S + SET_DOWN_S]);
 /**
  * The part of the course the helicopter may set a truck down on (an addition): from this many segments before the
  * one it is on to this many after (straights and arcs alternate, so 2 is one straight back and 6 three ahead).
@@ -150,57 +160,113 @@ export function courseLookAhead(course, pos, ahead, around = null) {
 /**
  * Start a flight for a truck at `s` (`pos`, `euler`: pitch, roll, heading) to `spot`
  * (`{ pos, heading }`). `teryl` asks for the pterodactyl instead of the helicopter. `height(x, z, y)` is the ground
- * under a truck at height `y`.
+ * under a truck at height `y`. `response` is the timing (`heliTiming`). The route is a straight line to 8 ft over the
+ * spot until `fitRescuePath` gives it its bends.
  */
-export function createFlight(s, spot, { teryl = false, height }) {
+export function createFlight(s, spot, { teryl = false, height, response = "fast" }) {
   return {
-    t: 0, teryl,
-    from: { pos: [...s.pos], pitch: s.euler[0], roll: s.euler[1], heading: s.euler[2] },
-    to: { pos: [spot.pos[0], spot.pos[1], spot.pos[2]], heading: spot.heading },
+    t: 0, teryl, response,
+    path: createRescuePath(s.pos, spot.pos),
+    from: { pitch: s.euler[0], roll: s.euler[1], heading: s.euler[2] },
+    to: { heading: spot.heading },
     // Asked with the height the truck would fly at: a ground of meshes answers with what lies under it there.
     groundAt: (x, z, y) => height(x, z, y),
     angle: Math.atan2(s.pos[0] - spot.pos[0], s.pos[2] - spot.pos[2]),
   };
 }
 
-export const flightSeconds = () => APPROACH_S + CARRY_S + SET_DOWN_S;
+/*
+  The rescue route (OpenMetalCrush heli_flight.rs `RescuePath`). Based on CH's observations of helicopter routes in
+  MTM2: obstacle tops are joined with sloping segments, and pickup and release are eased to avoid sudden height
+  changes. `bends` are [horizontal fraction, height in feet], in travel order.
+*/
 
-/** Move the frozen truck for one step of the flight; returns true when it is set down. */
+/** A straight route from `start` to 8 ft over `drop`. */
+export function createRescuePath(start, drop) {
+  return { start: [start[0], start[1], start[2]], drop: [drop[0], drop[1], drop[2]], bends: [] };
+}
+
+/** The helicopter lets go above the surface. Gravity handles the last eight feet. */
+export const releasePoint = (path) => [path.drop[0], path.drop[1] + CLEARANCE_FT, path.drop[2]];
+
+/** The route's bends: the upper convex hull over `points` ([fraction, height]) between pickup and release. */
+export function fitRescuePath(path, points) {
+  // At a shared distance only the highest obstacle can support the hull.
+  const kept = points.filter(([u, y]) => u > 0 && u < 1 && Number.isFinite(y))
+    .sort((a, b) => a[0] - b[0] || b[1] - a[1])
+    .filter((p, i, list) => i === 0 || list[i - 1][0] !== p[0]);
+  const hull = [[0, path.start[1]]];
+  for (const p of [...kept, [1, releasePoint(path)[1]]]) {
+    // Slopes must strictly decrease. Discard any bend on or below the new chord.
+    while (hull.length >= 2) {
+      const a = hull[hull.length - 2], b = hull[hull.length - 1];
+      if ((b[1] - a[1]) * (p[0] - a[0]) > (p[1] - a[1]) * (b[0] - a[0])) break;
+      hull.pop();
+    }
+    hull.push(p);
+  }
+  path.bends = hull.slice(1, -1);
+  return path;
+}
+
+/** The route's corners in the world, pickup first and the release point last. */
+export function pathVertices(path) {
+  const at = ([u, height]) => [lerp(path.start[0], path.drop[0], u), height, lerp(path.start[2], path.drop[2], u)];
+  return [[...path.start], ...path.bends.map(at), releasePoint(path)];
+}
+
+/** The point `fraction` of the way along the route. Time goes by distance along the hull so steep legs don't rush past. */
+export function pathTravel(path, fraction) {
+  const v = pathVertices(path);
+  const lengths = v.slice(1).map((b, k) => {
+    const a = v[k];
+    return Math.hypot(Math.hypot(b[0] - a[0], b[2] - a[2]), b[1] - a[1]);
+  });
+  let remaining = fraction * lengths.reduce((sum, length) => sum + length, 0);
+  for (let k = 0; k < lengths.length; k++) {
+    const length = lengths[k];
+    if (length > 0 && remaining < length) return [0, 1, 2].map((i) => lerp(v[k][i], v[k + 1][i], remaining / length));
+    remaining -= length;
+  }
+  return releasePoint(path);
+}
+
+/** Move the frozen truck for one step of the flight; returns true when it is let go. */
 export function stepFlight(flight, s, dt) {
   flight.t += dt;
-  const { from, to } = flight;
-  const carryEnd = APPROACH_S + CARRY_S, end = carryEnd + SET_DOWN_S;
-  if (flight.t < APPROACH_S) return false;
-  let x, z, y, u;
-  if (flight.t < carryEnd) {
-    u = smooth((flight.t - APPROACH_S) / CARRY_S);
-    x = lerp(from.pos[0], to.pos[0], u);
-    z = lerp(from.pos[2], to.pos[2], u);
-    y = lerp(from.pos[1], to.pos[1] + CRUISE_FT, u);
-  } else {
-    u = 1;
-    x = to.pos[0]; z = to.pos[2];
-    y = lerp(to.pos[1] + CRUISE_FT, to.pos[1] + DROP_FT, smooth(Math.min(1, (flight.t - carryEnd) / SET_DOWN_S)));
-  }
+  const { from, to, path } = flight;
+  const [approach, carry] = heliTiming(flight.response);
+  if (flight.t < approach) return false;
+  const u = smooth(Math.min(1, (flight.t - approach) / carry));
+  const [x, y, z] = pathTravel(path, u);
+  const distance = Math.hypot(x - path.start[0], z - path.start[2]);
+  const floor = flight.groundAt(x, z, y) + terrainClearance(distance);
   s.pos[0] = x;
+  s.pos[1] = Math.max(y, floor);
   s.pos[2] = z;
-  s.pos[1] = Math.max(y, flight.groundAt(x, z, y) + CLEARANCE_FT);
   s.euler[0] = from.pitch * (1 - u);
   s.euler[1] = from.roll * (1 - u);
   s.euler[2] = from.heading + wrapPi(to.heading - from.heading) * u;
-  return flight.t >= end;
+  return flight.t >= approach + carry;
 }
 
 /** Where the helicopter is, `{ pos, heading, teryl }`, for a flight at its present time (`s` is the truck). */
 export function flightVisual(flight, s) {
   const out = (pos, heading) => ({ pos, heading, teryl: flight.teryl });
-  if (flight.t < APPROACH_S) {
-    const u = smooth(flight.t / APPROACH_S);
+  const [approach] = heliTiming(flight.response);
+  if (flight.t < approach) {
+    const u = smooth(flight.t / approach);
     const r = APPROACH_FT * (1 - u), a = flight.angle + 0.5 * Math.PI * u;
     const x = s.pos[0] + Math.sin(a) * r, z = s.pos[2] + Math.cos(a) * r;
     return out([x, s.pos[1] + HANG_FT + r, z], Math.atan2(s.pos[0] - x, s.pos[2] - z));
   }
   return out([s.pos[0], s.pos[1] + HANG_FT, s.pos[2]], s.euler[2]);
+}
+
+/** Keep the airframe 4 ft clear of the waves: `level` is the water's height under it, or null for none. */
+export function clearWater(visual, level) {
+  if (visual && Number.isFinite(level)) visual.pos[1] = Math.max(visual.pos[1], level + 4);
+  return visual;
 }
 
 /** After the truck is let go the helicopter climbs away for a few seconds: `{ pos, heading, teryl }` or null. */

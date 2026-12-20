@@ -488,6 +488,11 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 :is(.opt-page, .opt-subpage) > .opt-switches:empty { display: none; }
 :is(.opt-page, .opt-subpage) > .bindings { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 6px 18px; }
 :is(.opt-page, .opt-subpage) > .bindings .form-row { display: grid; grid-template-columns: minmax(150px, max-content) minmax(96px, 1fr); align-items: center; height: 36px; margin: 0; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 6px; }
+/* The Keyboard and Gamepad pages' actions in their groups, each under its heading, in the page's two columns (OpenMetalCrush PR #20). */
+.bindings-groups { display: contents; }
+.bindings-groups > h3 { grid-column: 1 / -1; margin: 10px 0 2px; font-size: 13px; color: var(--muted, #aab); text-transform: uppercase; letter-spacing: 0.05em; }
+.bindings-groups > .muted { grid-column: 1 / -1; margin: 0; }
+.bindings-groups > .form-row { display: grid; grid-template-columns: minmax(150px, max-content) minmax(96px, 1fr); align-items: center; height: 36px; margin: 0; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 6px; }
 /* On the modern stage the controls that sit in the art's openings have no box of their own either. */
 .stage-modern :is(.stage-panel-name, .stage-panel-skill, .stage-panel-truck, .stage-panel-message, .stage-panel-sonic, .stage-panel-lengthLabel,
   .stage-panel-length, .stage-panel-opponents, .stage-panel-weather, .stage-panel-weatherLabel, .stage-panel-tracks, .stage-panel-list) { background: none; border: 0; }
@@ -519,6 +524,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .pod-manager th { position: sticky; top: 0; background: var(--panel); color: var(--muted, #aab); font-weight: normal; }
 .pod-manager td.num, .pod-manager th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .pod-manager td.pod-actions { text-align: right; }
+/* A POD.INI entry whose file is not there (pod-manager.js `missingRow`): red, as OpenMetalCrush shows it. */
+.pod-manager tr.pod-missing td:nth-child(2), .pod-manager tr.pod-missing td:nth-child(5) { color: rgb(230, 90, 80); }
 .pod-manager td.pod-actions button { min-width: 0; margin-left: 4px; padding: 2px 8px; }
 .pod-manager .options-modal-title { display: flex; align-items: center; gap: 16px; }
 .pod-manager-tabs { display: flex; gap: 4px; }

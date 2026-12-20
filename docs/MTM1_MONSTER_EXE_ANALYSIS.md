@@ -643,7 +643,10 @@ finish beams lie across the strip, and the lane checkpoints (4 to 7: each lane's
 outer edge) run down it. Single lines, one pixel wide, at the checkpoint's own height.
 
 Circuit and rally starts use the two textures `STRTRED.RAW` and `STRTGRN.RAW` instead
-(`0x41d830`): red (0x9c) for the first 3 s, then green (0xd6).
+(`0x41d830`): red (0x9c) for the first 3 s, then green (0xd6). Each call fills both textures with
+one palette index each: lights on, `STRTRED` 0x9c and `STRTGRN` 0; off, `STRTRED` 0 and `STRTGRN`
+0xd6. MTM2 fills the same textures with 1 and 2 (MONSTER_EXE_ANALYSIS.md 6.1); an MTM1 palette
+holds black at 2, so MTM1's own indices are the ones to use on an MTM1 track.
 
 ### 5.7 A drag event
 

@@ -41,7 +41,9 @@ import { WORLD_FT, worldFtOf } from "../shared/scene-frame.js";
 import { bleedCutout } from "../game/cutouts.js";
 import { fadesToBackdrop, installAtmosphere, screenColor, solidWhenNear, veilBackdropShader, veilSky } from "./atmosphere.js";
 import { BACKDROP_HAZED } from "../game/atmosphere.js";
+import { backdropShade, skyShade } from "../game/lighting.js";
 import { addShaderHook } from "./shader-hooks.js";
+import { sunShine } from "./sun-shine.js";
 import { greyLayersMaterial, mergeModelParts } from "./part-merge.js";
 import { createLakes } from "./lakes.js";
 import { createVegetation } from "./vegetation.js";
@@ -367,7 +369,7 @@ export function createTerrain(terrain, look, map = createTerrainAtlas(terrain.at
     // The drawn ground: every chunk at both levels of detail, the fine one shown when the camera is near (updateTrackWorld).
     for (const [detail, lod] of [["coarse", terrain.relief.coarse], ["fine", terrain.relief.fine]]) {
       const attributes = {
-        position: new THREE.BufferAttribute(lod.positions, 3), normal: new THREE.BufferAttribute(lod.normals, 3, true),
+        position: new THREE.BufferAttribute(lod.positions, 3), normal: new THREE.BufferAttribute(lod.normals, 3),
         uv: new THREE.BufferAttribute(lod.uvs, 2), color: new THREE.BufferAttribute(lod.colors, 3, true),
         // In a race in Snow: how deep the snow lies on each vertex once settled (render/ground-surface.js lifts the ground by it).
         ...(lod.snow ? { snowDepth: new THREE.BufferAttribute(lod.snow, 1, true) } : {}),
@@ -573,6 +575,7 @@ function modelMaterial(mesh, map, normalMap, aoMap = null, look = "enhanced") {
     });
     // Community Patch 3's normal maps point green up the picture; a 4x4 Evolution bump map down it (`normalScaleY` 1).
     if (normalMap) { const s = cp3NormalScale(mesh); material.normalScale.set(s, (mesh.normalScaleY ?? -1) * s); shineMask(material); }
+    if (shiny) sunShine(material);
     // Self-lit faces (lamps, signs) ignore the scene's lighting.
     if (mesh.emissive) { material.emissive = new THREE.Color(0xffffff); material.emissiveMap = map; }
     return material;
@@ -607,6 +610,7 @@ function modelMaterial(mesh, map, normalMap, aoMap = null, look = "enhanced") {
   });
   // DirectX (green-down) normal maps, at the material's strength times the engine's normalStrength.
   if (normalMap) { const s = cp3NormalScale(mesh, mesh.normalStrength ?? 1); material.normalScale.set(s, -s); shineMask(material); }
+  if (shiny) sunShine(material);
   // Reflection (optional): the sky, by the record's reflectivity, weighted by the Fresnel term where the record has one.
   const reflect = clamp01(record.reflectivity ?? 0);
   if (reflectionMap && reflect > 0.01) {
@@ -705,12 +709,13 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
       const tint = mesh.material.flags & 0x0400 && mesh.material.tint ? mesh.material.tint : [0.85, 0.9, 1];
       parts.push({
         geometry: parts[meshIndex].geometry,
-        material: liftOverlay(new THREE.MeshPhongMaterial({
+        // Its highlight is three.js's default specular in the sun, off in the weathers that hide it (`sunShine`).
+        material: liftOverlay(sunShine(new THREE.MeshPhongMaterial({
           color: new THREE.Color(tint[0], tint[1], tint[2]), transparent: true, opacity: Math.min(0.6, Math.max(0.15, mesh.material.baseAlpha ?? 0.3)),
           depthWrite: false, shininess: Math.max(30, mesh.material.specPower ?? 60), side: mesh.material.flags & 0x0080 ? THREE.DoubleSide : THREE.FrontSide,
           // Glass shows the sky when reflections are on.
           ...(reflectionMap ? { envMap: reflectionMap, combine: THREE.MixOperation, reflectivity: 0.35 } : {}),
-        }), layers[meshIndex]),
+        })), layers[meshIndex]),
         frameCount: parts[meshIndex].frameCount,
         frameSeconds: parts[meshIndex].frameSeconds,
       });
@@ -1597,7 +1602,8 @@ export function createBackdrops(build, look) {
 
 /*
   The backdrop is unlit, so it would stay in full daylight under a dusk or night sky; the weather tints and greys it instead,
-  with JSTrackViewer's values for Clear, Cloudy, Dusk and Night and the port's for the rest.
+  with JSTrackViewer's values for Clear, Cloudy, Dusk and Night and the port's for the rest. Dusk and Night take OpenMetalCrush's shade
+  in their place (`setBackdropWeather`), and their entries here go unused.
 */
 export const BACKDROP_WEATHER = Object.freeze({
   0: [0xffffff, 1], 1: [0xb4b4b8, 0.45], 2: [0x9c9ca2, 0.35], 3: [0x8a8a90, 0.25], 4: [0x8c8c96, 0.4],
@@ -1673,8 +1679,12 @@ export function setBackdropWeather(world, weather, veil = null) {
   const uniforms = world?.getObjectByName("backdrops")?.userData.uniforms;
   if (!uniforms) return;
   const [tint, saturation] = BACKDROP_WEATHER[weather] ?? BACKDROP_WEATHER[0];
-  uniforms.backdropTint.value.setHex(tint);
-  uniforms.backdropSaturation.value = saturation;
+  // Dusk and Night shade it in linear light as OpenMetalCrush does (game/lighting.js `backdropShade`), in its colours,
+  // so that the far hills and the far terrain read as one; the other weathers keep their tint.
+  const shade = backdropShade(weather);
+  if (shade) uniforms.backdropTint.value.setRGB(shade[0], shade[1], shade[2]);
+  else uniforms.backdropTint.value.setHex(tint);
+  uniforms.backdropSaturation.value = shade ? 1 : saturation;
   uniforms.backdropHaze.value = BACKDROP_HAZED.has(weather) ? 1 : 0;
   // The veil is mixed in after the picture's colours are encoded for where they are going, so its colour is encoded the same way.
   if (veil) screenColor(veil.color, _veil);
@@ -1903,6 +1913,8 @@ function createFlatSky(sky, look, reach) {
     uniforms: {
       map: { value: map }, horizon: { value: horizon }, fade: { value: new THREE.Vector2(reach * 0.4, reach) }, tile: { value: FLAT_SKY_TILE_FT },
       ceiling: { value: Number.isFinite(sky.flat.ceilingFt) ? sky.flat.ceilingFt - FLAT_SKY_HEIGHT_FT : -1e9 },
+      // How bright the weather draws the sky (`setSkyWeather`).
+      shade: { value: 1 },
     },
     vertexShader: `
       uniform float tile;
@@ -1920,11 +1932,12 @@ function createFlatSky(sky, look, reach) {
       uniform sampler2D map;
       uniform vec3 horizon;
       uniform vec2 fade;
+      uniform float shade;
       varying vec2 vSkyUv;
       varying float vSkyDistance;
       void main() {
         vec3 colour = texture2D(map, vSkyUv).rgb;
-        gl_FragColor = vec4(mix(colour, horizon, smoothstep(fade.x, fade.y, vSkyDistance)), 1.0);
+        gl_FragColor = vec4(mix(colour, horizon, smoothstep(fade.x, fade.y, vSkyDistance)) * shade, 1.0);
         #include <colorspace_fragment>
       }`,
     side: THREE.DoubleSide, fog: false, depthTest: true, depthWrite: false,
@@ -1957,6 +1970,8 @@ export function createSky(sky, look, radius = 6000) {
   const half = radius * 0.5556;
   const cap = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, half * 2).rotateX(Math.PI / 2),
     veilSky(new THREE.MeshBasicMaterial({ color: skyCapColor(sky), side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false })));
+  // The cap's colour as the art has it; the weather's shade is on its material (`setSkyWeather`).
+  cap.userData.color = cap.material.color.clone();
   cap.position.y = radius;
   cap.renderOrder = 1;
   dome.add(cap);
@@ -1990,8 +2005,26 @@ export function updateSky(dome, sky, look) {
   const old = dome.material.map;
   dome.material.map = dataTexture(sky, look, true);
   dome.material.needsUpdate = true;
-  dome.userData.cap?.material.color.copy(skyCapColor(sky));
+  const cap = dome.userData.cap;
+  if (cap) {
+    cap.userData.color = skyCapColor(sky);
+    cap.material.color.copy(cap.userData.color).multiplyScalar(dome.userData.shade ?? 1);
+  }
   old?.dispose();
+}
+
+/**
+ * Draw the world's sky as bright as `weather` has it (game/lighting.js `skyShade`, OpenMetalCrush sky.wgsl): Night's art
+ * darkened, the rest as painted. The dome, its cap and MTM1's flat sky alike.
+ */
+export function setSkyWeather(sky, weather) {
+  if (!sky) return;
+  const shade = skyShade(weather);
+  sky.userData.shade = shade;
+  if (sky.userData.flat) { sky.material.uniforms.shade.value = shade; return; }
+  sky.material.color.setScalar(shade);
+  const cap = sky.userData.cap;
+  if (cap) cap.material.color.copy(cap.userData.color ?? cap.material.color).multiplyScalar(shade);
 }
 
 /** The average colour of the sky art, for the clear colour and fog. */

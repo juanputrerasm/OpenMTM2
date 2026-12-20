@@ -13,6 +13,7 @@ import {
 } from "../game/fly-camera.js";
 import { FLY_HELP, flyInput, flyKeyCodes, flyKeyLines, flyUsesMouse } from "../game/input/fly-controls.js";
 import { createStrings, msg } from "../game/strings.js";
+import { cameraWheelDelta } from "../game/camera-look.js";
 
 /** The keys the controller takes for itself whatever the scheme: the scheme, following the course (T, the tour: F is
  * Hellbender's turbo), the list. */
@@ -62,7 +63,7 @@ export function createFlyController({ canvas, settings, save, course = [], cours
 
   const drawList = () => {
     const title = following ? t("<<1>>, following the course", FLY_SCHEME_NAMES[scheme]) : FLY_SCHEME_NAMES[scheme];
-    const lines = flyKeyLines(scheme, { following, course: !!tour, t }).map((line) => {
+    const lines = flyKeyLines(scheme, { following, course: !!tour, watched: !!onListKey, t }).map((line) => {
       const [key, ...rest] = line.split(": ");
       return [key, rest.join(": ")];
     });
@@ -103,7 +104,9 @@ export function createFlyController({ canvas, settings, save, course = [], cours
   };
   const onKeyUp = (event) => held.delete(event.code);
   const onBlur = () => { held.clear(); dragging = false; };
-  const onMouseDown = (event) => { if (enabled && event.button === 0 && flyUsesMouse(scheme) && !blocked()) { dragging = true; lastMouse = [event.clientX, event.clientY]; } };
+  // The mouse looks round only with "Enable Mouse Camera Control" (`settings.freeLook`), and the wheel zooms only with
+  // "Enable Mouse Wheel Zoom", the other way round with its Reverse (OMC app.rs, OpenMetalCrush PR #20 by och-dx).
+  const onMouseDown = (event) => { if (enabled && event.button === 0 && flyUsesMouse(scheme) && !blocked() && settings.freeLook !== false) { dragging = true; lastMouse = [event.clientX, event.clientY]; } };
   const onMouseMove = (event) => {
     if (!dragging) return;
     lookX += event.clientX - lastMouse[0];
@@ -112,7 +115,12 @@ export function createFlyController({ canvas, settings, save, course = [], cours
   };
   const onMouseUp = () => { dragging = false; };
   // Scrolling down (toward the player) zooms out, as in JSTrackViewer.
-  const onWheel = (event) => { if (enabled && flyUsesMouse(scheme) && !blocked()) { event.preventDefault(); zoomSteps += event.deltaY > 0 ? -1 : 1; } };
+  const onWheel = (event) => {
+    if (!enabled || !flyUsesMouse(scheme) || blocked()) return;
+    event.preventDefault();
+    const dy = cameraWheelDelta(settings, event.deltaY);
+    if (dy !== null) zoomSteps += dy > 0 ? -1 : 1;
+  };
   // Capturing, so a screen with keys of its own (a race) does not also act on a key the camera took.
   window.addEventListener("keydown", onKeyDown, true);
   window.addEventListener("keyup", onKeyUp, true);

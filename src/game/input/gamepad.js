@@ -51,6 +51,13 @@ export function padCamera(pad, bindings = mergePadBindings(null)) {
   return { tilt, zoom, turn };
 }
 
+/**
+ * The pad's camera input with "Enable Right Stick Camera Control" (`settings.padCameraRotation`, on by default; OMC
+ * gamepad.rs `with_rotation`, OpenMetalCrush PR #20 by och-dx): off, the right stick neither turns nor tilts the camera,
+ * and the pad's zoom buttons still work.
+ */
+export const padCameraWithRotation = (camera, enabled) => (enabled ? camera : { ...camera, tilt: 0, turn: 0 });
+
 /** The Gamepad pedals choices, the first the default. */
 export const PAD_PEDALS = Object.freeze(["triggers", "stick", "both"]);
 

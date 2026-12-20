@@ -236,6 +236,37 @@ export const PAINT = Object.freeze({
 });
 
 /**
+ * The sun's (or the moon's) glint on shiny paint in `weather` (render/gloss.js), as OpenMetalCrush has it
+ * (`light_rig::sun_glint`): how strong it is against the sun's light and how tight, the power its lobe is raised to.
+ * Clear keeps a small hot point where a power of 260 drew a broad round spot like a lamp; an overcast weather hides the
+ * sun, so nothing glints, and Community Patch 3's sun highlight on the track's shiny faces is off there too
+ * (render/track-scene.js `setTrackShine`); Dusk's low sun and Night's moon are smaller points still.
+ */
+export function sunGlint(weather) {
+  switch (weather) {
+    case 0: return { strength: 0.6, power: 1200 };
+    case 6: return { strength: 0.5, power: 4000 };
+    case 7: return { strength: 0.4, power: 4000 };
+    default: return { strength: 0, power: 1200 };
+  }
+}
+
+/** How bright the sky dome is drawn in `weather` (OpenMetalCrush `light_rig::sky_shade`): Night's art darkened, the rest as painted. */
+export const skyShade = (weather) => (weather === 7 ? 0.35 : 1);
+
+/**
+ * How a track's backdrop is shaded in `weather`, linear rgb (OpenMetalCrush `light_rig::backdrop_shade`): Dusk's and
+ * Night's darkened, where the far scenery stood in daylight against the dark sky; null for the rest, which keep their
+ * tint (render/track-scene.js `BACKDROP_WEATHER`). Dusk's is dark and warm to match the far terrain under its low orange
+ * light (measured on TPARK: backdrop sRGB 30, 21, 18 against the terrain's 31, 23, 19).
+ */
+export function backdropShade(weather) {
+  if (weather === 6) return [0.06, 0.045, 0.04];
+  if (weather === 7) return [0.06, 0.06, 0.06];
+  return null;
+}
+
+/**
  * The lens (render/lens.js). Light begins to glow at `glowFrom` (1 is the screen's white) and
  * glows in full from `glowFull`; `corners` is how much darker the picture's corners are;
  * nothing in the picture is kept brighter than `brightest` times white. The glow starts past white

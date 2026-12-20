@@ -221,22 +221,31 @@ export function mirrorFaces(mirror, eye, view) {
 
 // ---- Smooth cockpit look (FUN_1403e04c0) ------------------------------------------------------------------------
 
-/** The look's limits, radians: 27306 and 6371 of 65536. */
-export const LOOK_YAW_MAX = 27306 / 65536 * Math.PI * 2, LOOK_PITCH_MAX = 6371 / 65536 * Math.PI * 2;
+/**
+ * The look's limits, radians: yaw a quarter turn (16384 of 65536), so View Left and View Right look straight out of the
+ * side windows, and pitch 6371 of 65536. Community Patch 4's smooth look turns the head 150 degrees (27306); the port
+ * stops at 90, behind being View Backward's (user 2026-12-18).
+ */
+export const LOOK_YAW_MAX = 16384 / 65536 * Math.PI * 2, LOOK_PITCH_MAX = 6371 / 65536 * Math.PI * 2;
 /** How fast the head moves to the angle asked for, radians a second (540 degrees). */
 export const LOOK_RECENTER_RATE = Math.PI * 3;
+
+/** Where the head looks for a stick (or the keys, at full) of `{ x, y }`, each -1 to 1: yaw and pitch, radians. */
+export function cockpitLookTarget(stick) {
+  const axis = (v) => (Number.isFinite(Number(v)) ? Math.max(-1, Math.min(1, Number(v))) : 0);
+  return { yaw: axis(stick?.x) * LOOK_YAW_MAX, pitch: axis(stick?.y) * LOOK_PITCH_MAX };
+}
 
 /**
  * One step of the cockpit look (OMC cockpit3d.rs `step_cockpit_look`, OpenMetalCrush PR #4 by och-dx): `look`
  * `{ yaw, pitch }` radians (yaw right, pitch up), `stick` `{ x, y }` -1..1 (x right, y up), `dt` seconds (capped at
- * 0.25). The stick gives an absolute head angle, not a speed: full throw is +-150 degrees of yaw and +-35 of pitch, and
+ * 0.25). The stick gives an absolute head angle, not a speed: full throw is +-90 degrees of yaw and +-35 of pitch, and
  * letting go of an axis brings that axis back to the centre. The head moves there at a bounded angular speed, the same
  * at any frame rate and with no overshoot.
  */
 export function stepCockpitLook(look, stick, dt) {
   const t = Math.min(Math.max(Number(dt) || 0, 0), 0.25);
-  const axis = (v) => (Number.isFinite(Number(v)) ? Math.max(-1, Math.min(1, Number(v))) : 0);
-  const target = { yaw: axis(stick?.x) * LOOK_YAW_MAX, pitch: axis(stick?.y) * LOOK_PITCH_MAX };
+  const target = cockpitLookTarget(stick);
   const dy = target.yaw - look.yaw, dp = target.pitch - look.pitch;
   const remaining = Math.max(Math.abs(dy), Math.abs(dp));
   const step = LOOK_RECENTER_RATE * t;

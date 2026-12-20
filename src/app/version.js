@@ -1,5 +1,5 @@
-/** The port's version, shown in the watermark as "OpenMTM2 v0.8.0". */
-export const VERSION = "0.8.0";
+/** The port's version, shown in the watermark as "OpenMTM2 v0.8.1". */
+export const VERSION = "0.8.1";
 export const WATERMARK = `OpenMTM2 v${VERSION}`;
 /**
  * The build of this version shown on the About screen beside it, "Version 0.8.0, build b1" (OpenMetalCrush's, user
