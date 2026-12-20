@@ -203,19 +203,19 @@ export const CLASSIC_SPARK_MIN_SPEED = 6;
  */
 export function sparksForHit(force, speedOrRandom = Infinity, share = 1) {
   if (typeof speedOrRandom === "function") {
-    if (force < SPARK_HIT_FORCE) return 0;
+    if (!(force >= SPARK_HIT_FORCE)) return 0;
     const random = speedOrRandom;
     let thrown = 0;
     for (let n = Math.min(10, 2 + Math.floor(force / 1500)); n > 0; n--) if (random() < SPARK_HIT_CHANCE * share) thrown++;
     return thrown;
   }
   const speedFtS = speedOrRandom;
-  if (force < SPARK_HIT_FORCE || speedFtS < SPARK_HIT_SPEED) return 0;
+  if (!(force >= SPARK_HIT_FORCE) || !(speedFtS >= SPARK_HIT_SPEED)) return 0;
   return Math.round(Math.min(28, 6 + force / 250) * Math.min(1, 0.35 + speedFtS / 45));
 }
 /** A truck's hits throw a burst no more often than this, seconds: a contact that lasts is one hit, not one a frame. */
 export const SPARK_BURST_GAP_S = 0.35;
-export const puffsForHit = (force) => (force < 600 ? 0 : Math.min(5, 1 + Math.floor(force / 1500)));
+export const puffsForHit = (force) => (!(force >= 600) ? 0 : Math.min(5, 1 + Math.floor(force / 1500)));
 
 /**
  * Advance a contact's scrape timer by `seconds` of contact; returns `{ timer, sparks }`: how many sparks to
@@ -233,7 +233,7 @@ export function scrapeSparks(timer, seconds, speedFtS, random = Math.random, sha
 }
 
 /** A hit's burst before 0.5.0 (the Sparks slider's Many): six and one more for every 250 lbf, 28 at most, from 600. */
-export const manySparksForHit = (force) => (force < 600 ? 0 : Math.min(28, Math.round(6 + force / 250)));
+export const manySparksForHit = (force) => (!(force >= 600) ? 0 : Math.min(28, Math.round(6 + force / 250)));
 
 /*
   The Sparks slider (Options, Display), for both pictures: 0 None, 1 Few, 2 Normal, 3 Many. Normal is the rate above, one
