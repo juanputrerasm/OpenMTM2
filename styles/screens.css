@@ -147,12 +147,24 @@ table.results tr.player td { color: var(--accent); font-weight: 600; }
 .stage-panel-aboutText .about-gap { height: 0.7em; }
 .stage-hotspot { position: absolute; padding: 0; border: 0; border-radius: 16px; background: transparent; cursor: pointer; }
 .stage-hotspot:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
-.stage-hotspot:focus-visible { outline: 2px solid #f2c14e; }
+
 .stage-hotspot:disabled { cursor: default; background: rgba(0, 0, 0, 0.6); box-shadow: inset 0 0 0 2px rgba(120, 120, 120, 0.7); }
 .garage-dot { position: absolute; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
 .garage-dot:hover { background: rgba(255, 255, 255, 0.15); }
-.garage-dot.on { box-shadow: 0 0 0 2px #f2c14e, 0 0 8px 2px rgba(242, 193, 78, 0.8); }
-.garage-slider { position: absolute; margin: 0; padding: 0; accent-color: #f2c14e; background: transparent; opacity: 0.9; }
+.stage-modern .garage-dot.on { box-shadow: 0 0 0 2px #f2c14e, 0 0 8px 2px rgba(242, 193, 78, 0.8); }
+/* RADIOBTN uses the fourth frame for a hovered nut. */
+.stage:not(.stage-modern) .garage-dot { width: 25px; height: 25px; }
+.stage .garage-dot.pod-button.on { background-position-y: calc(100% / 3) !important; }
+.stage .garage-dot.pod-button.on:is(:hover, :focus-visible) { background-position-y: 100% !important; }
+.stage:not(.stage-modern) .garage-dot.on:not(.pod-button) { background: radial-gradient(circle, white, #888 45%, transparent 50%); }
+.garage-arrow { position: absolute; width: 21px; height: 21px; padding: 0; border: 0; background: transparent; }
+.garage-slider {
+  position: absolute; appearance: none; margin: 0; padding: 0; border: 0; border-radius: 0; cursor: pointer;
+  background: linear-gradient(to right, lime var(--gear-fill), black var(--gear-fill)) center / 100% 15px no-repeat, blue;
+}
+.garage-slider::-webkit-slider-thumb { appearance: none; width: 6px; height: 21px; background: lime; border: solid blue; border-width: 0 1px; }
+.garage-slider::-moz-range-thumb { width: 4px; height: 21px; background: lime; border: solid blue; border-width: 0 1px; border-radius: 0; }
+.stage:not(.stage-modern) .garage-summary { font: 12px Arial, sans-serif; color: lime; text-align: left; }
 .garage-race { position: absolute; left: 16px; top: 296px; }
 /* The other games' settings in the Garage's free space: the 4x4 Evolution garage, or CART Precision Racing's setup. */
 .stage-panel-extra { padding: 0; overflow: visible; }
@@ -238,6 +250,21 @@ table.results tr.player td { color: var(--accent); font-weight: 600; }
 .track-info dt { color: #9fb2ff; }
 .track-info dd { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .race-length { text-align: center; }
+.stage:not(.stage-modern) .race-length { appearance: textfield; padding: 0 13px 0 2px; }
+.stage:not(.stage-modern) .race-length::-webkit-inner-spin-button { appearance: none; }
+.stage-panel-length button.lap-arrow {
+  position: absolute; right: 1px; top: 0; width: 13px; height: 50%; padding: 0;
+  background: none; border: 0; box-shadow: none; touch-action: none;
+}
+.stage-panel-length button.lap-arrow:last-child { top: 50%; }
+.lap-arrow::after {
+  content: ""; display: block; margin: auto; width: 7px; height: 4px; background: white;
+  clip-path: polygon(0 0, 100% 0, 100% 1px, 6px 1px, 6px 2px, 5px 2px, 5px 3px, 4px 3px,
+    4px 4px, 3px 4px, 3px 3px, 2px 3px, 2px 2px, 1px 2px, 1px 1px, 0 1px);
+}
+.lap-arrow:first-of-type::after { transform: rotate(180deg); }
+.lap-arrow:hover::after { background: yellow; }
+.race-length:disabled ~ .lap-arrow { display: none; }
 /* The extension's options, beside Mode: a small square button just past the Mode box. */
 .stage-panel-mode { overflow: visible; }
 .stage-panel-mode .race-mode-options { position: absolute; left: calc(100% + 3px); top: 50%; transform: translateY(-50%); }
@@ -346,10 +373,18 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
   background: none; border: 0; border-radius: 0; padding: 0; overflow: hidden;
 }
 .winner-label { color: #fff; display: inline-block; min-width: 46px; }
+.stage:not(.stage-modern) .winner-label { min-width: 49px; }
 .stage-panel-firstPreview canvas, .stage-panel-secondPreview canvas, .stage-panel-hallPreview canvas { display: block; width: 100%; height: 100%; }
 .place-icon { display: block; height: 14px; width: auto; }
 .hall-results tr { cursor: pointer; }
 .stage-panel-table .hall-results tr.selected td { background: #0a1fe0; color: #fff; }
+
+.stage:not(.stage-modern) :is(.stage-panel-firstName, .stage-panel-secondName, .stage-panel-firstStats, .stage-panel-secondStats, .stage-panel-hallInfo, .stage-panel-hallStats) { color: #ff0; }
+.stage:not(.stage-modern) .stage-panel-table :is(.winners-table, .hall-results) { height: auto; font-size: 12px; }
+.stage:not(.stage-modern) .stage-panel-table :is(.winners-table, .hall-results) td { color: #000; height: 25px; padding: 0 2px; }
+.stage:not(.stage-modern) .stage-panel-table :is(.winners-table, .hall-results) tr:is(.player, .selected) td { background: #00f; color: white; font-weight: normal; }
+.stage:not(.stage-modern) .stage-panel-table .place-icon { width: 40px; height: 24px; }
+.winner-note { position: absolute; top: 389px; left: 34px; width: 568px; font-size: 11px; line-height: 17px; font-weight: bold; color: #f2c14e; text-shadow: 1px 1px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The modern skin: the classic layout on a plain stage that draws what the art would. */
 .stage-view-modern { background: #0b0d12; }
@@ -556,10 +591,15 @@ input.race-off { background: #777; color: #222; }
 /* The pause menu: every button the same width. */
 .race-pause > button { box-sizing: border-box; width: 220px; }
 /* Zoom sits inside the track's picture, in its bottom right corner, the track's place left of it. */
-.stage-panel-preview, .track-preview-modern { position: relative; }
+.track-preview-modern { position: relative; }
 .race-preview-foot { position: absolute; left: 4px; right: 4px; bottom: 4px; z-index: 2; display: flex; justify-content: flex-end; align-items: center; gap: 6px; pointer-events: none; }
 .race-preview-foot > * { pointer-events: auto; }
 .race-locale { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 1px 6px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; border-radius: 3px; background: rgba(0, 0, 0, 0.55); }
+.stage > .race-locale {
+  position: absolute; left: 607px; top: 123px; width: 21px; height: 208px;
+  writing-mode: vertical-rl; transform: rotate(180deg); text-orientation: sideways;
+  text-align: center; font-size: 13px; line-height: 21px; padding: 4px 0; background: rgba(0, 0, 0, 0.75);
+}
 .race-locale[hidden] { display: none; }
 .stage-panel .race-zoom, .race-zoom { position: static; flex: none; padding: 1px 8px; font: inherit; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; border: 1px solid rgba(255, 255, 255, 0.6); border-radius: 3px; background: rgba(0, 0, 0, 0.7); cursor: pointer; }
 .race-zoom:hover { background: rgba(60, 80, 160, 0.85); }
@@ -642,13 +682,13 @@ input.race-off { background: #777; color: #222; }
 .net-lobby:not(.stage-modern) .net-region button.net-connect-button { background: transparent; border: 0; color: transparent; cursor: pointer; }
 .net-lobby:not(.stage-modern) .net-region button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.18); }
 .net-game-info { font-size: 11px; line-height: 1.4; text-shadow: 0 1px 2px #000; }
+.net-lobby:not(.stage-modern) .net-game-info { line-height: 13px; }
 .net-lobby .stage-panel-info { background: rgba(0, 0, 0, 0.55); padding: 3px 6px; }
 .net-go { font-weight: 800; }
 .net-go.blocked { opacity: 0.6; }
 .stage-panel.net-radio-cover { padding: 0; border: 0; border-radius: 0; overflow: hidden; background-color: transparent; background-repeat: no-repeat; pointer-events: none; }
 .net-lobby:not(.stage-modern) .net-go { background: transparent; border: 0; color: transparent; border-radius: 16px; cursor: pointer; }
-.net-lobby:not(.stage-modern) .net-go.net-go-art { background-repeat: no-repeat; background-position: 2px 2px; background-size: 115px auto; }
-.net-lobby:not(.stage-modern) .net-go:not(.net-go-art):hover { background: rgba(255, 255, 255, 0.18); }
+.net-lobby:not(.stage-modern) .net-go:not(.pod-button):hover { background: rgba(255, 255, 255, 0.18); }
 /* In a race: the line of other players' chat, and the entry for one's own (src/ui/screens/race.js). */
 /* Chat over a network race (src/ui/race-chat.js): a fading feed, the box with its history and channel, the pad's wheel. */
 .race-chat { position: absolute; z-index: 6; left: 12px; bottom: 72px; max-width: min(40em, 60vw); display: flex; flex-direction: column; gap: 3px; pointer-events: none; font: 600 14px/1.35 system-ui, sans-serif; color: #fff; }
@@ -850,7 +890,15 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .garage-box-head { margin: 0 0 4px; font: 700 12px/18px Arial, sans-serif; color: #f2c14e; text-transform: uppercase; letter-spacing: 0.5px; text-align: center; }
 .garage-box-label { flex: none; width: 130px; font: 700 12px/1 Arial, sans-serif; color: #f2c14e; text-transform: uppercase; letter-spacing: 0.5px; text-align: center; }
 .stage-modern .garage-dot, .garage-ring-name { z-index: 2; }
-.garage-ring-name { place-items: center start; }
+/* Extend the pointer target across the label without stretching the radio artwork. */
+.stage:not(.stage-modern) .garage-dot::after {
+  content: ""; position: absolute; left: 24px; top: 0; height: 25px; width: var(--label-width, 0px);
+}
+.stage-modern .garage-ring-name {
+  left: 22px; top: -2px; padding-left: 10px; height: 26px; width: max-content;
+  place-items: center start; pointer-events: auto; cursor: pointer;
+}
+.stage-modern .garage-dot:hover .garage-ring-name { color: white; }
 .garage-tread-box, .garage-transfer-box { display: flex; align-items: center; gap: 10px; }
 .garage-tread-box .garage-treads { margin-left: 0; }
 .garage-tread-box .garage-treads button { min-width: 64px; padding: 2px 8px; }
@@ -872,3 +920,167 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .net-section > h3:first-child { margin-top: 2px; }
 .net-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .about-value { white-space: nowrap; }
+
+.net-lobby table.results.net-messages td, .net-lobby table.results.net-players td { border: 0; }
+.net-lobby:not(.stage-modern) table.results.net-messages td,
+.net-lobby:not(.stage-modern) .net-players tr:not(.selected) td { color: black; }
+.net-lobby:not(.stage-modern) table.results.net-messages .net-private-line td { color: #0000c0; }
+.net-lobby:not(.stage-modern) table.results.net-messages .net-priority td { color: #b00000; }
+.net-lobby .net-region input.net-private:checked { opacity: 1; accent-color: #b00000; }
+.net-lobby table.results.net-badges td { line-height: 17px; vertical-align: top; padding-block: 0; }
+.net-lobby table.results.net-badges .net-priority td:first-child { position: relative; padding-right: 20px; }
+.net-badges .net-priority td:first-child::after {
+  content: ""; position: absolute; right: 0; top: 0; width: 16px; height: 16px; background: var(--priority-badge);
+}
+.net-lobby .net-region input.net-check-art {
+  appearance: none; opacity: 1; padding: 0; border: 0; border-radius: 0;
+  background-position: 0 0; background-repeat: no-repeat;
+}
+.net-lobby .net-region input.net-check-art:checked { background-position-y: -20px; }
+.net-lobby .net-region input.net-check-art:is(:hover, :focus-visible) { background-position-y: -40px; }
+.net-lobby .net-region input.net-check-art:checked:is(:hover, :focus-visible) { background-position-y: -60px; }
+/* Classic controls show focus through the artwork and text color. */
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(button, input, select, textarea):focus { outline: none; }
+.stage.classic-controls .combo .combo-input.combo-faded:focus::placeholder { color: yellow; }
+.stage .stage-square.pod-button { align-self: center; width: 20px; height: 20px; }
+.stage .stage-square.pod-button svg { display: none; }
+.stage button.pod-button.window-restore { background-image: var(--restore-art) !important; }
+.stage button.pod-button {
+  outline: none;
+  background: var(--button-art) center 0 / 100% 400% no-repeat !important;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  opacity: 1;
+  color: transparent;
+  padding: 0;
+}
+.stage button.pod-button:is(:hover, :focus-visible) { background-position-y: calc(200% / 3) !important; }
+.stage button.pod-button:active { background-position-y: calc(100% / 3) !important; }
+.stage .stage-utilities button.pod-button:active:not(:hover) { background-position-y: 0 !important; }
+.stage button.pod-button:disabled { background-position-y: 100% !important; cursor: default; }
+
+/* Cover the half-pixel fringe of the backdrop's bright bevel under the broken tab. */
+.stage .stage-hotspot.pod-button[aria-current="page"] { box-shadow: 0 0 0 0.5px black; }
+
+/* GO has two four-frame sweeps below the static states. Keep the phase on hover. */
+@keyframes go-sweep {
+  0% { --stripe: 0; }
+  25% { --stripe: 1; }
+  50% { --stripe: 2; }
+  75% { --stripe: 3; }
+  100% { --stripe: 0; }
+}
+.stage button.pod-button.pod-go {
+  background-size: 100% 1200% !important;
+  --first: 4;
+}
+.stage button.pod-button.pod-go:enabled:not(:active) {
+  animation: go-sweep 960ms steps(1, end) infinite;
+  background-position-y: calc((var(--first) + var(--stripe, 0)) * 100% / 11) !important;
+}
+.stage button.pod-button.pod-go:is(:hover, :focus-visible) { --first: 8; }
+.stage button.pod-button.pod-go:active { background-position-y: calc(100% / 11) !important; }
+.stage button.pod-button.pod-go:disabled { background-position-y: calc(300% / 11) !important; }
+
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]), select, textarea, .captioned-menu) {
+  color-scheme: dark;
+  background-color: black;
+  color: white;
+  caret-color: currentColor;
+  border: 1px solid;
+  border-color: #111 white white #111;
+  border-radius: 0;
+  box-shadow: inset 1px 1px #777, inset -1px -1px #ddd;
+}
+/* Match the six-pixel text inset in OpenMetalCrush, including the border. */
+.stage:not(.stage-modern) :is(.stage-panel-mode select, .stage-panel-weather select,
+  .stage-panel-skill select, .stage-panel-name .combo-input, .stage-panel-truck .combo-input,
+  select.net-send-to) { padding-left: 5px; }
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(input, select, textarea, .captioned-menu):is(:hover, :focus),
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) .combo:hover input { color: yellow; }
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(select option, .combo-list, .combo-row) { background: black; color: white; }
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(option:hover, .combo-row.on) { color: yellow; background: black; }
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) input::placeholder { color: #bbb; }
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(select:not([multiple],[size]), .combo-arrow, .captioned-menu) {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15'%3E%3Cpath fill='white' shape-rendering='crispEdges' d='M4 6h7v1H4zM5 7h5v1H5zM6 8h3v1H6zM7 9h1v1H7z'/%3E%3C/svg%3E");
+  background-position: right 2px center;
+  background-repeat: no-repeat;
+  padding-right: 19px;
+}
+:is(.stage.classic-controls, body:has(.classic-controls) dialog) :is(.combo-arrow, .captioned-menu)::after { display: none; }
+.stage:not(.stage-modern) .stage-panel-connect.net-connect { background: #10141c; }
+.stage:has(.stage-panel-manual) .stage-back { top: auto; bottom: 24px; right: 16px; }
+.stage:not(.stage-modern) .race-track-head .captioned-menu {
+  flex: 1;
+  padding: 0 22px 0 6px;
+  text-align: left;
+}
+.stage:not(.stage-modern) .race-track-head .race-track-filter { flex: 0 0 152px; }
+.stage:not(.stage-modern) .race-track-table { color: #000; font: 12px Arial, sans-serif; }
+.stage:not(.stage-modern) .race-track-table td { height: 25px; padding: 0 3px 0 0; }
+.stage:not(.stage-modern) .race-track-table td:first-child { width: 152px; }
+.stage:not(.stage-modern) .race-track-table tr.selected td { background: black; color: white; }
+.race-track-table tr { scroll-margin-top: 36px; }
+.track-icon { display: inline-block; width: 32px; height: 24px; margin: 0 5px 0 1px; vertical-align: middle; object-fit: fill; background: linear-gradient(#ddd, #555); }
+.stage:not(.stage-modern) :is(.stage-panel-lengthLabel, .stage-panel-modeLabel) .race-length-label {
+  color: white;
+  font: italic bold 14px Arial, sans-serif;
+  text-shadow: -1px -1px #000, 1px -1px #000, -1px 1px #000, 1px 1px #000, 0 1px 3px #000;
+}
+
+.stage .classic-track-list { overflow: hidden auto; scroll-snap-type: y mandatory; scroll-behavior: auto; }
+.classic-track-list .race-track-table tr { height: 25px; scroll-margin: 0; scroll-snap-align: start; }
+/* Leave room for the last seven tracks to start on a whole row. */
+.classic-track-list:has(tr:nth-child(8))::after { content: ""; display: block; height: 14px; }
+.stage:not(.stage-modern) button.track-funnel {
+  position: absolute; top: 124px; width: 22px; height: 17px; padding: 0;
+  border: none; background: transparent; box-shadow: none; color: white;
+}
+.track-search { left: 171px; }
+.track-types { left: 294px; }
+.stage .track-funnel::after {
+  content: ""; position: absolute; top: 3px; left: 5px; width: 12px; height: 11px;
+  border: 0; background: currentColor; clip-path: polygon(0 0,100% 0,63% 50%,63% 83%,38% 100%,38% 50%);
+}
+.stage:not(.stage-modern) button.track-funnel:is(.lit, :hover, :focus-visible) { color: yellow; }
+.stage :is(.track-search-box, .track-type-box) { position: absolute; top: 98px; height: 22px; font-size: 12px; }
+.stage .track-search-box { left: 42px; width: 152px; }
+.stage .track-type-box { left: 194px; width: 122px; padding-left: 4px; text-align: left; overflow: hidden; text-overflow: ellipsis; }
+.stage :is(.track-search-box, .track-type-box)[hidden] { display: none; }
+.stage .track-type-options { width: max-content; max-width: 440px; background: black; }
+.stage .track-type-options .combo-row { color: white; background: black; }
+.stage .track-type-options:not(:has(.combo-row:hover)) .combo-row.on,
+.stage .track-type-options .combo-row:hover { color: yellow; }
+
+.stage.classic-controls .stage-utilities { align-items: flex-start; padding-right: 84px; }
+.stage.classic-controls .stage-square, .stage.classic-controls .start-help {
+  align-self: flex-start; width: 20px; height: 20px; padding: 0; flex: none;
+}
+.stage.classic-controls .stage-square { position: absolute; top: 0; right: 0; }
+.stage.classic-controls .stage-options { top: 22px; width: 64px; height: 19px; image-rendering: auto; }
+/* Keep the center half at its original scale. Only compress the steel ends. */
+.stage.classic-controls .stage-options.pod-button { background-size: 80px 400% !important; }
+.stage.classic-controls .stage-options.pod-button::before,
+.stage.classic-controls .stage-options.pod-button::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 12px;
+  background: var(--button-art) left top / 48px 400% no-repeat;
+  background-position-y: inherit;
+}
+.stage.classic-controls .stage-options.pod-button::before { left: 0; }
+.stage.classic-controls .stage-options.pod-button::after { right: 0; background-position-x: right; }
+.stage.classic-controls .start-help { position: absolute; top: 0; right: 22px; }
+dialog.start-error { width: 333px; max-width: 96vw; padding: 2px; border: 2px outset #eee; background: #c0c0c0; color: black; font: 12px Arial, sans-serif; }
+.start-error strong { display: block; background: navy; color: white; padding: 1px 3px; }
+.start-error .inset { border: 2px inset #eee; padding: 2px; min-height: 20px; }
+.start-error p.inset { margin: 10px 9px 6px; min-height: 52px; }
+.start-error > div, .start-error fieldset div:not(.inset) { display: flex; align-items: center; gap: 8px; margin: 6px 9px; justify-content: space-between; }
+.start-error button { width: 75px; padding: 3px; color: black; font: inherit; border: 2px outset white; border-radius: 0; background: #c0c0c0; }
+.start-error button:active { border-style: inset; }
+.start-error input { vertical-align: middle; accent-color: white; }
+.start-error fieldset { margin: 5px 9px; padding: 6px; border: 2px groove #eee; }
+.start-error fieldset > .inset { height: 34px; }
+.start-error fieldset div:not(.inset) { margin: 5px 0 0; }
+.start-error span.inset { flex: 1; }
+.start-error span.inset:empty { max-width: 70px; }

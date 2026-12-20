@@ -11,7 +11,8 @@
   owner (the host in a classic game) can remove a player.
 */
 import { el } from "../dom.js";
-import { frame, uiImageUrl } from "../frame.js";
+import { playMenuSound } from "../../audio/menu-sounds.js";
+import { buttonArt, setButtonArt, frame, uiImageUrl } from "../frame.js";
 import { applyRaceConfig, catalogHasTruck, problemText, inviteLink, leaveNet, netGo, netLocation, netRoom, startProblem, LOCATION } from "../../app/net.js";
 import { statusText, latencyMs, latencyText, skillText, versionText } from "../../net/legacy-session.js";
 import { weatherName } from "../../game/weather.js";
@@ -35,14 +36,14 @@ export default async function mount(container, context) {
   const playerList = el("table", { class: "results net-players" });
   const messages = el("table", { class: "results net-messages" });
   const sendTo = el("select", { "aria-label": t("Send to"), class: "net-send-to" });
-  const privateBox = el("input", { type: "checkbox", "aria-label": t("Private"), title: t("Private message"), class: "net-private" });
+  const priorityBox = el("input", { type: "checkbox", "aria-label": t("High priority"), title: t("High priority"), class: "net-private" });
   const entry = el("input", { type: "text", maxlength: 81, "aria-label": t("Message"), class: "net-entry", autocomplete: "off" });
   const sendButton = el("button", { class: "net-send", "aria-label": t("Send") }, t("Send"));
   const info = el("div", { class: "net-game-info" });
   const goButton = el("button", { class: "net-go", "data-menu-sound": "GOOFF" });
   const disconnect = el("button", { class: "net-disconnect", "data-menu-sound": "STARTOFF" }, t("Disconnect"));
   const connect = el("button", { class: "net-connect-button", disabled: true }, t("Connect"));
-  let readyArt = null, notReadyArt = null;
+  let goArt, readyArt = null, notReadyArt = null;
   // In a room (any kind, CP4 relay rooms included); `roomSession`: the room session, with its computer opponents.
   const rooms = !!netRoom(net);
   const roomSession = session.state().kind === "rooms";
@@ -112,17 +113,14 @@ export default async function mount(container, context) {
     const problem = st.isHost ? startProblem(st, { hasTruck: (file) => catalogHasTruck(net.catalog, file), allowMissingTrucks: !!context.settings.net?.allowMissingTrucks }) : null;
     goButton.title = st.isHost ? (problem ? problemText(t, problem) : t("Start the race")) : "";
     goButton.classList.toggle("blocked", st.isHost && !!problem);
-    if (ui?.art && !st.isHost) {
-      goButton.classList.add("net-go-art");
-      goButton.style.backgroundImage = `url(${me?.ready ? notReadyArt : readyArt})`;
-    } else if (ui?.art) {
-      goButton.classList.remove("net-go-art");
-      goButton.style.backgroundImage = "";
+    if (ui?.art) {
+      goButton.disabled = st.isHost && !!problem;
+      setButtonArt(goButton, st.isHost ? goArt : me?.ready ? notReadyArt : readyArt);
     }
   }
   function addLine(line) {
     const body = messages.tBodies[0] ?? messages.appendChild(el("tbody"));
-    body.append(el("tr", { class: line.notice ? "net-notice" : line.private ? "net-private-line" : null },
+    body.append(el("tr", { class: line.notice ? "net-notice" : line.priority ? "net-priority" : line.private ? "net-private-line" : null },
       el("td", {}, line.notice ? "" : line.private && !line.own ? `${line.name} (${t("private")})` : line.team ? `${line.name} (${t("team")})` : line.name),
       el("td", {}, line.text)));
     while (body.rows.length > 60) body.deleteRow(0);
@@ -135,13 +133,14 @@ export default async function mount(container, context) {
   const send = () => {
     const text = entry.value.trim();
     if (!text) return;
-    const to = privateBox.checked && sendTo.value ? Number(sendTo.value) : null;
-    session.chat(text, to);
+    const to = sendTo.value ? Number(sendTo.value) : null;
+    session.chat(text, to, priorityBox.checked);
+    if (ui.art) sendButton.disabled = true;
     entry.value = "";
   };
   sendButton.addEventListener("click", send);
   entry.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); send(); } });
-  sendTo.addEventListener("change", () => { privateBox.checked = !!sendTo.value; });
+
   goButton.addEventListener("click", () => {
     const error = netGo(context);
     if (error) addLine({ name: "", text: t(error), notice: true });
@@ -157,9 +156,9 @@ export default async function mount(container, context) {
     title: net.name || msg("Multiplayer"), backdrop: "NETWORK", bar: "net", current: "multi",
     regions: {
       // The game's CB Radio (voice chat) is not offered: `radioCover` hides the button its art paints.
-      players: [33, 116, 573, 66], info: [380, 36, 226, 52], radioCover: [30, 189, 96, 26], connect: [432, 192, 86, 20], disconnect: [520, 192, 86, 20],
-      messages: [33, 236, 573, 94], sendTo: [33, 372, 150, 20], private: [187, 372, 22, 20], entry: [211, 372, 334, 20], send: [549, 372, 57, 20],
-      go: [508, 408, 118, 44],
+      players: [33, 116, 573, 66], info: [380, 53, 226, 46], radioCover: [30, 189, 96, 26], connect: [432, 192, 87, 20], disconnect: [520, 192, 87, 20],
+      messages: [33, 236, 573, 94], sendTo: [33, 372, 150, 20], private: [188, 373, 20, 20], entry: [211, 372, 334, 20], send: [551, 373, 55, 20],
+      go: [508, 410, 115, 40],
     },
     modernRegions: {
       players: [24, 64, 592, 120], info: [24, 190, 592, 40], connect: [400, 236, 100, 26], disconnect: [506, 236, 110, 26],
@@ -169,7 +168,22 @@ export default async function mount(container, context) {
     },
   });
   if (ui.art) {
-    [readyArt, notReadyArt] = await Promise.all([uiImageUrl(context.assets, "READYBTN"), uiImageUrl(context.assets, "NREDYBTN")]);
+    const [check, badge] = await Promise.all(["STDCHECK", "WARNICON"].map((name) => uiImageUrl(context.assets, name)));
+    if (check) {
+      priorityBox.classList.add("net-check-art");
+      priorityBox.style.backgroundImage = `url(${check})`;
+    }
+    if (badge) {
+      messages.classList.add("net-badges");
+      messages.style.setProperty("--priority-badge", `url(${badge})`);
+    }
+    priorityBox.addEventListener("change", () => playMenuSound(context.menuAudio, context.settings, priorityBox.checked ? "CHECKON" : "CHECKOFF"));
+    [readyArt, notReadyArt, goArt] = await Promise.all(["READYBTN", "NREDYBTN", "GOBTN"].map((name) => buttonArt(context.assets, name)));
+    await Promise.all([[connect, "CONBTN"], [disconnect, "DSCONBTN"], [sendButton, "SENDBTN"]].map(async ([button, name]) => {
+      setButtonArt(button, await buttonArt(context.assets, name, 20));
+    }));
+    sendButton.disabled = true;
+    entry.addEventListener("input", () => { sendButton.disabled = !entry.value.trim(); });
   }
   // The classic art's CB Radio button, painted over with the plain backdrop beside it (100 px to its right).
   const cover = ui.regions.radioCover;
@@ -178,7 +192,7 @@ export default async function mount(container, context) {
     Object.assign(cover.style, { backgroundImage: `url(${art})`, backgroundSize: "640px 480px", backgroundPosition: "-130px -189px" });
     cover.classList.add("net-radio-cover");
   } else cover.hidden = true;
-  for (const [region, node] of [["players", playerList], ["info", info], ["connect", connect], ["disconnect", disconnect], ["messages", messages], ["sendTo", sendTo], ["private", privateBox], ["entry", entry], ["send", sendButton], ["go", goButton]]) {
+  for (const [region, node] of [["players", playerList], ["info", info], ["connect", connect], ["disconnect", disconnect], ["messages", messages], ["sendTo", sendTo], ["private", priorityBox], ["entry", entry], ["send", sendButton], ["go", goButton]]) {
     ui.regions[region].classList.add("net-region");
     ui.regions[region].append(node);
   }

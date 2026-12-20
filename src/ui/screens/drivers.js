@@ -103,14 +103,14 @@ export default async function mount(container, context) {
     labels: [[msg("Player Name"), [35, 134, 184, 18]], [msg("Skill Level"), [35, 195, 184, 18]], [msg("Select Truck"), [354, 134, 242, 18]]],
     modernLabels: MODERN_LABELS,
     regions: {
-      name: [35, 154, 184, 32], skill: [35, 215, 184, 32], message: [35, 280, 184, 52],
-      truck: [354, 154, 242, 32], preview: [354, 199, 242, 184],
+      name: [36, 160, 181, 26], skill: [36, 221, 181, 26], message: [35, 280, 184, 52],
+      truck: [355, 160, 239, 25], preview: [355, 201, 239, 180],
     },
     modernRegions: MODERN_REGIONS,
   });
   // The truck turning in the mini garage (render/truck-preview.js), at twice its opening's size.
   const look = context.settings.look === "enhanced" ? "enhanced" : "classic";
-  const opening = ui.art ? [242, 184] : MODERN_REGIONS.preview.slice(2);
+  const opening = ui.art ? [239, 180] : MODERN_REGIONS.preview.slice(2);
   let preview = null, previewRequest = 0;
   try { preview = createTruckPreview({ width: opening[0] * 2, height: opening[1] * 2, look }); } catch { /* no WebGL: no preview */ }
   const builds = new Map();

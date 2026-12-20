@@ -3,7 +3,7 @@
 
   - A Fullscreen button where the browser can put the page fullscreen (desktop browsers, Android). Only a click or a
     tap can do it: a browser does not count a gamepad's press. On a phone it also turns the screen to landscape.
-  - Installed (Add to Home Screen, Install app) the game opens with no browser bars at all, and the button is not shown.
+  - Installed desktop windows can still enter and leave page fullscreen. Installed phones omit the button.
   - A tip, once, in a phone's browser tab. An iPhone puts only videos fullscreen, so there it is the way: Share, then
     Add to Home Screen. On Android it offers the browser's own Install prompt.
 */
@@ -36,7 +36,7 @@ export async function toggleFullscreen(doc = document) {
 
 /** The Fullscreen button, or null where it cannot work or is not needed. */
 export function fullscreenButton(t, className) {
-  if (isInstalled() || !canFullscreen()) return null;
+  if (!fullscreenNow(document) && (isInstalled() || !canFullscreen())) return null;
   const button = el("button", { class: className, onclick: () => toggleFullscreen() });
   const label = () => { button.textContent = fullscreenNow(document) ? t("Exit fullscreen") : t("Fullscreen"); };
   const onChange = () => {
@@ -55,10 +55,13 @@ const RESTORE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidde
 
 /** The window button: a box that puts the page full screen, the restore pair while it is; null where it cannot work. */
 export function fullscreenToggle(t, className) {
-  if (isInstalled() || !canFullscreen()) return null;
+  // Standalone desktop windows still support the Fullscreen API. Always allow
+  // restoring an existing fullscreen session, including after changing screens.
+  if (!fullscreenNow(document) && (!canFullscreen() || (isInstalled() && isPhone()))) return null;
   const button = el("button", { class: className, onclick: () => toggleFullscreen() });
   const show = () => {
     const full = !!fullscreenNow(document);
+    button.classList.toggle("window-restore", full);
     button.innerHTML = full ? RESTORE_ICON : MAXIMISE_ICON;
     const label = full ? t("Windowed") : t("Fullscreen");
     button.title = label;

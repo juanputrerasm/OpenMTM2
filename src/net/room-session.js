@@ -127,6 +127,7 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   function setReady(ready) { local.ready = !!ready; profile({ ready: local.ready }); changed(); }
   function setTruck(truck) { local.truck = truck; profile({ truck }); changed(); }
   function setSkill(skill) { local.skill = skill; profile({ skill }); changed(); }
+  // Room protocol v1 carries plain text and recipients only.
   function chat(text, to = null) {
     const t = String(text).slice(0, 160);
     server.request("chat", to ? { text: t, to } : { text: t }).catch((err) => notice("error", err.message));
