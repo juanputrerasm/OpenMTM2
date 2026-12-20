@@ -35,12 +35,12 @@ function fakeContext(state) {
   return ctx;
 }
 
-async function withContext(state, body) {
+async function withContext(state, body, assetCall = async () => ({ bytes: new Uint8Array(8), klp: null, format: "wav" })) {
   const before = globalThis.AudioContext;
   const ctx = fakeContext(state);
   globalThis.AudioContext = function AudioContext() { return ctx; };
   try {
-    const audio = createAudio({ call: async () => ({ bytes: new Uint8Array(8), klp: null, format: "wav" }) });
+    const audio = createAudio({ call: assetCall });
     await body(audio, ctx);
   } finally {
     globalThis.AudioContext = before;
@@ -93,4 +93,27 @@ test("a voice stopped while the context was suspended is not written when it run
     ctx.run();
     assert.equal(ctx.panners[0].positionX.writes, writes);
   });
+});
+
+test("a zero-frame sample is treated as missing and starts no voice", async () => {
+  await withContext("running", async (audio, ctx) => {
+    ctx.decodeAudioData = async () => ({ duration: 0, length: 0, sampleRate: 48000 });
+    assert.equal(await audio.sample("SHENANDO.WAV"), null);
+    assert.equal(await audio.play("SHENANDO.WAV", { loop: true, bus: "music" }), null);
+    assert.equal(ctx.sources.length, 0);
+  });
+});
+
+test("a replacement that decodes to no frames falls back to the WAV", async () => {
+  await withContext("running", async (audio, ctx) => {
+    ctx.decodeAudioData = async (bytes) => bytes[0] === 1 ? { duration: 0, length: 0, sampleRate: 48000 } : { duration: 2, length: 96000, sampleRate: 48000 };
+    const data = await audio.sample("FARM");
+    assert.equal(data.buffer.duration, 2);
+  }, async (_method, { only } = {}) => ({ bytes: new Uint8Array([only === "WAV" ? 2 : 1]), klp: null, format: only === "WAV" ? "wav" : "ogg" }));
+});
+
+test("a tracker module rendering no frames is not played", async () => {
+  await withContext("running", async (audio) => {
+    assert.equal(await audio.playMod("EMPTY.MOD"), null);
+  }, async () => ({ sampleRate: 44100, left: new Float32Array(0), right: new Float32Array(0), loopStartFrame: 0 }));
 });

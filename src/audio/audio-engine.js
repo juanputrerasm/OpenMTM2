@@ -123,17 +123,21 @@ export function createAudio(assets, volumes = {}) {
     if (!buffers.has(key)) {
       const decode = async (data) => {
         const buffer = await ctx.decodeAudioData(data.bytes);
+        // A header-only WAV (Shenandoah's SHENANDO.WAV has an empty data chunk) decodes to no frames: there is no
+        // sound to play or loop, so treat it as missing.
+        if (!buffer || buffer.length === 0 || !(buffer.duration > 0)) return null;
         return { buffer, loop: loopSeconds(data.klp, buffer.duration, data.sourceRate, buffer.sampleRate) };
       };
       buffers.set(key, assets.call("sound", { name: key }).then(async (data) => {
         if (!data) return null;
         try {
-          return await decode(data);
+          const primary = await decode(data);
+          if (primary || data.format === "wav") return primary;
         } catch (error) {
           if (data.format === "wav") throw error;
-          const wav = await assets.call("sound", { name: key, only: "WAV" });
-          return wav ? decode(wav) : null;
         }
+        const wav = await assets.call("sound", { name: key, only: "WAV" });
+        return wav ? decode(wav) : null;
       }).catch(() => null));
     }
     return buffers.get(key);
@@ -313,7 +317,7 @@ export function createAudio(assets, volumes = {}) {
   /** A tracker module's rendered PCM looped as music (or as the bus given); resolves like `play`. */
   async function playMod(name, { gain = 1, bus = "music" } = {}) {
     const data = await assets.call("mod", { name }).catch(() => null);
-    if (!data) return null;
+    if (!data || !data.left?.length || !data.right?.length || !(data.sampleRate > 0)) return null;
     const buffer = ctx.createBuffer(2, data.left.length, data.sampleRate);
     buffer.copyToChannel(data.left, 0);
     buffer.copyToChannel(data.right, 1);
