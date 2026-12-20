@@ -6,8 +6,8 @@ as it stood when it was written, and the plan's open items list is the one kept 
 
 ## Unreleased
 
-- **Skip start screen** (Options, Advanced, OMTM2; `skipStartScreen`, off by default): at launch, open Driver Check-in
-  instead of the Start screen. An invite link still opens its room.
+- **Skip start screen** (Options, Game; `skipStartScreen`, off by default): at launch, open Driver Check-in instead of the
+  Start screen. An invite link still opens its room.
 
 ## v0.8.2
 

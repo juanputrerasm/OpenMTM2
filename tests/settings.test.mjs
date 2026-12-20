@@ -298,9 +298,10 @@ test("Skip start screen is off by default, kept when saved, and old saves leave 
   assert.equal(migrateSettings({ version: 13 }).skipStartScreen, false);
   assert.equal(migrateSettings({ skipStartScreen: true }).skipStartScreen, true);
   assert.equal(migrateSettings(JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, skipStartScreen: true }))).skipStartScreen, true);
-  // The option lives in Options, Advanced, OMTM2, and launch opens Driver Check-in when it is on.
+  // The option sits beneath Play intro videos on Options, Game, and launch opens Driver Check-in when it is on.
   const options = (await import("node:fs")).readFileSync(new URL("../src/ui/options-panel.js", import.meta.url), "utf8");
-  assert.match(options, /sub\(msg\("OMTM2"\)\),[\s\S]*?toggle\(msg\("Skip start screen"\), "skipStartScreen"/);
+  assert.match(options, /introVideosSwitch,\s*toggle\(msg\("Skip start screen"\), "skipStartScreen"[^\n]*\n\s*resultVideosSwitch,/);
+  assert.doesNotMatch(options.slice(options.indexOf('sections = ['), options.indexOf('introVideosSwitch,')), /Skip start screen/);
   const main = (await import("node:fs")).readFileSync(new URL("../src/app/main.js", import.meta.url), "utf8");
   assert.match(main, /skipStartScreen \? "drivers" : "start"/);
 });
