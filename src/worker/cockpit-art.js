@@ -183,7 +183,15 @@ export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
     if (shaded && colours) {
       // The game's loader reads the .ACT's bytes as they are; with none, the fallback stands in for its current palette.
       const pixels = shadeIndices(toRacePalette(raw.subarray(0, width * height), own ? own.subarray(0, 768) : palette, colours.lookup), shade);
-      return { width, height, rgba: decodeIndexedImage(pixels, colours.palette, width, height, { cutout: true }).rgba };
+      // The cutout is index 0 (an own colour that is black, kept 0 through the lookup and the light table), not whatever
+      // the light table darkens to black: cutting by colour here made the art's dark parts see-through in every weather
+      // but Clear (user, 2026-12-20).
+      const rgba = decodeIndexedImage(pixels, colours.palette, width, height, { cutout: false }).rgba;
+      for (let i = 0; i < pixels.length; i++) {
+        if (pixels[i] === 0) rgba.fill(0, i * 4, i * 4 + 4);
+        else rgba[i * 4 + 3] = 255;
+      }
+      return { width, height, rgba };
     }
     return { width, height, rgba: decodeIndexedImage(raw, palette, width, height, { cutout: true }).rgba };
   };
