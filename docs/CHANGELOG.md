@@ -80,6 +80,16 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **A zero-frame sound** (Shenandoah's SHENANDO.WAV) or a tracker module that renders nothing is treated as missing,
   and a replacement that decodes to nothing falls back to the WAV (PR #12 by CH-MM5).
 
+### Race look
+
+- **The 2D cockpit in weather** (`render/cockpit-art.js`, from OpenMetalCrush): in every weather but Clear the cockpit's
+  dark parts no longer turn see-through. Only the art's own cut-out colour is cut; a colour the weather's light table
+  darkens to black stays solid.
+- **Classic dust takes the scene's light** (Natural light, from OpenMetalCrush): the game's dust puffs dim in a shadow
+  and take the sun's colour at dusk, by the sky's and the sun's light and the sun's shadow maps
+  (`render/tire-effects.js` `dustLight`, the shared `SUN_REACHES_GLSL` of `render/sun-shadows.js`); in the open they
+  stay as bright as before. "Rich particles" puffs are drawn apart from the scene's lights and are not shadowed yet.
+
 ## v0.8.0
 
 OpenMTM2 becomes a game of its own: it runs with nothing else installed, on its own content (docs/STANDALONE_ASSETS.md,

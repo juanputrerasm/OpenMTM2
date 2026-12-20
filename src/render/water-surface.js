@@ -44,6 +44,7 @@ import { ICE_SNOW_SHARE, SNOW_START, snowDown } from "../game/atmosphere.js";
 import { ICE, ICE_MARKS, ICE_SCRAPES, ICE_STARS, createIceMarks } from "../game/ice.js";
 import { SNELL_WINDOW, WATER_BED, WATER_GLINT, WATER_INDEX, WATER_REFLECTION, WATER_RIPPLES, WATER_SCATTER, WATER_SILT, WATER_SILT_TONE, WATER_TAKES } from "../game/water.js";
 import { addShaderHook } from "./shader-hooks.js";
+import { SUN_REACHES_GLSL } from "./sun-shadows.js";
 import { WEATHER_LOOK, waterOffsetFt, waterOpacity } from "../game/weather.js";
 import { ATMOSPHERE_FRAGMENT_GLSL, atmosphere, atmosphereUniforms, screenColor } from "./atmosphere.js";
 import { WATER_WAVES, WATER_WAVE_LAYOUT, waveLoopSeconds } from "../game/water-waves.js";
@@ -146,41 +147,7 @@ uniform vec4 uRippleAt;
 uniform sampler2D uIceMarks, uIceGrid;
 ${ATMOSPHERE_FRAGMENT_GLSL}
 
-// The sun's shadow map at \`coord\` (three.js's packed depths), read at the four texels about the point and weighed
-// between them: soft over a texel. three.js's soft shadows read sixteen, in each cascade the loop below unrolls, which
-// cost the water more than all the rest of it; a surface that ripples needs no more than this.
-#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-float shadowAt( sampler2D map, vec2 size, float bias, vec4 coord ) {
-  vec3 on = coord.xyz / coord.w;
-  vec2 texel = on.xy * size - 0.5, f = fract( texel ), step_ = 1.0 / size;
-  vec2 base = ( floor( texel ) + 0.5 ) * step_;
-  float z = on.z + bias;
-  return mix( mix( texture2DCompare( map, base, z ), texture2DCompare( map, base + vec2( step_.x, 0.0 ), z ), f.x ),
-    mix( texture2DCompare( map, base + vec2( 0.0, step_.y ), z ), texture2DCompare( map, base + step_, z ), f.x ), f.y );
-}
-#endif
-// How much of the sun reaches this point, 0 to 1: from the finest of the sun's shadow maps that covers it (they are listed
-// nearest first), 1 where none does or there are no shadows.
-float sunReaches() {
-  float lit = 1.0;
-  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
-    bool found = false;
-    DirectionalLightShadow caster;
-    #pragma unroll_loop_start
-    for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
-      caster = directionalLightShadows[ i ];
-      if ( ! found ) {
-        vec3 on = vDirectionalShadowCoord[ i ].xyz / vDirectionalShadowCoord[ i ].w;
-        if ( all( greaterThan( on.xy, vec2( 0.01 ) ) ) && all( lessThan( on.xy, vec2( 0.99 ) ) ) && on.z <= 1.0 ) {
-          lit = mix( 1.0, shadowAt( directionalShadowMap[ i ], caster.shadowMapSize, caster.shadowBias, vDirectionalShadowCoord[ i ] ), caster.shadowIntensity );
-          found = true;
-        }
-      }
-    }
-    #pragma unroll_loop_end
-  #endif
-  return lit;
-}
+${SUN_REACHES_GLSL}
 
 // The sky a ray leaving the water along \`way\` would meet (render/water-common.js).
 ${skyAlongGlsl("skyAlong", { on: "uSkyOn", map: "uSky", cap: "uSkyCap", horizon: "uHorizon", dark: "uDark", veil: "uSkyVeil" })}

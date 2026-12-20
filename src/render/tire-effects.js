@@ -28,6 +28,7 @@ import {
 import { bodyInSnow, scourShape, scourSteps } from "../game/snow-scour.js";
 import { classicFogDims, veilUniforms } from "./atmosphere.js";
 import { createParticles } from "./particles.js";
+import { SUN_REACHES_GLSL } from "./sun-shadows.js";
 import { addShaderHook } from "./shader-hooks.js";
 import { createTireTracks } from "./tire-tracks.js";
 
@@ -82,6 +83,11 @@ function resized({ rgba, width, height }, toWidth, toHeight) {
   The puffs' material: what three.js draws a sprite with (its colour and opacity over the picture, the tone curve, the
   fog), for a square per instance (`iPlace`: where its middle is and its side, feet) showing layer `iLayer` of the
   frames.
+
+  With Natural light (`uDustLit`), OpenMTM2's own: a puff takes the scene's light as a share of the same in the open, so
+  one in the sun stays as bright as the game draws it while one in a shadow dims and one at dusk takes the sun's colour:
+  the sky's and the ground's light (`uDustAir`) and the sun's (`uDustSun`) as much of it as the sun's shadow maps let
+  through, read half way out from its middle to each point of it.
 */
 const PUFF_VERTEX = /* glsl */ `
 attribute vec4 iPlace;
@@ -90,11 +96,23 @@ varying vec3 vPuffUv;
 #include <common>
 #include <fog_pars_vertex>
 #include <logdepthbuf_pars_vertex>
+#include <shadowmap_pars_vertex>
 void main() {
   vPuffUv = vec3( uv, iLayer );
   vec4 mvPosition = modelViewMatrix * vec4( iPlace.xyz, 1.0 );
   mvPosition.xy += position.xy * iPlace.w;
   gl_Position = projectionMatrix * mvPosition;
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    vec3 right = vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] );
+    vec3 up = vec3( viewMatrix[ 0 ][ 1 ], viewMatrix[ 1 ][ 1 ], viewMatrix[ 2 ][ 1 ] );
+    vec4 world = modelMatrix * vec4( iPlace.xyz, 1.0 );
+    world.xyz += ( right * position.x + up * position.y ) * iPlace.w * 0.5;
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
+      vDirectionalShadowCoord[ i ] = directionalShadowMatrix[ i ] * ( world + vec4( 0.0, directionalLightShadows[ i ].shadowNormalBias, 0.0, 0.0 ) );
+    }
+    #pragma unroll_loop_end
+  #endif
   #include <logdepthbuf_vertex>
   #include <fog_vertex>
 }`;
@@ -102,17 +120,42 @@ const PUFF_FRAGMENT = /* glsl */ `
 uniform vec3 diffuse;
 uniform float opacity;
 uniform mediump sampler2DArray map;
+uniform float uDustLit;
+uniform vec3 uDustAir, uDustSun;
 varying vec3 vPuffUv;
 #include <common>
+#include <packing>
+#include <shadowmap_pars_fragment>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
+${SUN_REACHES_GLSL}
 void main() {
   #include <logdepthbuf_fragment>
-  gl_FragColor = vec4( diffuse, opacity ) * texture( map, vPuffUv );
+  vec3 light = diffuse;
+  if ( uDustLit > 0.5 ) {
+    vec3 open = uDustAir + uDustSun;
+    light *= min( ( uDustAir + uDustSun * sunReaches() ) / max( dot( open, vec3( 0.2126, 0.7152, 0.0722 ) ), 1e-4 ), vec3( 1.5 ) );
+  }
+  gl_FragColor = vec4( light, opacity ) * texture( map, vPuffUv );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
+
+/**
+ * The classic puffs' light with Natural light (its hemisphere light there): the sky's and the ground's light on a puff,
+ * three quarters the sky's, with any flat light, and the sun's, each its colour times its strength; `uDustLit` 0 without.
+ */
+function dustLight(uniforms, lights) {
+  const { sun = null, ambient = null, hemisphere = null } = lights ?? {};
+  uniforms.uDustLit.value = hemisphere ? 1 : 0;
+  if (!hemisphere) return;
+  const air = uniforms.uDustAir.value.copy(hemisphere.groundColor).lerp(hemisphere.color, 0.75).multiplyScalar(hemisphere.intensity);
+  if (ambient) air.add(flatLight.copy(ambient.color).multiplyScalar(ambient.intensity));
+  if (sun) uniforms.uDustSun.value.copy(sun.color).multiplyScalar(sun.intensity);
+  else uniforms.uDustSun.value.setRGB(0, 0, 0);
+}
+const flatLight = new THREE.Color();
 
 /** The tread art as a dark print: the lines are opaque brown, the black around them clear. */
 function treadPrint(art) {
@@ -227,8 +270,12 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
     geometry.setAttribute("iLayer", puffLayer);
     geometry.instanceCount = 0;
     puffMesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
-      uniforms: { ...veilUniforms(), diffuse: { value: new THREE.Color(1, 1, 1) }, opacity: { value: 0.7 }, map: { value: puffMap } },
-      vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT, transparent: true, depthWrite: false, fog: true,
+      uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights), ...veilUniforms(), diffuse: { value: new THREE.Color(1, 1, 1) }, opacity: { value: 0.7 }, map: { value: puffMap },
+        uDustLit: { value: 0 }, uDustAir: { value: new THREE.Color() }, uDustSun: { value: new THREE.Color() },
+      },
+      // The scene's lights for the sun's shadow maps (`uDustLit`).
+      vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT, transparent: true, depthWrite: false, fog: true, lights: true,
     }));
     puffMesh.name = "dustPuffs";
     // Placed by its instances' own numbers, wherever the mesh itself is.
@@ -872,6 +919,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
         puffLight = light;
         puffMesh?.material.uniforms.diffuse.value.setScalar(light);
       }
+      if (puffMesh) dustLight(puffMesh.material.uniforms, lights);
       clock += dt;
       if (dt > 0) frameDt = Math.min(dt, 0.1);
       trucks.forEach((t, i) => {

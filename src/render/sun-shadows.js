@@ -104,6 +104,50 @@ const DEPTH_BIAS_PER_TEXEL = 1.5;
 const isLit = (material) => material && (material.isMeshLambertMaterial || material.isMeshPhongMaterial
   || material.isMeshStandardMaterial || material.isMeshToonMaterial);
 
+/**
+ * How much of the sun reaches a point, read from the cascades by a material of its own (`lights: true`, its vertex shader
+ * filling `vDirectionalShadowCoord` from `<shadowmap_pars_vertex>`, its fragment shader including `<packing>` and
+ * `<shadowmap_pars_fragment>` first): `sunReaches()`. The water's and the classic dust's (render/water-surface.js,
+ * render/tire-effects.js).
+ */
+export const SUN_REACHES_GLSL = /* glsl */ `
+// The sun's shadow map at \`coord\` (three.js's packed depths), read at the four texels about the point and weighed
+// between them: soft over a texel. three.js's soft shadows read sixteen, in each cascade the loop below unrolls, which
+// cost the water more than all the rest of it; a surface that ripples needs no more than this.
+#if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+float shadowAt( sampler2D map, vec2 size, float bias, vec4 coord ) {
+  vec3 on = coord.xyz / coord.w;
+  vec2 texel = on.xy * size - 0.5, f = fract( texel ), step_ = 1.0 / size;
+  vec2 base = ( floor( texel ) + 0.5 ) * step_;
+  float z = on.z + bias;
+  return mix( mix( texture2DCompare( map, base, z ), texture2DCompare( map, base + vec2( step_.x, 0.0 ), z ), f.x ),
+    mix( texture2DCompare( map, base + vec2( 0.0, step_.y ), z ), texture2DCompare( map, base + step_, z ), f.x ), f.y );
+}
+#endif
+// How much of the sun reaches this point, 0 to 1: from the finest of the sun's shadow maps that covers it (they are listed
+// nearest first), 1 where none does or there are no shadows.
+float sunReaches() {
+  float lit = 1.0;
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    bool found = false;
+    DirectionalLightShadow caster;
+    #pragma unroll_loop_start
+    for ( int i = 0; i < NUM_DIR_LIGHT_SHADOWS; i ++ ) {
+      caster = directionalLightShadows[ i ];
+      if ( ! found ) {
+        vec3 on = vDirectionalShadowCoord[ i ].xyz / vDirectionalShadowCoord[ i ].w;
+        if ( all( greaterThan( on.xy, vec2( 0.01 ) ) ) && all( lessThan( on.xy, vec2( 0.99 ) ) ) && on.z <= 1.0 ) {
+          lit = mix( 1.0, shadowAt( directionalShadowMap[ i ], caster.shadowMapSize, caster.shadowBias, vDirectionalShadowCoord[ i ] ), caster.shadowIntensity );
+          found = true;
+        }
+      }
+    }
+    #pragma unroll_loop_end
+  #endif
+  return lit;
+}
+`;
+
 /*
   The lit materials' read of a cascade. The first, where shadows are seen up close, gets three.js's soft shadow as four
   tests the graphics card compares and weighs (game/shadow-cache.js `softShadowReads`); the others one test, the card
