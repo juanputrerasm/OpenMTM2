@@ -2444,55 +2444,35 @@ async function mountRace(container, context, params, owned = []) {
       ["Draw distance", `${drawnCells} cells`],
     ];
   }));
-  /** One frame, from the window or from the headset (the host's loop): `now` as performance.now(). */
-  const loop = (_dt, now) => {
-    // The frame rate limit is the host's (render/xr/xr-host.js): a frame that comes too soon never reaches this.
-    const dt = Math.min(0.1, Math.max(0, (now - drawnAt) / 1000));
-    // The race is drawn as it was at the frame before (game/draw-time.js): where the last answer asked for was, or past it.
-    const drawMs = drawnAt;
-    drawnAt = now;
-    // The FPS counter follows the Options at once (Save in the pause menu's dialog).
-    if (fpsCounter.visible !== !!context.settings.fpsCounter) fpsCounter.setVisible(!!context.settings.fpsCounter);
-    // A limited frame on the refreshes either side of the limit's interval counts as the interval (render/frame-limit.js).
-    fpsCounter.update(countedFrameMs(dt * 1000, limitIntervalMs(context.settings), host.refreshMs) / 1000);
-    syncVrHud();
-    // A network race steps on under an instant replay (the simulation and the network), drawing nothing.
-    if (replaying && !net) return;
-    // The draw distance follows the Options at once (Save in the pause menu's dialog).
-    const cells = Math.max(16, Math.min(256, context.settings.drawCells ?? 128));
-    if (cells !== drawnCells) {
-      drawnCells = cells;
-      const feet = cells * TERRAIN_CELL_FT;
-      camera.far = mirrorCamera.far = feet;
-      camera.updateProjectionMatrix();
-      mirrorCamera.updateProjectionMatrix();
-      weatherScene.setDrawDistance(feet);
-      const dome = world.getObjectByName("sky");
-      if (dome?.userData.radius) dome.scale.setScalar(Math.min(6000, feet * 0.95) / dome.userData.radius);
-    }
-    actOnHands(vr.drive());
-    if (!ready) {
-      steadyFrames = dt > 0 && dt < WARM_FRAME_S ? steadyFrames + 1 : 0;
-      if ((poolsWarmed && steadyFrames >= WARM_FRAMES) || now - warmStart > WARM_LIMIT_MS) {
-        ready = true;
-        loading.hidden = true;
-      }
-    }
-    // The watchdog: a step the simulation has not answered in 10 s (it is stuck, or gone without a word) would leave the
-    // trucks frozen with nothing said. A hidden page's worker may be held back, so only while the page is seen.
-    if (busy && !stallWarned && now - tickSentAt > STALL_WARN_MS && document.visibilityState === "visible") {
-      stallWarned = true;
-      console.warn(`OpenMTM2: the simulation has not answered a step for ${Math.round((now - tickSentAt) / 1000)} s`);
-    }
-    if (busy && !stallReported && now - tickSentAt > STALL_MS && document.visibilityState === "visible") {
-      stallReported = true;
-      reportError(Object.assign(new Error(`The simulation has not answered a step for ${Math.round((now - tickSentAt) / 1000)} s`), { kind: "stalled" }), { where: "simulation step", fatal: !net });
-    }
+  // Hidden tabs lose animation frames. Keep the network and physics moving without drawing.
+  // Include the first tick back, even if the last hidden request was still busy.
+  let backgroundPending = false;
+  if (net) {
+    let timer;
+    const backgroundTick = () => {
+      backgroundPending = true;
+      tickRace(performance.now());
+    };
+    const visibility = () => {
+      clearInterval(timer);
+      if (document.hidden) timer = setInterval(backgroundTick, 50);
+      backgroundTick();
+    };
+    document.addEventListener("visibilitychange", visibility);
+    if (document.hidden) visibility();
+    cleanups.push(() => {
+      document.removeEventListener("visibilitychange", visibility);
+      clearInterval(timer);
+    });
+  }
+  function tickRace(now) {
     if (ready && !busy && !paused && !finishing) {
       busy = true;
+      const background = backgroundPending;
+      backgroundPending = false;
       const sentAt = tickSentAt = performance.now();
       stallWarned = false;
-      sim.call("tick", { tMs: now, input: sampleInput(), net: netRace?.commands() })
+      sim.call("tick", { tMs: now, background, input: net && document.hidden ? {} : sampleInput(), net: netRace?.commands() })
         .then((r) => {
           r.tMs = now;
           latest = r;
@@ -2565,6 +2545,53 @@ async function mountRace(container, context, params, owned = []) {
         .catch((err) => { if (!disposed) { showMessage(err.message); reportError(err, { where: "simulation step" }); } })
         .finally(() => { busy = false; });
     }
+  }
+
+  /** One frame, from the window or from the headset (the host's loop): `now` as performance.now(). */
+  const loop = (_dt, now) => {
+    // The frame rate limit is the host's (render/xr/xr-host.js): a frame that comes too soon never reaches this.
+    const dt = Math.min(0.1, Math.max(0, (now - drawnAt) / 1000));
+    // The race is drawn as it was at the frame before (game/draw-time.js): where the last answer asked for was, or past it.
+    const drawMs = drawnAt;
+    drawnAt = now;
+    // The FPS counter follows the Options at once (Save in the pause menu's dialog).
+    if (fpsCounter.visible !== !!context.settings.fpsCounter) fpsCounter.setVisible(!!context.settings.fpsCounter);
+    // A limited frame on the refreshes either side of the limit's interval counts as the interval (render/frame-limit.js).
+    fpsCounter.update(countedFrameMs(dt * 1000, limitIntervalMs(context.settings), host.refreshMs) / 1000);
+    syncVrHud();
+    // A network race steps on under an instant replay (the simulation and the network), drawing nothing.
+    if (replaying && !net) return;
+    // The draw distance follows the Options at once (Save in the pause menu's dialog).
+    const cells = Math.max(16, Math.min(256, context.settings.drawCells ?? 128));
+    if (cells !== drawnCells) {
+      drawnCells = cells;
+      const feet = cells * TERRAIN_CELL_FT;
+      camera.far = mirrorCamera.far = feet;
+      camera.updateProjectionMatrix();
+      mirrorCamera.updateProjectionMatrix();
+      weatherScene.setDrawDistance(feet);
+      const dome = world.getObjectByName("sky");
+      if (dome?.userData.radius) dome.scale.setScalar(Math.min(6000, feet * 0.95) / dome.userData.radius);
+    }
+    actOnHands(vr.drive());
+    if (!ready) {
+      steadyFrames = dt > 0 && dt < WARM_FRAME_S ? steadyFrames + 1 : 0;
+      if ((poolsWarmed && steadyFrames >= WARM_FRAMES) || now - warmStart > WARM_LIMIT_MS) {
+        ready = true;
+        loading.hidden = true;
+      }
+    }
+    // The watchdog: a step the simulation has not answered in 10 s (it is stuck, or gone without a word) would leave the
+    // trucks frozen with nothing said. A hidden page's worker may be held back, so only while the page is seen.
+    if (busy && !stallWarned && now - tickSentAt > STALL_WARN_MS && document.visibilityState === "visible") {
+      stallWarned = true;
+      console.warn(`OpenMTM2: the simulation has not answered a step for ${Math.round((now - tickSentAt) / 1000)} s`);
+    }
+    if (busy && !stallReported && now - tickSentAt > STALL_MS && document.visibilityState === "visible") {
+      stallReported = true;
+      reportError(Object.assign(new Error(`The simulation has not answered a step for ${Math.round((now - tickSentAt) / 1000)} s`), { kind: "stalled" }), { where: "simulation step", fatal: !net });
+    }
+    tickRace(now);
     if (replaying) return;
     if (latest) {
       // An answer that came late is carried on to the frame's time, so the trucks never stand still for a frame and then
