@@ -168,3 +168,38 @@ test("the Helicopter key sets the truck down on a deck under the MTM2 physics, b
   const y = s.trucks[0].state.pos[1];
   assert.ok(y >= 122 && y < 132, `${y}`);
 });
+
+test("a computer truck's helicopter sets it down on top of a ground box, not on the terrain under it", () => {
+  const ra0 = new Uint8Array(65536), ra1 = new Uint8Array(65536);
+  const cell = 15 * 256 + 15; // the 32 ft cell over the target, x and z 480..512
+  ra0[cell] = 55;
+  ra1[cell] = 60; // top 120 ft over 100 ft terrain
+  const s = createSession({
+    heights: new Uint8Array(65536).fill(50).buffer, clr: new Uint16Array(65536).buffer, textureValues: new Int32Array(64).buffer,
+    ra0: ra0.buffer, ra1: ra1.buffer, weather: 0, difficulty: 1, boxes: [], ramps: [],
+    course: [
+      straight([500, 100, 500], [500, 100, 800]), straight([500, 100, 800], [800, 100, 800]),
+      straight([800, 100, 800], [800, 100, 500]), straight([800, 100, 500], [500, 100, 500]),
+    ],
+    trucks: [
+      { truck: {}, start: { pos: [300, 110, 300], heading: 0 }, autopilot: false },
+      { truck: {}, start: { pos: [500, 108, 700], heading: 0 }, autopilot: false },
+    ],
+  });
+  const t = s.trucks[1];
+  t.recovery.segment = s.course[0];
+  for (let i = 0; i < 10; i++) s.step({});
+  assert.equal(t.heliGround.height(500, 500), 120);
+  t.state.heliTimer = -6;
+  let flying = false, landed = null;
+  for (let i = 0; i < 1200; i++) {
+    s.step({});
+    if (t.state.heliTimer > 0) flying = true;
+    else if (flying) { landed = [...t.state.pos]; break; }
+  }
+  assert.ok(landed, "the helicopter landed");
+  assert.ok(Math.abs(landed[0] - 500) < 1 && Math.abs(landed[2] - 500) < 1, `${landed}`);
+  assert.ok(landed[1] >= 120, `dropped at ${landed[1]}, below the 120 ft ground box top`);
+  for (let i = 0; i < 300; i++) s.step({});
+  assert.ok(t.state.pos[1] > 120, `rests at ${t.state.pos[1]}, above the box top`);
+});

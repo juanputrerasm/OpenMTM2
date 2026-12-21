@@ -111,8 +111,10 @@ test("the worker sets a truck down on the course's surface on a track of meshes,
   // Up to 15 ft over the course (spawn-ground.js `REF_ABOVE_FT`), and the mesh over a course that runs inside the ground.
   assert.match(worker, /const found = triMeshes\.surfaceBelow\(x, y \+ REF_ABOVE_FT, z, 80 \+ REF_ABOVE_FT\);/);
   assert.match(worker, /return \(buried !== null && meshCoversRound\(x, z\) \? buried : found\) \?\? ground\.height\(x, z\);/);
-  // The helicopter carries a computer truck over the surface under the course height or the truck, 15 ft up.
-  assert.match(worker, /return triMeshes\.surfaceBelow\(x, from \+ REF_ABOVE_FT, z, 400\) \?\? ownGround\.height\(x, z\);/);
+  // The helicopter carries a computer truck over the surface under the course height or the truck, 15 ft up, and
+  // over the top of any ground box there.
+  assert.match(worker, /const heliGround = triMeshes \|\| \(ra0 && ra1\) \? Object\.create\(ownGround,/);
+  assert.match(worker, /return Math\.max\(triMeshes\.surfaceBelow\(x, from \+ REF_ABOVE_FT, z, 400\) \?\? base, groundBoxTop\(x, z\)\);/);
   assert.match(worker, /const LYING_FT_S = 10, LYING_S = 0\.5;/);
   assert.match(worker, /if \(triMeshes\) resetLying\(t\);/);
 });
