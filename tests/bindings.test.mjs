@@ -48,6 +48,29 @@ test("the keyboard follows rebinding", () => {
   assert.equal(input.sample().accelerate, false);
 });
 
+test("the keyboard: held keys survive a focus change, and a repeat re-holds a key without firing its press again", () => {
+  const listeners = {};
+  const target = { addEventListener: (t, f) => { listeners[t] = f; }, removeEventListener() {} };
+  const input = createKeyboardInput(target, {});
+  listeners.keydown({ code: "ArrowUp", repeat: false, preventDefault() {} });
+  listeners.keydown({ code: "KeyQ", repeat: false, preventDefault() {} });
+  assert.equal(input.sample().shiftUp, true);
+  assert.equal(input.sample().accelerate, true, "the held throttle stays down after the press");
+  // No blur event is registered: the browser delivers no repeat to the page after Cmd-Tab returns, so held keys
+  // must stay held through the focus change.
+  assert.equal(listeners.blur, undefined);
+  listeners.keydown({ code: "ArrowUp", repeat: true, preventDefault() {} });
+  listeners.keydown({ code: "KeyQ", repeat: true, preventDefault() {} });
+  const held = input.sample();
+  assert.equal(held.accelerate, true);
+  assert.equal(held.shiftUp, false, "a repeat must not fire a one-shot press");
+  // A reserved combination is still ignored.
+  const otherListeners = {};
+  const other = createKeyboardInput({ addEventListener: (t, f) => { otherListeners[t] = f; }, removeEventListener() {} }, {});
+  otherListeners.keydown({ code: "KeyW", repeat: true, ctrlKey: true, preventDefault() {} });
+  assert.equal(other.sample().accelerate, false);
+});
+
 // OpenMetalCrush PR #4 (och-dx): the camera's actions apart from the view shortcuts, and the old saves brought over.
 test("bindings: the mirror has M and the map keeps Tab; an old Tab and M map pair gives M up, a custom M is kept", () => {
   const b = mergeBindings({});
