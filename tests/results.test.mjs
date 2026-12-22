@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { classicTime } from "../src/ui/frame.js";
 import { winnerBoard, winnerCells } from "../src/ui/screens/results.js";
+import { hallOpening } from "../src/ui/screens/hall.js";
 
 test("Winner's Circle rows follow the artwork's seven columns", () => {
   assert.deepEqual(winnerCells({
@@ -45,4 +46,11 @@ test("the headset's Winner's Circle: the table without the difficulty, the playe
 test("classic standings drop only a minute padding zero", () => {
   assert.deepEqual(["00:21.50", "01:05.25", "10:05.25", "0/3", "DQ", ""].map(classicTime),
     ["0:21.50", "1:05.25", "10:05.25", "0/3", "DQ", ""]);
+});
+
+test("Hall of Fame opens on the board and row a race just took", () => {
+  const tracks = [{ file: "A.SIT" }, { file: "B.SIT" }];
+  assert.deepEqual(hallOpening(tracks, "B.SIT", "A.SIT", 4), { track: tracks[1], selected: 4 });
+  assert.deepEqual(hallOpening(tracks, null, "B.SIT"), { track: tracks[1], selected: 0 });
+  assert.deepEqual(hallOpening(tracks, "MISSING.SIT", "MISSING.SIT", -1), { track: tracks[0], selected: 0 });
 });

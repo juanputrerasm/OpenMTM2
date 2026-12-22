@@ -9,7 +9,14 @@ import { listedTruck, truckStem } from "../../shared/truck-files.js";
 
 const DIFFICULTIES = [msg("Rookie"), msg("Intermediate"), msg("Professional")];
 
-export default async function mount(container, context) {
+/** The board and row the Hall opens on: a race's new place when given, else the last track's first row. */
+export function hallOpening(tracks, focusTrack, lastTrack, focusSelected = 0) {
+  const track = tracks.find((item) => item.file === focusTrack)
+    ?? tracks.find((item) => item.file === lastTrack) ?? tracks[0];
+  return { track, selected: Math.max(0, Math.trunc(Number(focusSelected)) || 0) };
+}
+
+export default async function mount(container, context, { track: focusTrack, selected: focusSelected = 0 } = {}) {
   // Loaded here, not at the top: the previews need three.js, which the pure parts of this file do not.
   const { createPreviewSlot } = await import("../truck-preview-slot.js");
   const { t } = context;
@@ -17,13 +24,12 @@ export default async function mount(container, context) {
   const catalog = await context.assets.call("catalog");
   // The tournaments that were finished are listed after the tracks, each a board of points totals.
   const tracks = [...catalog.tracks, ...tournamentBoards(hall).map(({ key, name }) => ({ file: key, name: `${name} (${t("tournament")})`, raceType: TOURNAMENT_MODE }))];
-  let track = tracks.find((item) => item.file === context.settings.lastTrack) ?? tracks[0];
+  let { track, selected } = hallOpening(tracks, focusTrack, context.settings.lastTrack, focusSelected);
   const picker = el("select", { "aria-label": t("Tracks"), class: "hall-track" },
     ...tracks.map((item) => el("option", { value: item.file, selected: item === track }, item.name)));
   const table = el("table", { class: "results hall-results" });
   const info = el("div", {}), stats = el("div", {});
   const slot = createPreviewSlot(context, { width: 388, height: 292, mode: "crown" });
-  let selected = 0;
   const truckName = (entry) => listedTruck(catalog.trucks, entry.truck)?.name ?? truckStem(entry.truck);
 
   const time = (seconds) => ui.art ? classicTime(formatRaceTime(seconds)) : formatRaceTime(seconds);
@@ -61,10 +67,15 @@ export default async function mount(container, context) {
       ))),
     );
   };
+  const revealSelected = () => {
+    const row = table.querySelector("tr.selected");
+    if (row && ui.classic) ui.regions.table.scrollTop = Math.max(0, row.offsetTop + row.offsetHeight - ui.regions.table.clientHeight);
+  };
   picker.addEventListener("change", () => {
     track = tracks.find((item) => item.file === picker.value) ?? track;
     selected = 0;
     show(ui.art);
+    revealSelected();
   });
 
   const ui = await frame(container, context, {
@@ -83,6 +94,7 @@ export default async function mount(container, context) {
     if (slot.canvas) ui.regions.hallPreview.append(slot.canvas);
     ui.regions.table.append(table);
     ui.regions.tracks.append(picker);
+    revealSelected();
   } else {
     ui.regions.table.append(el("label", {}, `${t("Tracks")} `, picker), table,
       el("div", { class: "screen-actions" }, el("button", {

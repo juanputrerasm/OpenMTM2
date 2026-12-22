@@ -325,7 +325,9 @@ async function navigate(context, action) {
   if (action === "web") return window.open("https://mtm2.com/", "_blank", "noopener");
   if (action === "manual") return router.go("manual");
   if (action === "replay") return context.lastReplay ? router.go("replay", { replay: context.lastReplay }) : undefined;
-  const screens = { tournament: ["tournament"], drivers: ["drivers"], garage: ["garage"], hall: ["hall"], start: ["start"], races: ["race-select", { mode: context.raceConfig?.mode ?? "circuit" }] };
+  // The results' Hall of Fame: open the board and select the place the race just took.
+  if (action === "hall") return router.go("hall", context.lastResults?.hall ?? {}, { replace: true });
+  const screens = { tournament: ["tournament"], drivers: ["drivers"], garage: ["garage"], start: ["start"], races: ["race-select", { mode: context.raceConfig?.mode ?? "circuit" }] };
   const [name, params = {}] = screens[action];
   return router.go(name, params, { replace: true });
 }
