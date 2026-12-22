@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_GROUND, DEFAULT_TONES, SHADOW_CASCADE_ENDS_FT, SHADOW_FAR_FT, TONE_KNEE,
-  backdropShade, lightRig, meanTone, skyShade, skyTones, sunGlint, tileTones, sunDirection, toneCurve,
+  backdropShade, lightRig, meanTone, skyShade, skyTones, sunGlint, sunOnDust, tileTones, sunDirection, toneCurve,
 } from "../src/game/lighting.js";
 import { WEATHER_LOOK } from "../src/game/weather.js";
 
@@ -214,4 +214,11 @@ test("the weather sets paint's glint, Community Patch 3's sun highlight, the sky
   const scene = read("../src/render/track-scene.js");
   assert.match(scene, /const shade = backdropShade\(weather\);/);
   assert.match(scene, /sky\.material\.color\.setScalar\(shade\);/);
+});
+
+test("dust takes the sun as its ground does: whole at the stock levels' sun, a quarter at Dusk, none below the horizon", () => {
+  near(sunOnDust(sunDirection(0, TO_SUN)[1]), 1);
+  near(sunOnDust(sunDirection(6, TO_SUN)[1]), Math.sin(11 * Math.PI / 180) * Math.SQRT2);
+  assert.equal(sunOnDust(1), 1);
+  assert.equal(sunOnDust(-0.2), 0);
 });

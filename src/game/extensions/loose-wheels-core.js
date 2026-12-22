@@ -4,16 +4,37 @@
   that drags on the ground. The rules for what a hit does live in each mode (combat.js, loose-wheels.js).
 */
 import * as S from "../../vendor/openphotex/sim/mtm2/index.js";
-import { ENGAGE, IMPACT, STUB_DRAG_FT_S2, TOUCH_MEMORY_S, closingSpeed } from "./combat.js";
+import { ENGAGE, IMPACT, SHARES, STUB_DRAG_FT_S2, TOUCH_MEMORY_S, closingSpeed, wheelAt } from "./combat.js";
+import { MOST_LOOSE, createLooseCap } from "../loose-cap.js";
 
-/** A loose wheel's mass (slugs, about 400 lb), and the most kept; the oldest goes first. */
-export const LOOSE_WHEEL_SLUGS = 12, MOST_LOOSE = 12;
+/** A loose wheel's mass (slugs, about 400 lb), and the most kept (with loose parts, game/loose-cap.js); the oldest goes first. */
+export const LOOSE_WHEEL_SLUGS = 12;
+export { MOST_LOOSE };
 /** A hit lasts at most this many steps before it is counted. */
 export const HIT_STEPS = 8;
 
 export const toBody = (m, v) => [m[0] * v[0] + m[3] * v[1] + m[6] * v[2], m[1] * v[0] + m[4] * v[1] + m[7] * v[2], m[2] * v[0] + m[5] * v[1] + m[8] * v[2]];
 export const toWorld = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
 export const worldVelocity = (s) => toWorld(s.matrix, s.bvel);
+
+/**
+ * What a counted hit takes from a wheel at each hull point's corner, by zone (a destructible truck's parts wear by it:
+ * game/truck-parts.js `wear`): the impact's amount by Combat's shares, near the blow and far from it.
+ */
+export function zoneWear(scrapePoints, impact) {
+  if (!(impact.amount >= IMPACT.least)) return [];
+  const shares = SHARES[impact.kind], near = wheelAt(impact.end, impact.side);
+  return (scrapePoints ?? []).map((p) => {
+    // A roll goes over every corner alike.
+    if (!shares) return impact.amount;
+    if (impact.kind === "landing") return impact.amount * shares.each;
+    const wheel = wheelAt(p[2] >= 0 ? 1 : -1, p[0] >= 0 ? 1 : -1);
+    if (wheel === near) return impact.amount * shares.near;
+    return wheel === (near ^ (impact.kind === "side" ? 2 : 1)) ? impact.amount * shares.far : 0;
+  });
+}
+/** Whether a hit of this kind can take a part off: a landing or a roll only wears it. */
+export const takesParts = (impact) => impact.kind !== "landing" && impact.kind !== "roll";
 
 /** Where a truck's wheel hub is in the world. */
 export function hubPosition(truck, wheel) {
@@ -24,9 +45,9 @@ export function hubPosition(truck, wheel) {
 /**
  * The loose wheels on the ground: `throw(i, truck, wheel, rand)` makes one from truck `i`'s wheel, a box with the hub's
  * velocity kicked out and up; at most `MOST_LOOSE`, the oldest going first. `nextId()` numbers them (and anything else
- * the mode numbers in the same series, as Combat's hits).
+ * the mode numbers in the same series, as Combat's hits). `cap` is the session's, shared with the trucks' loose parts.
  */
-export function createLooseWheels(nextId) {
+export function createLooseWheels(nextId, cap = createLooseCap()) {
   const loose = [];
   return {
     loose,
@@ -42,8 +63,7 @@ export function createLooseWheels(nextId) {
       box.bvel.set(toBody(box.matrix, box.vel));
       box.rates.set([(rand() - 0.5) * 6, side * 4, (rand() - 0.5) * 6]);
       const id = nextId();
-      loose.push({ id, truck: i, wheel, box, seed: id * 7919 });
-      if (loose.length > MOST_LOOSE) loose.shift();
+      cap.add(loose, { id, truck: i, wheel, box, seed: id * 7919 });
     },
     boxes: () => loose.map((l) => l.box),
     view: () => loose.map((l) => ({ id: l.id, truck: l.truck, wheel: l.wheel, seed: l.seed, pos: [...l.box.pos], matrix: Array.from(l.box.matrix) })),

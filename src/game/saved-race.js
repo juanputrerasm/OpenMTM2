@@ -12,10 +12,13 @@ import { parseMtm2SavedGame, writeMtm2SavedGame } from "../vendor/openphotex/mtm
 import { replaceSitVehicles } from "../vendor/openphotex/mtm/write.js";
 import { parseMtmSit } from "../vendor/openphotex/mtm/sit.js";
 import { msg } from "./strings.js";
+import { listedTruck, trkTwin } from "../shared/truck-files.js";
 
 /** A computer truck's Garage setup, which the race does not change (profile.js DEFAULT_GARAGE's figures). */
 const CPU_SETUP = Object.freeze({ tireCut: 1, suspension: 1, transfer: 1500 });
 const bare = (file) => String(file ?? "").replace(/^.*[\\/]/, "").toUpperCase();
+/** A truck's file as the game's saves name it: a destructible truck's `.TRK` twin (docs/DESTRUCTIBLE_TRUCKS.md). */
+const savedTruck = (file) => bare(trkTwin(bare(file)));
 
 /**
  * The race's index as the game numbers it: its place among the Monster Truck Madness 2 tracks in the catalog's order,
@@ -37,7 +40,7 @@ export function savedGameBytes({ track, tracks, laps, weather, entrants, setup =
   const own = parseMtmSit(sitText, track.file);
   const grid = own.trucks.filter((t) => !t.playerSlot);
   const vehicles = saved.trucks.map((v, i) => ({
-    truckFile: bare(entrants[i]?.file) || "POWERBIG.TRK",
+    truckFile: savedTruck(entrants[i]?.file) || "POWERBIG.TRK",
     position: v.pos.map(Number), orient: v.euler.map(Number),
     courseToFollow: grid[i]?.courseToFollow ?? grid[0]?.courseToFollow ?? 2,
     state: {
@@ -51,14 +54,14 @@ export function savedGameBytes({ track, tracks, laps, weather, entrants, setup =
   const sit = replaceSitVehicles(sitText, vehicles, { raceTimes: [saved.clock, saved.startTime, 0] });
   const mine = setup ?? {};
   return writeMtm2SavedGame({
-    playerTruck: bare(entrants.find((e) => e.player)?.file ?? entrants[0]?.file),
+    playerTruck: savedTruck(entrants.find((e) => e.player)?.file ?? entrants[0]?.file),
     raceIndex: raceIndexOf(track, tracks), laps, weather, sit,
     // Community Patch 4 2.0.52.4's blocks (CP4_ENGINE_UPDATES.md 11): the `.SI3`'s name, and a `.CPX` race's state.
     ...(/\.SI3$/i.test(track.file ?? "") ? { si3: String(track.file).toUpperCase() } : {}),
     ...(saved.cpx ? { cpxState: saved.cpx } : {}),
     trucks: entrants.map((e) => (e.player
-      ? { file: bare(e.file), tireCut: mine.tireCut ?? CPU_SETUP.tireCut, suspension: mine.suspension ?? CPU_SETUP.suspension, transfer: mine.transferSetting ?? CPU_SETUP.transfer }
-      : { file: bare(e.file), ...CPU_SETUP })),
+      ? { file: savedTruck(e.file), tireCut: mine.tireCut ?? CPU_SETUP.tireCut, suspension: mine.suspension ?? CPU_SETUP.suspension, transfer: mine.transferSetting ?? CPU_SETUP.transfer }
+      : { file: savedTruck(e.file), ...CPU_SETUP })),
   });
 }
 
@@ -80,8 +83,8 @@ export function readSavedGame(bytes, { tracks, trucks }) {
     ?? own.find((t) => sit.lvlName && t.level?.toUpperCase() === sit.lvlName.toUpperCase())
     ?? own.filter((t) => bare(t.file) !== "WAR.SIT" && t.formatVersion !== 6)[game.raceIndex];
   if (!named) throw new Error(msg("The saved race's track is not installed."));
-  const byFile = new Map(trucks.map((t) => [bare(t.file), t.file]));
-  const player = byFile.get(bare(game.playerTruck));
+  const fileOf = (name) => listedTruck(trucks, bare(name))?.file;
+  const player = fileOf(game.playerTruck);
   if (!player) throw new Error(msg("The saved race's truck is not installed."));
   const vehicles = sit.trucks.filter((t) => !t.playerSlot);
   // The race's entrants: the player, then each other truck once (game/race-setup.js `raceDrivers`).
@@ -95,7 +98,7 @@ export function readSavedGame(bytes, { tracks, trucks }) {
   take(game.playerTruck);
   const opponents = [];
   for (const t of game.trucks) {
-    const file = byFile.get(bare(t.file));
+    const file = fileOf(t.file);
     if (!file || file === player || opponents.includes(file) || opponents.length >= 7) continue;
     opponents.push(file);
     take(t.file);

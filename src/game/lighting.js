@@ -147,6 +147,13 @@ export function sunDirection(weather, toSun, { indoor = false } = {}) {
 export const sunBelowHorizon = (toSun) => !(toSun[1] > 0);
 
 /**
+ * How much of the sun's light dust takes with "Natural light", by the sun's height (`up`, the y of the unit way to it):
+ * it falls off as it does on the ground the dust rose from, whole from 45 degrees up (the stock levels' sun), a quarter
+ * at Dusk's 11 degrees. Lit square on whatever the hour, dust at Dusk stood out several times brighter than its road.
+ */
+export const sunOnDust = (up) => Math.max(0, Math.min(1, up * Math.SQRT2));
+
+/**
  * The lights for a weather.
  *
  * @param {number} weather

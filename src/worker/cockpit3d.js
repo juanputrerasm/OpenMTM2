@@ -17,6 +17,7 @@ import { decodeModel } from "./models.js";
 import { artStem, loadAoMap, loadArtTexture, loadNormalMap } from "./art-texture.js";
 import { parseForeignTruckId } from "./foreign-truck-build.js";
 import { parseMtm1TruckId } from "./truck-build.js";
+import { trkTwin, truckFileName } from "../shared/truck-files.js";
 
 /** A .CPT checked, or null when it is missing or the engine refuses it (1..65536 bytes, VERSION 1). */
 async function readLayout(vfs, name) {
@@ -44,7 +45,9 @@ export async function resolveTruckCockpit(vfs, trkName) {
   };
   const base = await readLayout(vfs, DEFAULT_CPT);
   const file = podPathTitle(trkName).toUpperCase();
-  const trkBytes = await vfs.read(`TRUCK\\${file.endsWith(".TRK") ? file : `${file}.TRK`}`);
+  // A destructible truck names its cockpit as a TRK does; one built from its `.TRK` twin takes the twin's.
+  const trkFile = truckFileName(file);
+  const trkBytes = await vfs.read(`TRUCK\\${trkFile}`) ?? await vfs.read(`TRUCK\\${trkTwin(trkFile)}`);
   let cluster = null;
   if (trkBytes) {
     try { cluster = parseTruckManifest(trkBytes, file).manifest?.instrumentCluster ?? null; } catch { /* not a truck */ }

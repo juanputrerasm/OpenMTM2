@@ -8,6 +8,7 @@ import { captionedMenu, comboBox } from "../combo.js";
 import { createTruckPreview } from "../../render/truck-preview.js";
 import { msg } from "../../game/strings.js";
 import { truckNotices } from "../../game/truck-missing.js";
+import { listedTruck } from "../../shared/truck-files.js";
 
 const DIFFICULTIES = [msg("Rookie"), msg("Intermediate"), msg("Professional")];
 
@@ -72,7 +73,7 @@ export default async function mount(container, context) {
     name.set(profiles.drivers.map((profile) => profile.name), driver.name);
     skill.value = String(settings.difficulty);
     listed = truckType ? trucks.filter((item) => truckKind(item) === truckType) : trucks;
-    const current = trucks.find((item) => item.file === driver.lastTruck) ?? trucks[0];
+    const current = listedTruck(trucks, driver.lastTruck) ?? trucks[0];
     selected = current?.file ?? "";
     truck.set(listed.map((item) => item.name), current?.name ?? "");
     // The vehicle's game and its POD, inside the garage's bottom left corner.

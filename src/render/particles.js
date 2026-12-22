@@ -16,6 +16,7 @@
 */
 import * as THREE from "three";
 import { PUFF_POOL, STREAK_POOL, bubbleRiseFtS, bubbleSpiral, bubbleVelocity, bubbleWidth, puffCover, sparkFlight, sparkGlow } from "../game/particles.js";
+import { sunOnDust } from "../game/lighting.js";
 import { VEIL_GLSL, veilUniforms } from "./atmosphere.js";
 import { puffNoise } from "./noise-textures.js";
 
@@ -369,8 +370,8 @@ export function createParticles({ scene, ground, random = Math.random, over = nu
         lights.uGroundLight.value.add(tone.copy(hemisphere.groundColor).multiplyScalar(hemisphere.intensity / Math.PI));
       }
       if (sun) {
-        lights.uSunLight.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI);
         lights.uSunWay.value.copy(sun.position).normalize();
+        lights.uSunLight.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI * (hemisphere ? sunOnDust(lights.uSunWay.value.y) : 1));
       } else lights.uSunLight.value.setScalar(0);
       streakMesh.material.uniforms.uViewHeight.value = viewHeight;
       // How fast the eye moves, from where it was a frame ago; none across a jump (a new view, a reset).

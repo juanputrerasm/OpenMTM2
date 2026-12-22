@@ -118,7 +118,7 @@ import {
   addFallingTree, createModelLibrary, createTrackWorld, disposeObject, moveObjects, occludees, poseFallingTree, removeFallingTree, setForestTree,
   setNormalMapStrength, setStartLights, skyColor, skyOf, updateSky, updateTrackWorld, placeSky,
 } from "../../render/track-scene.js";
-import { createTruckObject, hullPointsOf, interpolatePose } from "../../render/truck-object.js";
+import { createTruckObject, hullPointsOf, interpolatePose, wholeBody } from "../../render/truck-object.js";
 import { nearestCopy, toSceneMatrix, worldFtOf, wrapFt } from "../../shared/scene-frame.js";
 import { conformPose, createRelief, tireRadiusFt } from "../../game/terrain-relief.js";
 import { trackVisuals, visualSettings } from "../../game/visuals.js";
@@ -145,6 +145,8 @@ import { createNetRace } from "../../net/net-race.js";
 import { showPrompt } from "../dialogs.js";
 import { effectiveAiSpeed } from "../../game/ai-speed.js";
 import { withHostRules } from "../../game/host-rules.js";
+import { listedTruck, truckStem } from "../../shared/truck-files.js";
+import { createLooseParts } from "../../render/loose-parts.js";
 
 /** The race HUD text is a light grey with a one-pixel black shadow (the game's own look). */
 const DRIVE_MODES = ["2WD", "4WD High", "4WD Low"];
@@ -590,6 +592,8 @@ async function mountRace(container, context, params, owned = []) {
     ? (!classicNet && net.wheels?.on ? looseWheelsFor({ ...context.settings, looseWheels: true, crashDamage: true, looseWheelsRepairS: net.wheels.repairS }, { extension, physics }) : null)
     : looseWheelsFor(context.settings, { extension, physics });
   const extensionScene = createExtensionScene(scene, world, extensionDress, { looseWheels: !!looseWheels });
+  // Parts off a destructible truck (docs/DESTRUCTIBLE_TRUCKS.md), in any mode.
+  const looseParts = entrants.some((e) => build.truckModels[e.file]?.destructible) ? createLooseParts(scene) : null;
   // Sound: the engines, skids and impacts of every truck, and the world's ambience and music.
   context.menuMusic?.stop();
   // Reuse the already unlocked menu context. A newly created context after the asynchronous
@@ -646,7 +650,7 @@ async function mountRace(container, context, params, owned = []) {
   const commentaryQueue = createCommentaryQueue({ summit, groups: commentaryTable.groups, silenceScale: commentaryTable.silenceScale });
   const phrasePicker = createPhrasePicker(Math.random, commentaryTable.phrases);
   const commentary = createCommentaryAudio(audio, {
-    drivers: entrants.map((e) => ({ name: e.name, waves: catalogTrucks.find((c) => c.file === e.file)?.waves ?? [] })),
+    drivers: entrants.map((e) => ({ name: e.name, waves: listedTruck(catalogTrucks, e.file)?.waves ?? [] })),
     // CP3's drag calls need its own Sound.POD: a phrase missing a clip is shown, not half said.
     whole: cp3Commentary,
   });
@@ -736,7 +740,7 @@ async function mountRace(container, context, params, owned = []) {
     if (truckReflections) truckReflections.setImage(await context.assets.call("envMap", { weather: next }).catch(() => null));
   };
   // The renderer is the app's: it is handed back, with the headset's rig taken out of the scene first.
-  cleanups.push(() => { extensionScene.dispose(); host.release(); disposeObject(scene); });
+  cleanups.push(() => { extensionScene.dispose(); looseParts?.dispose(); host.release(); disposeObject(scene); });
 
   // The lamps as the port draws them, where "Truck lamps" is on (docs/VISUALS.md, "Lamps").
   const richLamps = visualSettings(context.settings).lamps;
@@ -883,6 +887,8 @@ async function mountRace(container, context, params, owned = []) {
     startOnNearestSegment: !!build.sim.startOnNearestSegment,
     opponentFps: raceRules.opponentFps ?? 30,
     looseWheels,
+    // The Crash Damage switch: destructible trucks' parts come off with it.
+    crashDamage: crash.enabled,
     // AI Speed (game/ai-speed.js): a tournament's or drag weekend's own value, else Options.
     aiSpeed: effectiveAiSpeed({ setting: raceRules.aiSpeed, tournament: params.aiSpeed ?? null }).percent,
     // CART Precision Racing's Skill Level: the player's aids under its physics (game/cpr-driver.js `cprAids`).
@@ -955,6 +961,8 @@ async function mountRace(container, context, params, owned = []) {
         // `evo`: an Evo vehicle's own figures, for the 4x4 Evolution physics (worker/foreign-truck-build.js).
         // `cpr`: a CART Precision Racing car, which the CPR physics model drives on its own figures.
         truck: { anchors: model.anchors, scrapePoints: model.scrapePoints, tire: model.tire ?? null, evo: model.evoSpec ?? null, cpr: model.game === "CPR", restHubs: model.restHubs ?? null },
+        // A destructible truck's parts (game/truck-parts.js), without their models.
+        parts: model.destructible?.map(({ box, pivot, hinge, zones }) => ({ box, pivot, hinge, zones })) ?? null,
         start: extensionRace?.start(entrants.indexOf(e), { pos: grid[e.slot].pos, heading: grid[e.slot].heading })
           ?? { pos: grid[e.slot].pos, heading: grid[e.slot].heading },
         autopilot: !e.remote && (!e.player || !!context.settings.fullAutopilot || demo),
@@ -1064,12 +1072,14 @@ async function mountRace(container, context, params, owned = []) {
     (params.resume.damage ?? []).forEach((code, i) => {
       if (code && drawn[i]) drawn[i].dents(() => crash.adopt(i, code, { dent: (zone, level) => drawn[i].dent(zone, level), repair: () => drawn[i].repair() }));
     });
+    await sim.call("command", { name: "seedParts", value: params.resume.damage ?? [] });
+    if (disposed) return { unmount };
   }
 
   // The race in a headset: the seat, the boards, the cab and the controllers.
   const vr = createRaceVr(host, {
     settings: context.settings, save: () => saveSettings(context.settings), truckFile: playerTruck,
-    body: build.truckModels[playerTruck].parts.body, truckObject: drawn[0].object, scene,
+    body: wholeBody(build.truckModels[playerTruck]), truckObject: drawn[0].object, scene,
     panels: { timing: vrTiming, message: vrMessage, gauges }, cockpit: fullCockpit ? vrCockpit : null, stock: fullCockpit ? cockpitArt : null, needleArt: needle, look,
   });
   cleanups.push(() => vr.dispose());
@@ -1473,11 +1483,14 @@ async function mountRace(container, context, params, owned = []) {
     } else if (keyMap.crashDamage.includes(e.code) && !e.repeat && !zModeX && looseWheels) {
       // Loose Wheels: the key calls the pit crew (the Crash Damage switch stays in Options).
       const mine = latest?.wheels?.trucks?.[0];
-      if (mine && (mine.pit !== null || (!mine.wheels.some((w) => w < 1) && !mine.axles.some(Boolean)))) flash(t(mine.pit !== null ? LOOSE_WHEEL_TEXT.pit : LOOSE_WHEEL_TEXT.nothing, Math.ceil(mine.pit ?? 0)), performance.now(), 2);
+      const body = latest?.parts?.trucks[0], partsOff = !!(body && (body.off || body.hanging));
+      if (mine && (mine.pit !== null || (!partsOff && !mine.wheels.some((w) => w < 1) && !mine.axles.some(Boolean)))) flash(t(mine.pit !== null ? LOOSE_WHEEL_TEXT.pit : LOOSE_WHEEL_TEXT.nothing, Math.ceil(mine.pit ?? 0)), performance.now(), 2);
       else modeAction = "pit";
     } else if (keyMap.crashDamage.includes(e.code) && !e.repeat && !zModeX && physics === "mtm1") flash(t("No crash damage in Monster Truck Madness 1 physics"), performance.now(), 3);
     else if (keyMap.crashDamage.includes(e.code) && !e.repeat && !zModeX) {
       const on = crash.toggle((i) => drawn[i].repair());
+      // Off puts every part of the destructible trucks back, as it takes out the dents.
+      if (looseParts) sim.call("command", { name: "crashParts", value: on }).catch(() => {});
       context.settings.crashDamage = on;
       saveSettings(context.settings);
       flash(t(crashDamageMessage(on, entrants.length)), performance.now(), 3);
@@ -2663,7 +2676,7 @@ async function mountRace(container, context, params, owned = []) {
           else rumbleReadout.show({ on: false, reason: off, info: padInfo });
           if (netRace && !disposed) netTick(r, now);
           if (fpsCounter.visible) fpsCounter.noteSim(performance.now(), r.steps ?? 0, performance.now() - sentAt);
-          if ((r.race || freeRoam) && r.time !== undefined) recorder.update(r.time, r.poses.map((p) => p.current), r.boxes ?? [], (i) => crash.code(i), r.crush ?? null, r.race?.penalties?.totals ?? null);
+          if ((r.race || freeRoam) && r.time !== undefined) recorder.update(r.time, r.poses.map((p) => p.current), r.boxes ?? [], (i) => crash.code(i), r.crush ?? null, r.race?.penalties?.totals ?? null, r.parts?.trucks ?? null);
           // 4x4 Evolution trees a truck touches lean away from it (game/falling-trees.js).
           for (const f of r.fallen ?? []) {
             let lean = falls.find((l) => l.id === f.id && !l.done);
@@ -2826,6 +2839,13 @@ async function mountRace(container, context, params, owned = []) {
           drawn[i].setGrime(grime[i], (seats[i]?.radius ?? 3) + 0.3);
         });
       }
+      // Destructible trucks: the parts gone or hanging, and the ground's light without the lamps that went with them.
+      latest.parts?.trucks.forEach((state, i) => {
+        if (!state || !drawn[i]?.setParts(state)) return;
+        const gone = drawn[i].lampsGone(), { lights = [] } = build.truckModels[entrants[i].file];
+        pools[i] = headlightPool(lights.filter((_, n) => !gone.includes(n)));
+        beacons[i] = beaconLamps(build.truckModels[entrants[i].file]).filter((b) => !gone.includes(b.lamp));
+      });
       shown.forEach((p, i) => drawn[i].update(p, camera, {
         lamps: lamps[i], clockMs: lampClockMs, night, cockpit: i === 0 && viewMode === 0,
         // For the port's own lamps: what there is in the air to show a beam, and how light the day is.
@@ -2948,6 +2968,7 @@ async function mountRace(container, context, params, owned = []) {
       else if (freeRoam && !latest.race) setHud([[t("Clock:"), formatRaceTime(latest.time ?? 0)]]);
     } else if (host.presenting) vr.place(startPose, dt, camera);
     // After the camera is placed: the arrow faces it, and a wall in front of it hides it.
+    looseParts?.update(latest?.parts?.loose ?? [], drawn, (pos) => nearestCopy(pos, shownPoses?.[cameraTarget]?.pos ?? pos, worldFt));
     if (extensionDress || looseWheels) {
       const extensionNow = latest?.race?.extension;
       const itIndex = extensionMarkerTarget(extensionNow);
@@ -3147,7 +3168,7 @@ async function mountRace(container, context, params, owned = []) {
   // The console (ui/console.js, the backquote key). What changes who races or where starts the race again with it.
   if (!demo) {
     const restart = (changes) => { context.router.go("race", { ...params, ...changes }, { replace: true }); };
-    const bare = (file) => file.toUpperCase().replace(/\.TRK$/, "");
+    const bare = (file) => truckStem(file).toUpperCase();
     const findTruck = (text) => {
       const w = bare(text.trim());
       return catalogTrucks.find((item) => bare(item.file) === w) ?? catalogTrucks.find((item) => item.name.toUpperCase() === w)

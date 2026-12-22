@@ -6,10 +6,15 @@
   are the lower levels of detail; an MTM1 TRK names one whole model, MODELS\<tireModelName>, for every
   corner), and the axle model. The four wheel anchors are the TRK's
   `static_bpos` values in body feet (FR, FL, RR, RL); a tire model is drawn with its origin there.
+
+  A destructible truck, TRUCK\<name>.TR2 (docs/DESTRUCTIBLE_TRUCKS.md), is a TRK whose body is a frame, with up to 16
+  parts of its own models that can come off (`destructible`).
 */
 import { MTM_WHEEL_KEYS } from "../vendor/openphotex/truck/mtm-trk.js";
 import { normalizePodPath, podPathTitle } from "../vendor/openphotex/pod/paths.js";
 import { parseTruckManifest } from "../vendor/openphotex/truck/manifest.js";
+import { mtmPartPivot, mtmPartZones } from "../vendor/openphotex/truck/tr2.js";
+import { trkTwin, truckFileName } from "../shared/truck-files.js";
 import { decodeModel } from "./models.js";
 import { artStem, loadAoMap, loadArtTexture, loadNormalMap } from "./art-texture.js";
 import { buildForeignTruckRender, parseForeignTruckId } from "./foreign-truck-build.js";
@@ -49,6 +54,32 @@ async function model(vfs, name) {
   const file = title.endsWith(".BIN") ? title : `${title}.BIN`;
   const bytes = await vfs.read(`MODELS\\${file}`);
   return bytes ? decodeModel(bytes, file) : null;
+}
+
+/**
+ * A destructible truck's parts, for drawing (render/truck-object.js) and for the simulation (game/truck-parts.js), in the
+ * manifest's order: `{ model, base, box: { min, max }, pivot, hinge: { axis, angle } | null, zones, lights }`, body axes,
+ * feet. A part's model is put at its offset here, so it is drawn in the body's own frame and dented by the body's zones.
+ * A part without its model has none (`model` null): it is never drawn or lost, and keeps its number for the masks.
+ */
+async function destructibleParts(vfs, manifest) {
+  const models = await Promise.all(manifest.parts.map((part) => model(vfs, part.modelBaseName)));
+  const vec = (v) => [v.x, v.y, v.z];
+  return manifest.parts.map((part, k) => {
+    const decoded = models[k]?.meshes?.length && models[k].bounds ? models[k] : null;
+    if (!decoded) return { model: null, base: part.modelBaseName, box: null, pivot: [0, 0, 0], hinge: null, zones: [], lights: [] };
+    const { min, max } = decoded.bounds;
+    const own = { min: { x: min[0], y: min[1], z: min[2] }, max: { x: max[0], y: max[1], z: max[2] } };
+    const offset = vec(part.offset), box = { min: min.map((v, a) => v + offset[a]), max: max.map((v, a) => v + offset[a]) };
+    // The scene's z is the game's mirrored.
+    const meshes = decoded.meshes.map((mesh) => ({ ...mesh, positions: mesh.positions.map((v, i) => v + (i % 3 === 2 ? -offset[2] : offset[i % 3])) }));
+    return {
+      // Its own name: two parts may share one model, each at its own place.
+      model: { ...decoded, name: `${decoded.name}#${k}`, meshes, bounds: box }, base: part.modelBaseName, box,
+      pivot: vec(mtmPartPivot(part, own)), hinge: part.hinge ? { axis: vec(part.hinge.axis), angle: part.hinge.angle } : null,
+      zones: mtmPartZones(part, own, manifest.scrapePoints ?? []), lights: part.lights.filter((n) => n < (manifest.lights ?? []).length),
+    };
+  });
 }
 
 /** How many bytes of built trucks are kept for the next build (a preview, a race, a restart). */
@@ -110,6 +141,25 @@ export async function buildTrucks(models, files, build) {
   fresh.forEach((file, i) => { models[file] = built[i]; });
 }
 
+/** The manifest of truck file `title`; a `.TR2` that is not there or does not load is its `.TRK` twin's, where it has one. */
+async function readManifest(vfs, title) {
+  const file = truckFileName(title), twin = trkTwin(file);
+  const bytes = await vfs.read(`TRUCK\\${file}`);
+  const twinManifest = async () => {
+    const other = twin === file ? null : await vfs.read(`TRUCK\\${twin}`);
+    return other ? parseTruckManifest(other, twin).manifest : null;
+  };
+  if (!bytes) return twinManifest();
+  try {
+    return parseTruckManifest(bytes, file).manifest;
+  } catch (err) {
+    const other = await twinManifest();
+    if (!other) throw err;
+    console.warn(`${file}: ${err.message} Its ${twin} is used.`);
+    return other;
+  }
+}
+
 /**
  * @param {ReturnType<import("./vfs.js").createVfs>} vfs
  * @param {string} trkName e.g. "bigfoot.trk"
@@ -128,9 +178,8 @@ export async function buildTruckRender(vfs, trkName, paletteResolver) {
     return built ? { ...built, file: mtm1TruckId(mtm1), name: `${built.name} (MTM1)` } : null;
   }
   const title = podPathTitle(trkName).toUpperCase();
-  const bytes = await vfs.read(`TRUCK\\${title.endsWith(".TRK") ? title : `${title}.TRK`}`);
-  if (!bytes) return null;
-  const { manifest } = parseTruckManifest(bytes, title);
+  const manifest = await readManifest(vfs, title);
+  if (!manifest) return null;
   const tireBase = manifest.tireModelBaseName ?? "";
   // The parts' models, read and decoded at once.
   const partNames = {
@@ -160,10 +209,12 @@ export async function buildTruckRender(vfs, trkName, paletteResolver) {
     return a ? [a.x, a.y, a.z] : null;
   });
 
+  const destructible = manifest.parts?.length ? await destructibleParts(vfs, manifest) : null;
+
   // Each texture the parts name, the first mesh to name it saying whether it is a cutout, and a mesh's own texture with
   // its normal and occlusion maps; all read at once, then kept in the order they were named.
   const wanted = new Map();
-  for (const part of Object.values(parts)) {
+  for (const part of [...Object.values(parts), ...(destructible ?? []).map((p) => p.model)]) {
     for (const mesh of part?.meshes ?? []) {
       for (const frame of (mesh.textureFrames ?? []).slice(1)) {
         if (!wanted.has(frame)) wanted.set(frame, { cutout: mesh.cutout, maps: false });
@@ -204,7 +255,7 @@ export async function buildTruckRender(vfs, trkName, paletteResolver) {
     : loadArtTexture(vfs, name, paletteResolver))));
   const lightTextures = Object.fromEntries(lightNames.map((name, i) => [name, lightImages[i]]));
   const scrapePoints = (manifest.scrapePoints ?? []).map((v) => [v.x, v.y, v.z]);
-  return { file: title, name: manifest.truckName, parts, anchors, scrapePoints, textures, suspension, lights, lightTextures, missing: truckMissing(manifest, parts, wanted.keys(), textures) };
+  return { file: title, name: manifest.truckName, parts, anchors, scrapePoints, textures, suspension, lights, lightTextures, ...(destructible ? { destructible } : {}), missing: truckMissing(manifest, parts, wanted.keys(), textures, destructible) };
 }
 
 /*
@@ -319,9 +370,9 @@ export function generatedMtm1LampArt(name) {
 
 /**
  * What a truck names and no mounted archive has (game/truck-missing.js words it): its body, its tires (none of the forms
- * looked for; the full-detail left one is named), the art its models name. Sorted, each once.
+ * looked for; the full-detail left one is named), a destructible truck's parts, the art its models name. Sorted, each once.
  */
-function truckMissing(manifest, parts, artNames, textures) {
+function truckMissing(manifest, parts, artNames, textures, destructible) {
   const modelFile = (name) => {
     const title = podPathTitle(name).toUpperCase();
     return `MODELS\\${title.endsWith(".BIN") ? title : `${title}.BIN`}`;
@@ -333,6 +384,7 @@ function truckMissing(manifest, parts, artNames, textures) {
     // An MTM1 TRK names the whole model (`wheel13.bin`), MTM2's a base.
     missing.push(modelFile(/\.BIN$/i.test(tireBase) ? tireBase : `${tireBase}16L`));
   }
+  for (const part of destructible ?? []) if (!part.model) missing.push(modelFile(part.base));
   for (const name of artNames) if (!textures[name]) missing.push(`ART\\${name}`);
   return [...new Set(missing)].sort();
 }

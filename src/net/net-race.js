@@ -10,7 +10,9 @@
     { kind: "positions", positions }             start positions by vehicle number
     { kind: "go" }                               the race starts now
     { kind: "gone", vehicle }                    that player left the race
-    { kind: "damage", vehicle, code }            { kind: "lights", vehicle, lamps }
+    { kind: "damage", vehicle, code, parts?, hanging? }   its dents, and a destructible truck's lost and hanging parts
+                                                 (bit masks, game/truck-parts.js; the classic packet has only the code)
+    { kind: "lights", vehicle, lamps }
     { kind: "horn", vehicle }                    { kind: "yeehaw", vehicle }
     { kind: "mode", data }                       an extension's state from the room owner (rooms only)
     { kind: "modeTruck", vehicle, data }         an extension's state for the trucks one machine drives (rooms only)
@@ -26,6 +28,8 @@
   worker (drained by `commands()`, sent with the next tick) and into things the screen shows
   (`effects()`); `collect` turns a tick's reply into the events this machine sends.
 */
+
+import { samePartsState } from "../game/truck-parts.js";
 
 /** How often the room owner sends an extension's state when nothing happened (an event goes at once). */
 export const MODE_HZ = 5;
@@ -55,7 +59,7 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
   let shown = [];
   let started = false;
   // What was last sent, so a change is sent once.
-  const sentDamage = entrants.map(() => 0);
+  const sentDamage = entrants.map(() => 0), sentParts = entrants.map(() => ({ off: 0, hanging: 0 }));
   const sentNext = entrants.map(() => null);
   // Each owned truck's checkpoint index as last seen: the one a pass has just crossed.
   const heading = entrants.map(() => 0);
@@ -130,6 +134,10 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
         return true;
       }
       case "damage":
+        // A sender that knows no parts says nothing of them: they stay as they are here.
+        if (e.parts !== undefined || e.hanging !== undefined) command("partsOwn", { truck: local, off: e.parts ?? 0, hanging: e.hanging ?? 0 });
+        shown.push({ kind: "damage", truck: local, code: e.code });
+        return true;
       case "lights":
       case "horn":
       case "yeehaw": {
@@ -210,10 +218,11 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
         }
         heading[i] = rt.checkpoint;
       }
-      const code = damageCode(i) >>> 0;
-      if (code !== sentDamage[i]) {
+      const code = damageCode(i) >>> 0, parts = reply?.parts?.trucks[i] ?? null, moved = !!parts && !samePartsState(parts, sentParts[i]);
+      if (code !== sentDamage[i] || moved) {
         sentDamage[i] = code;
-        out.push({ kind: "damage", vehicle: vehicleOf[i], code });
+        if (parts) sentParts[i] = parts;
+        out.push({ kind: "damage", vehicle: vehicleOf[i], code, ...(parts ? { parts: parts.off, hanging: parts.hanging } : {}) });
       }
     });
     // A CP4 room: each owned truck's progress, after its split (0x0b then 0x26, as CP4 sends them), and the hits this

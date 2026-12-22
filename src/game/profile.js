@@ -5,6 +5,7 @@
 */
 import { msg } from "./strings.js";
 import { cleanCprSetup } from "./cpr-garage.js";
+import { listedTruck } from "../shared/truck-files.js";
 
 export const MAX_NAME_LENGTH = 16;
 /**
@@ -80,7 +81,7 @@ export const currentDriver = (profiles) => profiles.drivers[profiles.current];
  * The truck `driver` races in, of the `trucks` shown: their last pick, or the first shown when it is gone (its archive
  * removed). The race, the tournament, the network game and the Garage all take this one. Null without trucks.
  */
-export const driverTruck = (trucks, driver) => trucks.find((t) => t.file === driver?.lastTruck) ?? trucks[0] ?? null;
+export const driverTruck = (trucks, driver) => listedTruck(trucks, driver?.lastTruck) ?? trucks[0] ?? null;
 
 const indexOfName = (profiles, name) => profiles.drivers.findIndex((d) => d.name.toLowerCase() === name.toLowerCase());
 

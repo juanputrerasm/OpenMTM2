@@ -25,6 +25,7 @@ import { resolveWeather } from "../game/weather.js";
 import { createStrings, msg } from "../game/strings.js";
 import { showAlert } from "../ui/dialogs.js";
 import { chatSettings, isMuted } from "../game/chat.js";
+import { listedTruck } from "../shared/truck-files.js";
 
 /** The chat pane keeps this many lines (the game's in-race buffer holds 20). */
 export const LOG_LINES = 60;
@@ -330,8 +331,8 @@ export function startProblem(st, { hasTruck = () => true, allowMissingTrucks = f
 /** A `startProblem` said in the player's language: an argument `{ tag }` is a string to translate (a mode's name). */
 export const problemText = (t, problem) => t(problem.text, ...problem.args.map((a) => (a && typeof a === "object" ? t(a.tag) : a)));
 
-/** Whether `file` is one of this install's trucks (the catalogue's, hidden ones left out). */
-export const catalogHasTruck = (catalog, file) => (catalog?.trucks ?? []).some((t) => !t.hidden && t.file.toUpperCase() === String(file).toUpperCase());
+/** Whether `file` is one of this install's trucks (the catalogue's, hidden ones left out; the other one of a `.TRK` and `.TR2` pair counts). */
+export const catalogHasTruck = (catalog, file) => !!listedTruck((catalog?.trucks ?? []).filter((t) => !t.hidden), file);
 
 export function netGo(context) {
   const net = context.net;
@@ -366,13 +367,12 @@ async function startNetRace(context, net, e) {
     return;
   }
   const trucks = catalog.trucks.filter((t) => !t.hidden);
-  const known = new Map(trucks.map((t) => [t.file.toUpperCase(), t.file]));
   const driver = currentDriver(await getProfiles(context));
-  const mine = known.get(String(net.session.state().players.find((p) => p.local)?.truck ?? "").toUpperCase()) ?? trucks[0]?.file;
+  const mine = listedTruck(trucks, net.session.state().players.find((p) => p.local)?.truck)?.file ?? trucks[0]?.file;
   const entrants = e.entrants.map((x) => ({
     ...x,
     // A truck this install lacks is drawn as the player's own (the game shows its first truck).
-    file: known.get(String(x.truck).toUpperCase()) ?? mine,
+    file: listedTruck(trucks, x.truck)?.file ?? mine,
     owned: x.local || (x.computer && e.host),
   }));
   context.router.go("race", {

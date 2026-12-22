@@ -125,9 +125,12 @@ export function dentsOf(scrapePoints, impact) {
   return picked.map(({ zone }) => ({ zone, steps, force }));
 }
 
-/** The pit crew called at `now`: the truck is held for `pitS`. False when there is nothing to fix or it is already on it. */
-export function callPit(t, now, T = LOOSE_WHEELS) {
-  if (t.pitUntil !== null || !needsRepair(t, T.wheel)) return false;
+/**
+ * The pit crew called at `now`: the truck is held for `pitS`. False when there is nothing to fix (`body` says a part of
+ * a destructible truck's is off or hanging) or it is already on it.
+ */
+export function callPit(t, now, T = LOOSE_WHEELS, body = false) {
+  if (t.pitUntil !== null || !(body || needsRepair(t, T.wheel))) return false;
   t.pitUntil = now + T.pitS;
   return true;
 }

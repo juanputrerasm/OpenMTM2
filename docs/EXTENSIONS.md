@@ -674,6 +674,9 @@ engine or gearbox wear, no wrecks, no credits.
 
 Not in replays, as Combat's.
 
+Combat, Deathmatch and Wheels damage also take the parts off destructible trucks:
+[DESTRUCTIBLE_TRUCKS.md](DESTRUCTIBLE_TRUCKS.md).
+
 ## Shipped extension: Freestyle
 
 After the freestyle runs of monster truck shows such as Monster Jam: one truck alone on any track, any weather,

@@ -11,7 +11,7 @@ import { terrainOfBuild } from "../../shared/build-terrain.js";
 import * as THREE from "three";
 import { el } from "../dom.js";
 import { mergeBindings } from "../../game/input/bindings.js";
-import { DENT_STEPS, FRAME_SECONDS, RATES, createPlayback, damageZones, replayTrack, ringReplay } from "../../game/replay.js";
+import { DENT_STEPS, FRAME_SECONDS, RATES, classicTrucks, createPlayback, damageZones, replayTrack, ringReplay } from "../../game/replay.js";
 import { parseMtmReplay, writeMtmReplay } from "../../vendor/openphotex/mtm/replay.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
 import { COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, cameraDisplayName, modeForShortcut, blimpCamera, blimpCameraNoCourse, courseCentroid, createChaseCamera, fovBase, fovFor, groundHeightFn, nextMode, raceCamera, zoomToFov, distanceZoom } from "../../game/cameras.js";
@@ -59,6 +59,7 @@ import { createReplayGates } from "../../game/replay-gates.js";
 import { createBoxSolid, createCoverTest, groundBoxGrids } from "../../game/ground-boxes.js";
 import { screenSampled } from "../../game/aa.js";
 import { msg } from "../../game/strings.js";
+import { listedTruck, truckStem } from "../../shared/truck-files.js";
 
 /** A terrain cell's side: the draw distance is set in cells. */
 const TERRAIN_CELL_FT = 32;
@@ -320,7 +321,7 @@ export default async function mount(container, context, { replay, namesMode: sta
 
   const names = replay.vehicles.map((x) => x.driver);
   // The list names each driver with its truck ("Mark, Bigfoot").
-  const truckTitle = (file) => catalog.trucks.find((item) => item.file.toUpperCase() === String(file ?? "").toUpperCase())?.name ?? String(file ?? "").replace(/\.TRK$/i, "");
+  const truckTitle = (file) => listedTruck(catalog.trucks, file)?.name ?? truckStem(file);
   // The Names key (N, game/names.js) writes the trucks' and drivers' names over the trucks, as in the race.
   const nameTags = createNameTags(replay.vehicles.length, hudFont);
   view.append(nameTags.element);
@@ -395,7 +396,9 @@ export default async function mount(container, context, { replay, namesMode: sta
    * 16 Hz samples go after the records, where neither game reads.
    */
   const save = (ring = false) => {
-    const out = ring ? ringReplay(replay) : replay;
+    const out = ring ? classicTrucks(ringReplay(replay), catalog.trucks) : replay;
+    // A destructible truck without a `.TRK` beside it is one the game cannot load.
+    if (!out) { say(t("Not saved: Monster Truck Madness 2 cannot load a .TR2 truck that has no .TRK."), 4); return; }
     const link = el("a", { href: URL.createObjectURL(new Blob([writeMtmReplay(out)], { type: "text/plain" })), download: `${replay.level.replace(/\.sit$/i, "")}.rpl` });
     document.body.append(link); link.click(); link.remove();
     say(t("Replay saved"));
@@ -673,6 +676,12 @@ export default async function mount(container, context, { replay, namesMode: sta
       }
     }
     state.damage.forEach((code, i) => syncDamage(i, code));
+    state.parts.forEach((parts, i) => {
+      if (!drawn[i]?.setParts(parts)) return;
+      const gone = drawn[i].lampsGone();
+      replayPools[i] = headlightPool((drawn[i].model.lights ?? []).filter((_, n) => !gone.includes(n)));
+      if (visualSettings(context.settings).lamps) replayBeacons[i] = beaconLamps(drawn[i].model).filter((b) => !gone.includes(b.lamp));
+    });
     if (state.objects.length) moveObjects(world, state.objects.map((o) => ({ sitIndex: o.sitIndex, matrix: toSceneMatrix(o.matrix, o.pos) })));
     const target = state.trucks[focus] ?? state.trucks.find(Boolean);
     if (target) {

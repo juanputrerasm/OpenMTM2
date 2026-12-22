@@ -1,3 +1,4 @@
+import { isPartKey, isTr2Name, newPart, readPartKey, MTM_MAX_PARTS } from "./tr2.js";
 /** The four wheel anchor keys: front pair first, right before left, as the TRK lists them. */
 export const MTM_WHEEL_KEYS = [
     "faxle.rtire.static_bpos",
@@ -18,18 +19,27 @@ export function mtmTrkCockpit(lines) {
  *
  * Any line set that is not an MTM2 header is read as MTM1, the headerless dialect; use
  * `detectTruckManifest` first to refuse Evo and CPR manifests.
+ *
+ * `sourceName` settles MTM2.2, which the extension decides: a `.TR2` without an "MTM2.2" header
+ * throws, and "MTM2.2" under any other extension is an MTM2.1 truck without parts. Without a
+ * name the header is believed.
  */
-export function parseMtmTrkLines(input) {
+export function parseMtmTrkLines(input, sourceName) {
     const lines = [...input];
     const headerLine = lines[0] ?? "";
     const upperHeader = headerLine.toUpperCase();
     const isMtm2 = upperHeader.startsWith("MTM2");
+    const saysTr2 = upperHeader.startsWith("MTM2.2");
+    if (sourceName !== undefined && isTr2Name(sourceName) && !saysTr2) {
+        throw new Error(`${sourceName}: a .TR2 must open with an "MTM2.2" header, not "${headerLine.slice(0, 40)}".`);
+    }
+    const isTr2 = saysTr2 && (sourceName === undefined || isTr2Name(sourceName));
     const isMtm1 = !isMtm2 && upperHeader.startsWith("TRUCKNAME");
     if (isMtm2 || isMtm1)
         lines.shift();
     const truckName = lines.shift() ?? "";
     const trk = {
-        dialect: isMtm1 ? "MTM1" : upperHeader.startsWith("MTM2.1") ? "MTM2.1" : "MTM2",
+        dialect: isMtm1 ? "MTM1" : isTr2 ? "MTM2.2" : saysTr2 || upperHeader.startsWith("MTM2.1") ? "MTM2.1" : "MTM2",
         header: isMtm2 ? headerLine : null,
         truckName,
         truckModelBaseName: null,
@@ -47,13 +57,34 @@ export function parseMtmTrkLines(input) {
         numberOfLights: null,
         lights: [],
         cockpit: mtmTrkCockpit(input),
+        parts: [],
+        partsIgnored: 0,
         unknownFields: {},
     };
     const lights = [];
     const partialAnchors = new Map();
+    // The open part block, until a label that is not a part key ends it.
+    let part = null;
     for (let i = 0; i < lines.length; i++) {
         const label = lines[i];
         const value = lines[i + 1] ?? "";
+        if (isTr2) {
+            if (label === "truckPartModelBaseName") {
+                part = newPart(value);
+                if (trk.parts.length < MTM_MAX_PARTS)
+                    trk.parts.push(part);
+                else
+                    trk.partsIgnored++;
+                i++;
+                continue;
+            }
+            if (!isPartKey(label))
+                part = null;
+            else if (part && readPartKey(part, label, value)) {
+                i++;
+                continue;
+            }
+        }
         if (label === "truckModelBaseName" || label === "truckModelName") {
             trk.truckModelBaseName = value;
             i++;
@@ -181,7 +212,7 @@ function isMtmTrkLabel(line) {
         || line === "tireModelName" || line === "axleModelName" || line === "shockTextureName"
         || line === "barTextureName" || line === "axlebarOffset" || line === "superiorAxlebarOffset"
         || line === "driveshaftPos" || line === "Instrument Cluster" || line === "Wave File"
-        || line === "Number of Lights" || line.startsWith("Scrape point ") || /^Light \d+ /.test(line)
+        || line === "Number of Lights" || line === "truckPartModelBaseName" || line.startsWith("Scrape point ") || /^Light \d+ /.test(line)
         || /^(.*)\.(x|y|z)$/i.test(line);
 }
 /** `parseFloat(v) || 0`: NaN and -0 become 0, as every copy of this reader has always read them. */

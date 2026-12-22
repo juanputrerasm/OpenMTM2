@@ -2620,6 +2620,10 @@
   "text": "Repetición guardada"
  },
  {
+  "tag": "Not saved: Monster Truck Madness 2 cannot load a .TR2 truck that has no .TRK.",
+  "text": "No se guardó: Monster Truck Madness 2 no puede cargar un camión .TR2 que no tiene .TRK."
+ },
+ {
   "tag": "To the start (Home)",
   "text": "Al inicio (Inicio)"
  },

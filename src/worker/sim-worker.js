@@ -19,6 +19,8 @@ import { CPU_FINISH_COAST_S, DQ_CODE, OUT, REVERSE_SPEED, STAGED, TREE_S, create
 import { lowSpeedNeutral } from "../game/cp4-shift.js";
 import { CPX_MODE, cpxTimeoutS } from "../game/cpx-rules.js";
 import { createPenalties, lostOnPenalties, parallelOrder, pointTouches, wallGrid, wallPieces } from "../game/cpx-walls.js";
+import { createLooseCap } from "../game/loose-cap.js";
+import { createTruckParts } from "../game/truck-parts.js";
 import { createExtensionSession, createMutatorSession, extensionSessionGround, extensionSimRules } from "../game/extensions/session-loader.js";
 import { createEvoPathRunner } from "../game/evo-paths.js";
 import { applyCprAids, cprAids, cprCarFigures, cprCourse, createCprDriver, createWidthLookup, spinCorrection } from "../game/cpr-driver.js";
@@ -1267,14 +1269,17 @@ export function createSession(init) {
 
   /** An online room's extension race: "owner" decides the mode's state, "follower" takes it (game/extensions/session-loader.js). */
   const netRole = { authority: init.net?.authority ?? null };
+  // Destructible trucks' parts (game/truck-parts.js), and the most loose wheels and parts there are at once between them.
+  const looseCap = createLooseCap();
+  const parts = createTruckParts({ trucks, specs: specs.map((spec) => spec.parts ?? null), now: () => time, cap: looseCap, enabled: init.crashDamage !== false && rules.crashDamage !== false });
   const extensionSession = createExtensionSession(extensionPayload, {
     step: STEP, trucks, race, levelBoxes, dirty, wallsAround, walls: init.walls, worldFt,
-    ground, course, specs, ramps: allRamps, weather: () => weather, watchHeadway, net: netRole,
+    ground, course, specs, ramps: allRamps, weather: () => weather, watchHeadway, net: netRole, parts, looseCap,
     // The helicopter for a truck, set down on course segment `segment` (as for a missed checkpoint).
     liftTo: (t, segment) => liftToSegment(t, segment),
   });
   // Loose Wheels (Options, Game; game/extensions/loose-wheels.js): a mutator beside any mode, at its own few hooks.
-  const mutator = createMutatorSession(init.looseWheels ?? null, { step: STEP, trucks, race, now: () => time });
+  const mutator = createMutatorSession(init.looseWheels ?? null, { step: STEP, trucks, race, now: () => time, parts, looseCap });
   // An extension may give a truck a ground of its own (Combat's, which hides a lost wheel's ground: the wheel never touches).
   for (const session of [extensionSession, mutator]) {
     if (!session?.groundFor) continue;
@@ -1457,7 +1462,7 @@ export function createSession(init) {
       stillAround(t.state.pos[0], t.state.pos[2], t.radius, bring, liveCells);
     });
     listedLive = live.filter(isListed);
-    extraBoxes = [...extensionSession?.movableBoxes?.() ?? [], ...mutator?.movableBoxes() ?? []];
+    extraBoxes = [...extensionSession?.movableBoxes?.() ?? [], ...mutator?.movableBoxes() ?? [], ...parts.boxes()];
     if (extraBoxes.length) listAny = true;
     ground.ramps.length = 0;
     for (const ramp of allRamps) {
@@ -1517,6 +1522,7 @@ export function createSession(init) {
     // An extension's own loose objects (Combat's lost wheels) are always in the list: every truck meets them.
     for (const box of extensionSession?.movableBoxes?.() ?? []) addListed(box);
     for (const box of mutator?.movableBoxes() ?? []) addListed(box);
+    for (const box of parts.boxes()) addListed(box);
     ground.ramps.length = 0;
     for (const ramp of allRamps) {
       if (nearTruck(ramp) || listedNear(ramp)) ground.ramps.push(ramp);
@@ -2041,6 +2047,8 @@ export function createSession(init) {
     if (name === "modeAuthority") { netRole.authority = value ? "owner" : "follower"; return true; }
     if (name === "modeOwn") return extensionSession?.applyNetOwn ? (extensionSession.applyNetOwn(value), true) : false;
     // Wheels damage online: another machine's trucks' wheels (game/extensions/loose-wheels-session.js `applyNetOwn`).
+    // Another machine's truck: which of its parts are off and hanging (game/truck-parts.js).
+    if (name === "partsOwn") { parts.adopt(value.truck, value); return true; }
     if (name === "wheelsOwn") return mutator?.applyNetOwn ? mutator.applyNetOwn(value) : false;
     return undefined;
   }
@@ -2133,6 +2141,9 @@ export function createSession(init) {
       return penalties.totals[value.truck];
     }
     if (name === "restoreRace") return restoreRace(value);
+    // The Crash Damage key (`true` or `false`), and a saved race's damage codes by truck: the parts go by them too.
+    if (name === "crashParts") { parts.setEnabled(value); return true; }
+    if (name === "seedParts") { value.forEach((code, i) => parts.seed(i, code)); return true; }
     const net = netCommand(name, value);
     if (net !== undefined) return net;
     if (name === "weather") {
@@ -2894,6 +2905,8 @@ export function createSession(init) {
     for (const t of trucks) S.postStepTruck(t.state, t.params, t.ctx.ground, STEP);
     wrapAfter();
     if (rules.crashDamage) for (const t of trucks) noteHull(t);
+    // The parts of the trucks this machine drives, by those contacts (a mode with hit points wears them by its hits).
+    if (parts.any) trucks.forEach((t, i) => { if (!t.remote) parts.contact(i, t.state.depths, t.state.impactForce); });
     stirring.forEach((box, i) => {
       S.postStepBox(box, ground);
       // A box whose numbers broke is put back, before a truck or a mode's driver meets them.
@@ -3267,6 +3280,8 @@ export function createSession(init) {
       keyframeClock: kfShapes.size ? Math.max(0, (kfClock - C4.KF_TICK) / 65536 + (target - kfTickEnd)) : null,
       // Loose Wheels: each truck's wheels, the loose ones, the stubs and what came off (free roam too).
       wheels: mutator?.view() ?? null,
+      // Destructible trucks: which parts of each are off or hanging, and the loose ones; null when no truck has any.
+      parts: parts.any ? parts.view() : null,
       // How far each top-crush car's cab is flattened: 0 intact, 1 as flat as it goes (its roof 0.25 ft over the body).
       crush: crushCars.map(crushShare),
       // 4x4 Evolution trees touched since the last reply: `{ id, pos, dir, speed }`, game feet.

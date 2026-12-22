@@ -4,7 +4,7 @@
   its stubs, and puts everything back after the wait or the pit crew's hold.
 */
 import { IMPACT, TOUCH_MEMORY_S, closingSpeed, engageShare, impactOf, ramShares, rollCost, truckShare } from "./combat.js";
-import { createLooseWheels, hitStep, recordTouch, stubStep, stubsOf, worldVelocity } from "./loose-wheels-core.js";
+import { createLooseWheels, hitStep, recordTouch, stubStep, stubsOf, takesParts, worldVelocity, zoneWear } from "./loose-wheels-core.js";
 import { seeded } from "./combat-debris.js";
 import { lostWheelGround } from "./combat-ground.js";
 import { DEFAULT_REPAIR_S, LOOSE_WHEELS, callPit, createWheelState, dentsOf, repairDue, restoreWheels, wheelHit, wheelView } from "./loose-wheels.js";
@@ -32,7 +32,10 @@ export function createLooseWheelsRuntime(payload, env) {
   /** The body's dents from counted hits (`dentsOf`), for the race screen's crash damage: `{ id, truck, zone, steps, force }`. */
   const dents = [];
   let nextId = 1;
-  const loose = createLooseWheels(() => nextId++);
+  const loose = createLooseWheels(() => nextId++, env.looseCap);
+  env.parts?.useHitPoints();
+  // The trucks' destructible parts (game/truck-parts.js), worn as the wheel at their corner is.
+  const wearParts = (i, impact) => env.parts?.wear(i, zoneWear(trucks[i].params.scrapePoints, impact), { takes: takesParts(impact) });
   const judged = (i) => !!trucks[i] && !trucks[i].remote;
   const waitOf = (i) => (trucks[i].autopilot && repairS === 0 ? T.cpuRepairS : repairS);
 
@@ -51,6 +54,7 @@ export function createLooseWheelsRuntime(payload, env) {
     if (met) impact.amount *= ramShares(met.close, met.theirs).a * truckShare(closingSpeed(met.close, met.theirs)) * engageShare(h.start - met.since);
     if (!(impact.amount >= IMPACT.least)) return;
     const result = wheelHit(wheels[i], impact, clock(), T);
+    wearParts(i, impact);
     for (const d of dentsOf(trucks[i].params.scrapePoints, impact)) dents.push({ id: nextId++, truck: i, ...d });
     if (dents.length > HITS_KEPT * 2) dents.splice(0, dents.length - HITS_KEPT * 2);
     if (result.off.length) {
@@ -65,7 +69,11 @@ export function createLooseWheelsRuntime(payload, env) {
     const p = per[i], s = trucks[i].state;
     p.fast = Math.max(speed, p.fast - ROLL_EASE_FT_S2 * step);
     const over = s.matrix[4] < 0;
-    if (over && !p.over && judged(i)) lose(i, wheelHit(wheels[i], { kind: "roll", amount: rollCost(p.fast), side: 1, end: 1 }, clock(), T));
+    if (over && !p.over && judged(i)) {
+      const roll = { kind: "roll", amount: rollCost(p.fast), side: 1, end: 1 };
+      lose(i, wheelHit(wheels[i], roll, clock(), T));
+      wearParts(i, roll);
+    }
     p.over = over;
   }
 
@@ -87,7 +95,12 @@ export function createLooseWheelsRuntime(payload, env) {
         rolled(i, Math.hypot(v[0], v[1], v[2]));
         const done = hitStep(per[i], s, v, now, !(s.heliTimer > 0 || t.flight || !judged(i)));
         if (done) settle(i, done);
-        if (judged(i) && repairDue(wheels[i], now, waitOf(i))) restoreWheels(wheels[i], T.wheel, { pit: wheels[i].pitUntil !== null });
+        if (judged(i) && repairDue(wheels[i], now, waitOf(i))) {
+          const pit = wheels[i].pitUntil !== null;
+          restoreWheels(wheels[i], T.wheel, { pit });
+          // The pit crew puts the body right, its parts too; the wait does not.
+          if (pit) env.parts?.restore(i);
+        }
       });
     },
     /** Before each truck's step: a lost wheel has no grip and a stub drags; the pit crew holds the truck still. */
@@ -147,7 +160,7 @@ export function createLooseWheelsRuntime(payload, env) {
     /** The pit crew (the Crash Damage key): `{ pit: seconds }`, or `{ nothing: true }`. */
     action(name, i = 0) {
       if (name !== "pit" || !judged(i)) return null;
-      return callPit(wheels[i], clock(), T) ? { pit: T.pitS } : { nothing: true };
+      return callPit(wheels[i], clock(), T, !!env.parts?.missing(i)) ? { pit: T.pitS } : { nothing: true };
     },
     view() {
       const now = clock();

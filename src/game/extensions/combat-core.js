@@ -12,7 +12,7 @@ import {
 } from "./combat.js";
 import { lostWheelGround } from "./combat-ground.js";
 import { seeded } from "./combat-debris.js";
-import { createLooseWheels, hitStep, recordTouch, stubStep, stubsOf, toWorld, worldVelocity } from "./loose-wheels-core.js";
+import { createLooseWheels, hitStep, recordTouch, stubStep, stubsOf, takesParts, toWorld, worldVelocity, zoneWear } from "./loose-wheels-core.js";
 
 /** The impacts kept for the drawing's debris. */
 export const HITS_KEPT = 24;
@@ -44,7 +44,8 @@ export function createCombatCore(env, options = {}, hooks = {}) {
   /** Each pair of trucks' fight (ENGAGE): when it began, when they last touched; by "a,b". */
   const fights = new Map();
   let nextId = 1;
-  const wheelsLoose = createLooseWheels(() => nextId++);
+  const wheelsLoose = createLooseWheels(() => nextId++, env.looseCap);
+  env.parts?.useHitPoints();
 
   /*
     Online (docs/EXTENSIONS.md, "Over the network"): only the machine that drives a truck sees its own crashes, so each
@@ -111,6 +112,9 @@ export function createCombatCore(env, options = {}, hooks = {}) {
     if (impact.amount <= 0) return;
     const result = applyHit(c, i, impact);
     if (!result.taken) return;
+    // A destructible truck's parts (game/truck-parts.js), worn as the wheel at their corner is; it costs the truck nothing.
+    const counted = { ...impact, amount: result.taken };
+    env.parts?.wear(i, zoneWear(trucks[i].params.scrapePoints, counted), { takes: takesParts(counted) });
     const where = met
       ? (() => { const s = trucks[i].state, d = Math.hypot(...met.towardWorld) || 1; return { pos: [s.pos[0] + met.towardWorld[0] / d * 4, s.pos[1] + 1, s.pos[2] + met.towardWorld[2] / d * 4], normal: met.towardWorld.map((v) => -v) }; })()
       : cornerOf(i, impact.side, impact.end);
@@ -191,6 +195,7 @@ export function createCombatCore(env, options = {}, hooks = {}) {
       if (wants(combatTruckView(c, i))) {
         const done = repair(c, i, now);
         for (const wheel of done.wheelsBack ?? []) per[i].lost[wheel] = false;
+        if (!done.reason) env.parts?.restore(i);
       }
     });
   }
@@ -198,6 +203,7 @@ export function createCombatCore(env, options = {}, hooks = {}) {
   /** Truck `i` whole again (`revive` in combat.js): its wheels back under it and its fights forgotten. */
   function restore(i) {
     per[i].lost.fill(false);
+    env.parts?.restore(i);
     per[i].hit = null; per[i].met = null; per[i].prevVel = null; per[i].fast = 0; per[i].over = false;
     for (const key of [...fights.keys()]) if (key.split(",").map(Number).includes(i)) fights.delete(key);
   }
@@ -238,9 +244,10 @@ export function createCombatCore(env, options = {}, hooks = {}) {
         if (Math.hypot(s.bvel[0], s.bvel[2]) > CRAWL.topFtS) ctl.throttle = 0;
       }
     },
-    /** The repair key: as far as the credits go. */
+    /** The repair key: as far as the credits go. The body's dents and parts are put right with any repair, at no cost. */
     repair(i) {
-      const done = repair(c, i, clock());
+      const done = repair(c, i, clock(), { body: !!env.parts?.missing(i) });
+      if (!done.reason) env.parts?.restore(i);
       for (const wheel of done.wheelsBack ?? []) per[i].lost[wheel] = false;
       return done;
     },
@@ -283,7 +290,8 @@ export function createCombatCore(env, options = {}, hooks = {}) {
     view() {
       return {
         credits: c.credits,
-        trucks: trucks.map((_, i) => combatTruckView(c, i)),
+        // `partsOff`: a part of a destructible truck's is off or hanging, which a repair puts right for nothing.
+        trucks: trucks.map((_, i) => ({ ...combatTruckView(c, i), ...(env.parts?.missing(i) ? { partsOff: true } : {}) })),
         lost: per.map((p) => [...p.lost]),
         log: c.log.map((e) => ({ ...e })), events: c.events,
         hits: hits.map((h) => ({ ...h })),

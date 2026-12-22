@@ -409,13 +409,20 @@ export function repairCost(c, i) {
  * The repair key: as much as the credits buy, however few. A lost wheel is put back first; what is left is spread
  * evenly over the damage, every pool (the whole truck, the engine, the gearbox, each wheel) mended by the same share of
  * what it lacks. Not when wrecked, nor within `REPAIR.coolS` of the last. Returns `{ spent, wheelsBack }` or a reason it
- * did nothing: "wrecked", "cooling", "whole", "credits".
+ * did nothing: "wrecked", "cooling", "whole", "credits". `body` says a part of the truck's body is off (a destructible
+ * truck's, game/truck-parts.js): a truck whole but for that is repaired for nothing.
  */
-export function repair(c, i, now) {
+export function repair(c, i, now, { body = false } = {}) {
   const t = c.trucks[i], full = c.full;
   if (!running(t)) return { reason: "wrecked" };
   if (now - t.repairedAt < REPAIR.coolS) return { reason: "cooling" };
-  if (repairCost(c, i) <= 0) return { reason: "whole" };
+  if (repairCost(c, i) <= 0) {
+    if (!body) return { reason: "whole" };
+    t.repairedAt = now;
+    t.repairs++;
+    say(c, { kind: "repair", truck: i, spent: 0, wheelsBack: [] });
+    return { spent: 0, wheelsBack: [] };
+  }
   let left = t.credits, spent = 0;
   const wheelsBack = [];
   for (let w = 0; w < 4; w++) {

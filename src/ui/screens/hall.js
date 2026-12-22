@@ -5,6 +5,7 @@ import { TOURNAMENT_MODE, topFor, tournamentBoards } from "../../game/hall-of-fa
 import { formatRaceTime, ordinal } from "../../game/race-setup.js";
 import { classicTime, frame, placeCell } from "../frame.js";
 import { msg } from "../../game/strings.js";
+import { listedTruck, truckStem } from "../../shared/truck-files.js";
 
 const DIFFICULTIES = [msg("Rookie"), msg("Intermediate"), msg("Professional")];
 
@@ -17,14 +18,13 @@ export default async function mount(container, context) {
   // The tournaments that were finished are listed after the tracks, each a board of points totals.
   const tracks = [...catalog.tracks, ...tournamentBoards(hall).map(({ key, name }) => ({ file: key, name: `${name} (${t("tournament")})`, raceType: TOURNAMENT_MODE }))];
   let track = tracks.find((item) => item.file === context.settings.lastTrack) ?? tracks[0];
-  const truckNames = new Map(catalog.trucks.map((item) => [item.file.toUpperCase(), item.name]));
   const picker = el("select", { "aria-label": t("Tracks"), class: "hall-track" },
     ...tracks.map((item) => el("option", { value: item.file, selected: item === track }, item.name)));
   const table = el("table", { class: "results hall-results" });
   const info = el("div", {}), stats = el("div", {});
   const slot = createPreviewSlot(context, { width: 388, height: 292, mode: "crown" });
   let selected = 0;
-  const truckName = (entry) => truckNames.get(String(entry.truck).toUpperCase()) ?? String(entry.truck).replace(/\.TRK$/i, "");
+  const truckName = (entry) => listedTruck(catalog.trucks, entry.truck)?.name ?? truckStem(entry.truck);
 
   const time = (seconds) => ui.art ? classicTime(formatRaceTime(seconds)) : formatRaceTime(seconds);
 

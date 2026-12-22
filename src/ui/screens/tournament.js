@@ -15,6 +15,7 @@ import { ordinal } from "../../game/race-setup.js";
 import { msg } from "../../game/strings.js";
 import { showAlert, showConfirm } from "../dialogs.js";
 import { AI_SPEED, aiSpeedPercent } from "../../game/ai-speed.js";
+import { listedTruck } from "../../shared/truck-files.js";
 
 const eligible = (track) => !track.freeRoamOnly && !track.noTournament && ["circuit", "rally", "drag"].includes(track.raceType);
 
@@ -48,7 +49,7 @@ export default async function mount(container, context) {
         el("tbody", {}, ...order.map(({ driver, points }, place) => {
           const d = run.drivers[driver];
           return el("tr", { class: d.player ? "player" : null }, el("td", {}, t(ordinal(place + 1))),
-            el("td", {}, `${trucks.find((t) => t.file === d.truck)?.name ?? d.truck} (${d.name})`),
+            el("td", {}, `${listedTruck(trucks, d.truck)?.name ?? d.truck} (${d.name})`),
             ...run.events.map((e) => el("td", {}, e.points ? String(e.points[driver]) : e.skipped ? "-" : "")), el("td", {}, String(points)));
         }))),
       el("ol", { class: "tournament-events" }, ...run.events.map((e, i) => el("li", { class: i === run.current && !run.done ? "tournament-next" : null },

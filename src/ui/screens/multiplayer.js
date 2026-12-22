@@ -21,6 +21,7 @@ import { msg } from "../../game/strings.js";
 import { showConfirm, showPrompt } from "../dialogs.js";
 import { chatSettings, isMuted, setMuted } from "../../game/chat.js";
 import { saveSettings } from "../../app/settings.js";
+import { listedTruck, truckStem } from "../../shared/truck-files.js";
 
 export default async function mount(container, context) {
   const { t } = context;
@@ -30,8 +31,7 @@ export default async function mount(container, context) {
   netLocation(context, LOCATION.MULTIPLAYER);
   // The host's track, laps and weather from the Races screen.
   applyRaceConfig(context).catch((err) => console.warn(err));
-  const truckNames = new Map(net.catalog.trucks.map((t) => [t.file.toUpperCase(), t.name]));
-  const truckName = (file) => truckNames.get(String(file).toUpperCase()) ?? String(file).replace(/\.TRK$/i, "") ?? "";
+  const truckName = (file) => listedTruck(net.catalog.trucks, file)?.name ?? truckStem(file);
 
   const playerList = el("table", { class: "results net-players" });
   const messages = el("table", { class: "results net-messages" });

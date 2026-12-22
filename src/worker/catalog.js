@@ -19,6 +19,7 @@ import { parseTxvAsEngine, readTxvInfo } from "../vendor/openphotex/mtm/txv.js";
 import { courseLengthFt } from "./cpr-road.js";
 import { FOREIGN_TRUCK_GAMES, foreignTruckId } from "./foreign-truck-build.js";
 import { mtm1TruckId } from "./truck-build.js";
+import { isTr2File, trkTwin } from "../shared/truck-files.js";
 import { drivableTvLevel } from "./tv-track-build.js";
 
 /**
@@ -356,7 +357,8 @@ export async function buildCatalog(vfs) {
   const trucks = [];
   // A CPR `.TRK` is a track's road layer and an Evo one another manifest: neither is an MTM truck. An archive whose
   // game is not known ("") may be an add-on truck's: its manifest says below whether it is one.
-  const manifests = vfs.list(".TRK").filter(({ mount }) => ["MTM", ""].includes(mount.family ?? "MTM"));
+  // Of a `.TR2` (a destructible truck, docs/DESTRUCTIBLE_TRUCKS.md) and a `.TRK` of one name, only the `.TR2` is listed.
+  const manifests = vfs.list([".TRK", ".TR2"]).filter(({ mount }) => ["MTM", ""].includes(mount.family ?? "MTM"));
   const manifestReads = readAhead(manifests, ({ path }) => vfs.read(path));
   for (const [i, { path, mount }] of manifests.entries()) {
     try {
@@ -371,11 +373,20 @@ export async function buildCatalog(vfs) {
         dialect: parsed.manifest.dialect,
         /** The truck's three name clips (the .TRK "Wave File" names), for the announcer. */
         waves: parsed.manifest.waveFiles ?? [],
-        hidden: HIDDEN_TRUCKS.includes(file),
+        hidden: HIDDEN_TRUCKS.includes(trkTwin(file)),
       });
     } catch (err) {
       problems.push(`${path}: ${err.message}`);
     }
+  }
+  // Those that read, so a `.TR2` that does not leaves its `.TRK` listed. `twin`: a `.TRK` is beside it, for a game that
+  // knows no parts.
+  const byPath = new Map(trucks.map((truck) => [truck.path, truck]));
+  for (const truck of [...trucks]) {
+    const twin = isTr2File(truck.path) && byPath.get(trkTwin(truck.path));
+    if (!twin) continue;
+    truck.twin = true;
+    trucks.splice(trucks.indexOf(twin), 1);
   }
   const [apart, foreign] = await Promise.all([mtm1ApartTrucks(vfs, problems), foreignTrucks(vfs, problems)]);
   trucks.push(...apart, ...foreign);

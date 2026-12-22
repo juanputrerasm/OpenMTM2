@@ -1,4 +1,4 @@
-// Generated from openmtm2-server 0.4.4 protocol/room-messages.js. Do not edit; run its tools/vendor.mjs.
+// Generated from openmtm2-server 0.4.5 protocol/room-messages.js. Do not edit; run its tools/vendor.mjs.
 /*
   The online room protocol, version 1 (docs/PROTOCOL.md): what OpenMTM2 and the room server
   (openmtm2d) say to each other over one WebSocket.
@@ -206,7 +206,8 @@ const RACE_EVENT_FIELDS = {
   positions: { positions: list(["list", num(-1e7, 1e7), 3, true], LIMITS.maxPlayers + 1) },
   go: {},
   split: { vehicle: int(1, LIMITS.maxPlayers), next: int(0, 1000), split: num(0, 1e6) },
-  damage: { vehicle: int(1, LIMITS.maxPlayers), code: int(0, 0xffffffff) },
+  // `parts` and `hanging`: a destructible truck's (MTM2.2's .TR2) parts that are off, and that hang, as bit masks.
+  damage: { vehicle: int(1, LIMITS.maxPlayers), code: int(0, 0xffffffff), parts: int(0, 0xffff, OPT), hanging: int(0, 0xffff, OPT) },
   lights: { vehicle: int(1, LIMITS.maxPlayers), lamps: int(0, 0xffffffff) },
   horn: { vehicle: int(1, LIMITS.maxPlayers) },
   yeehaw: { vehicle: int(1, LIMITS.maxPlayers) },

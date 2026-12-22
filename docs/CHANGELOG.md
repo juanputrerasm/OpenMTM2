@@ -4,6 +4,30 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
+## v0.8.2
+
+### Destructible trucks
+
+- **MTM2.2 trucks (`TRUCK\<name>.TR2`, [DESTRUCTIBLE_TRUCKS.md](DESTRUCTIBLE_TRUCKS.md)):** hoods, bumpers, beds and cabs
+  hang from their hinges and come off wherever trucks are damaged: with Crash damage, Wheels damage, in Combat and in
+  Deathmatch. A loose part is an object trucks push about, its lamps glowing for three seconds. Any repair puts the
+  parts back. It is a sight only: driving and hit points are as before.
+- The parts are fibreglass: a crash bends and crushes them wider and deeper than the frame, up to 2.5 ft, and a hard hit
+  or two already loosens them.
+- Of a `.TR2` and a `.TRK` of one name only the `.TR2` is listed. Saved games, the classic network game and replays
+  saved for MTM2 name the `.TRK`.
+- Rooms carry the parts with the damage code (server update needed; without it the parts stay on for the others), and
+  replays keep them.
+
+### Race look
+
+- **Classic dust takes the scene's light** (Natural light, from OpenMetalCrush): the game's dust puffs dim in a shadow
+  and take the sun's colour at dusk, by the sky's and the sun's light and the sun's shadow maps
+  (`render/tire-effects.js` `dustLight`, the shared `SUN_REACHES_GLSL` of `render/sun-shadows.js`); in the open they
+  stay as bright as before. "Rich particles" puffs are drawn apart from the scene's lights and are not shadowed yet.
+  The sun's light on both kinds falls off with its height as it does on the ground (`game/lighting.js` `sunOnDust`), so
+  dust at Dusk no longer glows several times brighter than its road.
+
 ## v0.8.1
 
 ### Classic menus
@@ -85,10 +109,6 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **The 2D cockpit in weather** (`render/cockpit-art.js`, from OpenMetalCrush): in every weather but Clear the cockpit's
   dark parts no longer turn see-through. Only the art's own cut-out colour is cut; a colour the weather's light table
   darkens to black stays solid.
-- **Classic dust takes the scene's light** (Natural light, from OpenMetalCrush): the game's dust puffs dim in a shadow
-  and take the sun's colour at dusk, by the sky's and the sun's light and the sun's shadow maps
-  (`render/tire-effects.js` `dustLight`, the shared `SUN_REACHES_GLSL` of `render/sun-shadows.js`); in the open they
-  stay as bright as before. "Rich particles" puffs are drawn apart from the scene's lights and are not shadowed yet.
 
 ## v0.8.0
 

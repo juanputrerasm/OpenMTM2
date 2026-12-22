@@ -28,6 +28,7 @@ import {
   encodePacket, decodePacket, TYPES, MTM2_NET_VERSION, BARRIER, EXIT_CANCELLED,
   stateFields, stateFromPacket, pingTime, pingMs, PROFILES, profileForVersion, knownVersion, CP_TICK_S, CP4_MAX_POSES,
 } from "./vendor/mtmnet/mtm2-packets.js";
+import { trkTwin } from "../shared/truck-files.js";
 
 /** Locations (the Status column, 0x514175). */
 export const LOCATION = Object.freeze({
@@ -140,7 +141,8 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
   /** What a newcomer is told (MONSTER_EXE_ANALYSIS.md 14.3): our info, and from the host the game's settings. */
   function greet(dpid) {
     send(dpid, "info", {
-      truck: local.truck, status: local.ready ? 1 : 0, version: local.version, location: local.location,
+      // The original knows no `.TR2`: a destructible truck goes by its `.TRK` twin's name.
+      truck: trkTwin(local.truck), status: local.ready ? 1 : 0, version: local.version, location: local.location,
       skill: local.skill, setup: local.setup, team: local.team, unknown1: 1, unknown2: 0,
     });
     if (!isHost()) return;
@@ -365,7 +367,7 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
   }
   function setTruck(truck) {
     local.truck = truck;
-    send(null, "truck", { truck });
+    send(null, "truck", { truck: trkTwin(truck) });
     changed();
   }
   function setSkill(skill) {

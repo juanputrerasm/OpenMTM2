@@ -20,6 +20,7 @@ import {
 } from "../game/tire-effects.js";
 import { iceHullContacts, standOnFt } from "../game/ice.js";
 import { waterLevelAt } from "../game/lakes.js";
+import { sunOnDust } from "../game/lighting.js";
 import {
   DUST, DUST_BY_TYPE, DUST_WEATHER, LANDING_AIR_S, LITE_SHARE, PUFF_KINDS, ROOSTER, RUT, SPRAY, STREAK_KINDS, TRACK_FADE_FT, TRACK_FADE_LITE_FT, TRACK_KINDS,
   BUBBLES, MIST, SPARKS, SPARK_LIGHT, SUBMERGED_FT, dustColour, footing, groundDust, landingThrows, mistSpacingFt, muddyWater, puddleRut, roosterDrops, roosterVelocity, roosterWading, sparkShower, sparkVelocity,
@@ -152,7 +153,7 @@ function dustLight(uniforms, lights) {
   if (!hemisphere) return;
   const air = uniforms.uDustAir.value.copy(hemisphere.groundColor).lerp(hemisphere.color, 0.75).multiplyScalar(hemisphere.intensity);
   if (ambient) air.add(flatLight.copy(ambient.color).multiplyScalar(ambient.intensity));
-  if (sun) uniforms.uDustSun.value.copy(sun.color).multiplyScalar(sun.intensity);
+  if (sun) uniforms.uDustSun.value.copy(sun.color).multiplyScalar(sun.intensity * sunOnDust(sun.position.y / (sun.position.length() || 1)));
   else uniforms.uDustSun.value.setRGB(0, 0, 0);
 }
 const flatLight = new THREE.Color();

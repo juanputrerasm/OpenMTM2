@@ -2064,8 +2064,10 @@ export function createWater(levelFt, reach = 3, worldFt = WORLD_FT) {
  * at each wheel anchor (left model where x < 0), an axle model across each axle at hub height.
  */
 export function createTruck(truck, look) {
+  // A destructible truck's parts (worker/truck-build.js), which stay on here.
+  const parts = (truck.destructible ?? []).map((part) => part.model).filter(Boolean);
   const library = createModelLibrary(
-    Object.fromEntries(Object.values(truck.parts).filter(Boolean).map((m) => [m.name, m])), truck.textures, look);
+    Object.fromEntries([...Object.values(truck.parts).filter(Boolean), ...parts].map((m) => [m.name, m])), truck.textures, look);
   const group = new THREE.Group();
   group.name = truck.file;
   const add = (part, x, y, z) => {
@@ -2077,6 +2079,7 @@ export function createTruck(truck, look) {
     }
   };
   if (truck.parts.body) add(truck.parts.body, 0, 0, 0);
+  for (const part of parts) add(part, 0, 0, 0);
   truck.anchors.forEach((a) => {
     if (!a) return;
     const tire = a[0] < 0 ? truck.parts.tireLeft : truck.parts.tireRight;

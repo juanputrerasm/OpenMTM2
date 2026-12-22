@@ -477,7 +477,7 @@ const COMBAT = {
     const me = state?.trucks?.[index];
     if (!me || me.wrecked || me.quit) return {};
     if (!state.credits) return { message: "No repairs: credits are off in Options" };
-    if (me.cost <= 0) return { message: "Your truck needs no repair" };
+    if (me.cost <= 0) return me.partsOff ? { action: "repair" } : { message: "Your truck needs no repair" };
     if (me.credits <= 0) return { message: "Not enough credits to repair" };
     return { action: "repair" };
   },
@@ -502,7 +502,7 @@ const COMBAT = {
       if (e.id <= seen) continue;
       if (e.kind === "repair") {
         repaired.push(e.truck);
-        if (e.truck === watched) flashes.push(t("Repaired for <<1>> credits", e.spent));
+        if (e.truck === watched && e.spent > 0) flashes.push(t("Repaired for <<1>> credits", e.spent));
       } else if (e.kind === "wheel") {
         flashes.push(e.truck === watched ? t("You lost your <<1>> wheel!", wheel(e.wheel)) : t("<<1>> lost its <<2>> wheel!", nameOf(e.truck), wheel(e.wheel)));
         const me = state.trucks?.[e.truck];

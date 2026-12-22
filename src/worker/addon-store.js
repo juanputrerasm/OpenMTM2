@@ -51,8 +51,8 @@ export async function removeAddons() {
 }
 
 const isTrackScript = (entry) => /\.SI[T23]$/.test(entry.normalizedName);
-/** A vehicle's manifest: an MTM or 4x4 Evolution truck (`TRUCK\*.TRK`) or a CART Precision Racing car (`VEHICLE\*.CAR`). */
-const isVehicle = (entry) => /^(?:TRUCK[\\/][^\\/]+\.TRK|VEHICLE[\\/][^\\/]+\.CAR)$/.test(entry.normalizedName);
+/** A vehicle's manifest: an MTM or 4x4 Evolution truck (`TRUCK\*.TRK`, or a destructible one's `.TR2`) or a CART Precision Racing car (`VEHICLE\*.CAR`). */
+const isVehicle = (entry) => /^(?:TRUCK[\\/][^\\/]+\.(?:TRK|TR2)|VEHICLE[\\/][^\\/]+\.CAR)$/.test(entry.normalizedName);
 
 /** The game a track script comes from: "MTM1", "MTM2", "CPR", "EVO1" or "EVO2"; null when it cannot be told. */
 export function sitGame(bytes, title) {
@@ -87,7 +87,7 @@ export async function detectArchiveGame(archive, read) {
   for (const car of inFolder("VEHICLE", "CAR").slice(0, 4)) {
     try { if (parseTruckManifest(await read(car), podPathTitle(car.normalizedName)).kind === "cpr-car") return "CPR"; } catch { /* not a car */ }
   }
-  for (const trk of inFolder("TRUCK", "TRK").slice(0, 4)) {
+  for (const trk of inFolder("TRUCK", "(?:TRK|TR2)").slice(0, 4)) {
     try {
       const parsed = parseTruckManifest(await read(trk), podPathTitle(trk.normalizedName));
       if (parsed.kind === "evo") return `EVO${parsed.manifest.game}`;

@@ -28,7 +28,8 @@ sent. Collisions between trucks are worked out on each machine against its own c
 
 - The host (the room owner online) seats the players, resolves Random weather, and sends the
   start positions. Its machine also simulates the computer trucks and sends their state.
-- Each machine reports its own checkpoints, damage, headlights, horn and YeeHaw.
+- Each machine reports its own checkpoints, damage, headlights, horn and YeeHaw. In a room the damage carries a
+  destructible truck's lost and hanging parts too ([DESTRUCTIBLE_TRUCKS.md](DESTRUCTIBLE_TRUCKS.md)).
 - Results are exchanged at the end: by the game's results barrier in classic play, by the server
   online.
 - A player who leaves mid-race hands their truck to the autopilot on every machine. With a Community Patch room

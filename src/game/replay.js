@@ -13,11 +13,14 @@
   `ringReplay` cuts a replay to the game's 2240 records, for a file MTM2 itself can play.
   How far each top-crush car is crushed is in no record of the game's (its kind 2 record holds the car's place
   only), so the recorder keeps each change of a car's share and the file carries them in OpenPhotex's crush block,
-  which the games skip like the samples; playback gives each car its share at the time shown.
+  which the games skip like the samples; playback gives each car its share at the time shown. A destructible truck's
+  lost and hanging parts (game/truck-parts.js) are kept the same way; the loose ones are not in a replay.
   Playback runs a smooth curve through the frames (Catmull-Rom: each frame's slope from its
   neighbours), so a jump is an arc, not straight chords. Pure, so it runs under Node.
 */
 import { nearestCopy } from "../shared/scene-frame.js";
+import { trkTwin, isTr2File, listedTruck } from "../shared/truck-files.js";
+import { samePartsState } from "./truck-parts.js";
 import { REPLAY_FRAME_TICKS, REPLAY_PENALTIES_MAX, REPLAY_RING_RECORDS, REPLAY_TICKS_PER_SECOND } from "../vendor/openphotex/mtm/replay.js";
 import * as mtm2Sim from "../vendor/openphotex/sim/mtm2/index.js";
 
@@ -71,6 +74,13 @@ export function vehicleRecord(ticks, number, c, damageCode = 0) {
   };
 }
 
+/** The changes of trucks' parts from `time` on, each truck's state as it stood then stamped at it (none when it was whole). */
+function partsFrom(changes, time) {
+  const before = new Map();
+  for (const c of changes) if (c.time < time) before.set(c.number, c);
+  return [...[...before.values()].filter((c) => c.off || c.hanging).map((c) => ({ ...c, time })), ...changes.filter((c) => c.time >= time)];
+}
+
 /** The recorder: `update` on every simulation reply, `build` for the replay to play or save. */
 /**
  * `boxes`: the game's box table as SIT box indexes (worker/track-build.js `replayBoxes`), which the file's object numbers
@@ -88,6 +98,8 @@ export function createReplayRecorder({ level, weather = 0, detailLevel = 2, vehi
   const crushChanges = [], crushNow = [];
   /** A Parallel race's wall penalties (CP4 2.0.52.4): each change of a truck's total, `{ time, slot, totalMs }`. */
   const penaltyChanges = [], penaltyNow = [];
+  /** Each change of a destructible truck's parts (game/truck-parts.js), `{ time, number, off, hanging }`, and as they are. */
+  const partChanges = [], partsNow = [];
   let next = REPLAY_SAMPLE_TICKS, nextFull = REPLAY_FRAME_TICKS;
   const keepTicks = keepSeconds * REPLAY_TICKS_PER_SECOND;
   return {
@@ -96,13 +108,18 @@ export function createReplayRecorder({ level, weather = 0, detailLevel = 2, vehi
      * `time` is the simulation's seconds; `poses` each truck's current snapshot; `boxes` the objects that
      * moved in this reply (`{ sitIndex, pos, euler }`); `damage(i)` a truck's damage code.
      */
-    update(time, poses, boxes = [], damage = () => 0, crush = null, penalties = null) {
+    update(time, poses, boxes = [], damage = () => 0, crush = null, penalties = null, parts = null) {
       for (const b of boxes) if (!numberOf || numberOf.has(b.sitIndex)) moved.set(b.sitIndex, b);
       const ticks = Math.round(time * REPLAY_TICKS_PER_SECOND);
       (penalties ?? []).forEach((totalMs, slot) => {
         if (totalMs === (penaltyNow[slot] ?? 0) || penaltyChanges.length >= REPLAY_PENALTIES_MAX) return;
         penaltyNow[slot] = totalMs;
         penaltyChanges.push({ time: ticks, slot, totalMs });
+      });
+      (parts ?? []).forEach((state, number) => {
+        if (!state || samePartsState(state, partsNow[number])) return;
+        partsNow[number] = state;
+        partChanges.push({ time: ticks, number, off: state.off, hanging: state.hanging });
       });
       // A crush only grows, step by step: kept when it has grown by a hundredth since the last kept, or reached the end.
       (crush ?? []).forEach((share, car) => {
@@ -166,9 +183,10 @@ export function createReplayRecorder({ level, weather = 0, detailLevel = 2, vehi
       const penaltyBefore = new Map(), penalties = [];
       for (const p of penaltyChanges) (p.time < first ? penaltyBefore.set(p.slot, p.totalMs) : penalties.push(p));
       penalties.unshift(...[...penaltyBefore].filter(([, ms]) => ms > 0).map(([slot, totalMs]) => ({ time: first, slot, totalMs })));
+      const parts = partsFrom(partChanges, first);
       return {
         level, weather, detailLevel, vehicles, objects: originals, records: out, ...(samples.length ? { samples } : {}), ...(crush.length ? { crush } : {}),
-        ...(penalties.length ? { penalties } : {}),
+        ...(penalties.length ? { penalties } : {}), ...(parts.length ? { parts } : {}),
       };
     },
   };
@@ -196,7 +214,16 @@ export function ringReplay(replay) {
     for (const c of crush) if (c.time < from) before.set(c.car, c.share);
     crush = [...[...before].map(([car, share]) => ({ time: from, car, share })), ...crush.filter((c) => c.time >= from)];
   }
-  return { ...replay, records: replay.records.filter((r) => r.time >= from), ...(samples ? { samples } : {}), ...(crush ? { crush } : {}) };
+  return { ...replay, records: replay.records.filter((r) => r.time >= from), ...(samples ? { samples } : {}), ...(crush ? { crush } : {}), ...(replay.parts ? { parts: partsFrom(replay.parts, from) } : {}) };
+}
+
+/**
+ * A replay for the game itself, which knows no `.TR2`: each destructible truck by its `.TRK` twin. Null when one has none
+ * in the catalogue's `trucks`: the game could not load it.
+ */
+export function classicTrucks(replay, trucks) {
+  if (replay.vehicles.some((v) => isTr2File(v.truck) && !listedTruck(trucks, v.truck)?.twin)) return null;
+  return { ...replay, vehicles: replay.vehicles.map((v) => ({ ...v, truck: trkTwin(v.truck) })) };
 }
 
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -277,6 +304,7 @@ export function createPlayback(replay, { restTravel = [-4, -4], boxes = null, wo
   // The crush block's changes, in order, and the time the replay's first record stands at.
   const crushes = [...(replay.crush ?? [])].sort((a, b) => a.time - b.time);
   const crushCars = crushes.reduce((n, c) => Math.max(n, c.car + 1), 0);
+  const partChanges = [...(replay.parts ?? [])].sort((a, b) => a.time - b.time);
   let firstTicks = Infinity;
   for (const r of replay.records) if (r.time < firstTicks) firstTicks = r.time;
   if (firstTicks === Infinity) firstTicks = 0;
@@ -341,7 +369,13 @@ export function createPlayback(replay, { restTravel = [-4, -4], boxes = null, wo
           crush[c.car] = c.share;
         }
       }
-      return { trucks, damage, objects: moved, crush };
+      // Which of each destructible truck's parts are off and hanging at `t`; a truck the file says nothing of is whole.
+      const parts = Array.from({ length: count }, () => ({ off: 0, hanging: 0 }));
+      for (const c of partChanges) {
+        if (c.time > firstTicks + t * REPLAY_TICKS_PER_SECOND + 1e-6) break;
+        if (parts[c.number]) parts[c.number] = { off: c.off, hanging: c.hanging };
+      }
+      return { trucks, damage, objects: moved, crush, parts };
     },
   };
 }

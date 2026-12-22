@@ -1,4 +1,5 @@
 import { MTM_WHEEL_KEYS } from "../truck/mtm-trk.js";
+import { MTM_MAX_PARTS, MTM_ZONE_RADII } from "../truck/tr2.js";
 import { encodeWindows1252 } from "../text.js";
 import { SIT_FOG_HEADER, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, formatSitFogLine } from "./sit.js";
 const CRLF = "\r\n";
@@ -361,11 +362,47 @@ export function buildMtm2Lte(raw, sun, cells = 256) {
   label onto the wrong value. An empty name, wave file or light bitmap therefore throws.
 */
 export function writeMtm2Trk(truck) {
+    return truckManifest("MTM2.1 truckName", truck, []);
+}
+/**
+ * The MTM2.2 `.TR2`: the 2.1 manifest under its own header, with the part blocks after the frame.
+ * Throws on what a reader would drop: a 17th part, a zone or light the truck does not have, a hinge
+ * without an axis.
+ */
+export function writeMtm2Tr2(truck) {
+    if (truck.parts.length > MTM_MAX_PARTS)
+        throw new RangeError(`${truck.parts.length} parts; a .TR2 holds ${MTM_MAX_PARTS}.`);
+    return truckManifest("MTM2.2 truckName", truck, truck.parts);
+}
+function truckManifest(header, truck, parts) {
     const lines = [];
     const pair = (label, value) => { lines.push(label, filled(label, value)); };
     const vec = (value) => `${six(value?.x)},${six(value?.y)},${six(value?.z)}`;
-    pair("MTM2.1 truckName", truck.truckName);
+    const numbers = (label, values, low, high) => {
+        if (!values?.length)
+            return;
+        const bad = values.find((v) => !Number.isInteger(v) || v < low || v > high);
+        if (bad !== undefined)
+            throw new RangeError(`${label} ${bad} is not one of the truck's (${low} to ${high}).`);
+        pair(label, values.join(","));
+    };
+    pair(header, truck.truckName);
     pair("truckModelBaseName", truck.truckModelBaseName);
+    for (const part of parts) {
+        pair("truckPartModelBaseName", part.modelBaseName);
+        if (part.offset && (part.offset.x || part.offset.y || part.offset.z))
+            pair("partOffset", vec(part.offset));
+        if (part.pivot)
+            pair("partPivot", vec(part.pivot));
+        if (part.hinge) {
+            const { axis, angle } = part.hinge;
+            if (!axis.x && !axis.y && !axis.z)
+                throw new RangeError(`partHinge of ${part.modelBaseName} has no axis.`);
+            pair("partHinge", `${vec(axis)},${six(angle)}`);
+        }
+        numbers("partZones", part.zones, 1, MTM_ZONE_RADII.length);
+        numbers("partLights", part.lights, 0, truck.lights.length - 1);
+    }
     pair("tireModelBaseName", truck.tireModelBaseName);
     pair("axleModelName", truck.axleModelName);
     pair("shockTextureName", truck.shockTextureName);

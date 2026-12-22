@@ -12,15 +12,16 @@
 */
 import { cleanGarage, cleanName, newDriver } from "./profile.js";
 import { addEntry } from "./hall-of-fame.js";
+import { listedTruck, truckStem } from "../shared/truck-files.js";
 import { newMtmDriver } from "../vendor/openphotex/mtm/player-pro.js";
 
 const key = (s) => String(s ?? "").trim().toLowerCase();
 
-/** A truck in the catalogue by its file (`BIGFOOT.TRK`, with or without the extension) or its name; null if none. */
+/** A truck in the catalogue by its file (`BIGFOOT.TRK`, with or without the extension; the listed one of a `.TRK` and `.TR2` pair) or its name; null if none. */
 export function findTruck(trucks, text) {
   const k = key(text);
   if (!k) return null;
-  return trucks.find((t) => key(t.file) === k || key(t.file).replace(/\.trk$/, "") === k.replace(/\.trk$/, "") || key(t.name) === k) ?? null;
+  return listedTruck(trucks, k) ?? trucks.find((t) => key(truckStem(t.file)) === key(truckStem(k)) || key(t.name) === k) ?? null;
 }
 
 /** A track in the catalogue by its name or its file; null if none. */

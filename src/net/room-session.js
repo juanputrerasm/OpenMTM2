@@ -219,8 +219,8 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
           server.sendState({ ...e, seq: e.seq ?? seq, time: now() });
           return;
         }
-        const { kind, vehicle, next, split, code, lamps, data, lost, axles, wear, repairs, pits } = e;
-        const fields = { kind, vehicle, next, split, code, lamps, data, lost, axles, wear, repairs, pits };
+        const { kind, vehicle, next, split, code, lamps, data, lost, axles, wear, repairs, pits, parts, hanging } = e;
+        const fields = { kind, vehicle, next, split, code, lamps, data, lost, axles, wear, repairs, pits, parts, hanging };
         for (const k of Object.keys(fields)) if (fields[k] === undefined) delete fields[k];
         server.send("race", { e: fields });
       },
