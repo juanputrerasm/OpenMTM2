@@ -1271,8 +1271,9 @@ CPU trucks and the player's autopilot use the same code.
   renderer picks one by the model's size on the screen, and every one of them is dented.
 - `0x531e40` also throws two scrape sparks every eighth of a second from a zone in contact while
   the truck is moving.
-- Damage is replicated in network games (packet 0x20 from 0x532900). `GOODY.BIN` is loaded
-  alongside (**hypothesis**: the parts that fly off, `partsFlag`).
+- Damage is replicated in network games (packet 0x20 from 0x532900). Nothing in the game removes
+  a part of the body. (An earlier edition guessed that `GOODY.BIN`, loaded near this code, held parts
+  that fly off; it is the Goodyear blimp that flies the course, section 11.)
 
 ---
 
@@ -2619,7 +2620,7 @@ are answered in `MTM2_PHYSICS.md`, as are collisions with every object kind, the
 the autopilot's steering and speed laws (its section 12); its section 13 lists the small details
 left.
 
-1. When `GOODY.BIN` parts spawn.
+1. Answered: `GOODY.BIN` is the Goodyear blimp (section 11), not truck parts that fly off.
 2. The `0x5a0` weight term and the meaning of `+0x2a8`/`+0x518` (15000).
 3. The meaning of `player.pro`'s seven text lines, its list and its first numbers (the layout is in section 16),
    and the saved-game layout.
