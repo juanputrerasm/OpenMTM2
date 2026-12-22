@@ -25,7 +25,7 @@ import { createExtensionSession, createMutatorSession, extensionSessionGround, e
 import { createEvoPathRunner } from "../game/evo-paths.js";
 import { applyCprAids, cprAids, cprCarFigures, cprCourse, createCprDriver, createWidthLookup, spinCorrection } from "../game/cpr-driver.js";
 import { cprAnchorsForSag, evoRestHubs } from "../shared/cpr-anchors.js";
-import { CLEARANCE_FT, CRUISE_FT, clearWater, courseLookAhead, courseWindow, createFlight, departVisual, fitRescuePath, flightVisual, nearestCourseSpot, pathVertices, spotOnSegment, stepFlight, terrainClearance, timerVisual } from "../game/heli-flight.js";
+import { CLEARANCE_FT, CRUISE_FT, RESCUE_BEHIND_FT, clearWater, courseLookAhead, courseSpotBehind, courseWindow, createFlight, departVisual, fitRescuePath, flightVisual, nearestCourseSpot, pathVertices, spotOnSegment, stepFlight, terrainClearance, timerVisual } from "../game/heli-flight.js";
 import { CLOSE_FT, STOPPED_FT_S, joinedSegment, obstacleAhead, offCourse, pickRoute } from "../game/course-route.js";
 import { createRacerRecovery, racerRecovering, racerRecoveryBefore, racerRecoveryStep } from "../game/racer-recovery.js";
 import { MISS_CLEAR, missReported, nearNextCheckpoint, updateMissHold } from "../game/miss-hold.js";
@@ -3004,12 +3004,14 @@ export function createSession(init) {
     const here = t.state.pos;
     // An extension may name its own spot (Hockey: the rink's centre).
     // In a race the truck's own segment (the race tick follows it lap by lap) keeps the drop to the part of the course it
-    // has reached: at a crossroads the nearest point may be on another part of the lap (game/heli-flight.js).
+    // has reached: at a crossroads the nearest point may be on another part of the lap (game/heli-flight.js). The drop
+    // is 200 ft back along the course behind that nearest point, so the rescue never sets the truck down where it
+    // picked it up.
     const racing = !!race && !race.summit && S.raceStarted(race);
     const spot = extensionSession?.heliSpot?.(trucks.indexOf(t))
       ?? (racing && init.checkpointHeli && t === player ? lastCheckpointSpot(t) : null)
       ?? (racing && rules055.heliSegmentStart && t === player ? segmentStartSpot(t) : null)
-      ?? nearestCourseSpot(driven, here, courseGround, { around: racing ? t.state.ap.segment : null })
+      ?? courseSpotBehind(driven, here, RESCUE_BEHIND_FT, courseGround, { around: racing ? t.state.ap.segment : null })
       ?? { pos: [here[0], courseGround(here[0], here[2], here[1]), here[2]], heading: t.state.euler[2] };
     const target = [here[0] + wrapDelta(spot.pos[0] - here[0]), spot.pos[1], here[2] + wrapDelta(spot.pos[2] - here[2])];
     const flight = createFlight(t.state, { pos: target, heading: spot.heading }, { teryl: heliCalls === 2, height: flightGround });
