@@ -4,6 +4,11 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
+## Unreleased
+
+- **Skip start screen** (Options, Game; `skipStartScreen`, off by default): at launch, open Driver Check-in instead of the
+  Start screen. An invite link still opens its room.
+
 ## v0.8.2
 
 ### Destructible trucks
