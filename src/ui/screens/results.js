@@ -93,6 +93,7 @@ export default async function mount(container, context, { track, laps, difficult
     });
     if (rank) {
       saveHall(context);
+      context.lastResults.hall = { track: track.file, selected: rank - 1 };
       hallNote = context.lastResults.hallNote = context.t("Hall of Fame: <<1>> on <<2>>.", context.t(ordinal(rank)), track.name);
     }
   }
