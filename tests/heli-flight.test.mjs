@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  APPROACH_FT, APPROACH_S, CARRY_S, CLEARANCE_FT, HANG_FT, SET_DOWN_S, clearWater, courseLookAhead, createFlight, createRescuePath, departVisual,
-  fitRescuePath, flightVisual, heliTiming, nearestCourseSpot, pathTravel, stepFlight, terrainClearance, timerVisual, wrapPi,
+  APPROACH_FT, APPROACH_S, CARRY_S, CLEARANCE_FT, HANG_FT, RESCUE_BEHIND_FT, SET_DOWN_S, clearWater, courseLookAhead, courseSpotBehind, createFlight,
+  createRescuePath, departVisual, fitRescuePath, flightVisual, heliTiming, nearestCourseSpot, pathTravel, stepFlight, terrainClearance, timerVisual, wrapPi,
 } from "../src/game/heli-flight.js";
 
 const flat = () => 0;
@@ -29,6 +29,28 @@ test("on an arc the spot lies on the circle and the heading is the tangent in th
   assert.ok(Math.abs(wrapPi(spot.heading - (Math.PI / 4 + Math.PI / 2))) < 1e-9);
   const back = { ...arc, entryAngle: Math.PI / 2, exitAngle: 0 };
   assert.ok(Math.abs(wrapPi(nearestCourseSpot([back], [100, 0, 100], flat).heading - (Math.PI / 4 - Math.PI / 2))) < 1e-9);
+});
+
+test("the rescue spot is 200 ft back along the course, across segments and with the course's heading and height there", () => {
+  assert.equal(RESCUE_BEHIND_FT, 200);
+  const flatCourse = [{ ctype: 1, start: [0, 10, 0], end: [0, 20, 1000] }];
+  const asked = [];
+  const ground = (x, z, y) => { asked.push([x, z, y]); return 5; };
+  const one = courseSpotBehind(flatCourse, [20, 0, 600], 200, ground);
+  assert.deepEqual(one.pos.map((v) => Math.round(v * 1e6) / 1e6), [0, 5, 400]);
+  assert.equal(one.heading, 0);
+  assert.equal(one.distance, 20);
+  assert.equal(one.segment, 0);
+  assert.equal(asked.length, 1, "the ground is asked once, at the spot chosen");
+  // Back across the start of the second segment: 100 ft to its start, then 100 ft back along the first.
+  const first = { ctype: 1, start: [0, 0, 0], end: [0, 0, 300] };
+  const second = { ctype: 1, start: [0, 0, 300], end: [300, 0, 300] };
+  const two = courseSpotBehind([first, second], [100, 0, 310], 200, flat, { around: 1 });
+  assert.ok(Math.abs(two.pos[0]) < 1e-9 && Math.abs(two.pos[2] - 200) < 1e-9, JSON.stringify(two));
+  assert.equal(two.heading, 0);
+  assert.equal(two.segment, 0);
+  // No course, or walking back with none behind: null.
+  assert.equal(courseSpotBehind([], [0, 0, 0], 200, flat), null);
 });
 
 test("the flight holds the truck for the approach, then carries it to the spot, level and facing along the course", () => {
@@ -106,7 +128,7 @@ test("in the air the truck clears what lies under the height it flies at", () =>
 test("the worker sets a truck down on the course's surface on a track of meshes, and counts one lying there at rest", async () => {
   const { readFileSync } = await import("node:fs");
   const worker = readFileSync(new URL("../src/worker/sim-worker.js", import.meta.url), "utf8");
-  assert.match(worker, /nearestCourseSpot\(driven, here, courseGround,/);
+  assert.match(worker, /courseSpotBehind\(driven, here, RESCUE_BEHIND_FT, courseGround,/);
   assert.match(worker, /createFlight\(t\.state, \{ pos: target, heading: spot\.heading \}, \{ teryl: heliCalls === 2, height: flightGround \}\)/);
   // Up to 15 ft over the course (spawn-ground.js `REF_ABOVE_FT`), and the mesh over a course that runs inside the ground.
   assert.match(worker, /const found = triMeshes\.surfaceBelow\(x, y \+ REF_ABOVE_FT, z, 80 \+ REF_ABOVE_FT\);/);

@@ -9,7 +9,7 @@ import { createCombatCore } from "./combat-core.js";
 import { ramPoint, wantsRepair } from "./combat-ai.js";
 import { DM_AI, backPoint, createHunter, hunterHit, hunterStep } from "./deathmatch-ai.js";
 import { DM_REWARDS, HELI, RESPAWN, SPAWN, deathmatchPlaces, heliRefusal, pickSpawn, scoreOf } from "./deathmatch.js";
-import { nearestCourseSpot } from "../heli-flight.js";
+import { RESCUE_BEHIND_FT, courseSpotBehind } from "../heli-flight.js";
 import { createTagDriver, tagDrivePoint, tagSpeed } from "./tag.js";
 import { driveToPoint } from "../rumble-ai.js";
 import { PATIENT_HEADWAY_S, chaseField, commonRuntime, worldVelocity } from "./party-common.js";
@@ -128,10 +128,10 @@ export function createDeathmatchRuntime(payload, env) {
     movableBoxes: core.movableBoxes,
     /** The Helicopter key (off by default): only stuck, with no one attacking (`HELI`). */
     heliAllowed: (i) => heliWhyNot(i) === null,
-    /** It sets the truck down on the nearest stretch of course, or upright where it is on a track without one. */
+    /** It sets the truck down 200 ft back along the nearest stretch of course, or upright where it is on a track without one. */
     heliSpot(i) {
       const s = trucks[i].state, height = (x, z) => ground.height(x, z);
-      return nearestCourseSpot(driven, s.pos, height) ?? { pos: [s.pos[0], height(s.pos[0], s.pos[2]), s.pos[2]], heading: s.euler[2] };
+      return courseSpotBehind(driven, s.pos, RESCUE_BEHIND_FT, height) ?? { pos: [s.pos[0], height(s.pos[0], s.pos[2]), s.pos[2]], heading: s.euler[2] };
     },
     touch(a, b) {
       core.touch(a, b);

@@ -1,11 +1,12 @@
 /*
   The recovery helicopter, as this port runs it for the player (the original only lifted a truck
   that lay stuck on its hull; here the Helicopter key works at any time and is immediate). The truck
-  is frozen; the helicopter spirals in, hooks it, carries it in the air to the nearest point of the
-  course, turning it to face along the course and levelling it, and sets it down. In a race only the part of the
-  course round the truck's own segment is searched (`courseWindow`), so at a crossroads it is not set down on
-  another part of the lap. On the way it flies straight segments over the terrain, ground boxes and solid models
-  between pickup and release (`fitRescuePath`, as OpenMetalCrush flies it), and lets go 8 ft over the surface.
+  is frozen; the helicopter spirals in, hooks it, carries it in the air to the point 200 ft back along
+  the course from the point nearest it, turning it to face along the course and levelling it, and sets
+  it down. In a race only the part of the course round the truck's own segment is searched
+  (`courseWindow`), so at a crossroads it is not set down on another part of the lap. On the way it flies
+  straight segments over the terrain, ground boxes and solid models between pickup and release
+  (`fitRescuePath`, as OpenMetalCrush flies it), and lets go 8 ft over the surface.
 
   The CPU trucks keep the game's own flight (MONSTER_EXE_ANALYSIS.md 8.2, 0x46ed90): `timerVisual`
   places the helicopter for that flight from the truck's `heliTimer`.
@@ -44,6 +45,8 @@ export const heliTiming = (response) => (response === "classic" ? [5, 10] : [APP
  * one it is on to this many after (straights and arcs alternate, so 2 is one straight back and 6 three ahead).
  */
 export const WINDOW_BACK = 2, WINDOW_AHEAD = 6;
+/** How far back along the course the helicopter sets a truck down from the point nearest it (an addition), ft. */
+export const RESCUE_BEHIND_FT = 200;
 
 /**
  * The point of course segment `seg` nearest (in x and z) to `pos`: `{ x, z, u, heading, distance }`, the heading the
@@ -124,6 +127,50 @@ function segmentPoint(seg, u) {
     return [seg.centre[0] + Math.sin(angle) * seg.radius, seg.centre[2] + Math.cos(angle) * seg.radius];
   }
   return [lerp(seg.start[0], seg.end[0], u), lerp(seg.start[2], seg.end[2], u)];
+}
+
+/** The heading the course runs at `u` (0 to 1) along a segment. */
+function segmentHeading(seg, u) {
+  if (seg.ctype === 2) {
+    const span = wrapPi(seg.exitAngle - seg.entryAngle);
+    const angle = seg.entryAngle + span * u;
+    return angle + (span >= 0 ? Math.PI / 2 : -Math.PI / 2);
+  }
+  return Math.atan2(seg.end[0] - seg.start[0], seg.end[2] - seg.start[2]);
+}
+
+/**
+ * The point `behind` ft back along the course from its point nearest `pos`, with the heading the course runs there:
+ * `{ pos: [x, y, z], heading, distance, segment }`, or null for no course. The nearest point is found in the same
+ * window as `nearestCourseSpot`; walking back crosses the segments before it, wrapping at most once round the course.
+ */
+export function courseSpotBehind(course, pos, behind, height, { around = null, back = WINDOW_BACK, ahead = WINDOW_AHEAD } = {}) {
+  if (!course?.length) return null;
+  let best = null;
+  for (const i of courseWindow(course.length, around, back, ahead)) {
+    const spot = spotOnSegment(course[i], pos);
+    if (spot && (!best || spot.distance < best.distance)) best = { ...spot, segment: i };
+  }
+  if (!best) return null;
+  let i = best.segment, u = best.u, left = Math.max(0, behind);
+  for (let k = 0; k <= course.length; k++) {
+    const length = segmentLength(course[i]);
+    const span = u * length;
+    if (length > 0 && span >= left) {
+      const at = u - left / length;
+      const [x, z] = segmentPoint(course[i], at);
+      return {
+        pos: [x, height(x, z, courseHeight(course, i, at)), z],
+        heading: segmentHeading(course[i], at),
+        distance: best.distance,
+        segment: i,
+      };
+    }
+    left -= span;
+    i = (i + course.length - 1) % course.length;
+    u = 1;
+  }
+  return null;
 }
 
 /**

@@ -36,20 +36,29 @@ test("the preview follows the player without calling the helicopter, and holds s
   assert.deepEqual(s.helicopterDrop(), predicted);
 });
 
+test("the rescue never sets the truck down closer than 200 ft back along the course behind where it picked it up", () => {
+  const s = rescueSession({ course: [straight([0, 100, 0], [0, 100, 1000]), straight([1000, 100, 1000], [1000, 100, 0])] });
+  s.trucks[0].state.pos = [0, 108, 600];
+  const drop = s.helicopterDrop();
+  assert.deepEqual(drop, [0, 100, 400]);
+  const alongTheTrack = 600 - drop[2];
+  assert.ok(alongTheTrack >= 200, `the drop is ${alongTheTrack} ft behind the pickup`);
+});
+
 test("the rescue passes over a thin model, as the preview shows it", () => {
   const s = rescueSession({
-    // The nearest point of the course is (700, 500).
-    course: [straight([700, 100, 400], [700, 100, 600]), straight([1100, 100, 600], [1100, 100, 400])],
+    // The nearest point of the course to (500, 500) is (700, 500); the drop is 200 ft back along it, at (700, 300).
+    course: [straight([700, 100, 0], [700, 100, 1000]), straight([1100, 100, 1000], [1100, 100, 0])],
     walls: [
-      { pos: [603, 150, 500], size: [0.2, 100, 40], psi: 0.2 },
+      { pos: [603, 150, 397], size: [0.2, 100, 40], psi: 0.2 },
       // A taller model outside the sweep cannot raise the path.
       { pos: [600, 500, 600], size: [0.2, 100, 40], psi: 0.2 },
     ],
   });
   const path = s.helicopterPath();
-  assert.deepEqual(s.helicopterDrop(), [700, 100, 500]);
+  assert.deepEqual(s.helicopterDrop(), [700, 100, 300]);
   assert.deepEqual(path[0], [500, 110, 500]);
-  assert.deepEqual(path.at(-1), [700, 108, 500]);
+  assert.deepEqual(path.at(-1), [700, 108, 300]);
   assert.ok(path[1][1] >= 208 && path[1][1] < 235, `${path[1][1]}`);
   s.step({ helicopter: true });
   let crossed = false;
@@ -64,7 +73,7 @@ test("the rescue passes over a thin model, as the preview shows it", () => {
   }
   assert.ok(crossed);
   assert.equal(s.trucks[0].flight, null);
-  assert.ok(near(s.trucks[0].state.pos, [700, 108, 500], 1e-6), `${s.trucks[0].state.pos}`);
+  assert.ok(near(s.trucks[0].state.pos, [700, 108, 300], 1e-6), `${s.trucks[0].state.pos}`);
 });
 
 test("the hull clears obstacles near either end without a vertical leg", () => {
