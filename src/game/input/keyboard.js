@@ -24,23 +24,27 @@ export function createKeyboardInput(target = window, saved = {}) {
   const down = new Set();
   let shiftUp = false, shiftDown = false, helicopter = false, autoStage = false, driveMode = false;
   const onDown = (e) => {
-    if (e.repeat) return;
     fresh();
     // A combination (Ctrl, Alt or Cmd with a key) is never a single key's action.
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     down.add(e.code);
+    const bound = Object.values(BINDINGS).some((codes) => codes.includes(e.code));
+    // A repeat re-holds a key the window lost track of (a focus change or a panel taking events) without firing its
+    // press again.
+    if (e.repeat) {
+      if (bound) e.preventDefault();
+      return;
+    }
     if (SHIFT_UP.includes(e.code)) shiftUp = true;
     if (SHIFT_DOWN.includes(e.code)) shiftDown = true;
     if (HELICOPTER.includes(e.code)) helicopter = true;
     if (AUTO_STAGE.includes(e.code)) autoStage = true;
     if (DRIVE_MODE.includes(e.code)) driveMode = true;
-    if (Object.values(BINDINGS).some((codes) => codes.includes(e.code))) e.preventDefault();
+    if (bound) e.preventDefault();
   };
   const onUp = (e) => down.delete(e.code);
-  const onBlur = () => down.clear();
   target.addEventListener("keydown", onDown);
   target.addEventListener("keyup", onUp);
-  target.addEventListener("blur", onBlur);
   return {
     /** The held keys, plus shift, helicopter, Auto Stage and Drive Mode presses since the last call. */
     sample() {
@@ -54,7 +58,6 @@ export function createKeyboardInput(target = window, saved = {}) {
     dispose() {
       target.removeEventListener("keydown", onDown);
       target.removeEventListener("keyup", onUp);
-      target.removeEventListener("blur", onBlur);
     },
   };
 }

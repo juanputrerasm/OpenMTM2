@@ -249,6 +249,9 @@ export default async function mount(container, context, params) {
 
 async function mountRace(container, context, params, owned = []) {
   const { track, laps, difficulty, truck: playerTruck, trucks: catalogTrucks, setup, weather: chosenWeather } = params;
+  // The keys are tracked from the loading screen on, so a key held while the track loads is already down at the start.
+  const keys = createKeyboardInput(window, () => context.settings.bindings);
+  owned.push(() => keys.dispose());
   /**
    * A network race (docs/MULTIPLAYER.md, app/net.js): `{ link, entrants, host, policy, rateHz }`. Every machine drives its
    * own truck and the host the computer trucks; the others' come over the network.
@@ -476,6 +479,7 @@ async function mountRace(container, context, params, owned = []) {
     disposed = true;
     for (const f of cleanups.splice(0).reverse()) release(f);
   };
+  cleanups.push(() => keys.dispose());
 
   // The loading screen art, scaled to the window.
   loadingArt.then((image) => { if (image && !disposed) board.setArt(image); }).catch(() => {});
@@ -1085,7 +1089,6 @@ async function mountRace(container, context, params, owned = []) {
   cleanups.push(() => vr.dispose());
 
   // The keys as Options has them now, so a change saved mid-race drives at once (OMC app.rs, OpenMetalCrush PR #20).
-  const keys = createKeyboardInput(window, () => context.settings.bindings);
   const pad = createGamepadInput(navigator, () => context.settings.padPedals, () => context.settings.padBindings, () => padDeadZone(context.settings.padDeadZone));
   // The game's force feedback as the pad's rumble (game/input/rumble.js), while the player drives their own truck.
   const rumble = createRumble();
@@ -1100,7 +1103,6 @@ async function mountRace(container, context, params, owned = []) {
     rumbleReadout.show({ on: false, reason, info: pad.rumbleInfo() });
   };
   cleanups.push(stopRumble);
-  cleanups.push(() => keys.dispose());
   // The touch overlay (ui/touch-controls.js, the Touch controls option): shown while the player drives their own truck.
   const touchMap = mergeBindings(context.settings.bindings);
   const touch = createTouchControls(context, {
