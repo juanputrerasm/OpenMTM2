@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CLASSIC_SPARK_MIN_SPEED, CLASSIC_TRACK_POOL, SPARK_HIT_SPEED, SPARK_MIN_SPEED, TRACK_FADE_PIECES, TRACK_FADE_S, TRACK_LIFE_S, TRACK_FADE_SHARE, TRACK_LEDGE_FT, TRACK_LONGEST_FT, TRACK_ORDER, TRACK_POOL, TRACK_PRESS_SAME, TRACK_STEP_FT, TRACK_TRUE_FT,
-  dustPuffs, dustShare, edgeHolds, greyDustOn, keepsTread, puffFrame, puffHalfSize, puffProgress, puffLife, puffSize, raisesDust, scrapeSparks, sparksForHit, sparkLevel, sparkRules, manySparksForHit, dustLevel, CLASSIC_DUST, RICH_DUST, trackLevel, trackContact, trackOpacity, trackShown,
+  dustPuffs, dustShare, edgeHolds, greyDustOn, keepsTread, puffFrame, puffHalfSize, puffProgress, puffLife, puffSize, puffsForHit, raisesDust, scrapeSparks, sparksForHit, sparkLevel, sparkRules, manySparksForHit, dustLevel, CLASSIC_DUST, RICH_DUST, trackLevel, trackContact, trackOpacity, trackShown,
 } from "../src/game/tire-effects.js";
 
 const near = (a, b, e = 1e-9) => assert.ok(Math.abs(a - b) < e, `${a} is not ${b}`);
@@ -117,6 +117,10 @@ test("sparks: uneven while scraping at speed, none when slow, a burst for a hard
   assert.equal(sparksForHit(1000, always), 2);
   assert.equal(sparksForHit(1e6, always), 10, "never a shower");
   assert.equal(sparksForHit(1e6, never), 0);
+  assert.equal(sparksForHit(1e30, always), 10, "a huge force caps at ten");
+  assert.equal(sparksForHit(Infinity, always), 10, "an infinite force caps at ten");
+  assert.equal(sparksForHit(NaN, always), 0, "a force that is not a number throws none");
+  assert.equal(sparksForHit(NaN), 0);
   // Over ten seconds of scraping: a few a second from bodywork, about a fifth of that from tires.
   const count = (share) => {
     let n = 0, seed = 1, t = 0;
@@ -141,6 +145,9 @@ test("steel strikes sparks only at a fair speed: leaning on a wall or creeping a
   assert.ok(sparksForHit(3000, 10) < sparksForHit(3000, 20) && sparksForHit(3000, 20) < sparksForHit(3000, 30));
   assert.equal(sparksForHit(3000, 30), sparksForHit(3000));
   assert.equal(sparksForHit(1e6), 28);
+  assert.equal(sparksForHit(1e30), 28, "a huge force caps at twenty-eight");
+  assert.equal(sparksForHit(Infinity), 28, "an infinite force caps at twenty-eight");
+  assert.equal(sparksForHit(NaN, NaN), 0, "a speed that is not a number throws none");
 });
 
 test("with Rich particles off, tracks and sparks are as the port first had them", () => {
@@ -173,6 +180,13 @@ test("the Sparks slider: None, Few, Normal and Many; Many is the rate before 0.5
   assert.equal(manySparksForHit(500), 0);
   assert.equal(manySparksForHit(1000), 10);
   assert.equal(manySparksForHit(99999), 28);
+  assert.equal(manySparksForHit(Infinity), 28);
+  assert.equal(manySparksForHit(NaN), 0);
+  assert.equal(puffsForHit(500), 0);
+  assert.equal(puffsForHit(100000), 5);
+  assert.equal(puffsForHit(1e30), 5);
+  assert.equal(puffsForHit(Infinity), 5);
+  assert.equal(puffsForHit(NaN), 0);
 });
 
 test("the Dust slider: Few is the game's own puffs, Normal the port's, Many larger and longer", () => {
