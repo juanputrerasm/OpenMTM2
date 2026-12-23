@@ -17,21 +17,33 @@ export const isInstalled = (win = window) =>
 /** The browser can put the page fullscreen (never on an iPhone). */
 export const canFullscreen = (doc = document) => !!(doc.fullscreenEnabled || doc.webkitFullscreenEnabled);
 
-const fullscreenNow = (doc) => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+export const fullscreenNow = (doc = document) => doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+
+/** Puts the page full screen; true when it is. A refusal (no user gesture, or the browser will not) leaves the page as it is. */
+export async function enterFullscreen(doc = document) {
+  try {
+    if (!fullscreenNow(doc)) await (doc.documentElement.requestFullscreen ?? doc.documentElement.webkitRequestFullscreen).call(doc.documentElement, { navigationUI: "hide" });
+    // Landscape where the browser allows it (Android, in fullscreen); refused elsewhere, which is fine.
+    try { await doc.defaultView?.screen?.orientation?.lock?.("landscape"); } catch { /* refused */ }
+    return !!fullscreenNow(doc);
+  } catch {
+    return false;
+  }
+}
+
+/** Leaves full screen; true when the browser accepted the request (or the page was not full screen). */
+export async function exitFullscreen(doc = document) {
+  try {
+    if (fullscreenNow(doc)) await (doc.exitFullscreen ?? doc.webkitExitFullscreen).call(doc);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export async function toggleFullscreen(doc = document) {
-  try {
-    if (fullscreenNow(doc)) {
-      await (doc.exitFullscreen ?? doc.webkitExitFullscreen).call(doc);
-      return;
-    }
-    const root = doc.documentElement;
-    await (root.requestFullscreen ?? root.webkitRequestFullscreen).call(root, { navigationUI: "hide" });
-    // Landscape where the browser allows it (Android, in fullscreen); refused elsewhere, which is fine.
-    await doc.defaultView.screen.orientation?.lock?.("landscape").catch(() => {});
-  } catch {
-    // Refused (no click behind it, or the browser will not): the page stays as it is.
-  }
+  if (fullscreenNow(doc)) await exitFullscreen(doc);
+  else await enterFullscreen(doc);
 }
 
 /** The Fullscreen button, or null where it cannot work or is not needed. */

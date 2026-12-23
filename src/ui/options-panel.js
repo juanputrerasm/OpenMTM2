@@ -934,6 +934,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         title: msg("How wide the external cameras see, in degrees across a 4:3 screen; 90 is Monster Truck Madness 2's lens. The cockpit keeps the game's"),
       }),
       toggle(msg("V-sync"), "vsync", msg("Draw with the display's refresh. Off draws as fast as the browser allows; a browser still shows no more frames than the display has")),
+      toggle(msg("Automatic full screen"), "autoFullscreen", msg("Enter full screen when a race starts, and return to a window after it, unless it was already full screen before the race. Off, full screen is only switched by hand. From the next race")),
       // One list: picking a rate switches the limit on, so a rate is never shown chosen while the limit is off.
       row(msg("Frame rate limit"), el("select", {
         "aria-label": t("Frame rate limit"), "data-opt": "Frame rate limit",

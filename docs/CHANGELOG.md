@@ -8,6 +8,8 @@ as it stood when it was written, and the plan's open items list is the one kept 
 
 - **Skip start screen** (Options, Game; `skipStartScreen`, off by default): at launch, open Driver Check-in instead of the
   Start screen. An invite link still opens its room.
+- **Automatic full screen** (Options, Display; `autoFullscreen`, on by default): entering a race puts a windowed page full
+  screen, and leaving it returns to a window. A race started while the menus were already full screen stays full screen.
 
 ### Destructible trucks
 
