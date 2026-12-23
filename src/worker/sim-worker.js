@@ -902,19 +902,34 @@ export function createSession(init) {
     // `dryOnObjects`: OpenMTM2's own rule, not the game's (docs/MTM2_PHYSICS.md 2.4): a tire held up by a box, ramp, prop or car
     // never stands on the terrain's water under it (OpenPhotex truck/object-support.ts).
     const ctx = { ground: ownGround, human: i === 0 && !autopilot && !remote, difficulty, sonicTrack, recovery, online: !!init.net, v6World: !!init.v6World, dryOnObjects: true };
-    // On meshes the helicopter flies over the mesh (`heliGround`), not the terrain under the city: in the air the
-    // ground's height is the drivable surface under the course height it carries the truck to, so a truck set back on a
-    // freeway is set down on its deck, not on the street below. Only in the air; the wheels never see it.
-    // Up to `REF_ABOVE_FT` (15 ft, spawn-ground.js) over the course height or the carried truck, whichever is higher: a
-    // converted track's course runs under its jumps and its terrain lies far under the ground models (mcm1conversion's
-    // Sky Lane), and at 6 ft over the course the helicopter carried computer trucks through the hills and set them down
-    // inside the ground (OpenMetalCrush, user 2026-12-18).
-    const heliGround = triMeshes ? Object.create(ownGround, {
+    // The top of the ground box (`.RA0`/`.RA1`) at (x, z), or -Infinity when the cell has none. Ground boxes are separate
+    // collision boxes, not part of the terrain height query, so the helicopter's ground reads their tops here.
+    const groundBoxTop = (x, z) => {
+      if (!ra0 || !ra1) return -Infinity;
+      const m = worldCells - 1;
+      const xi = Math.trunc(x * 256), zi = Math.trunc(z * 256);
+      let col = (xi >> 13) & m, row = (zi >> 13) & m;
+      if (col << 13 === xi && ra1[row * worldCells + col] < ra1[row * worldCells + ((col - 1) & m)]) col = (col - 1) & m;
+      if (row << 13 === zi && ra1[row * worldCells + col] < ra1[((row - 1) & m) * worldCells + col]) row = (row - 1) & m;
+      const i = row * worldCells + col;
+      return ra0[i] === ra1[i] ? -Infinity : groundBoxBaseFt + ra1[i] * groundBoxStepFt;
+    };
+    // On meshes and ground boxes the helicopter flies over them (`heliGround`), not the terrain under the city: in the
+    // air the ground's height is the drivable surface under the course height it carries the truck to, or the top of a
+    // ground box there, whichever is higher, so a truck set back on a freeway or a box is set down on its deck, not on
+    // the street or the terrain below. Only in the air; the wheels never see it.
+    // On meshes up to `REF_ABOVE_FT` (15 ft, spawn-ground.js) over the course height or the carried truck, whichever is
+    // higher: a converted track's course runs under its jumps and its terrain lies far under the ground models
+    // (mcm1conversion's Sky Lane), and at 6 ft over the course the helicopter carried computer trucks through the hills
+    // and set them down inside the ground (OpenMetalCrush, user 2026-12-18).
+    const heliGround = triMeshes || (ra0 && ra1) ? Object.create(ownGround, {
       height: { value: (x, z) => {
+        const base = ownGround.height(x, z);
+        if (!triMeshes) return Math.max(base, groundBoxTop(x, z));
         const seg = recovery.segment, prev = recovery.previous;
         const ref = !seg ? state.pos[1] : !S.isArc(seg) ? seg.start[1] : prev && !S.isArc(prev) ? prev.end[1] : state.pos[1];
         const from = Number.isFinite(state.pos[1]) ? Math.max(ref, state.pos[1]) : ref;
-        return triMeshes.surfaceBelow(x, from + REF_ABOVE_FT, z, 400) ?? ownGround.height(x, z);
+        return Math.max(triMeshes.surfaceBelow(x, from + REF_ABOVE_FT, z, 400) ?? base, groundBoxTop(x, z));
       } },
     }) : null;
     // Shift gears in automatic (Advanced, OMTM2; OpenPhotex `autoOverride`): the player's box takes LB / RB and the keys.
