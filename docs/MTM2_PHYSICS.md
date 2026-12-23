@@ -1161,7 +1161,8 @@ x) and height (`+0x6c`, y), the mass (`+0x70`, slugs as the SIT writes it), the 
   offset are not used.
 - The rotation is the same Euler matrix as the truck's (`0x468a90`) from theta, phi, psi;
   all three exactly 0 give the identity.
-- A flag at `+0x0` is set when the mass is at least 1 (as stored).
+- A flag at `+0x0` is set when the mass is over 0: `0x5498d5` reads the stored float's bits as an integer and takes the
+  branch with `jg`, which tests its sign, not a mass of 1. Crazy 98's cones (0.093) have it.
 - The 8 corners (`+0xc4`, body axes, in this order, `a`, `c`, `b` the half extents along x, y, z):
   `(-a, -c, b)`, `(a, -c, b)`, `(-a, c, b)`, `(a, c, b)`, `(-a, c, -b)`, `(a, c, -b)`,
   `(-a, -c, -b)`, `(a, -c, -b)`.
@@ -1198,7 +1199,7 @@ The frame loop (`0x46c0e0`) runs, for each sub-step: every listed object's step 
 post-step (`0x471280`). A box's force and moment from the pair tests (`+0x78`, `+0x84`, world) are
 therefore applied in its **next** step, as for trucks.
 
-**Box step** (`0x470d70`), only for a box whose flag (`+0x0`, mass at least 1) is set, and only
+**Box step** (`0x470d70`), only for a box whose flag (`+0x0`, mass over 0) is set, and only
 when its accumulated force or its velocity (`+0x94`) is non-zero (a box at rest with nothing
 pushing it is not stepped):
 
@@ -1301,7 +1302,7 @@ one.
   `h x F`.
 
 **A box with mass is dynamic even when it is immovable for the truck**: any box whose flag is set
-(mass at least 1) is stepped once something gives it a force or a velocity (14.16), so a heavy
+(mass over 0) is stepped once something gives it a force or a velocity (14.16), so a heavy
 box can still be shoved by the corner test.
 
 ### 14.18 Moving objects (`0x550c80`, `0x5543c0`, `0x502350`)
@@ -1489,7 +1490,7 @@ here.
 ### 14.21 Box against box (`0x49f0d0`, `0x4ae1d0`)
 
 For two boxes whose bounding spheres overlap (ground boxes included), when at least one has its
-flag set (mass at least 1, 14.15): the **mover** `M` is the pair's second box when its flag is
+flag set (mass over 0, 14.15): the **mover** `M` is the pair's second box when its flag is
 set, else the first; the other is the **base** `B`. Only M's corners are tested, against B; B is
 never pushed and no force passes between them: **B is ground for M's corners**, and M's contact
 solver (14.16) does the rest.
@@ -1555,6 +1556,14 @@ also OpenMTM2's own. It measures against the drivable surface at the course line
 above), not the straight's own height. A converted course's straight is a chord over the ground it
 crosses: Bob Slay's first straight runs 40 to 50 ft over the road on a hill, so every truck was
 lifted back 3 s after the start.
+
+**A join with no arc at all** is repaired under every computer driver (`bridgeBrokenJoins`). Two
+straights that run the same way side by side never cross, so the fillet has no finite centre or
+radius. 4x4 Evolution 2's EGYPT and YUKON join their last straight to their first this way. One such
+arc used to throw the whole course away: the trucks had nowhere to go, and the at-rest reset lifted
+and dropped them at the start for ever. The join becomes a straight from the first one's end to the
+next one's start; the segment count is unchanged. Under the EVO drivers MTM2's resets and helicopter
+are off as well, since that game has its own.
 
 **Segment to line** (`0x481a70`, `0x483070`). The autopilot steers along a line `S -> E`:
 

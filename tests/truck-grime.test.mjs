@@ -74,7 +74,7 @@ test("the race steps each truck's grime from its tires and draws it, clean in re
   const race = read("../src/ui/screens/race.js");
   // From the next race: the setting read once, as the trucks are made.
   assert.match(race, /const grimeOn = context\.settings\.truckGrime !== false;/);
-  assert.match(race, /createTruckObject\(model, model\.anchors, look, \{ richLamps, grime: grimeOn \}\)/);
+  assert.match(race, /createTruckObject\(model, model\.anchors, look, \{ richLamps, grime: grimeOn, scale: truckScale \}\)/);
   assert.match(race, /tireKinds\(sound\.tires\.map\(\(t\) => \[t\.onGround, t\.surface\]\)\)/);
   // Replays draw clean trucks.
   assert.doesNotMatch(read("../src/ui/screens/replay.js"), /grime/);

@@ -17,10 +17,13 @@
   A pad without the standard mapping always uses the left stick's y: its buttons 6 and 7 need not
   be triggers (USB adapters for older pads often number them their own way).
 
+  A steering wheel set up in Options (game/input/wheel.js) comes before any pad: it steers and its pedals drive.
+
   Uses the first connected pad in the standard mapping, else the first connected pad; `sample()`
   returns null when there is none, and the keyboard then drives alone.
 */
 import { mergePadBindings, padHeld } from "./pad-bindings.js";
+import { mergeWheel, wheelPad } from "./wheel.js";
 
 const TRIGGER_LEFT = 6, TRIGGER_RIGHT = 7;
 const RIGHT_STICK_X = 2, RIGHT_STICK_Y = 3;
@@ -63,6 +66,7 @@ export const PAD_PEDALS = Object.freeze(["triggers", "stick", "both"]);
 
 /** The pedal axis of a pad (negative is throttle) for a Gamepad pedals choice. */
 export function padPedalAxis(pad, pedals = PAD_PEDALS[0]) {
+  if (pad.wheel) return pad.wheel.brake - pad.wheel.throttle;
   const stickY = pad.axes[1] ?? 0;
   if (pad.mapping !== "standard" || pedals === "stick") return stickY;
   const throttle = pad.buttons[TRIGGER_RIGHT]?.value ?? 0, brake = pad.buttons[TRIGGER_LEFT]?.value ?? 0;
@@ -70,9 +74,18 @@ export function padPedalAxis(pad, pedals = PAD_PEDALS[0]) {
   return brake - throttle;
 }
 
-/** The pad to use: the first connected one in the standard mapping, else the first connected one, else null. */
+let wheelSettings = () => null;
+/** The wheel's axes that have said something since the page opened (wheel.js `wheelSample`). */
+const wheelMoved = new Set();
+/** Where the steering wheel's settings are read (`settings.wheel`), at every sample; null for none. */
+export function useWheel(read) { wheelSettings = read ?? (() => null); }
+
+/** The pad to use: the steering wheel when one is set up and connected, else the first connected one in the standard mapping, else the first connected one, else null. */
 export function choosePad(pads) {
   const connected = (pads ?? []).filter((p) => p && p.connected);
+  const wheel = wheelSettings();
+  const driven = wheel?.on ? wheelPad(mergeWheel(wheel), connected, wheelMoved) : null;
+  if (driven) return driven;
   return connected.find((p) => p.mapping === "standard") ?? connected[0] ?? null;
 }
 
@@ -131,7 +144,7 @@ export function createGamepadInput(nav = navigator, pedals = () => PAD_PEDALS[0]
       // Shifts are edges, like the keys.
       const shiftUp = up && !upHeld, shiftDown = down && !downHeld;
       upHeld = up; downHeld = down;
-      return { x: pad.axes[0] ?? 0, y, deadZone: deadZone(), shiftUp, shiftDown, handbrake: padHeld(pad, b.handbrake) };
+      return { x: pad.wheel?.steer ?? pad.axes[0] ?? 0, y, deadZone: pad.wheel?.deadZone ?? deadZone(), wheel: !!pad.wheel, shiftUp, shiftDown, handbrake: padHeld(pad, b.handbrake) };
     },
     /**
      * The pad's two motors, 0..1 (game/input/rumble.js), for the next tenth of a second, or off with both 0. A browser or

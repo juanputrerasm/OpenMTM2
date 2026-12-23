@@ -93,7 +93,8 @@ function meshesOf(library, model, joined = null) {
  * @param {object} truck the asset worker's truck build (worker/truck-build.js)
  * @param {[number, number, number][]} hubs wheel anchors used by the simulation (FR, FL, RR, RL)
  * @param {string} look the look (settings.look)
- * @param {{ richLamps?: boolean, grime?: boolean }} [options] `richLamps` draws the lamps as the port's own ("Truck lamps",
+ * @param {{ richLamps?: boolean, grime?: boolean, scale?: number }} [options] `scale` draws the whole truck at that share
+ *   of its size (Tiny trucks: `truck` and `hubs` stay the full size's, the poses are the small truck's); `richLamps` draws the lamps as the port's own ("Truck lamps",
  *   docs/VISUALS.md); `grime` lets the truck be drawn wet and dirty ("Wet and dirty trucks", render/truck-grime.js `setGrime`)
  */
 /** A drawn truck's twelve hull points in the world (`hullPoint`), game feet, those it has: for what its body stirs. */
@@ -103,7 +104,7 @@ export function hullPointsOf(object) {
   return out;
 }
 
-export function createTruckObject(truck, hubs, look, { richLamps = false, grime = false } = {}) {
+export function createTruckObject(truck, hubs, look, { richLamps = false, grime = false, scale = 1 } = {}) {
   const library = createModelLibrary(truckModels(truck), truck.textures, look);
   // Each model's parts joined where only their textures tell them apart (render/part-merge.js): a truck is some two
   // dozen parts, drawn again in the sun's shadow, and eight trucks in sight were most of a frame's draws. A body with
@@ -403,7 +404,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
       const part = destructible[k];
       if (!part?.model) return null;
       const object = new THREE.Group(), glow = new THREE.Group(), geometries = [];
-      const place = (o) => o.position.set(-part.pivot[0], -part.pivot[1], part.pivot[2]);
+      const place = (o) => { o.position.set(-part.pivot[0], -part.pivot[1], part.pivot[2]).multiplyScalar(scale); o.scale.setScalar(scale); };
       for (const { mesh, owner } of bodyMeshes) {
         if (owner !== k) continue;
         const copy = new THREE.Mesh(mesh.geometry.clone(), mesh.material);
@@ -444,8 +445,9 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
     setGrime(g, lineFt) {
       if (!grimed) return;
       grimeNow = g;
-      grimeLineFt = lineFt;
-      grimed.set(g, lineFt, hubFt);
+      // The truck's own frame is its full size, whatever it is drawn at.
+      grimeLineFt = lineFt / scale;
+      grimed.set(g, grimeLineFt, hubFt);
     },
     /** A copy of tire `i`'s wheel to draw on its own (it shares the truck's geometry and materials), or null. */
     tireModel(i) {
@@ -519,6 +521,11 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
     update(pose, camera = null, env = {}) {
       worldStamp++;
       m4.fromArray(toSceneMatrix(pose.matrix, pose.pos, scratch));
+      // The simulation's truck is the size it is drawn at: its axles' travel is taken to the full size's frame.
+      if (scale !== 1) {
+        m4.scale(_scale.setScalar(scale));
+        pose = { ...pose, axles: pose.axles.map((a) => ({ ...a, travel: a.travel / scale })) };
+      }
       root.matrix.copy(m4);
       root.matrixWorldNeedsUpdate = true;
       tires.forEach((t, i) => {
@@ -603,6 +610,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
 }
 
 const ORIGIN = [0, 0, 0];
+const _scale = new THREE.Vector3();
 const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
 const _ma = new THREE.Matrix4(), _mb = new THREE.Matrix4();
 const _sa = new Array(16), _sb = new Array(16);

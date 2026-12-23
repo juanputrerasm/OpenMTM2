@@ -25,6 +25,7 @@ import { createEvoLifeScene } from "../../render/evo-life.js";
 import { createLean, stepLean, touchLean } from "../../game/falling-trees.js";
 import { createTruckReflections } from "../../render/truck-reflection.js";
 import { createWaterMirror } from "../../render/water-mirror.js";
+import { scaleParts, scaleTire } from "../../game/truck-scale.js";
 import { dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
 import { drawnTileGrid } from "../../game/particles.js";
 import { drawAlpha } from "../../game/draw-time.js";
@@ -119,6 +120,7 @@ import {
   setNormalMapStrength, setStartLights, skyColor, skyOf, updateSky, updateTrackWorld, placeSky,
 } from "../../render/track-scene.js";
 import { createTruckObject, hullPointsOf, interpolatePose, wholeBody } from "../../render/truck-object.js";
+import { interpolateObject } from "../../render/object-pose.js";
 import { nearestCopy, toSceneMatrix, worldFtOf, wrapFt } from "../../shared/scene-frame.js";
 import { conformPose, createRelief, tireRadiusFt } from "../../game/terrain-relief.js";
 import { trackVisuals, visualSettings } from "../../game/visuals.js";
@@ -134,7 +136,7 @@ import { CAB_STYLES, VIEW_DISTANCES, VR_VIEWS } from "../../game/vr/settings.js"
 import { createRaceVr } from "../../render/xr/race-vr.js";
 import { vrButton } from "../vr-button.js";
 import {
-  extensionFinderTarget, extensionHud, extensionResult, extensionKeepsRace, extensionMapMarks, extensionMapPoints, extensionMarkerTarget, extensionNetFromWire,
+  extensionFinderTarget, extensionHud, extensionResult, extensionKeepsRace, extensionTruckScale, extensionMapMarks, extensionMapPoints, extensionMarkerTarget, extensionNetFromWire,
   extensionNetOwnFromWire, extensionNetOwnToWire, extensionNetToWire, extensionResultTime, extensionTruckLabels, extensionTruckMarks, prepareExtensionRace, resolveRaceExtension,
   extensionKeyAction, extensionTruckOut, damageColour,
 } from "../../game/extensions/race-loader.js";
@@ -233,6 +235,9 @@ async function warmScene(renderer, scene, camera) {
   }
 }
 
+/** The nearest the camera draws, feet. */
+const CAMERA_NEAR_FT = 0.5;
+
 export default async function mount(container, context, params) {
   // What a race that fails to start must still stop (the simulation worker, started before the track is in).
   const owned = [];
@@ -269,6 +274,8 @@ async function mountRace(container, context, params, owned = []) {
   const gameMode = extension?.id ?? null;
   /** An extension played on the track's own race (Race & Rumble): checkpoints, laps and the race's ending. */
   const keepsRace = extensionKeepsRace(extension);
+  /** The trucks' size against their own (Tiny trucks), 1 in any other race. */
+  const truckScale = extensionTruckScale(extension);
   /** Free roam: the track with no race on it (no checkpoints, laps, places or results) and the player alone. */
   const freeRoam = !!params.freeRoam && !params.demo && !gameMode;
   const opponents = freeRoam ? [] : params.opponents;
@@ -562,7 +569,9 @@ async function mountRace(container, context, params, owned = []) {
   const look = context.settings.look === "enhanced" ? "enhanced" : "classic";
   const scene = new THREE.Scene();
   const drawDistance = Math.max(16, Math.min(256, context.settings.drawCells ?? 128)) * TERRAIN_CELL_FT;
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.5, drawDistance);
+  const camera = new THREE.PerspectiveCamera(60, 1, CAMERA_NEAR_FT, drawDistance);
+  /** A truck's frame in the scene at the size it is drawn: a place in its body, full size, is where the small truck has it. */
+  const truckBody = (p) => new THREE.Matrix4().fromArray(toSceneMatrix(p.matrix, p.pos)).scale(new THREE.Vector3().setScalar(truckScale));
   const background = skyColor(build.sky);
   scene.background = background;
   scene.fog = new THREE.Fog(background, 2500, 7000);
@@ -721,6 +730,8 @@ async function mountRace(container, context, params, owned = []) {
   const viewGround = viewGroundOn(viewMesh, ground, () => viewRefY);
   // What the external views see through on meshes: nothing (game/mesh-ground.js `viewBlocked`).
   const viewSight = viewBlocked(viewMesh);
+  /** A truck's lamps where they are on it at the size it is drawn. */
+  const scaledLights = (lights) => (truckScale === 1 ? lights : lights.map((l) => ({ ...l, pos: l.pos.map((v) => v * truckScale) })));
   // Each truck's beacons, Monster Patrol's turning lamps, which with "Truck lamps" light what is about it
   // (game/truck-lights.js `beaconLamps`).
   const beacons = entrants.map((e) => beaconLamps(build.truckModels[e.file]));
@@ -753,7 +764,7 @@ async function mountRace(container, context, params, owned = []) {
     ? createTruckReflections(await context.assets.call("envMap", { weather: weatherId }).catch(() => null)) : null;
   if (truckReflections) cleanups.push(() => truckReflections.dispose());
   // The light each truck's own lamps throw on the ground, with "Truck lamps" (game/truck-lights.js `headlightPool`).
-  const pools = entrants.map((e) => headlightPool(build.truckModels[e.file]?.lights ?? []));
+  const pools = entrants.map((e) => headlightPool(scaledLights(build.truckModels[e.file]?.lights ?? [])));
   // Wet and dirty trucks (Options, Display, Effects; game/truck-grime.js), from the next race: every truck clean at the
   // start, wet when it starts in the rain.
   const grimeOn = context.settings.truckGrime !== false;
@@ -761,7 +772,7 @@ async function mountRace(container, context, params, owned = []) {
   // One drawn truck per entrant, at the TRK's own anchors (the simulation clamps the wheelbase, §3.1).
   const drawn = entrants.map((e) => {
     const model = build.truckModels[e.file];
-    const object = createTruckObject(model, model.anchors, look, { richLamps, grime: grimeOn });
+    const object = createTruckObject(model, model.anchors, look, { richLamps, grime: grimeOn, scale: truckScale });
     scenery.gloss?.dress(object.object);
     truckReflections?.dress(object.object);
     scene.add(object.object);
@@ -959,6 +970,7 @@ async function mountRace(container, context, params, owned = []) {
     steerRange: context.settings.steerRange ?? 90,
     steerExpo: context.settings.steerExpo ?? 100,
     steerSpeedSens: context.settings.steerSpeedSens ?? 35,
+    truckScale,
     trucks: entrants.map((e) => {
       const model = build.truckModels[e.file];
       return {
@@ -966,7 +978,7 @@ async function mountRace(container, context, params, owned = []) {
         // `cpr`: a CART Precision Racing car, which the CPR physics model drives on its own figures.
         truck: { anchors: model.anchors, scrapePoints: model.scrapePoints, tire: model.tire ?? null, evo: model.evoSpec ?? null, cpr: model.game === "CPR", restHubs: model.restHubs ?? null },
         // A destructible truck's parts (game/truck-parts.js), without their models.
-        parts: model.destructible?.map(({ box, pivot, hinge, zones }) => ({ box, pivot, hinge, zones })) ?? null,
+        parts: scaleParts(model.destructible?.map(({ box, pivot, hinge, zones }) => ({ box, pivot, hinge, zones })) ?? null, truckScale),
         start: extensionRace?.start(entrants.indexOf(e), { pos: grid[e.slot].pos, heading: grid[e.slot].heading })
           ?? { pos: grid[e.slot].pos, heading: grid[e.slot].heading },
         autopilot: !e.remote && (!e.player || !!context.settings.fullAutopilot || demo),
@@ -1122,8 +1134,10 @@ async function mountRace(container, context, params, owned = []) {
     // Gamepad steering "Digital (1998)": the retail game's gamepad mode (MONSTER_EXE_ANALYSIS.md section 7, 0x585da0),
     // the stick past its dead zone pressing Turn Left, Turn Right, Accelerate and Brake, the keyboard routine doing
     // the rest with its ramps and its return to the centre.
-    if (context.settings.padSteering === "digital") {
-      const pressed = pad.sample();
+    // A steering wheel always steers by how far it is turned (`wheel`).
+    const sampled = pad.sample(), digital = context.settings.padSteering === "digital" && !sampled?.wheel;
+    if (digital) {
+      const pressed = sampled;
       if (pressed) {
         const n = pressed.deadZone;
         if (pressed.x < -n) held.left = true;
@@ -1137,7 +1151,7 @@ async function mountRace(container, context, params, owned = []) {
     }
     const driving = held.accelerate || held.brake || held.left || held.right;
     // A gamepad at rest leaves the driving to the controllers in the player's hands.
-    const stick = context.settings.padSteering === "digital" ? null : pad.sample();
+    const stick = digital ? null : sampled;
     const stickBusy = stick && (Math.abs(stick.x) > stick.deadZone || Math.abs(stick.y) > stick.deadZone || stick.shiftUp || stick.shiftDown);
     // A gamepad in use comes first, then the touch stick and pedals while a finger is on them.
     const touchStick = stickBusy ? null : touch.joystick();
@@ -1287,7 +1301,7 @@ async function mountRace(container, context, params, owned = []) {
   let replaying = null;
   async function showInstantReplay() {
     if (replaying) return;
-    const replay = Object.assign(recorder.build({ lastSeconds: INSTANT_REPLAY_S }), { extension: extensionDress, surfaceBoxes });
+    const replay = Object.assign(recorder.build({ lastSeconds: INSTANT_REPLAY_S }), { extension: extensionDress, truckScale, surfaceBoxes });
     const overlay = el("div", { class: "race-replay-overlay" });
     view.append(overlay);
     const close = () => {
@@ -1623,10 +1637,11 @@ async function mountRace(container, context, params, owned = []) {
     const model = build.truckModels[e.file];
     // `wheels`: its dust and sparks against a stock truck's, by its tires' volume (game/tire-effects.js `wheelShare`);
     // `tread`: how wide its tire tracks are, by its tires' width (`treadShare`).
-    const radius = tireRadiusFt(model.parts.tireRight ?? model.parts.tireLeft);
+    const radius = tireRadiusFt(model.parts.tireRight ?? model.parts.tireLeft) * truckScale;
+    const hubs = truckScale === 1 ? model.anchors : model.anchors.map((h) => h && h.map((v) => v * truckScale)), tire = scaleTire(model.tire, truckScale);
     // `presses`: how far round it the grass lies down (render/evo-grass.js), feet: its farthest hub, then its tire.
-    const presses = Math.max(0, ...model.anchors.filter(Boolean).map((h) => Math.hypot(h[0], h[2]))) * 0.7 + radius;
-    return { hubs: model.anchors, radius, presses, wheels: wheelShare(model.tire), tread: treadShare(model.tire) };
+    const presses = Math.max(0, ...hubs.filter(Boolean).map((h) => Math.hypot(h[0], h[2]))) * 0.7 + radius;
+    return { hubs, radius, presses, wheels: wheelShare(tire), tread: treadShare(tire) };
   });
   // The shade each truck keeps the sky's light off (render/contact-shade.js): strongest where the sun's own shadow is faint.
   const contactShade = scenery.contactShade(seats);
@@ -1797,6 +1812,7 @@ async function mountRace(container, context, params, owned = []) {
   const chaseMirrorFrame = el("div", { class: "race-chase-mirror", hidden: true });
   view.append(chaseMirrorFrame);
   let chaseMirrorPose = null;
+  const scratchTurn = new THREE.Matrix4();
   const chaseMirrorSize = new THREE.Vector2();
   const renderChaseMirror = () => {
     const on = !!context.settings.chaseMirror && !splitPose && !host.presenting && !replaying && !!cameraMode(viewMode)?.dist && !!chaseMirrorPose && !flyer?.enabled;
@@ -1805,9 +1821,9 @@ async function mountRace(container, context, params, owned = []) {
     const rect = chaseMirrorRect(renderer.getSize(chaseMirrorSize), dragRace, chaseMirrorFigures(context.settings.chaseMirrorSize));
     Object.assign(chaseMirrorFrame.style, { left: `${rect.x}px`, top: `${rect.top}px`, width: `${rect.w}px`, height: `${rect.h}px` });
     const p = chaseMirrorPose;
-    const body = new THREE.Matrix4().fromArray(toSceneMatrix(p.matrix, p.pos));
+    const body = truckBody(p);
     chaseMirrorCamera.position.set(COCKPIT_EYE[0], COCKPIT_EYE[1], -COCKPIT_EYE[2]).applyMatrix4(body);
-    chaseMirrorCamera.quaternion.setFromRotationMatrix(body).multiply(flipBack);
+    chaseMirrorCamera.quaternion.setFromRotationMatrix(scratchTurn.extractRotation(body)).multiply(flipBack);
     chaseMirrorCamera.aspect = rect.w / rect.h;
     chaseMirrorCamera.far = camera.far;
     chaseMirrorCamera.updateProjectionMatrix();
@@ -1849,7 +1865,7 @@ async function mountRace(container, context, params, owned = []) {
     viewRefY = splitPose.pos[1];
     const v = splitChase.update(viewMode, splitPose.pos, splitPose.euler[2], viewGround, dt, {
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: surfaceSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope,
+      surfaces: surfaceSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope, truckScale,
     });
     splitCamera.position.set(v.position[0], v.position[1], -v.position[2]);
     splitCamera.lookAt(v.target[0], v.target[1], -v.target[2]);
@@ -2231,13 +2247,16 @@ async function mountRace(container, context, params, owned = []) {
   /** The cockpit head's pitch with the mouse's added, held to the look's range. */
   const mouseCockpitPitch = (pitch) => Math.max(-LOOK_PITCH_MAX, Math.min(LOOK_PITCH_MAX, pitch + (cockpitMouse() ? mouseLook.pitch : 0)));
   const placeCameraNow = (p, dt) => {
+    // From inside a small truck its cab is nearer than the picture's usual half foot.
+    const near = CAMERA_NEAR_FT * (viewMode === 0 ? truckScale : 1);
+    if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     const yaw = p.euler[2];
     // The Hood: rigid in the body frame, on a vehicle that has one (another truck watched falls back to the cockpit).
     if (viewMode === HOOD_MODE.id) {
       const head = hoodHead();
       if (!head) viewMode = 0;
       else {
-        const body = new THREE.Matrix4().fromArray(toSceneMatrix(p.matrix, p.pos));
+        const body = truckBody(p);
         body.decompose(cockpitEye.position, cockpitEye.quaternion, scratchScale);
         const eye = evoHoodEye(head);
         camera.position.set(eye[0], eye[1], -eye[2]).applyMatrix4(body);
@@ -2253,7 +2272,7 @@ async function mountRace(container, context, params, owned = []) {
     }
     if (viewMode === 0) {
       // The cockpit: the eye 4 ft up and 1 ft ahead of the truck's origin, turning with the whole body (0x553cf0).
-      const body = new THREE.Matrix4().fromArray(toSceneMatrix(p.matrix, p.pos));
+      const body = truckBody(p);
       body.decompose(cockpitEye.position, cockpitEye.quaternion, scratchScale);
       // The cockpit's zoom is its lens, the 3D cockpit's own or the game's (OMC camera_rig.rs `cockpit_zoomed_fov`).
       const lens = (base) => {
@@ -2300,7 +2319,7 @@ async function mountRace(container, context, params, owned = []) {
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0,
       look: { yaw: lookYaw, pitch: mouseLook.pitch }, scale: mouseLook.zoom(mode), solid: boxSolid, blocked: viewSight,
       inertiaLens: !!context.settings.inertiaLens, surfaces: surfaceSight, matrix: p.matrix,
-      followSlope: !!context.settings.cameraFollowSlope,
+      followSlope: !!context.settings.cameraFollowSlope, truckScale,
     });
     // Game feet to the scene: z is mirrored.
     camera.position.set(view.position[0], view.position[1], -view.position[2]);
@@ -2458,7 +2477,7 @@ async function mountRace(container, context, params, owned = []) {
     const race = await sim.call("finish").finally(offFinish);
     board.stepTo(LOADING_BAR.finishSteps);
     if (disposed) return;
-    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress, surfaceBoxes });
+    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress, truckScale, surfaceBoxes });
     if (net) {
       // The results barrier: every machine's own times for its players (0x18); the instant replay is off (14.4).
       context.lastReplay = entrants.filter((e) => !e.computer).length > 1 ? null : context.lastReplay;
@@ -2594,7 +2613,16 @@ async function mountRace(container, context, params, owned = []) {
   let ready = false, steadyFrames = 0;
   const warmStart = performance.now();
   let drawnCells = drawDistance / TERRAIN_CELL_FT;
-  const movedBoxes = new Set();
+  /** The level objects still to be drawn moving, by SIT index: each goes once it is drawn at rest. */
+  const movingBoxes = new Map();
+  const drawMovedBoxes = (alpha) => {
+    if (!movingBoxes.size) return;
+    moveObjects(world, [...movingBoxes.values()].map((b) => {
+      const { pos, matrix } = interpolateObject(b, alpha, worldFt);
+      return { sitIndex: b.sitIndex, matrix: toSceneMatrix(matrix, pos) };
+    }));
+    for (const [k, b] of movingBoxes) if (b.previousPos === b.pos) movingBoxes.delete(k);
+  };
   const movedPositions = new Map();
   window.__openmtm2Race = { audio, scene, camera, renderer, sim, entrants, musicName, host, vr, scenery, tireFx, setPaused, occlusion, get latest() { return latest; } };
   cleanups.push(() => { delete window.__openmtm2Race; });
@@ -2695,9 +2723,13 @@ async function mountRace(container, context, params, owned = []) {
           // A 4x4 Evolution 2 track script's Message() (worker/sim-worker.js), in the caption.
           for (const text of r.messages ?? []) flash(text, now, 4);
           if (r.boxes?.length) {
-            moveObjects(world, r.boxes.map((b) => ({ sitIndex: b.sitIndex, matrix: toSceneMatrix(b.matrix, b.pos) })));
-            for (const b of r.boxes) { movedBoxes.add(b.sitIndex); movedPositions.set(b.sitIndex, b.pos); }
+            for (const b of r.boxes) movedPositions.set(b.sitIndex, b.pos);
           }
+          // Drawn with the trucks, between the last two steps (`drawMovedBoxes`); one these steps left still stands where it is.
+          if (r.steps > 0) {
+            for (const b of movingBoxes.values()) { b.previousPos = b.pos; b.previousMatrix = b.matrix; }
+          }
+          for (const b of r.boxes ?? []) movingBoxes.set(b.sitIndex, b);
           // The race goes on after the player finishes: the RaceCam follows, and the results wait for the others (game/race-end.js).
           if (r.race) {
             // Out of the race in a mode whose players watch on (Combat): the race is watched from here on.
@@ -2780,6 +2812,7 @@ async function mountRace(container, context, params, owned = []) {
       // jump two (game/draw-time.js). Not while the simulation is held: then the race stands where it was.
       const alpha = ready && !paused && !raceHeld && !finishing ? drawAlpha(latest.alpha, latest.tMs, latest.step, drawMs) : latest.alpha;
       drawAheadS = (alpha - latest.alpha) * (latest.step ?? 0);
+      drawMovedBoxes(alpha);
       const shown = latest.poses.map((p, i) => seated(interpolatePose(p.previous, p.current, alpha, worldFt), i));
       // The world is a torus (MONSTER_EXE_ANALYSIS.md "The wrapping world"): every truck is drawn, heard and labelled
       // at the copy nearest the one the camera is on, as the game draws each at the copy nearest the view.
@@ -2888,7 +2921,7 @@ async function mountRace(container, context, params, owned = []) {
       nameTags.update(camera, viewSize[0], viewSize[1], truckLabels(latest.race?.extension), shown.map((p) => p.pos), entrants.map((_, i) => i === 0 && viewMode === 0), extensionMarks(latest.race?.extension));
       // The beacons' light, by the same clock as their lamps (game/truck-lights.js `beaconPools`), with "Truck lamps".
       const beaconLights = richLamps ? nearestBeaconPools(shown.flatMap((p, i) => (beacons[i]?.length
-        ? beaconPools(p, build.truckModels[entrants[i].file].lights, beacons[i], { lamps: lamps[i], night }, drawn[i].lampKnocks(), WEATHER_LOOK[lampWeather]?.light ?? 1, lampClockMs, SPOT_INTENSITY)
+        ? beaconPools(p, scaledLights(build.truckModels[entrants[i].file].lights ?? []), beacons[i], { lamps: lamps[i], night }, drawn[i].lampKnocks(), WEATHER_LOOK[lampWeather]?.light ?? 1, lampClockMs, SPOT_INTENSITY)
         : [])), [camera.position.x, camera.position.y, -camera.position.z]) : [];
       weatherScene.update(dt, shown.map((p, i) => ({ x: p.pos[0], y: p.pos[1], z: p.pos[2], heading: p.euler[2], lit: lamps[i] === 2, pool: pools[i], matrix: p.matrix })),
         { floorFt: eyeWaterNow, viewHeight: host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height, lite: host.presenting, beacons: beaconLights });
@@ -2982,7 +3015,7 @@ async function mountRace(container, context, params, owned = []) {
       // What the mode draws as the race runs (Combat's loose wheels, debris, smoke and the sparks of a bare axle).
       extensionScene.update?.({
         state: extensionNow ?? null, wheels: latest?.wheels ?? null, poses: shownPoses, drawn, dt: (paused || raceHeld) ? 0 : dt, camera, effects: tireFx, flags: effectFlags(),
-        near: (pos) => nearestCopy(pos, shownPoses?.[cameraTarget]?.pos ?? pos, worldFt), floorAt: (x, z, y) => tireFloor(x, z, y),
+        near: (pos) => nearestCopy(pos, shownPoses?.[cameraTarget]?.pos ?? pos, worldFt), floorAt: (x, z, y) => tireFloor(x, z, y), truckScale,
       });
     }
     vr.update({ state: latest?.poses[0].current ?? startPose, timing: !!latest?.race, message: caption.active, light: weatherScene.lightLevel() });

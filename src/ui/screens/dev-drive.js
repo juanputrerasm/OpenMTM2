@@ -10,6 +10,7 @@ import { createKeyboardInput } from "../../game/input/keyboard.js";
 import { createGamepadInput, padDeadZone } from "../../game/input/gamepad.js";
 import { createTrackWorld, disposeObject, moveObjects, placeBlocks, skyColor, placeSky } from "../../render/track-scene.js";
 import { createTruckObject, interpolatePose } from "../../render/truck-object.js";
+import { interpolateObject } from "../../render/object-pose.js";
 import { toSceneMatrix } from "../../shared/scene-frame.js";
 
 const GEAR_NAMES = { 1: "P", 2: "R", 3: "N", 4: "1", 5: "2", 6: "3" };
@@ -71,6 +72,8 @@ export default async function mount(container, context, { track, truckFile }) {
   };
   let pose = await sim.call("init", init);
   const movedBoxes = new Set();
+  /** The level objects still to be drawn moving, by SIT index (ui/screens/race.js). */
+  const movingBoxes = new Map();
   // Drawn at the TRK's own anchors (the game keeps them for drawing; the simulation clamps the
   // wheelbase, §3.1).
   const truckObject = createTruckObject(truck, truck.anchors, look);
@@ -93,6 +96,7 @@ export default async function mount(container, context, { track, truckFile }) {
       // A new session puts every box back.
       moveObjects(world, build.objects.filter((o) => movedBoxes.has(o.sitIndex)));
       movedBoxes.clear();
+      movingBoxes.clear();
     }
   };
   window.addEventListener("keydown", onKey);
@@ -139,14 +143,22 @@ export default async function mount(container, context, { track, truckFile }) {
           latest = r;
           // Boxes the truck has moved (MTM2_PHYSICS.md 14.16, 14.17).
           if (r.boxes?.length) {
-            moveObjects(world, r.boxes.map((b) => ({ sitIndex: b.sitIndex, matrix: toSceneMatrix(b.matrix, b.pos) })));
             for (const b of r.boxes) movedBoxes.add(b.sitIndex);
           }
+          if (r.steps > 0) for (const b of movingBoxes.values()) { b.previousPos = b.pos; b.previousMatrix = b.matrix; }
+          for (const b of r.boxes ?? []) movingBoxes.set(b.sitIndex, b);
         })
         .finally(() => { busy = false; });
     }
     const drawn = interpolatePose(latest.previous, latest.current, latest.alpha);
     truckObject.update(drawn);
+    if (movingBoxes.size) {
+      moveObjects(world, [...movingBoxes.values()].map((b) => {
+        const { pos, matrix } = interpolateObject(b, latest.alpha);
+        return { sitIndex: b.sitIndex, matrix: toSceneMatrix(matrix, pos) };
+      }));
+      for (const [k, b] of movingBoxes) if (b.previousPos === b.pos) movingBoxes.delete(k);
+    }
     placeCamera(drawn, dt);
     const sky = world.getObjectByName("sky");
     placeSky(sky, camera);

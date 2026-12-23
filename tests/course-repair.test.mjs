@@ -7,7 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { courseFaults, repairCourse } from "../src/game/course-repair.js";
+import { bridgeBrokenJoins, courseFaults, repairCourse } from "../src/game/course-repair.js";
 import * as S from "../src/vendor/openphotex/sim/mtm2/index.js";
 import { parsePod, readPodEntry, parseMtmSit } from "../src/vendor/openphotex/index.js";
 import { skipLocal, stockPath } from "./helpers/stock.mjs";
@@ -53,6 +53,28 @@ test("an S-bend's backwards loop becomes a straight across the gap, the count ke
   assert.deepEqual(courseFaults(course), []);
   assert.ok(course[course.length - 1].lastEntry);
   assert.ok(finite(course));
+});
+
+test("a join of two parallel straights is bridged under every driver", () => {
+  // 4x4 Evolution 2's EGYPT: the last straight and the first run the same way, 4 ft apart, so their lines never cross.
+  const straights = [
+    straight([4877.2, 6164.9], [4877.2, 6460.9]),
+    straight([4709.2, 6643.7], [3653.2, 6643.7]),
+    straight([3469.2, 6400], [3469.2, 5600]),
+    straight([3600, 5400], [4700, 5400]),
+    straight([4873.2, 5467.7], [4873.2, 6163.7]),
+  ];
+  const built = S.buildCourse(straights, flat);
+  assert.ok(!finite(built), "the game's arc there has no size");
+  const { course, bridged } = bridgeBrokenJoins(built, flat);
+  assert.deepEqual([course.length, bridged], [built.length, [9]]);
+  assert.ok(finite(course));
+  assert.deepEqual([course[9].start, course[9].end], [built[8].end, built[0].start]);
+  assert.ok(course[9].lastEntry && course[9].speed > 0);
+  for (let k = 0; k < 8; k++) assert.equal(course[k], built[k]);
+  // A course the game builds comes back as it is.
+  const whole = S.buildCourse(loop([[0, 0], [2000, 0], [2000, 1200], [0, 1200]]), flat);
+  assert.equal(bridgeBrokenJoins(whole, flat).course, whole);
 });
 
 test("a short straight between wide gaps: its end line comes back ahead of where it is entered", () => {

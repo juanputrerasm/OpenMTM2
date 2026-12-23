@@ -1,7 +1,7 @@
 # OpenMTM2 extensions
 
 Extensions add optional game modes without making them part of the original game simulation. OpenMTM2
-currently ships with Hockey, Soccer, Tag, Cops & Robbers, Race & Rumble, Combat, Deathmatch, Freestyle and Time Attack. They appear in the Races screen and in Options, but their rules,
+currently ships with Hockey, Soccer, Tag, Cops & Robbers, Race & Rumble, Combat, Deathmatch, Freestyle, Time Attack and Tiny trucks. They appear in the Races screen and in Options, but their rules,
 settings, rendering and worker state stay behind extension loader contracts.
 
 ## Ownership boundary
@@ -62,6 +62,7 @@ export const MY_EXTENSION = Object.freeze({
   minEntrants: 2,                 // trucks the mode needs (the player counts unless spectating); omit for none
   maxEntrants: null,              // 1: driven alone (no opponents, no spectator mode, no online rooms); omit for any
   fixedLaps: null,                // with keepsRace and no length: the laps the race is given (Time Attack's 99)
+  truckScale: 1,                  // the trucks' size against their own (Tiny trucks' 0.25; game/truck-scale.js); omit for 1
   names: true,                    // false: the race starts with the Names key's last choice, not the drivers' names
   teamPicker: null,               // a team mode: (settings) => { teams, teamNames, teamColours, roles, roleColours }
   weather: null,                  // null uses the player's weather; a number locks it
@@ -751,6 +752,23 @@ plays on the track's own race (`keepsRace`) and the race screen drives it.
   ("New best lap" when it beat the ghost).
 - End Race banks the best lap to the Hall of Fame (mode `timeattack`); the Winner's Circle adds no entry of its own,
   as for every extension.
+
+## Shipped extension: Tiny trucks
+
+The track's own race (`keepsRace`: checkpoints, laps, countdown and ending) with every truck a quarter of its size, on
+circuits and rallies. `game/extensions/tiny.js` is only a manifest with `truckScale: 0.25`; it has no adapter and no
+runtime. The race screen hands the scale to the simulation and to what draws the trucks.
+
+- **Driving (`game/truck-scale.js`, any physics):** lengths go by the scale `s` (hubs, hull, tires, centre of gravity,
+  suspension travel), inertia by `s` squared. Weight, grip and the speed in each gear stay as they are. Springs are `1/s`
+  as stiff and dampers `1/sqrt(s)`, so the truck sags the same share of its travel and settles as before.
+- **Checkpoints** judge a small truck by its full-size hull standing in the same place (`fullHull`): some gates start 6 ft
+  up, over a tiny truck's roof.
+- **Drawing:** the truck's root matrix is scaled; its model, hubs and lamps stay full size in the body's own frame. The
+  chase cameras come in to a quarter of the distance, and the cockpit and hood eyes move with the body.
+- **Limits:** a VR cab is still full size. A replay watched after the race shows the small trucks, but a replay file has
+  no field for the scale, so one loaded from disk shows full-size trucks on the same paths. In a room, every player needs
+  a version with this mode.
 
 ## Track format version 6
 

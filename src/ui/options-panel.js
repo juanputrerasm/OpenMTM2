@@ -13,6 +13,7 @@ import { locName, msg } from "../game/strings.js";
 import { chatSettings, setMuted, soloChatOn } from "../game/chat.js";
 import { ACTIONS, ACTION_GROUPS, DEFAULT_BINDINGS, codeLabel, conflictFor, mergeBindings } from "../game/input/bindings.js";
 import { PAD_PEDALS, choosePad, testRumble } from "../game/input/gamepad.js";
+import { WHEEL_CONTROLS, WheelCapture, mergeWheel, wheelReadings } from "../game/input/wheel.js";
 import { PAD_ACTIONS, bindPadButton, mergePadBindings, newPress, padButtonLabel } from "../game/input/pad-bindings.js";
 import { TOUCH_MODES } from "../game/input/touch.js";
 import { HELI_RESPONSES } from "../game/heli-flight.js";
@@ -191,6 +192,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     ], "driving"));
   };
   const listenPad = (action) => {
+    if (wheelListening) stopWheelListen(t("Cancelled."));
     stopPadListen();
     padListening = action.id;
     context.padCapture = true;
@@ -219,11 +221,54 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     };
     padFrame = requestAnimationFrame(poll);
   };
-  const onPadEscape = (event) => {
-    if (!padListening || event.code !== "Escape") return;
-    event.preventDefault();
+  // The steering wheel (game/input/wheel.js): each control is found by moving it, on whichever device it is.
+  const wheelNote = el("p", { class: "muted" }, t("Set each control in turn: press Set, then move the wheel or the pedal as asked. The wheel's buttons and paddles are given to actions above, as a gamepad's are."));
+  const wheelRows = el("div", { class: "bindings-groups" });
+  let wheelListening = null;
+  const setWheel = (change) => { settings.wheel = { ...mergeWheel(settings.wheel), ...change }; save(); };
+  const showWheel = () => {
+    const wheel = mergeWheel(settings.wheel);
+    wheelRows.replaceChildren(...WHEEL_CONTROLS.map((c) => el("div", { class: "form-row" },
+      el("span", { class: "binding-label" }, t(c.label)),
+      el("button", { class: wheelListening === c.id ? "pick selected" : "pick", title: wheel[c.id]?.device ?? null, onclick: () => listenWheel(c) },
+        wheelListening === c.id ? "..." : wheel[c.id] ? t("Axis <<1>>", String(wheel[c.id].axis + 1)) : t("Set")))));
+  };
+  const stopWheelListen = (said) => {
     stopPadListen();
+    wheelListening = null;
+    if (said) wheelNote.textContent = said;
+    showWheel();
+  };
+  const listenWheel = (control) => {
+    stopPadListen();
+    showPad();
+    wheelListening = control.id;
+    context.padCapture = true;
+    wheelNote.textContent = t(control.ask);
+    showWheel();
+    const capture = new WheelCapture(control.id), until = performance.now() + PAD_WAIT_MS * 2;
+    const poll = () => {
+      if (wheelListening !== control.id) return;
+      const found = capture.feed(wheelReadings(navigator.getGamepads ? [...navigator.getGamepads()] : []));
+      if (found) {
+        // The wheel is in use from its steering on: no second switch to find.
+        setWheel(control.id === "steer" ? { steer: found, on: true } : { [control.id]: found });
+        wheelSwitch.checked = mergeWheel(settings.wheel).on;
+        stopWheelListen(`${t(control.label)}: ${found.device}.`);
+        return;
+      }
+      if (performance.now() > until) { stopWheelListen(t("Cancelled.")); return; }
+      padFrame = requestAnimationFrame(poll);
+    };
+    padFrame = requestAnimationFrame(poll);
+  };
+  const wheelSwitch = el("input", { type: "checkbox", class: "opt-switch", checked: mergeWheel(settings.wheel).on, "aria-label": t("Use the steering wheel"), onchange: (event) => setWheel({ on: event.target.checked }) });
+  const onPadEscape = (event) => {
+    if (!(padListening || wheelListening) || event.code !== "Escape") return;
+    event.preventDefault();
     escapeAt = performance.now();
+    if (wheelListening) { stopWheelListen(t("Cancelled.")); return; }
+    stopPadListen();
     padNote.textContent = t("Cancelled.");
     showPad();
   };
@@ -302,6 +347,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   // The Keyboard and Gamepad pages' rows, once the switches among them can be made.
   showKeys();
   showPad();
+  showWheel();
   /**
    * A switch and a number beside it, 1 to 99 (Advanced, MTM2's race lengths): `onKey` the switch's setting, `key` the
    * number's; the number is greyed while the switch is off.
@@ -1016,6 +1062,25 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         const target = event.currentTarget;
         const said = await testRumble();
         target.textContent = said === "ok" ? t("Rumble: strong motor, then weak motor") : said === "no gamepad" ? t("No gamepad connected") : t("This browser or pad has no rumble");
+      })),
+      // A steering wheel and pedals (game/input/wheel.js).
+      el("h3", {}, t("Steering wheel")),
+      row(msg("Use the steering wheel"), wheelSwitch, msg("Drive with the wheel and pedals set below. Off, or with the wheel unplugged, a gamepad drives as before")),
+      wheelNote, wheelRows,
+      slider(msg("Wheel turn for full lock"), {
+        min: 10, max: 100, step: 5, value: mergeWheel(settings.wheel).turn, format: (v) => `${v}%`,
+        set: (v) => setWheel({ turn: v }),
+        title: msg("How much of the wheel's own turn steers all the way: less turns the truck with less of the wheel. On a 900 degree wheel, 30% is about a third of a turn each way"),
+      }),
+      slider(msg("Wheel dead zone"), {
+        min: 0, max: 25, step: 1, value: mergeWheel(settings.wheel).deadZone, format: (v) => `${v}%`,
+        set: (v) => setWheel({ deadZone: v }),
+        title: msg("How far the wheel turns before it steers"),
+      }),
+      el("div", { class: "opt-actions" }, button(msg("Forget the wheel"), () => {
+        setWheel({ on: false, steer: null, throttle: null, brake: null });
+        wheelSwitch.checked = false;
+        stopWheelListen(t("The steering wheel's controls are cleared."));
       })),
       // The mouse's camera switches (OMC options.rs, the Keys page's Mouse, OpenMetalCrush PR #20 by och-dx).
       sub(msg("Mouse")),

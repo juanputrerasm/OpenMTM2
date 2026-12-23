@@ -9,6 +9,7 @@
 
   Everything here is portable: the same code runs in Node tests through `createSession`.
 */
+import { fullHull, scaleTruckParams } from "../game/truck-scale.js";
 import * as E from "../vendor/openphotex/sim/evo/index.js";
 import * as Cp from "../vendor/openphotex/sim/cpr/index.js";
 import * as C4 from "../vendor/openphotex/sim/cp4/index.js";
@@ -36,7 +37,7 @@ import { AVOID, boxObstacles, groundBoxWalls } from "../game/obstacle-avoid.js";
 import { createMeshGround, meshLimitDropFt, meshObstacles } from "../game/mesh-ground.js";
 import { createCourseGround } from "../game/course-ground.js";
 import { REF_ABOVE_FT } from "../game/spawn-ground.js";
-import { repairCourse } from "../game/course-repair.js";
+import { bridgeBrokenJoins, repairCourse } from "../game/course-repair.js";
 import { replyError, sendWorkerFaults } from "../shared/worker-faults.js";
 import { aiSpeedFactor } from "../game/ai-speed.js";
 import { LOADING_BAR } from "../game/loading-bar.js";
@@ -732,7 +733,7 @@ export function createSession(init) {
     boxSource++;
     const type = footprintGates.length && !b0.checkpointPole ? S.checkpointFootprintType(b0, footprintGates) : b0.type;
     const b = type === b0.type ? b0 : { ...b0, type };
-    const box = S.createLevelBox(b, b.mass >= 1 ? solidBounds(b.bounds) : b.bounds);
+    const box = S.createLevelBox(b, b.mass > 0 ? solidBounds(b.bounds) : b.bounds);
     if (box) {
       box.sitIndex = b.sitIndex;
       box.hasModel = !!b.modelName;
@@ -773,8 +774,7 @@ export function createSession(init) {
   }
   /*
     `inert`: a level box nothing moves. With no mass at all it is never stepped (stepBox and postStepBox return at once for
-    a box that is not dynamic) nor pushed by a truck (a box under 1 slug is not dynamic but a truck pushes it out), and it
-    is no moving object (14.18) and on no 4x4 Evolution path, so being listed changes nothing of it: its pose stays, its
+    a box that is not dynamic) nor pushed by a truck, and it is no moving object (14.18) and on no 4x4 Evolution path, so being listed changes nothing of it: its pose stays, its
     numbers stay sane. A mode's own session may move level boxes itself, so with one every listed box is treated as able
     to move.
   */
@@ -800,15 +800,16 @@ export function createSession(init) {
   const allRamps = (init.ramps ?? []).map((r) => S.createRamp(r, r.bounds)).filter(Boolean);
   // The course's straights with the arcs built between them, over the ground the probes see
   // (MTM2_PHYSICS.md 12, 14.22).
-  // A course the game cannot build (two straights in line give an arc of no finite size, as on F.S.R., a Summit
-  // Rumble track) is no course: a mode that drives there without the Summit's rules (Tag) must not aim the autopilot or
+  // A join of two straights in line or side by side gives an arc of no finite size: a straight goes across the gap instead
+  // (`bridgeBrokenJoins`; 4x4 Evolution 2's EGYPT). A course that still cannot be built (F.S.R., a Summit Rumble track of
+  // one straight) is no course: a mode that drives there without the Summit's rules (Tag) must not aim the autopilot or
   // the helicopter at it, which spreads the arc's NaNs into the truck's controls and wheels.
   // Under the OMTM2 computer drivers, the joins the game's arc rule cannot drive (a loop the wrong way round, an end line
   // behind where a short straight is entered) are rebuilt (game/course-repair.js, OpenMTM2's rule, MTM2_PHYSICS.md
   // 14.22a); the other behaviours keep the game's arcs. Stock courses have none and stay as built.
   const courseOptions = { sonicTrack, gripK: sonicTrack && difficulty === S.DIFFICULTY.PROFESSIONAL ? 2 : 1.75 };
   const raceBuilt = (straights) => {
-    const built = S.buildCourse(straights, apGround, courseOptions);
+    const built = bridgeBrokenJoins(S.buildCourse(straights, apGround, courseOptions), apGround, courseOptions).course;
     return aiBehaviour === "omtm2" ? repairCourse(built, apGround, courseOptions).course : built;
   };
   const course = usableCourse(raceBuilt(init.course ?? []));
@@ -832,6 +833,8 @@ export function createSession(init) {
     abs: cprPlayerAids.abs, tractionControl: cprPlayerAids.tractionControl,
     gripScale: cprPlayerAids.gripScale, offroadGrip: cprPlayerAids.offroadGrip,
   };
+  // A mode's trucks at another size (Tiny trucks, game/truck-scale.js).
+  const truckScale = init.truckScale ?? 1;
   const trucks = specs.map((spec, i) => {
     // The game copies the player's gearbox setting to every truck (MONSTER_EXE_ANALYSIS.md +0xfb0), which the MTM1 and
     // MTM2 computer drivers keep; the OMTM2 and EVO drivers always use the automatic box.
@@ -846,6 +849,7 @@ export function createSession(init) {
       const aids = i === 0 && !spec.remote ? playerAids : undefined;
       params = Cp.createCprParams(Cp.cprSpec(spec.truck.anchors, spec.truck.scrapePoints, setup.cpr ?? null),
         { radiusFt: spec.truck.tire?.radiusFt, widthFt: spec.truck.tire?.widthFt }, { cpu: !!spec.autopilot, autoShift: setup.autoShift, difficulty, aids });
+      params = scaleTruckParams(params, truckScale);
       state = Cp.createCprTruckState(spec.start.pos, spec.start.heading ?? 0, S.GEAR.FIRST, params);
       state.forwardGears = params.cpr.gears.length;
     } else if (evoModel) {
@@ -860,6 +864,7 @@ export function createSession(init) {
       params = E.createEvoParams(evoSpec, rules,
         { tireRadiusFt: spec.truck.tire?.radiusFt ?? S.TRUCK.tireRadiusFt, tireWidthFt: spec.truck.tire?.widthFt ?? S.TRUCK.tireWidthFt },
         { difficulty, cpu: !!spec.autopilot, autoShift: setup.autoShift, tread: (spec.truck.evo ? setup.evo?.tread : null) ?? setup.tireCut ?? (spec.truck.evo ? 1 : 0) });
+      params = scaleTruckParams(params, truckScale);
       state = E.createEvoTruckState(spec.start.pos, spec.start.heading ?? 0, S.GEAR.FIRST, params);
       state.forwardGears = Math.max(1, params.evo.spec.maxGear - 3);
     } else {
@@ -873,6 +878,7 @@ export function createSession(init) {
         const rest = evoRestHubs(spec.truck.evo, spec.truck.anchors);
         if (rest) params = S.createTruckParams({ ...figures, wheelAnchors: cprAnchorsForSag(rest, params.sagFt) }, setup);
       }
+      params = scaleTruckParams(params, truckScale);
       state = S.createTruckState(spec.start.pos, spec.start.heading ?? 0, S.GEAR.FIRST, params);
     }
     // A Spline or Full Map track (CP4's 8 ft drive surface): a start found under the ground is lifted to 6 ft above it,
@@ -1683,12 +1689,21 @@ export function createSession(init) {
     forEachBoxPair(moving, still, (a, b) => S.collideBoxes(a, b, STEP, rules));
   }
 
-  /** A moved box's pose for drawing. */
-  /** A box's pose for drawing: at its model's origin (`drawOffset`, in the box's frame) where that is not its centre. */
+  /** Each level box's pose before the last step: what a reply's `previousPos` is made of. */
+  const boxBefore = new Map(levelBoxes.map((box) => [box, { pos: [...box.pos], matrix: Array.from(box.matrix) }]));
+  /** The poses the boxes moved so far have now are what the next step starts from. */
+  const keepBoxes = () => { for (const box of dirty) boxBefore.set(box, { pos: [...box.pos], matrix: Array.from(box.matrix) }); };
+  /**
+   * A moved box's pose for drawing: at its model's origin (`drawOffset`, in the box's frame) where that is not its centre,
+   * and where the reply's last step found it, which it is drawn from as the trucks are from their `previous`.
+   */
   const boxPose = (box) => {
-    const pos = [...box.pos], o = box.drawOffset, m = box.matrix;
-    if (o) for (let i = 0; i < 3; i++) pos[i] += m[i * 3] * o[0] + m[i * 3 + 1] * o[1] + m[i * 3 + 2] * o[2];
-    return { sitIndex: box.sitIndex, pos, matrix: Array.from(m), euler: Array.from(box.euler) };
+    const o = box.drawOffset, was = boxBefore.get(box) ?? box;
+    const atOrigin = (p, m) => (o ? [0, 1, 2].map((i) => p[i] + m[i * 3] * o[0] + m[i * 3 + 1] * o[1] + m[i * 3 + 2] * o[2]) : [...p]);
+    return {
+      sitIndex: box.sitIndex, pos: atOrigin(box.pos, box.matrix), matrix: Array.from(box.matrix), euler: Array.from(box.euler),
+      previousPos: atOrigin(was.pos, was.matrix), previousMatrix: Array.from(was.matrix),
+    };
   };
 
   /** A truck's recovery context, aimed at its course segment (or segment `i`) when it has one (10.3). */
@@ -2672,7 +2687,11 @@ export function createSession(init) {
       const segmentBefore = trucks.map((t) => t.state.ap.segment);
       // Each truck's recovery context follows its segment, as the rules' own call kept it.
       if (S.raceStarted(race) && !race.summit) for (const t of trucks) recoveryOf(t);
+      // The checkpoints judge a mode's small trucks by their full-size hull (game/truck-scale.js).
+      const ownPoints = truckScale === 1 ? null : trucks.map((t) => t.state.points);
+      if (ownPoints) for (const t of trucks) t.state.points = fullHull(t.state.points, t.params, truckScale);
       S.raceTick(race, STEP, raceAp);
+      ownPoints?.forEach((points, i) => { trucks[i].state.points = points; });
       race.trucks.forEach((rt, i) => {
         // A miss stands only once the truck has left the checkpoint's reach without passing it (game/miss-hold.js):
         // then a computer truck is lifted or drives back, and the player is warned.
@@ -2699,7 +2718,9 @@ export function createSession(init) {
     if (mutator && go) mutator.tick();
     // The at-rest reset and lift-off run only in the race state, not through the countdown (10.3).
     // A remote truck's resets and helicopter are its owner's; they arrive as position snaps.
-    for (const t of trucks) t.recovery.racing = go && !t.remote && !dragNoRecovery;
+    // An EVO driver gets itself out (it reverses, or warps back to its line): 4x4 Evolution never rights or lifts a
+    // computer vehicle (EVO2_EXE_ANALYSIS.md 11.2, 12.5).
+    for (const t of trucks) t.recovery.racing = go && !t.remote && !dragNoRecovery && !(t.autopilot && t.evoDriver);
     for (const [i, t] of trucks.entries()) {
       if (t.remote) {
         // Its controls are the last ones it sent (applyRemote); a smoothed truck eases out its error; a CP4 room's is
@@ -3264,6 +3285,7 @@ export function createSession(init) {
       while (time + STEP <= target) {
         // The same sum the loop tests next: whether this step is its last.
         keepPrevious = !(time + STEP + STEP <= target);
+        if (keepPrevious) keepBoxes();
         step(input);
         steps++;
       }
@@ -3279,6 +3301,7 @@ export function createSession(init) {
     lastNetTick = netTick;
     // An extension's own objects are drawn by the extension (they are in its view), not as the level's.
     const boxes = [...dirty].filter((box) => !box.extensionOwned).map(boxPose);
+    keepBoxes();
     dirty.clear();
     const messages = scriptMessages.splice(0);
     const poses = trucks.map((t, i) => {

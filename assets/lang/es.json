@@ -8389,5 +8389,73 @@
  {
   "tag": "OpenMTM2's standalone pack (its own tracks, trucks and sounds, no game needed) cannot be reached right now: check the connection and reload, or see <<1>>.",
   "text": "No se puede acceder ahora al paquete independiente de OpenMTM2 (sus propias pistas, camiones y sonidos, sin necesitar el juego): revisa la conexión y recarga, o mira <<1>>."
+ },
+ {
+  "tag": "Tiny trucks",
+  "text": "Camiones diminutos"
+ },
+ {
+  "tag": "The track's own race with every truck a quarter of its size, as heavy and as fast as ever. Every bump is a hill.",
+  "text": "La carrera de siempre en la pista, con cada camión a un cuarto de su tamaño, tan pesado y tan rápido como siempre. Cada bache es una colina."
+ },
+ {
+  "tag": "Turn the wheel to the right, about half way...",
+  "text": "Gira el volante a la derecha, más o menos hasta la mitad..."
+ },
+ {
+  "tag": "Press the accelerator pedal all the way, then let it go...",
+  "text": "Pisa el acelerador a fondo y luego suéltalo..."
+ },
+ {
+  "tag": "Press the brake pedal all the way, then let it go...",
+  "text": "Pisa el freno a fondo y luego suéltalo..."
+ },
+ {
+  "tag": "Set each control in turn: press Set, then move the wheel or the pedal as asked. The wheel's buttons and paddles are given to actions above, as a gamepad's are.",
+  "text": "Configura cada control por turno: pulsa Asignar y mueve el volante o el pedal como se te pide. Los botones y las levas del volante se asignan a las acciones de arriba, como los de un mando."
+ },
+ {
+  "tag": "Axis <<1>>",
+  "text": "Eje <<1>>"
+ },
+ {
+  "tag": "Set",
+  "text": "Asignar"
+ },
+ {
+  "tag": "Use the steering wheel",
+  "text": "Usar el volante"
+ },
+ {
+  "tag": "Steering wheel",
+  "text": "Volante"
+ },
+ {
+  "tag": "Drive with the wheel and pedals set below. Off, or with the wheel unplugged, a gamepad drives as before",
+  "text": "Conduce con el volante y los pedales configurados abajo. Desactivado, o con el volante desconectado, un mando conduce como antes"
+ },
+ {
+  "tag": "Wheel turn for full lock",
+  "text": "Giro del volante para el tope"
+ },
+ {
+  "tag": "How much of the wheel's own turn steers all the way: less turns the truck with less of the wheel. On a 900 degree wheel, 30% is about a third of a turn each way",
+  "text": "Cuánto del giro del volante lleva la dirección al tope: menos hace girar el camión con menos volante. En un volante de 900 grados, 30% es cerca de un tercio de vuelta a cada lado"
+ },
+ {
+  "tag": "Wheel dead zone",
+  "text": "Zona muerta del volante"
+ },
+ {
+  "tag": "How far the wheel turns before it steers",
+  "text": "Cuánto gira el volante antes de mover la dirección"
+ },
+ {
+  "tag": "Forget the wheel",
+  "text": "Olvidar el volante"
+ },
+ {
+  "tag": "The steering wheel's controls are cleared.",
+  "text": "Los controles del volante se borraron."
  }
 ]

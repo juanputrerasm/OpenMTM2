@@ -16,6 +16,7 @@ import { offlineNote } from "../ui/offline-note.js";
 import { WorkerClient } from "../shared/worker-client.js";
 import { mountWatermark } from "../ui/watermark.js";
 import { startGamepadNav } from "../ui/gamepad-nav.js";
+import { useWheel } from "../game/input/gamepad.js";
 import { startInstallTip } from "../ui/display-mode.js";
 import { baseMissing, missingRequiredPods } from "../install/required-pods.js";
 import { startErrorReporting } from "../ui/error-dialog.js";
@@ -71,6 +72,8 @@ async function boot() {
   startErrorReporting(context);
   // A gamepad works every screen, the install screen included (ui/gamepad-nav.js).
   startGamepadNav(context);
+  // A steering wheel set up in Options is the pad in use everywhere (game/input/wheel.js).
+  useWheel(() => context.settings.wheel);
   // On a phone's browser tab, once: how to play fullscreen (ui/display-mode.js). The install prompt is caught from here on.
   const showInstallTip = startInstallTip(context);
 

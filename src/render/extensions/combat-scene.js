@@ -167,7 +167,7 @@ export function createCombatScene(scene) {
      * (`setTire`, `tireModel`); `effects` the race's tire effects (its sparks); `near(pos)` the drawn copy of a world
      * point; `floorAt(x, z, y)` the ground under a point.
      */
-    update({ state, poses, drawn, dt, effects, flags, near, floorAt }) {
+    update({ state, poses, drawn, dt, effects, flags, near, floorAt, truckScale = 1 }) {
       // A mode with Combat's damage (Combat, Deathmatch), or Loose Wheels' state in Combat's shape (game/extensions/loose-wheels.js `wheelView`).
       if (!state || (!usesCombatDamage(state.mode) && state.mode !== "loose-wheels") || !poses) return;
       clock += dt;
@@ -185,8 +185,8 @@ export function createCombatScene(scene) {
           const pose = poses[i];
           if (gone && !shown[k] && pose) {
             // The axle's middle: along the body's z to its hubs (about 6 ft each way), a little under the origin.
-            const m = pose.matrix, z = k === 0 ? 6 : -6;
-            axleOff(near([pose.pos[0] + m[1] * -2 + m[2] * z, pose.pos[1] + m[4] * -2 + m[5] * z, pose.pos[2] + m[7] * -2 + m[8] * z]), i * 977 + k * 31 + 5, i);
+            const m = pose.matrix, z = (k === 0 ? 6 : -6) * truckScale, y = -2 * truckScale;
+            axleOff(near([pose.pos[0] + m[1] * y + m[2] * z, pose.pos[1] + m[4] * y + m[5] * z, pose.pos[2] + m[7] * y + m[8] * z]), i * 977 + k * 31 + 5, i);
           }
         });
         axlesShown.set(i, lost);
@@ -240,12 +240,13 @@ export function createCombatScene(scene) {
         const steps = Math.max(1, Math.round(dt * 60 * 6));
         effects?.touch?.(stub.truck, near(stub.pos), steps, 400 + stub.speed * 20, stub.speed, flags, true);
       }
-      // A hurt engine smokes from under its hood; a wreck smokes on.
+      // A hurt engine smokes from the bed, over the rear axle (a monster truck's engine sits behind the cab); a wreck
+      // smokes on.
       state.trucks.forEach((truck, i) => {
         const pose = poses[i];
         if (!pose || !dt) return;
         const m = pose.matrix;
-        const hood = [pose.pos[0] + m[1] * 2.5 + m[2] * 5, pose.pos[1] + m[4] * 2.5 + m[5] * 5, pose.pos[2] + m[7] * 2.5 + m[8] * 5];
+        const bed = [pose.pos[0] + m[1] * 2.5 - m[2] * 6, pose.pos[1] + m[4] * 2.5 - m[5] * 6, pose.pos[2] + m[7] * 2.5 - m[8] * 6];
         const since = wrecks.get(i);
         const smoking = truck.wrecked || truck.engine < SMOKE_GREY;
         if (!smoking) return;
@@ -255,10 +256,10 @@ export function createCombatScene(scene) {
         engineTimers[i] = 0;
         const black = truck.wrecked || truck.engine < SMOKE_BLACK;
         if (!truck.wrecked || (since !== undefined && clock - since < WRECK_SMOKE_S)) {
-          puff(hood, { colour: black ? 0x1c1a19 : 0x9a9a9a, size: black ? 3 : 2.2, grow: truck.wrecked ? 9 : 5, rise: truck.wrecked ? 12 : 7, life: truck.wrecked ? 4 : 2.2, opacity: black ? 0.75 : 0.5 });
+          puff(bed, { colour: black ? 0x1c1a19 : 0x9a9a9a, size: black ? 3 : 2.2, grow: truck.wrecked ? 9 : 5, rise: truck.wrecked ? 12 : 7, life: truck.wrecked ? 4 : 2.2, opacity: black ? 0.75 : 0.5 });
         }
         if (truck.wrecked ? since !== undefined && clock - since < 8 : truck.engine < FLAMES) {
-          puff(hood, { colour: 0xff7a1a, size: 1.6, grow: 1.5, rise: 5, life: 0.45, opacity: 0.9, flame: true });
+          puff(bed, { colour: 0xff7a1a, size: 1.6, grow: 1.5, rise: 5, life: 0.45, opacity: 0.9, flame: true });
         }
       });
       // Debris flies, settles and fades.

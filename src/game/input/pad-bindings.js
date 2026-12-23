@@ -59,7 +59,8 @@ export const DEFAULT_PAD_BINDINGS = Object.freeze({
   dragBeams: Object.freeze([PAD.BACK]),
 });
 
-const isButton = (b) => Number.isInteger(b) && b >= 0 && b < 32;
+/** A steering wheel can have many buttons; 32 to 35 are the right stick's directions in OpenMetalCrush's settings files. */
+const isButton = (b) => Number.isInteger(b) && b >= 0 && b < 128 && !(b >= 32 && b < 36);
 
 /** The defaults with the player's changes on top. A saved empty list unbinds the action; unknown actions are ignored. */
 export function mergePadBindings(saved) {
@@ -108,6 +109,6 @@ export function padKeyButtons(bindings) {
 
 /** The first button newly pressed between two samples of a pad's buttons (`pressed` arrays), or -1 (Options' capture). */
 export function newPress(before, now) {
-  for (let i = 0; i < now.length; i++) if (now[i] && !before[i]) return i;
+  for (let i = 0; i < now.length; i++) if (now[i] && !before[i] && isButton(i)) return i;
   return -1;
 }

@@ -6,6 +6,7 @@
 */
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
 import { surfaceModelsFromBuild } from "../../game/surface-models.js";
+import { scaleTire } from "../../game/truck-scale.js";
 import { dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
 import { terrainOfBuild } from "../../shared/build-terrain.js";
 import * as THREE from "three";
@@ -141,12 +142,15 @@ export default async function mount(container, context, { replay, namesMode: sta
 
   let shadows = null;
   const playback = createPlayback(replay, { boxes: build.replayBoxes ?? null, worldFt });
+  // The size a mode raced its trucks at (Tiny trucks); a replay's file does not keep it.
+  const truckScale = replay.truckScale ?? 1;
   const drawn = replay.vehicles.map((vehicle) => {
     const model = build.truckModels[vehicle.truck.toUpperCase()];
     if (!model) return null;
-    const object = createTruckObject(model, model.anchors, look, { richLamps: visualSettings(context.settings).lamps });
+    const object = createTruckObject(model, model.anchors, look, { richLamps: visualSettings(context.settings).lamps, scale: truckScale });
     scene.add(object.object);
-    return { ...object, model, tireRadius: tireRadiusFt(model.parts.tireRight ?? model.parts.tireLeft), wheels: wheelShare(model.tire), tread: treadShare(model.tire) };
+    const hubs = truckScale === 1 ? model.anchors : model.anchors.map((h) => h && h.map((v) => v * truckScale)), tire = scaleTire(model.tire, truckScale);
+    return { ...object, model, hubs, tireRadius: tireRadiusFt(model.parts.tireRight ?? model.parts.tireLeft) * truckScale, wheels: wheelShare(tire), tread: treadShare(tire) };
   });
   const terrain = terrainOfBuild(build);
 
@@ -221,7 +225,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   seat = relief ? { simAt: relief.simAt, simSlopeAt: relief.simSlopeAt, offsetAt: (x, z) => scenery.groundAt(x, z) - relief.simAt(x, z) } : null;
   // The shade each truck keeps the sky's light off (render/contact-shade.js); a truck whose model is missing has none.
   const shaded = drawn.map((truck, i) => (truck ? i : -1)).filter((i) => i >= 0);
-  const contactShade = scenery.contactShade(shaded.map((i) => ({ hubs: drawn[i].model.anchors, radius: drawn[i].tireRadius })));
+  const contactShade = scenery.contactShade(shaded.map((i) => ({ hubs: drawn[i].hubs, radius: drawn[i].tireRadius })));
   if (contactShade) cleanups.push(() => contactShade.dispose());
   cleanups.push(() => scenery.dispose());
   // The drawn ground, and the snow lying on it.
@@ -530,7 +534,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     mouseLook.setBack(held.has(LOOK_BACK_KEY));
     mouseLook.step(dt);
     if (viewMode === 0) {
-      const body = new THREE.Matrix4().fromArray(toSceneMatrix(pose.matrix, pose.pos));
+      const body = new THREE.Matrix4().fromArray(toSceneMatrix(pose.matrix, pose.pos)).scale(new THREE.Vector3().setScalar(truckScale));
       body.decompose(cockpitEye.position, cockpitEye.quaternion, scratchScale);
       camera.position.set(COCKPIT_EYE[0], COCKPIT_EYE[1], -COCKPIT_EYE[2]).applyMatrix4(body);
       camera.quaternion.copy(cockpitEye.quaternion);
@@ -551,7 +555,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     const result = special ?? chase.update(viewMode, pose.pos, yaw, viewGround, dt, {
       turn, scale: zoom * mouseLook.zoom(viewMode), look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch },
       clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: surfaceSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope,
+      surfaces: surfaceSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope, truckScale,
     });
     if (special) {
       const fov = zoomToFov(special.zoom, fovBase(context.settings));
@@ -595,9 +599,9 @@ export default async function mount(container, context, { replay, namesMode: sta
     state.trucks.forEach((pose, i) => {
       if (!pose || !drawn[i]) return;
       // The axles rest on the truck's own hubs (the game does not record the suspension).
-      const [fr, , rr] = drawn[i].model.anchors;
+      const [fr, , rr] = drawn[i].hubs;
       pose.axles = [{ articulation: 0, travel: fr?.[1] ?? -4 }, { articulation: 0, travel: rr?.[1] ?? -4 }];
-      const shown = seat ? conformPose(pose, seat, drawn[i].model.anchors, drawn[i].tireRadius, iceLevel) : pose;
+      const shown = seat ? conformPose(pose, seat, drawn[i].hubs, drawn[i].tireRadius, iceLevel) : pose;
       state.trucks[i] = shown;
       // The game records neither the brakes nor the lamp switch: the lamps are what the weather gave them.
       drawn[i].update(shown, camera, {

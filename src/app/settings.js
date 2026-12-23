@@ -127,6 +127,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   steerSpeedSens: 35,         // CP3's steerSpeedSens, 0 to 100: how much the Expo curve eases off with speed
   padSteering: "analog",      // a gamepad's steering: "analog" (the game's joystick mode) or "digital" (the game's gamepad mode: the stick presses the keys)
   padDeadZone: 12,            // a gamepad stick's dead zone, 0 to 25 % of its throw (CP3's dead zone slider)
+  wheel: Object.freeze({ on: false, turn: 100, deadZone: 0, steer: null, throttle: null, brake: null }), // a steering wheel and its pedals (game/input/wheel.js)
   installTipSeen: false,      // the phone tip on fullscreen (Add to Home Screen, Install) was closed (ui/display-mode.js)
   padRumble: true,            // the gamepad rumbles with the game's force feedback (MONSTER.INI useForceFeedback; game/input/rumble.js)
   padRumbleStrength: 70,      // MONSTER.INI forceFeedbackStrength, 0 to 100 (the game's default 70)

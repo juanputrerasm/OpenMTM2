@@ -1,6 +1,7 @@
 /**
  * The joins of a course that MTM2's arc rule cannot drive, rebuilt (OpenMTM2's rule, not the game's; MTM2_PHYSICS.md
- * 14.22a). Applied under the OMTM2 computer drivers only: the MTM2, MTM1 and EVO behaviours keep the game's arcs.
+ * 14.22a). Applied under the OMTM2 computer drivers only: the MTM2, MTM1 and EVO behaviours keep the game's arcs, all but
+ * those of no finite size (`bridgeBrokenJoins`).
  *
  * The game joins two straights with a fillet tangent to both lines at the longer leg's distance from where they cross
  * (OpenPhotex `buildArc`, `0x487c60`). On the stock courses the straights are long and that never matters. On a course
@@ -140,6 +141,30 @@ function connector(course, k, ground, options) {
     },
     speedIn: cornerB.speed,
   };
+}
+
+/** Whether arc `a` has no finite size: the lines of its two straights never cross. */
+const broken = (a) => ![...a.centre, a.entryAngle, a.exitAngle, a.radius, a.decPoint, a.speed, a.bank ?? 0].every(Number.isFinite);
+
+/**
+ * The course with each join whose arc has no finite size (two straights running the same way side by side, whose lines
+ * never cross: 4x4 Evolution 2's EGYPT and YUKON) made a straight across the gap. Under every computer driver: a course
+ * with such an arc is otherwise no course at all, and its trucks have nowhere to go.
+ *
+ * @returns `{ course, bridged }`: `course` is the same array when nothing needed it; `bridged` the arc slots changed
+ */
+export function bridgeBrokenJoins(course, ground, options = {}) {
+  const n = course.length, bridged = [];
+  if (n < 4 || n % 2) return { course, bridged };
+  for (let k = 1; k < n; k += 2) if (isArc(course[k]) && broken(course[k])) bridged.push(k);
+  if (!bridged.length) return { course, bridged };
+  const out = [...course];
+  for (const k of bridged) {
+    const { seg, speedIn } = connector(out, k, ground, options);
+    out[k] = seg;
+    out[k - 1] = { ...out[k - 1], speed: speedIn };
+  }
+  return { course: out, bridged };
 }
 
 /**

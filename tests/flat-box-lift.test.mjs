@@ -36,5 +36,5 @@ test("and a wheel under it too: the top wins the tie of the two faces in one pla
 
 test("a level box without a mass keeps its model's bounds; only a box that moves is made solid", () => {
   const worker = readFileSync(new URL("../src/worker/sim-worker.js", import.meta.url), "utf8");
-  assert.match(worker, /S\.createLevelBox\(b, b\.mass >= 1 \? solidBounds\(b\.bounds\) : b\.bounds\)/);
+  assert.match(worker, /S\.createLevelBox\(b, b\.mass > 0 \? solidBounds\(b\.bounds\) : b\.bounds\)/);
 });

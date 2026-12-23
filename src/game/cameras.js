@@ -435,7 +435,9 @@ export function createChaseCamera() {
      * `followSlope` ("Follow the slope", the port's own; needs `matrix`): the camera keeps its angle to the truck up and
      * down hills (`truckSlope`), eased in; off, it pitches from the horizon as the game does.
      */
-    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null, followSlope = false } = {}) {
+    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null, followSlope = false, truckScale = 1 } = {}) {
+      // A truck at another size (Tiny trucks) is seen from that share of the distance, aimed at that share of the height.
+      scale *= truckScale;
       const m = cameraMode(mode);
       if (!m?.dist) throw new RangeError(`camera mode ${mode} is not a chase view`);
       // Choosing a view arms a two second timer (0x52b780); nothing else is blended: the distance, pitch
@@ -457,9 +459,9 @@ export function createChaseCamera() {
         // The others follow the truck's heading by 4 per second of the remaining difference, always (Evo's own rates).
         heading += turnBetween(heading, wanted) * Math.min(1, (m.followRate ?? 4) * dt);
       }
-      if (m.aimFt) pos = [pos[0], pos[1] + m.aimFt, pos[2]];
+      if (m.aimFt) pos = [pos[0], pos[1] + m.aimFt * truckScale, pos[2]];
       // A view that looks ahead of the truck (MTM1's Goodyear Blimp) stands over that point instead.
-      if (m.aheadFt) pos = [pos[0] + Math.sin(yaw) * m.aheadFt, pos[1], pos[2] + Math.cos(yaw) * m.aheadFt];
+      if (m.aheadFt) pos = [pos[0] + Math.sin(yaw) * m.aheadFt * truckScale, pos[1], pos[2] + Math.cos(yaw) * m.aheadFt * truckScale];
       let dist = (m.dist / 256) * scale, zoom = null;
       if (m.inertia) {
         // Eased, about a second to settle: the camera drifts out as the truck gathers speed and back in as it slows.
