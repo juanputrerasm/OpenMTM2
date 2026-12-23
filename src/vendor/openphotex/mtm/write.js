@@ -1,5 +1,5 @@
 import { MTM_WHEEL_KEYS } from "../truck/mtm-trk.js";
-import { MTM_MAX_PARTS, MTM_ZONE_RADII } from "../truck/tr2.js";
+import { MTM_ENGINE_SOUND_LABELS, MTM_MAX_FLAGS, MTM_MAX_PARTS, MTM_ZONE_RADII, } from "../truck/tr2.js";
 import { encodeWindows1252 } from "../text.js";
 import { SIT_FOG_HEADER, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, formatSitFogLine } from "./sit.js";
 const CRLF = "\r\n";
@@ -366,15 +366,18 @@ export function writeMtm2Trk(truck) {
 }
 /**
  * The MTM2.2 `.TR2`: the 2.1 manifest under its own header, with the part blocks after the frame.
- * Throws on what a reader would drop: a 17th part, a zone or light the truck does not have, a hinge
- * without an axis.
+ * The flags follow the parts, and the engine sounds come right before the instrument cluster. Throws
+ * on what a reader would drop: a 17th part or 5th flag, a zone, light or part the truck does not have,
+ * a hinge without an axis, a flag without a place.
  */
 export function writeMtm2Tr2(truck) {
     if (truck.parts.length > MTM_MAX_PARTS)
         throw new RangeError(`${truck.parts.length} parts; a .TR2 holds ${MTM_MAX_PARTS}.`);
-    return truckManifest("MTM2.2 truckName", truck, truck.parts);
+    if ((truck.flags?.length ?? 0) > MTM_MAX_FLAGS)
+        throw new RangeError(`${truck.flags.length} flags; a .TR2 holds ${MTM_MAX_FLAGS}.`);
+    return truckManifest("MTM2.2 truckName", truck, truck.parts, truck.flags, truck.engineSounds);
 }
-function truckManifest(header, truck, parts) {
+function truckManifest(header, truck, parts, flags = [], sounds) {
     const lines = [];
     const pair = (label, value) => { lines.push(label, filled(label, value)); };
     const vec = (value) => `${six(value?.x)},${six(value?.y)},${six(value?.z)}`;
@@ -403,6 +406,17 @@ function truckManifest(header, truck, parts) {
         numbers("partZones", part.zones, 1, MTM_ZONE_RADII.length);
         numbers("partLights", part.lights, 0, truck.lights.length - 1);
     }
+    for (const flag of flags) {
+        if (!flag.pos)
+            throw new RangeError(`Flag ${flag.textureName} has no place.`);
+        pair("truckFlagTextureName", flag.textureName);
+        pair("flagPos", vec(flag.pos));
+        if (flag.pole && (flag.pole.x || flag.pole.z || (flag.pole.y ?? 0) < 0))
+            pair("flagPole", vec(flag.pole));
+        pair("flagSize", `${six(flag.length ?? 3)},${six(flag.height ?? 2)}`);
+        if (flag.part !== undefined && flag.part !== null)
+            numbers("flagPart", [flag.part], 0, parts.length - 1);
+    }
     pair("tireModelBaseName", truck.tireModelBaseName);
     pair("axleModelName", truck.axleModelName);
     pair("shockTextureName", truck.shockTextureName);
@@ -414,6 +428,10 @@ function truckManifest(header, truck, parts) {
             pair(`${key}.${axis}`, six(truck.wheelAnchors[key]?.[axis]));
     }
     truck.scrapePoints.forEach((point, i) => pair(`Scrape point ${i + 1} body axis x,y,z`, vec(point)));
+    for (const key of Object.keys(MTM_ENGINE_SOUND_LABELS)) {
+        if (sounds?.[key])
+            pair(MTM_ENGINE_SOUND_LABELS[key], sounds[key]);
+    }
     pair("Instrument Cluster", truck.instrumentCluster);
     lines.push("Wave File", ...truck.waveFiles.map((name) => filled("Wave File", name)));
     pair("Number of Lights", truck.lights.length);

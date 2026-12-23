@@ -2,6 +2,21 @@
 export const MTM_MAX_PARTS = 16;
 /** The dent radius of zones 1 to 12, ft: what "reaches" a part without `partZones` (6.4). */
 export const MTM_ZONE_RADII = [2, 2, 2, 2, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5];
+/** A truck may fly up to 4 flags; a reader ignores the rest (5.5). */
+export const MTM_MAX_FLAGS = 4;
+/** What each side of a flag is held to, ft (5.5). */
+export const MTM_FLAG_SIZE_RANGE = [0.25, 8];
+/** The name that makes a gear change silent. */
+export const MTM_NO_SOUND = "none";
+/** The game's own engine sounds, which a truck's take the place of (4.4). */
+export const MTM_STOCK_ENGINE_SOUNDS = {
+    idle: "startidl.wav", run: "m1-2-m2.wav", throttle: "accel3b.wav", secondGear: "2ndgear.wav", thirdGear: "3rdgear.wav",
+};
+/** The manifest's label of each engine sound. */
+export const MTM_ENGINE_SOUND_LABELS = {
+    idle: "engineIdleSound", run: "engineRunSound", throttle: "engineThrottleSound",
+    secondGear: "engineSecondGearSound", thirdGear: "engineThirdGearSound",
+};
 /** Whether a file name is a `.TR2`: the extension, not the header, is what makes a truck MTM2.2 (5.2). */
 export function isTr2Name(name) {
     return /\.tr2$/i.test(name.trim());
@@ -41,6 +56,54 @@ export function readPartKey(part, label, value) {
             return true;
         default: return false;
     }
+}
+/** Whether a manifest label belongs to the flag block it is in (5.5). */
+export function isFlagKey(label) {
+    return /^flag[A-Z]\w*$/.test(label);
+}
+export function newFlag(textureName) {
+    return { textureName, pos: null, pole: { x: 0, y: 1, z: 0 }, length: 3, height: 2, part: null };
+}
+/** Apply one key of a flag's block. False for a key this version does not know, which is kept and ignored. */
+export function readFlagKey(flag, label, value) {
+    const n = value.split(",").map((v) => Number.parseFloat(v) || 0);
+    const vec = () => ({ x: n[0] ?? 0, y: n[1] ?? 0, z: n[2] ?? 0 });
+    const side = (v, fallback) => v ? Math.min(MTM_FLAG_SIZE_RANGE[1], Math.max(MTM_FLAG_SIZE_RANGE[0], v)) : fallback;
+    switch (label) {
+        case "flagPos":
+            flag.pos = vec();
+            return true;
+        case "flagPole": {
+            const { x, y, z } = vec(), length = Math.hypot(x, y, z);
+            flag.pole = length ? { x: x / length, y: y / length, z: z / length } : { x: 0, y: 1, z: 0 };
+            return true;
+        }
+        case "flagSize":
+            flag.length = side(n[0], 3);
+            flag.height = side(n[1], 2);
+            return true;
+        case "flagPart": {
+            const part = Number.parseInt(value, 10);
+            flag.part = part >= 0 ? part : null;
+            return true;
+        }
+        default: return false;
+    }
+}
+export function newEngineSounds() {
+    return { idle: null, run: null, throttle: null, secondGear: null, thirdGear: null };
+}
+/** Which engine sound a label names, or null. */
+export function engineSoundOf(label) {
+    const keys = Object.keys(MTM_ENGINE_SOUND_LABELS);
+    return keys.find((key) => MTM_ENGINE_SOUND_LABELS[key] === label) ?? null;
+}
+/** An engine sound's name as read: `none` is a name only for the gear changes, and leaves a loop stock. */
+export function engineSoundName(sound, value) {
+    const name = value.trim();
+    if (name.toLowerCase() !== MTM_NO_SOUND)
+        return name || null;
+    return sound === "secondGear" || sound === "thirdGear" ? MTM_NO_SOUND : null;
 }
 /** A part's pivot in body axes: the one it names, or the middle of its box at its offset. */
 export function mtmPartPivot(part, box) {

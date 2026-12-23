@@ -68,3 +68,42 @@ test("with MTM1 sounds braking hard skids once a rear tire, and a slide plays MT
   await settle();
   assert.deepEqual(audio.plays.filter((p) => p.loop && /^CORN/.test(p.name)).map((p) => p.name), ["CORNDIR1"]);
 });
+
+/** The recorder with samples: `broken` are the names that cannot be played. */
+function sampler(broken = []) {
+  const audio = recorder(), voices = [], play = audio.play;
+  return { ...audio, voices, sample: async (name) => (broken.includes(name) ? null : {}), play: async (name, options) => { const v = await play(name, options); voices.push({ name, voice: v }); return v; } };
+}
+const loops = (audio) => audio.plays.filter((p) => p.loop).map((p) => p.name).sort();
+const OWN = { idle: "V8IDLE", run: null, throttle: "V8PULL", secondGear: "V8SHIFT", thirdGear: "none" };
+
+test("a truck's own engine sounds take the game's place, each on its own; one that cannot be played leaves the game's", async () => {
+  const audio = sampler(["V8PULL"]);
+  const trucks = createTruckAudio(audio, { count: 2, random: () => 0.5, engineSounds: [undefined, OWN] });
+  const frame = (gear) => trucks.update(1.5, [pose(sound({ gear })), pose(sound({ gear }))], [0, 0, 0], 10);
+  frame(4);
+  await settle();
+  assert.deepEqual(loops(audio), ["ACCEL3B", "ACCEL3B", "M1-2-M2", "M1-2-M2", "STARTIDL", "V8IDLE"]);
+  frame(5);
+  frame(6);
+  await settle();
+  // `none` silences the second truck's change to third.
+  assert.deepEqual(audio.plays.filter((p) => !p.loop).map((p) => p.name), ["2NDGEAR", "V8SHIFT", "3RDGEAR"]);
+});
+
+test("the switch puts every truck on the game's engine sounds at once, and back", async () => {
+  const audio = sampler(), settings = { truckEngineSounds: true };
+  const trucks = createTruckAudio(audio, { count: 1, random: () => 0.5, engineSounds: [OWN], settings: () => settings });
+  const frame = async () => { trucks.update(1 / 60, [pose(sound())], [0, 0, 0], 10); await settle(); };
+  await frame();
+  assert.deepEqual(loops(audio), ["M1-2-M2", "V8IDLE", "V8PULL"]);
+  settings.truckEngineSounds = false;
+  await frame();
+  assert.ok(audio.voices.slice(0, 3).every(({ voice }) => voice.stopped));
+  assert.deepEqual(loops(audio).slice(0), ["ACCEL3B", "M1-2-M2", "M1-2-M2", "STARTIDL", "V8IDLE", "V8PULL"]);
+  await frame();
+  assert.equal(audio.plays.length, 6);
+  settings.truckEngineSounds = true;
+  await frame();
+  assert.equal(loops(audio).filter((name) => name === "V8IDLE").length, 2);
+});

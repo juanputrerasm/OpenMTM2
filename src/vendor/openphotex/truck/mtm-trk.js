@@ -1,4 +1,4 @@
-import { isPartKey, isTr2Name, newPart, readPartKey, MTM_MAX_PARTS } from "./tr2.js";
+import { engineSoundName, engineSoundOf, isFlagKey, isPartKey, isTr2Name, newEngineSounds, newFlag, newPart, readFlagKey, readPartKey, MTM_MAX_FLAGS, MTM_MAX_PARTS, } from "./tr2.js";
 /** The four wheel anchor keys: front pair first, right before left, as the TRK lists them. */
 export const MTM_WHEEL_KEYS = [
     "faxle.rtire.static_bpos",
@@ -59,18 +59,25 @@ export function parseMtmTrkLines(input, sourceName) {
         cockpit: mtmTrkCockpit(input),
         parts: [],
         partsIgnored: 0,
+        flags: [],
+        flagsIgnored: 0,
+        engineSounds: newEngineSounds(),
         unknownFields: {},
     };
     const lights = [];
     const partialAnchors = new Map();
     // The open part block, until a label that is not a part key ends it.
     let part = null;
+    // The open flag block, likewise.
+    let flag = null;
+    const soundsRead = new Set();
     for (let i = 0; i < lines.length; i++) {
         const label = lines[i];
         const value = lines[i + 1] ?? "";
         if (isTr2) {
             if (label === "truckPartModelBaseName") {
                 part = newPart(value);
+                flag = null;
                 if (trk.parts.length < MTM_MAX_PARTS)
                     trk.parts.push(part);
                 else
@@ -81,6 +88,30 @@ export function parseMtmTrkLines(input, sourceName) {
             if (!isPartKey(label))
                 part = null;
             else if (part && readPartKey(part, label, value)) {
+                i++;
+                continue;
+            }
+            if (label === "truckFlagTextureName") {
+                flag = newFlag(value);
+                if (trk.flags.length < MTM_MAX_FLAGS)
+                    trk.flags.push(flag);
+                else
+                    trk.flagsIgnored++;
+                i++;
+                continue;
+            }
+            if (!isFlagKey(label))
+                flag = null;
+            else if (flag && readFlagKey(flag, label, value)) {
+                i++;
+                continue;
+            }
+            const sound = engineSoundOf(label);
+            if (sound) {
+                // Of a label that is repeated the first counts.
+                if (!soundsRead.has(label))
+                    trk.engineSounds[sound] = engineSoundName(sound, value);
+                soundsRead.add(label);
                 i++;
                 continue;
             }
@@ -139,7 +170,7 @@ export function parseMtmTrkLines(input, sourceName) {
         if (label === "Wave File") {
             trk.waveFiles.push(value);
             i++;
-            while (i + 1 < lines.length && !isMtmTrkLabel(lines[i + 1]))
+            while (i + 1 < lines.length && !isMtmTrkLabel(lines[i + 1], isTr2))
                 trk.waveFiles.push(lines[++i]);
             continue;
         }
@@ -206,8 +237,10 @@ export function parseMtmTrkLines(input, sourceName) {
     trk.lights = lights.filter((light) => light !== null);
     return trk;
 }
-/** The labels that end a "Wave File" run. */
-function isMtmTrkLabel(line) {
+/** The labels that end a "Wave File" run; a .TR2's flags and engine sounds only do in a .TR2. */
+function isMtmTrkLabel(line, isTr2) {
+    if (isTr2 && (line === "truckFlagTextureName" || /^flag(Pos|Pole|Size|Part)$/.test(line) || engineSoundOf(line)))
+        return true;
     return line === "truckModelBaseName" || line === "truckModelName" || line === "tireModelBaseName"
         || line === "tireModelName" || line === "axleModelName" || line === "shockTextureName"
         || line === "barTextureName" || line === "axlebarOffset" || line === "superiorAxlebarOffset"

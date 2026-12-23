@@ -160,6 +160,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   mtm1Particles: false,       // MTM1's particles and tracks in place of the dust, spray and tire tracks (render/mtm1-particles.js)
   originalBackdrops: false,   // the game's own backdrops over HD ones (worker/track-build.js originalBackdrop)
   mtm1Sounds: false,          // MTM1's skid sounds (game/sound-model.js mtm1CornerSample and the rest)
+  truckEngineSounds: true,    // a .TR2 truck's own engine loops and gear sounds; off, every truck has the game's (audio/truck-audio.js)
   mtm1EarthSky: false,        // MTM1's flat sky on every track: an MTM1 track's own, any other EARTHSKY (worker/track-build.js loadSky)
   terrainOverlap: true,       // MTM2's two-pixel overlap of the ground tiles, on every track; off, they meet edge to edge as MTM1's do
   mtm1NoOverlap: true,        // with Terrain overlap on: MTM1 tracks still meet edge to edge, as MTM1 draws them (`tileOverlapOf`)

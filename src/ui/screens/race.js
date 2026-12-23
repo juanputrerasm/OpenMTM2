@@ -641,6 +641,7 @@ async function mountRace(container, context, params, owned = []) {
   const unwatchJukebox = context.jukebox?.subscribe(() => worldAudio.refreshMusic()) ?? (() => {});
   const truckAudio = createTruckAudio(audio, {
     count: entrants.length, player: 0, kookyHorn: !!context.settings.kookyHorn, mtm1Sounds: !!context.settings.mtm1Sounds, settings: () => context.settings,
+    engineSounds: entrants.map((e) => build.truckModels[e.file]?.engineSounds),
     // An object struck under water sounds lower (game/sound-model.js `underwaterMix`); Snow's water is ice.
     onHit: (sitIndex, force, pos) => worldAudio.hit(sitIndex, force, pos, { sourceUnder: soundUnder(pos), echo: echoOf(pos) }),
     // Two trucks met: their crash, from the truck it is sent with (the player's own in the cab).
@@ -799,6 +800,7 @@ async function mountRace(container, context, params, owned = []) {
     ghostTruck.object.visible = false;
     scene.add(ghostTruck.object);
   }
+  let ghostAt = 0;
   /** A Time Attack frame: the lap's samples, the split gaps and the lap's verdict on the HUD, the ghost kept when beaten. */
   function timeAttackFrame(r) {
     const rt = r.race.trucks[0], event = timeAttack.frame(r.time, r.poses[0].current, rt);
@@ -812,7 +814,8 @@ async function mountRace(container, context, params, owned = []) {
       }
     }
     const pose = timeAttack.ghostPose(rt.lapTime ?? 0);
-    if (pose) ghostTruck.update({ ...pose, pos: nearestCopy(pose.pos, r.poses[0].current.pos, worldFt) }, null);
+    if (pose) ghostTruck.update({ ...pose, pos: nearestCopy(pose.pos, r.poses[0].current.pos, worldFt) }, null, { dt: Math.max(0, r.time - ghostAt) });
+    ghostAt = r.time;
     ghostTruck.object.visible = !!pose;
   }
   cleanups.push(() => { if (ghostTruck) scene.remove(ghostTruck.object); });
@@ -2882,6 +2885,7 @@ async function mountRace(container, context, params, owned = []) {
         beacons[i] = beaconLamps(build.truckModels[entrants[i].file]).filter((b) => !gone.includes(b.lamp));
       });
       shown.forEach((p, i) => drawn[i].update(p, camera, {
+        dt: (paused || raceHeld) ? 0 : dt,
         lamps: lamps[i], clockMs: lampClockMs, night, cockpit: i === 0 && viewMode === 0,
         // For the port's own lamps: what there is in the air to show a beam, and how light the day is.
         air: beamAir(lampWeather) * beamContrast(WEATHER_LOOK[lampWeather]?.light ?? 1), daylight: WEATHER_LOOK[lampWeather]?.light ?? 1,

@@ -19,6 +19,7 @@ import { GLOSS } from "./gloss.js";
 import { mergeModelParts } from "./part-merge.js";
 import { classicFogDims, fogDims } from "./atmosphere.js";
 import { dressTruckGrime } from "./truck-grime.js";
+import { createTruckFlags } from "./truck-flags.js";
 
 /** A truck's models by name, for the model library: its parts, and a destructible truck's (worker/truck-build.js `destructible`). */
 export const truckModels = (truck) => Object.fromEntries(
@@ -200,6 +201,10 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
   const bars = suspension ? ribbons(suspension.barTexture, 4, BAR_HALF_WIDTH_FT) : evoSuspension ? ribbons(evoSuspension.barTexture, 4, EVO_BAR_HALF_FT) : null;
   const shocks = suspension ? ribbons(suspension.shockTexture, 8, SHOCK_HALF_WIDTH_FT) : evoSuspension ? ribbons(evoSuspension.shockTexture, 8, EVO_SHOCK_HALF_FT) : null;
   const shafts = suspension && truck.parts.driveshaft ? [0, 1].map(() => { const g = meshesOf(library, truck.parts.driveshaft, joined); root.add(g); return g; }) : [];
+  // Its flags (render/truck-flags.js), in the body's frame; not drawn from as far off as the truck is one still piece.
+  const flags = createTruckFlags(truck, look, scale);
+  if (flags) root.add(flags.group);
+  let flagsSeen = true;
   // Wet and dirty trucks (render/truck-grime.js): the bars and shocks take the body's, as does the far truck's one piece.
   const grimed = grime ? dressTruckGrime({
     body: [bodyGroup, bars?.mesh, shocks?.mesh, farGroup], wheels: tires.map((t) => t.pivot), gear: [...axles, ...shafts],
@@ -219,6 +224,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
     tires.forEach((t, i) => { t.pivot.visible = !bodyHidden && !tireGone[i] && !far; });
     axles.forEach((g, k) => { g.visible = !bodyHidden && !axleGone[k] && !far; });
     farGroup.visible = far;
+    if (flags) flags.group.visible = flagsSeen && !bodyHidden && !standIn;
   };
   /*
     The truck's shadow is cast by its one still piece, near or far (render/sun-shadows.js asks while it draws the
@@ -292,7 +298,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
   }
   /** Each hull point's place on the body as it is, found when first asked for and again after the body changes. */
   const hullOnBody = new Map();
-  const bodyChanged = () => { hullOnBody.clear(); lamps.fit?.(shiftAt); };
+  const bodyChanged = () => { hullOnBody.clear(); lamps.fit?.(shiftAt); flags?.fit(shiftAt); };
   /*
     Dents made together (`dents`): each only moves vertices, and the body's normals, bounds and lamps are put right once
     at the end. Smoothing the whole body is the dear part, and one contact can dent a zone several times in a frame.
@@ -389,6 +395,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
         const pose = off ? { gone: true } : hanging ? { pivot: part.pivot, turn: hingeMatrix(part.hinge) } : null;
         for (const lamp of part.lights) lamps.pose(lamp, pose);
       });
+      flags?.setParts(partsNow);
       worldReady = -1;
       hullOnBody.clear();
       show();
@@ -516,7 +523,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
      * Place the truck from a simulation snapshot (see worker/sim-worker.js). `env` says how the lamps
      * are used: `{ lamps, clockMs, night, cockpit }` (game/truck-lights.js), and for the port's own
      * lamps `air` (how much there is in the air to show a beam, 0 to 1) and `daylight` (the
-     * weather's brightness).
+     * weather's brightness). `dt` is the seconds since the last one, 0 while the race is held: what its flags wave by.
      */
     update(pose, camera = null, env = {}) {
       worldStamp++;
@@ -564,6 +571,10 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
       // worked out nor drawn (nor drawn into the sun's shadow, where each was a draw as well).
       const away = camera ? Math.hypot(viewerLocal[0], viewerLocal[1], viewerLocal[2]) : 0;
       const fine = away < FINE_PARTS_FT;
+      if (flags) {
+        flagsSeen = away < (flagsSeen ? FAR_TRUCK_FT : NEAR_TRUCK_FT);
+        flags.update(pose, env.dt ?? 0, flagsSeen && !bodyHidden && !standIn);
+      }
       // Far off, the one still piece (`farTruck`); with a little play between the two, so a truck at the line does not flicker.
       const wantFar = away > (far ? NEAR_TRUCK_FT : FAR_TRUCK_FT);
       if (wantFar !== far) show(wantFar);

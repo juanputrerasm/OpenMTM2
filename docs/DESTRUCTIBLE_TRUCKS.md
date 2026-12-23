@@ -32,6 +32,25 @@ Deathmatch's respawn, the pit crew of Wheels damage. Its wait puts the wheels ba
 
 **A loaded race** hangs the parts its damage codes say; which were off is not in MTM2's saved game.
 
+## Flags
+
+A `.TR2` may fly up to four flags (the specification's 5.5), each a picture with a place on its pole. The cloth is worked
+out where the truck is drawn, never in the simulation: a line of 8 points trails from the flag's top corner through the
+world in steps of 1/60 s, and a sheet of 13 by 7 vertices hangs along it with a ripple that quickens with the speed. So it
+waves alike at any frame rate, stands still while the race is paused, and falls downwards from an overturned truck.
+
+- A flag on a part hangs with it, goes with it and comes back with it. A dent near its corner moves it.
+- Flags are not drawn on a truck more than 600 ft away, nor on the one whose cockpit the view sits in.
+- In a replay they wave as the film plays forward. In the truck preview they hang still.
+- A PNG's or TGA's texels under half opaque are holes; a `.RAW` is whole.
+
+## Engine sounds
+
+A `.TR2` may name sounds for its engine's idle, run and throttle loops and for the changes into second and third gear
+(the specification's 5.4). Each takes the place of MTM2's and is played just as it is, so by everyone who has the truck,
+and in replays. `none` silences a gear change. **Trucks' own engine sounds** (Options, Advanced, OMTM2;
+`truckEngineSounds`, on by default) switched off gives every truck MTM2's, at once.
+
 ## The files
 
 - The catalogue lists `TRUCK\<name>.TR2` beside the `.TRK`s. Of a pair with one name only the `.TR2` is listed, with
@@ -40,6 +59,8 @@ Deathmatch's respawn, the pit crew of Wheels damage. Its wait puts the wheels ba
   finds the other one of its pair (`shared/truck-files.js` `listedTruck`).
 - A part whose model is missing is left out and named with the truck's other missing files. It keeps its number, so the
   masks below mean the same to everyone.
+- A flag without its picture or its `flagPos` is left out, and an engine sound without its file is MTM2's; both are named
+  with the missing files.
 - MTM2's saved games and the classic network game name the `.TRK`.
 
 ## Over the network
@@ -65,6 +86,10 @@ saved when a `.TR2` has none.
 | `game/loose-cap.js` | the loose objects' shared cap |
 | `render/truck-object.js` `setParts`, `partModel` | parts gone or hanging, their lamps with them |
 | `render/loose-parts.js` | the loose parts |
+| `worker/truck-build.js` `flags`, `engineSounds` | the flags with their pictures, the engine sounds by their stems |
+| `game/flag-cloth.js` | how a flag moves, and where it is with its part |
+| `render/truck-flags.js` | the flags drawn |
+| `audio/truck-audio.js` `engineSample` | which engine sound a truck plays |
 
 A mode with hit points of its own calls `env.parts.useHitPoints()` once, then `wear` for each hit that counts and
 `restore` for each repair. Core code knows nothing of the mode.

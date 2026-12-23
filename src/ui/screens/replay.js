@@ -181,6 +181,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   let earUnder = false;
   const truckAudio = createTruckAudio(audio, {
     count: replay.vehicles.length, player: -1, kookyHorn: !!context.settings.kookyHorn, mtm1Sounds: !!context.settings.mtm1Sounds, settings: () => context.settings,
+    engineSounds: drawn.map((d) => d?.model.engineSounds),
     echoAt: (i, pos) => {
       const level = (replay.weather ?? 0) === 5 ? null : waterLevelAt(build.lakes, pos[0], pos[2], build.waterLevelFt ?? null);
       return echoTaps({ pos, covered: coverFor(pos, { boxes: boxCover, meshAbove }), sourceUnder: level !== null && pos[1] < level, listenerUnder: earUnder });
@@ -596,6 +597,9 @@ export default async function mount(container, context, { replay, namesMode: sta
       watched.pos = drawAnchor = nearestCopy(watched.pos, drawAnchor ?? watched.pos, worldFt);
       for (const pose of state.trucks) if (pose && pose !== watched) pose.pos = nearestCopy(pose.pos, watched.pos, worldFt);
     }
+    // What the trucks throw up and leave behind moves with the film, as their flags do, and only forward: played back,
+    // or jumped about in, nothing new is thrown.
+    const filmDt = filmClock !== null && playing && rate > 0 ? Math.min(0.25, Math.max(0, clock - filmClock)) : 0;
     state.trucks.forEach((pose, i) => {
       if (!pose || !drawn[i]) return;
       // The axles rest on the truck's own hubs (the game does not record the suspension).
@@ -605,14 +609,12 @@ export default async function mount(container, context, { replay, namesMode: sta
       state.trucks[i] = shown;
       // The game records neither the brakes nor the lamp switch: the lamps are what the weather gave them.
       drawn[i].update(shown, camera, {
+        dt: filmDt,
         lamps: lampsAtStart(weatherLamps(replay.weather ?? 0, headlights)), clockMs: clock * 1000, night: headlights, cockpit: false,
         air: beamAir(replay.weather ?? 0) * beamContrast(WEATHER_LOOK[replay.weather ?? 0]?.light ?? 1), daylight: WEATHER_LOOK[replay.weather ?? 0]?.light ?? 1,
       });
     });
     contactShade?.update(shaded.map((i) => state.trucks[i] ?? null), scenery.lightRig?.rig?.shadow ?? 1, iceLevel);
-    // What the trucks throw up and leave behind moves with the film, and only forward: played back, or jumped about
-    // in, nothing new is thrown.
-    const filmDt = filmClock !== null && playing && rate > 0 ? Math.min(0.25, Math.max(0, clock - filmClock)) : 0;
     // The sound follows the film forward; a jump starts each engine afresh where its truck then is.
     const forwardFilm = playing && rate > 0;
     const jumped = filmClock === null || Math.abs(clock - filmClock) > 0.5;

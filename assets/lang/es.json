@@ -7063,6 +7063,14 @@
   "text": "Botones del mando restablecidos."
  },
  {
+  "tag": "Trucks' own engine sounds",
+  "text": "Sonidos de motor propios de los camiones"
+ },
+ {
+  "tag": "Trucks made for MTM2.2 (.TR2) can bring their own engine and gear change sounds. Off, every truck keeps Monster Truck Madness 2's",
+  "text": "Los camiones hechos para MTM2.2 (.TR2) pueden traer sus propios sonidos de motor y de cambio de marcha. Desactivado, todos los camiones conservan los de Monster Truck Madness 2"
+ },
+ {
   "tag": "Shift gears in automatic",
   "text": "Cambiar de marcha en automático"
  },

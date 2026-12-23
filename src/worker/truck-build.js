@@ -8,14 +8,16 @@
   `static_bpos` values in body feet (FR, FL, RR, RL); a tire model is drawn with its origin there.
 
   A destructible truck, TRUCK\<name>.TR2 (docs/DESTRUCTIBLE_TRUCKS.md), is a TRK whose body is a frame, with up to 16
-  parts of its own models that can come off (`destructible`).
+  parts of its own models that can come off (`destructible`); it may also fly flags (`flags`) and name engine sounds of its
+  own (`engineSounds`).
 */
 import { MTM_WHEEL_KEYS } from "../vendor/openphotex/truck/mtm-trk.js";
 import { normalizePodPath, podPathTitle } from "../vendor/openphotex/pod/paths.js";
 import { parseTruckManifest } from "../vendor/openphotex/truck/manifest.js";
-import { mtmPartPivot, mtmPartZones } from "../vendor/openphotex/truck/tr2.js";
+import { MTM_NO_SOUND, mtmPartPivot, mtmPartZones } from "../vendor/openphotex/truck/tr2.js";
 import { trkTwin, truckFileName } from "../shared/truck-files.js";
 import { decodeModel } from "./models.js";
+import { findSound, soundStem } from "./sound-file.js";
 import { artStem, loadAoMap, loadArtTexture, loadNormalMap } from "./art-texture.js";
 import { buildForeignTruckRender, parseForeignTruckId } from "./foreign-truck-build.js";
 import { createPaletteResolver } from "./palette-resolver.js";
@@ -80,6 +82,46 @@ async function destructibleParts(vfs, manifest) {
       zones: mtmPartZones(part, own, manifest.scrapePoints ?? []), lights: part.lights.filter((n) => n < (manifest.lights ?? []).length),
     };
   });
+}
+
+/**
+ * A `.TR2`'s flags with their pictures (render/truck-flags.js): `{ flags: [{ texture, pos, pole, length, height, part }],
+ * flagTextures, missing }`, body axes, feet; `part` is null on the frame. One without its picture or its place is left
+ * out and named in `missing`.
+ */
+async function truckFlags(vfs, manifest, paletteResolver) {
+  const flagTextures = {}, missing = [], vec = (v) => [v.x, v.y, v.z];
+  const names = [...new Set(manifest.flags.map((f) => artStem(f.textureName)))];
+  (await Promise.all(names.map((name) => loadArtTexture(vfs, name, paletteResolver)))).forEach((image, i) => {
+    if (image) flagTextures[names[i]] = image;
+    else missing.push(`ART\\${names[i]}.RAW`);
+  });
+  const flags = manifest.flags.map((f) => ({
+    texture: artStem(f.textureName), pos: f.pos && vec(f.pos), pole: vec(f.pole), length: f.length, height: f.height,
+    part: f.part !== null && f.part < manifest.parts.length ? f.part : null,
+  })).filter((f) => {
+    if (!f.pos) missing.push(`flagPos (${f.texture})`);
+    return f.pos && flagTextures[f.texture];
+  });
+  return { flags, flagTextures, missing };
+}
+
+/**
+ * A `.TR2`'s own engine sounds by the stems they are played by (audio/truck-audio.js), null for one it leaves to the
+ * game: `{ sounds: { idle, run, throttle, secondGear, thirdGear } | null, missing }`. One without a usable file is left to
+ * the game too, and named in `missing`.
+ */
+async function truckEngineSounds(vfs, manifest) {
+  const missing = [];
+  const named = Object.entries(manifest.engineSounds).filter(([, name]) => name);
+  const found = await Promise.all(named.map(async ([key, name]) => {
+    if (name === MTM_NO_SOUND) return [key, name];
+    const stem = soundStem(name);
+    if (await findSound(vfs, stem)) return [key, stem];
+    missing.push(`SOUND\\${stem}.WAV`);
+    return [key, null];
+  }));
+  return { sounds: found.some(([, stem]) => stem) ? { ...manifest.engineSounds, ...Object.fromEntries(found) } : null, missing };
 }
 
 /** How many bytes of built trucks are kept for the next build (a preview, a race, a restart). */
@@ -210,6 +252,8 @@ export async function buildTruckRender(vfs, trkName, paletteResolver) {
   });
 
   const destructible = manifest.parts?.length ? await destructibleParts(vfs, manifest) : null;
+  const flying = manifest.flags?.length ? await truckFlags(vfs, manifest, paletteResolver) : null;
+  const engine = manifest.engineSounds ? await truckEngineSounds(vfs, manifest) : null;
 
   // Each texture the parts name, the first mesh to name it saying whether it is a cutout, and a mesh's own texture with
   // its normal and occlusion maps; all read at once, then kept in the order they were named.
@@ -255,7 +299,9 @@ export async function buildTruckRender(vfs, trkName, paletteResolver) {
     : loadArtTexture(vfs, name, paletteResolver))));
   const lightTextures = Object.fromEntries(lightNames.map((name, i) => [name, lightImages[i]]));
   const scrapePoints = (manifest.scrapePoints ?? []).map((v) => [v.x, v.y, v.z]);
-  return { file: title, name: manifest.truckName, parts, anchors, scrapePoints, textures, suspension, lights, lightTextures, ...(destructible ? { destructible } : {}), missing: truckMissing(manifest, parts, wanted.keys(), textures, destructible) };
+  return { file: title, name: manifest.truckName, parts, anchors, scrapePoints, textures, suspension, lights, lightTextures, ...(destructible ? { destructible } : {}),
+    ...(flying?.flags.length ? { flags: flying.flags, flagTextures: flying.flagTextures } : {}), ...(engine?.sounds ? { engineSounds: engine.sounds } : {}),
+    missing: [...new Set([...truckMissing(manifest, parts, wanted.keys(), textures, destructible), ...(flying?.missing ?? []), ...(engine?.missing ?? [])])].sort() };
 }
 
 /*

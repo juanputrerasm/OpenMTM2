@@ -325,6 +325,52 @@ test("a .TR2 is built with its parts at their offsets, a missing one said and ke
   assert.notEqual(second.model.name, hood.model.name);
 });
 
+test("a .TR2's flags and engine sounds are built, and what they name and nothing has is said", async () => {
+  const more = `truckFlagTextureName
+us.raw
+flagPos
+1,6,-10
+flagSize
+4.75,2.5
+flagPart
+2
+truckFlagTextureName
+US
+flagPos
+-1,6,-10
+flagPart
+9
+truckFlagTextureName
+LOST.RAW
+flagPos
+0,6,-10
+truckFlagTextureName
+US.RAW
+tireModelBaseName
+`;
+  const sounds = "engineIdleSound\nv8idle.wav\nengineRunSound\nv8run\nengineThirdGearSound\nnone\nInstrument Cluster\n";
+  const wav = new Uint8Array(44);
+  wav.set(new TextEncoder().encode("RIFF"));
+  wav.set(new TextEncoder().encode("WAVEfmt "), 8);
+  const files = [
+    { name: "TRUCK\\T.TR2", data: text(TR2.replace("tireModelBaseName\n", more) + sounds) }, { name: "MODELS\\FRAME.BIN", data: square() },
+    { name: "MODELS\\HOOD.BIN", data: square() }, { name: "ART\\US.RAW", data: new Uint8Array(64 * 64) }, { name: "SOUND\\V8IDLE.WAV", data: wav },
+  ];
+  const palette = { resolve: async () => ({ palette: new Uint8Array(768) }) };
+  const truck = await buildTruckRender(vfsOf(files), "T.TR2", palette);
+  const flag = { texture: "US", pole: [0, 1, 0] };
+  // A flagPart that names no part leaves the flag on the frame.
+  assert.deepEqual(truck.flags, [
+    { ...flag, pos: [1, 6, -10], length: 4.75, height: 2.5, part: 2 }, { ...flag, pos: [-1, 6, -10], length: 3, height: 2, part: null },
+  ]);
+  assert.deepEqual(Object.keys(truck.flagTextures), ["US"]);
+  assert.deepEqual(truck.engineSounds, { idle: "V8IDLE", run: null, throttle: null, secondGear: null, thirdGear: "none" });
+  for (const name of ["ART\\LOST.RAW", "flagPos (US)", "SOUND\\V8RUN.WAV"]) assert.ok(truck.missing.includes(name), `${name} in ${truck.missing}`);
+  // A .TRK has neither.
+  const old = await buildTruckRender(vfsOf([{ name: "TRUCK\\T.TRK", data: text(`MTM2 truckName\nOld\n${CLASSIC}${more}LONG\n${sounds}`) }]), "T.TRK", palette);
+  assert.deepEqual([old.flags, old.engineSounds], [undefined, undefined]);
+});
+
 test("a .TR2 that is not there is built from its .TRK", async () => {
   const vfs = vfsOf([{ name: "TRUCK\\T.TRK", data: text(`MTM2 truckName\nOld\n${CLASSIC}`) }, { name: "MODELS\\SHELL.BIN", data: square() }]);
   const truck = await buildTruckRender(vfs, "T.TR2", palettes);

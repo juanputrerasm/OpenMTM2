@@ -1173,6 +1173,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       sub(msg("OMTM2")),
       row(msg("Terrain overlap"), el("input", { type: "checkbox", class: "opt-switch", checked: settings.terrainOverlap !== false, "aria-label": t("Terrain overlap"), "data-opt": "Terrain overlap", onchange: (event) => { settings.terrainOverlap = event.target.checked; save(); } }),
         msg("The ground tiles overlap by two pixels, as Monster Truck Madness 2 draws them. Off, they meet edge to edge, as MTM1 draws them. Some HD texture packs need it on. From the next race")),
+      toggle(msg("Trucks' own engine sounds"), "truckEngineSounds", msg("Trucks made for MTM2.2 (.TR2) can bring their own engine and gear change sounds. Off, every truck keeps Monster Truck Madness 2's")),
       toggle(msg("Shift gears in automatic"), "shiftInAuto", msg("With Automatic gears: the shift keys and a gamepad's LB and RB still change gear, to shift down before a corner. The chosen gear holds until the engine reaches its redline or drops too low, then the automatic box takes over again. Not in the games")),
       row(msg("OpenMTM2 font in-game"), el("input", { type: "checkbox", class: "opt-switch", checked: !!settings.systemFont, "aria-label": t("OpenMTM2 font in-game"), "data-opt": "OpenMTM2 font in-game",
         onchange: (event) => { settings.systemFont = event.target.checked; save(); useSystemFont(settings.systemFont); } }),

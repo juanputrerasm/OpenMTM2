@@ -6,6 +6,7 @@
   unpositioned, the others where they are.
 */
 import { airCall, airCallSwitches } from "../game/air-calls.js";
+import { MTM_NO_SOUND } from "../vendor/openphotex/truck/tr2.js";
 import {
   BRIDGE_SURFACES, YEEHAW_GAIN, bridgeVoice, cornerSample, engineVoices, gearSound, hornSample, impactSound, skidRate, skidSurface,
   spinAction, spinSample, splashGain, tireSliding, variantPicker, wadeGain, UNDERWATER_PITCH,
@@ -13,6 +14,8 @@ import {
 } from "../game/sound-model.js";
 
 const ENGINE_LOOPS = [["idle", "STARTIDL"], ["mid", "M1-2-M2"], ["accel", "ACCEL3B"]];
+/** The game's engine sounds and the key each goes by in a `.TR2`'s own (worker/truck-build.js `engineSounds`). */
+const OWN_KEYS = { STARTIDL: "idle", "M1-2-M2": "run", ACCEL3B: "throttle", "2NDGEAR": "secondGear", "3RDGEAR": "thirdGear" };
 /** The rear tires (RR, RL): the only ones with skid voices. */
 const REAR = [2, 3];
 /** Trucks farther than this from the listener get no skid voice, and their one-shots are skipped, feet. */
@@ -21,7 +24,7 @@ const AUDIBLE_FT = 900;
 /** How long a hull impact's level lingers as the bar the next knock must clear (it falls to a third in this time). */
 const IMPACT_FADE_S = 2;
 
-export function createTruckAudio(audio, { count, player = 0, random = Math.random, kookyHorn = false, mtm1Sounds = false, onHit = () => {}, onCrash = () => {}, settings = () => ({}), echoAt = null }) {
+export function createTruckAudio(audio, { count, player = 0, random = Math.random, kookyHorn = false, mtm1Sounds = false, onHit = () => {}, onCrash = () => {}, settings = () => ({}), echoAt = null, engineSounds = [] }) {
   const pick = (n) => 1 + Math.floor(random() * n);
   const trucks = Array.from({ length: count }, () => ({
     engine: null, heli: null, gear: null, impactBusy: false, cooldown: 0, started: false,
@@ -31,6 +34,21 @@ export function createTruckAudio(audio, { count, player = 0, random = Math.rando
   // The corner and the wheelspin each keep their own last variant, as their routines do.
   const cornerPick = variantPicker(random), spinPick = variantPicker(random);
   let disposed = false, lastHorn = -1;
+  /*
+    A truck's own engine sounds (docs/DESTRUCTIBLE_TRUCKS.md): `engineSounds[i]` names them, and each takes the place of the
+    game's, played just as it is. One this browser cannot play leaves the game's. With "Trucks' own engine sounds" off
+    (Options, Advanced) every truck has the game's, at once.
+  */
+  const own = Array.from({ length: count }, (_, i) => ({ ...engineSounds[i] }));
+  const ownReady = own.map((names) => Promise.all(Object.entries(names).map(async ([key, name]) => {
+    if (name && name !== MTM_NO_SOUND && audio.sample && !(await audio.sample(name))) names[key] = null;
+  })));
+  let ownOn = settings().truckEngineSounds !== false;
+  /** What truck `i` plays for the game's engine sound `name`: its own, the game's, or null for a gear change it silences. */
+  const engineSample = (i, name) => {
+    const mine = ownOn ? own[i][OWN_KEYS[name]] : null;
+    return mine === MTM_NO_SOUND ? null : mine ?? name;
+  };
   audio.preload?.([
     "SUSPEN1", "SUSPEN3", "SUSPEN5", "SUSPEN6", "2NDGEAR", "3RDGEAR", "SPLASH1", "WTR-ABV1", "YEEHAW", "HUEY", "TERADCY1", "TERADCY2",
     "SKID-C2", "SKID-D1", "SKID-D2", "SKID-G1", "SKID-G2", "SKID-G3", "SNWSKID5", "SNWSKID6", "SNWSKID7", "SPINICE", "SPINROC1", "SPINROC2", "SPINROC3",
@@ -67,15 +85,29 @@ export function createTruckAudio(audio, { count, player = 0, random = Math.rando
 
   function startEngine(t, i, pose) {
     t.started = true;
-    t.engine = {};
-    for (const [key, name] of ENGINE_LOOPS) {
-      audio.play(name, {
-        loop: true, gain: 0, randomStart: true, position: i === player ? null : pose.current.pos, echo: t.echo,
-      }).then((voice) => {
-        if (disposed) voice?.stop();
-        else { t.engine[key] = voice; voice?.setEcho?.(t.echo); }
-      });
-    }
+    const engine = t.engine = {};
+    const start = ([key, name]) => audio.play(engineSample(i, name), {
+      loop: true, gain: 0, randomStart: true, position: i === player ? null : pose.current.pos, echo: t.echo,
+    }).then((voice) => {
+      // The race over, or the engine started afresh with other sounds meanwhile (`setOwn`).
+      if (disposed || t.engine !== engine) voice?.stop();
+      else { engine[key] = voice; voice?.setEcho?.(t.echo); }
+    });
+    // Its own sounds are known to play, or given up, before the loops start.
+    if (ownOn && engineSounds[i]) ownReady[i].then(() => { if (!disposed && t.engine === engine) ENGINE_LOOPS.forEach(start); });
+    else ENGINE_LOOPS.forEach(start);
+  }
+
+  /** The switch in Options: the trucks with sounds of their own start their engines afresh. */
+  function setOwn(on) {
+    if (on === ownOn) return;
+    ownOn = on;
+    trucks.forEach((t, i) => {
+      if (!engineSounds[i] || !t.started) return;
+      for (const voice of Object.values(t.engine)) voice?.stop();
+      t.engine = null;
+      t.started = false;
+    });
   }
 
   function oneShot(name, gain, i, pose, rate = 1) {
@@ -111,6 +143,7 @@ export function createTruckAudio(audio, { count, player = 0, random = Math.rando
   /** `listenerUnder`: the camera is under the water level (game/sound-model.js, "Sound under water"). */
   function update(dt, poses, listener, clock, damaged = [], { listenerUnder = false } = {}) {
     if (muted) return;
+    setOwn(settings().truckEngineSounds !== false);
     poses.forEach((pose, i) => {
       const t = trucks[i], s = pose.sound;
       if (!s) return;
@@ -233,7 +266,7 @@ export function createTruckAudio(audio, { count, player = 0, random = Math.rando
 
       // Gear changes and hull impacts.
       if (near) {
-        const gear = gearSound(t.gear, s.gear);
+        const shift = gearSound(t.gear, s.gear), gear = shift && engineSample(i, shift);
         // One gear sound at a time per truck (the game stops the last before the next), and not within a second of the last.
         t.gearCooldown = Math.max(0, (t.gearCooldown ?? 0) - dt);
         if (gear && t.gear !== null && t.gearCooldown === 0) {
