@@ -102,6 +102,33 @@ export function lensFacesViewer(light, viewer) {
   return dx * Math.sin(light.heading) + dz * Math.cos(light.heading) > 0;
 }
 
+/**
+ * A lamp's lens as the game draws it (MONSTER_EXE_ANALYSIS.md 11b): a flat bitmap decal on the body. Its face is along
+ * the lamp's aim `dir`, its right is the viewer's right seen from in front of the lamp (`aim x up` in body game axes),
+ * and its up is square to both in the lamp's vertical plane. A lamp on the body's right (`x > 0`) is mirrored: `mirror`
+ * negates the right axis. All in body game axes (x right, y up, z forward). Writes into `out` and returns it; null for
+ * a zero or vertical aim (no heading).
+ * @param {number[]} dir lamp aim in body game axes
+ * @param {number[]} up body (or its hanging part) up in game axes
+ * @param {boolean} mirror
+ * @param {{ normal?: number[], right?: number[], up?: number[] }} out
+ */
+export function lampDecalAxes(dir, up, mirror = false, out = {}) {
+  const len = Math.hypot(dir[0], dir[1], dir[2]);
+  if (!(len > 1e-9)) return null;
+  const n = [dir[0] / len || 0, dir[1] / len || 0, dir[2] / len || 0];
+  let r = [n[1] * up[2] - n[2] * up[1], n[2] * up[0] - n[0] * up[2], n[0] * up[1] - n[1] * up[0]];
+  const rl = Math.hypot(r[0], r[1], r[2]);
+  if (!(rl > 1e-9)) return null;
+  r = [r[0] / rl || 0, r[1] / rl || 0, r[2] / rl || 0];
+  const u = [r[1] * n[2] - r[2] * n[1] || 0, r[2] * n[0] - r[0] * n[2] || 0, r[0] * n[1] - r[1] * n[0] || 0];
+  if (mirror) r = [-r[0] || 0, -r[1] || 0, -r[2] || 0];
+  out.normal = n;
+  out.right = r;
+  out.up = u;
+  return out;
+}
+
 /*
   Lamps of the port's own, for "Truck lamps" (docs/VISUALS.md, "Lamps"). Which lamp a truck has
   and where is still the TRK's, and the lamp switch, the brakes and the gear still decide what is

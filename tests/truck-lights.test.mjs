@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  BEAM_AIR, TAIL_RUNNING, beamAir, beamShows, blinkOn, headlightReach, lampHeading, lampLevel, lampTone, lampsAtStart, lensFacesViewer, lensGlow,
+  BEAM_AIR, TAIL_RUNNING, beamAir, beamShows, blinkOn, headlightReach, lampDecalAxes, lampHeading, lampLevel, lampTone, lampsAtStart, lensFacesViewer, lensGlow,
   START_LAMPS, headlightPool, lightIntensity, placeHeadlightPools, startLampCount, startLampGlow, startLampsLit, throwsBeam, toggleLamps,
   BEACON, POOL_COLOUR, BEAM_DAY_SHARE, beamContrast, weatherLamps, beaconColour, beaconLamps, beaconPools, filteredHeadlightPixels, nearestBeaconPools, placeBeaconPools,
 } from "../src/game/truck-lights.js";
@@ -76,6 +76,41 @@ test("blinking, beacon spin, beams and which side a lens faces", () => {
   const rear = { pos: [0, 0, -9], heading: Math.PI };
   assert.equal(lensFacesViewer(rear, [0, 3, -30]), true);
   assert.equal(lensFacesViewer(rear, [0, 3, 30]), false);
+});
+
+test("a truck's lamp lens is a flat decal on its body, upright and mirrored on the body's right", () => {
+  // MONSTER_EXE_ANALYSIS.md 11b: flat bitmap decal rotated by the lamp's heading, mirrored for lamps with x > 0.
+  const up = [0, 1, 0], front = [0, 0, 1];
+  const a = lampDecalAxes(front, up);
+  // Seen from in front of a heading-0 lamp: face +z, viewer's right -x, up +y.
+  assert.deepEqual(a.normal, [0, 0, 1]);
+  assert.deepEqual(a.right, [-1, 0, 0]);
+  assert.deepEqual(a.up, [0, 1, 0]);
+  // Mirrored for lamps on the body's right: right flips, normal and up stay.
+  const m = lampDecalAxes(front, up, true);
+  assert.deepEqual(m.right, [1, 0, 0]);
+  assert.deepEqual(m.up, [0, 1, 0]);
+  assert.deepEqual(m.normal, [0, 0, 1]);
+  // Left and right tail lamps angled outward mirror each other: left unmirrored, right (x > 0) mirrored.
+  const h = 0.26;
+  const left = lampDecalAxes([-Math.sin(h), 0, -Math.cos(h)], up, false);
+  const right = lampDecalAxes([Math.sin(h), 0, -Math.cos(h)], up, true);
+  assert.ok(Math.abs(left.right[0] + right.right[0]) < 1e-12, "right axis mirrored in x");
+  assert.ok(Math.abs(left.right[1] - right.right[1]) < 1e-12 && Math.abs(left.right[2] - right.right[2]) < 1e-12);
+  assert.ok(left.up.every((v, k) => Math.abs(v - right.up[k]) < 1e-12));
+  // A vertical aim has no heading to face.
+  assert.equal(lampDecalAxes([0, 1, 0], up), null);
+});
+
+test("truck lamp lenses are flat meshes on the body, not camera-facing sprites", () => {
+  const truck = readFileSync(new URL("../src/render/truck-object.js", import.meta.url), "utf8");
+  assert.doesNotMatch(truck, /new THREE\.Sprite/, "no sprite lens left on the truck");
+  assert.match(truck, /new THREE\.Mesh\(lensPlaneGeometry\(\), material\)/);
+  assert.match(truck, /function lensPlaneGeometry\(\)[\s\S]*?uv\.setY\(i, 1 - uv\.getY\(i\)\)/, "bitmap first row at the top");
+  assert.match(truck, /_lensMatrix\.makeBasis\(/);
+  assert.match(truck, /placeLens\(lens, at, dir, pose, lensSize, light\.pos\[0\] > 0\)/, "mirrored for x > 0");
+  assert.match(truck, /side: THREE\.DoubleSide/);
+  assert.doesNotMatch(truck, /toward\.[xyz] \* pull/, "not pulled toward the eye");
 });
 
 /* The port's own lamps, with "Truck lamps" (docs/VISUALS.md, "Lamps"). */

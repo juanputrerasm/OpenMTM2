@@ -1360,9 +1360,12 @@ sit and when each is lit (the lamp switch, the brakes, the gear) are the TRK's a
 (`MONSTER_EXE_ANALYSIS.md` 11b). How a lit lamp is drawn is the port's.
 
 **A lens** is the lamp's own bitmap (the TRK's source bitmap), in its own shape and colours and
-at the TRK's size, as the game draws it; a lamp without one is a small hot middle in a wide soft
-glow, in the lamp's colour (a headlight's warm white, a tail lamp's red, a reversing lamp's
-white). It glows several times
+at the TRK's size, as the game draws it: a flat bitmap decal on the body at the lamp's place,
+aimed by its heading and pitch, upright, and mirrored for lamps on the body's right (`x > 0`)
+(`MONSTER_EXE_ANALYSIS.md` 11b). It rolls and tips with the truck and is foreshortened as the eye
+moves round it, rather than facing the camera as a sprite. A lamp without a bitmap is a small hot
+middle in a wide soft glow, in the lamp's colour (a headlight's warm white, a tail lamp's red, a
+reversing lamp's white). It glows several times
 brighter than the screen's white, so the lens makes it flare: a headlight 7 times, a tail lamp
 4.5, others 3, and by day 0.45 of that, since there is a bright picture round it. It fades in
 as the lamp turns to face the eye and is dimmed by the fog in front of it.
@@ -2545,7 +2548,7 @@ the default. Off, FXAA, SMAA and TAA take its place when chosen and were not mea
   within the distance it shows. Nothing renders the scene twice. The lens's bright pass and its
   final pass read the finished picture; with TAA they read TAA's steady picture, and TAA cleans
   the scene's as it reads it.
-- **Lamps.** A sprite a lens and a box a beam, each beam's points summed in ten steps where it
+- **Lamps.** A flat decal a lens and a box a beam, each beam's points summed in ten steps where it
   covers the picture; a beam is drawn only where there is air to show it. The four lights of
   the pools on the ground are in every lit material's shader while any truck's lamps are lit,
   and in none while none is ("Lamps").

@@ -27,6 +27,11 @@ as it stood when it was written, and the plan's open items list is the one kept 
   stay as bright as before. "Rich particles" puffs are drawn apart from the scene's lights and are not shadowed yet.
   The sun's light on both kinds falls off with its height as it does on the ground (`game/lighting.js` `sunOnDust`), so
   dust at Dusk no longer glows several times brighter than its road.
+- **Truck lamp lenses are flat decals on the body** (`render/truck-object.js` `placeLens`, `lensPlaneGeometry`;
+  `game/truck-lights.js` `lampDecalAxes`): each lamp's bitmap now sits at the lamp's body position, turned by its
+  heading and pitch, upright and mirrored for lamps on the body's right (`x > 0`), as the game draws it
+  (`MONSTER_EXE_ANALYSIS.md` 11b). It rolls and tips with the truck instead of billboarding to the camera; the base
+  look and "Truck lamps" both use it, and the gantry's glows stay sprites.
 
 ## v0.8.1
 
