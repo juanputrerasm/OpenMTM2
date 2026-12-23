@@ -161,7 +161,7 @@ export default async function mount(container, context, params) {
   const weatherScene = createWeatherScene({
     scene, camera, world, sun, ambient: ambientLight, skyAverage: background, look, drawDistance, backdrops: !!context.settings.backdrops,
     art: effectsArt, onSun: (_, shadow) => shadows?.follow(sun, shadow), onLightning: () => worldAudio.thunder(),
-    volume: scenery.volume, groundSurface: scenery.groundSurface, lightRig: scenery.lightRig,
+    volume: scenery.volume, groundSurface: scenery.groundSurface, groundTexture: scenery.groundTexture, lightRig: scenery.lightRig,
     groundDetail: scenery.groundDetail, dressGround: scenery.dressGround, gloss: scenery.gloss, water: scenery.water, richLamps: visualSettings(context.settings).lamps,
   });
   // The water as the race draws it: the port's own surface or the game's frames, rising and falling with the weather.

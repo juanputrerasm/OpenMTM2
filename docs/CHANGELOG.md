@@ -18,6 +18,19 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Trucks' own engine sounds** (Options, Advanced, OMTM2; `truckEngineSounds`, on by default): off, every truck keeps
   MTM2's engine. It works at once, in a race too.
 
+### Weather
+
+- **Rain and snow no longer fall under bridges, ground boxes and big models in the game's own sprites**
+  (`render/weather-scene.js` `fall`, `game/visuals.js` `trackVisuals`, `render/ground-textures.js`
+  `createGroundTexture.floorAt`): the cover map is now built wherever rain or snow may fall, whatever the
+  graphics switches draw, and the classic sprites stop at the same floor as Volumetric weather's fields: the
+  highest of the ground, the cover over it and the water. Low and Off presets, and custom setups with Volumetric
+  weather off, no longer show rain or snow inside tunnels, under bridge decks or under large models.
+- **The cover map is coarse** (`game/ground-maps.js` `buildCoverMap`): one sample a 32 ft terrain cell, from the
+  ground boxes' own `.RA0`/`.RA1` cells and the bounding boxes of static models at least 32 ft across, with no
+  triangle scan. It builds in a few milliseconds instead of about 50 ms and holds 256 KB instead of 4 MB; only
+  huge cover (tunnels, bridges, large roofs) shelters, not poles, signs, shrines or truck-sized props.
+
 ## v0.8.2
 
 ### Classic menus

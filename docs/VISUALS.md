@@ -979,6 +979,11 @@ eye. The graphics card works out where each is: where it began (a random place i
 how far it has fallen and blown by now, wrapped back into the box. Nothing is moved by hand
 each frame.
 
+Without Volumetric weather the game's sprites draw instead (`weather-scene.js` `fall`), moved in
+the same 90 ft box around the eye; they read the same floor from the ground map and cover map (built
+wherever rain or snow may fall, `game/visuals.js` `trackVisuals`), so nothing falls under cover there
+either, or below the ground or the water. The plain streaks and points without the sprite art do too.
+
 | | Near field | Far field |
 |---|---|---|
 | Rain | 12 000 drops in 110 x 70 x 110 ft, 2.2 ft streaks | 6 000 in 340 x 150 x 340 ft, wider and fainter |
@@ -1181,10 +1186,11 @@ point of the boxes is given its share of the snow as the scene is made.
 Some tracks build bridges and tunnels of models, and rain and snow fall out of the sky. Built
 where it may rain or snow (`src/game/ground-maps.js`):
 
-- **The cover map**: the height of the highest thing standing over each sample of the ground
-  map, from the triangles of the placed models. A sample is under a triangle that any part of
-  its square lies under, so cover is never missed between samples. A thing narrower than 14 ft
-  across its footprint shelters nothing: a pole, a sign, a gantry's bar.
+- **The cover map**: a coarse map, one sample a 32 ft terrain cell, of the height of the highest
+  thing standing over that cell: the level's ground boxes from their own per-cell `.RA0`/`.RA1`
+  layers and the bounding boxes of large static models, with no triangle scan. Only a model at
+  least a terrain cell wide (32 ft) across its footprint shelters: a pole, a sign, a gantry's
+  bar, a small shrine or anything truck-sized leaves the cell open.
 - **The shelter map**: where the ground lies under cover, which is where the cover stands 5 ft
   or more over it (lower, it stands on the ground and is no roof), as a byte a sample with the
   edge spread over a sample either way, since rain and snow blow in a little under an edge.
@@ -2519,8 +2525,9 @@ the default. Off, FXAA, SMAA and TAA take its place when chosen and were not mea
   another 1.3 s in a Snow race, and the cover maps a few hundredths. The fog's floor is built
   on the main thread from the drawn mesh in 20 to 60 ms.
 - **Memory.** The fine terrain is up to 900 000 vertices at 26 bytes each and their indices;
-  the ground map is 2 MB, 4 MB with what stands over the ground, the puddle map and the shelter
-  map 1 MB each, the fog's floor 8 KB. With "Rich particles" on the plain screen (no lens, MSAA)
+  the ground map is 2 MB, 4 MB with the coarse cover packed into it; the coarse cover and
+  shelter maps kept for the classic sprites and snow are 256 KB and 64 KB, the puddle map 1 MB
+  (the snow's shelter texture 64 KB), the fog's floor 8 KB. With "Rich particles" on the plain screen (no lens, MSAA)
   the copy of the screen's depth for thick dust is the screen's size, with a picture three.js
   hangs it on: 16 MB at 1920 x 1080, made as the race starts. Where the depth cannot be copied,
   the picture the scene is drawn into instead has the screen's samples and a depth: 82 MB.

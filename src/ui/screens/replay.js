@@ -256,7 +256,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     scene, camera, world, sun, ambient: ambientLight, skyAverage: background, look, drawDistance, backdrops: !!context.settings.backdrops, art: effectsArt,
     beacons: replayBeacons.some((b) => b.length),
     onSun: (_, shadow) => shadows?.follow(sun, shadow), onLightning: () => { if (playing && rate > 0) worldAudio.thunder(); },
-    volume: scenery.volume, groundSurface: scenery.groundSurface, lightRig: scenery.lightRig,
+    volume: scenery.volume, groundSurface: scenery.groundSurface, groundTexture: scenery.groundTexture, lightRig: scenery.lightRig,
     groundDetail: scenery.groundDetail, dressGround: scenery.dressGround, gloss: scenery.gloss, water: scenery.water,
   });
   weatherScene.set(replay.weather ?? 0);

@@ -4,7 +4,7 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GROUND_MAP_SIDE, buildCoverMap, buildShelterMap } from "../src/game/ground-maps.js";
+import { COVER_SIDE, buildCoverMap, buildShelterMap } from "../src/game/ground-maps.js";
 import { buildReliefData, createRelief } from "../src/game/terrain-relief.js";
 import {
   SNOW_BANK_FT, SNOW_BANK_SHARE, SNOW_BARE_SLOPE, SNOW_DEPTH_SCALE_FT, SNOW_HOLD_SLOPE, SNOW_LINE, SNOW_MAX_FT, SNOW_TRACK_SHARE,
@@ -115,9 +115,9 @@ test("a ground box's top along the course is the course: its snow as thin as the
 
 test("under a bridge no snow lies, and it comes in a little under the bridge's edge", () => {
   const relief = createRelief({ heights: new Uint8Array(CELLS).fill(10) });
-  // A deck 40 ft over the ground (the ground is at 20 ft), from x 960 to 1280 and z 960 to 1120 (the scene's z is the game's mirrored).
-  const deck = { positions: new Float32Array([960, 60, -960, 1280, 60, -960, 1280, 60, -1120, 960, 60, -1120]), indices: [0, 1, 2, 0, 2, 3] };
-  const shelter = buildShelterMap(buildCoverMap([deck], GROUND_MAP_SIDE), relief.heightAt, GROUND_MAP_SIDE);
+  // A large model 320 x 160 ft, 40 ft over the ground (the ground is at 20 ft), from x 960 to 1280 and z 960 to 1120.
+  const deck = { min: [-160, 0, -80], max: [160, 0, 80], matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1120, 60, -1040, 1] };
+  const shelter = buildShelterMap(buildCoverMap({ groundAt: relief.heightAt, boxes: [deck], side: COVER_SIDE }), relief.heightAt, COVER_SIDE);
   const snow = createSnowCover({ relief, shelter });
   const bare = createSnowCover({ relief });
   assert.equal(snow.depthAt(1120, 1040), 0);

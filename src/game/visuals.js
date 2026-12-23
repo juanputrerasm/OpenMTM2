@@ -54,8 +54,10 @@ export function visualSettings(settings = {}) {
  * is built only where it may be needed: the race is in Rain, or the track allows Rain and GOLD
  * mode may change to it. The snow's depth is built only for a race that begins in Snow: it
  * makes the terrain's mesh finer along the course, which no other weather should pay for, so
- * snow that GOLD mode brings on later lies flat. `cover` is the map of what stands over the
- * ground (bridges, tunnels), under which neither rain nor snow falls.
+ * snow that GOLD mode brings on later lies flat. `cover` is the coarse map of what stands over
+ * the ground (bridges, tunnels, large models), under which neither rain nor snow falls; it is
+ * built wherever rain or snow may fall, so the game's own sprites stop there too, not only the
+ * fields of Volumetric weather. The ground map is built for the water, puddles and those fields.
  */
 export function trackVisuals(settings, { weather = 0, weatherMask = null } = {}) {
   const on = visualSettings(settings);
@@ -65,6 +67,6 @@ export function trackVisuals(settings, { weather = 0, weatherMask = null } = {})
   const falls = weather === RAIN || weather === SNOW || allowed.includes(RAIN) || allowed.includes(SNOW);
   return {
     smoothing: on.smoothing, groundMap: on.water || on.weather || puddles, puddles, snow: on.snow && weather === SNOW,
-    cover: falls && (on.weather || on.puddles || on.snow),
+    cover: falls,
   };
 }

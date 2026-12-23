@@ -9,7 +9,9 @@
 
   With "Volumetric weather" (`env.volume`, render/weather-volume.js) the fog set here is drawn
   as a layer the eye looks through, and the rain and snow as fields in the air, instead of the
-  sprites below; with it off everything here is as it was. `env.groundSurface`
+  sprites below; with it off everything here is as it was. The game's sprites stop at the same
+  floor as the fields: the ground, the cover over it and the water, read from the ground texture
+  (`env.groundTexture`, render/ground-textures.js). `env.groundSurface`
   (render/ground-surface.js) wets the ground in Rain and whitens it in Snow. With "Natural
   light" (`env.lightRig`, render/light-rig.js) the sun and the sky's light are that rig's, in
   the weather's colours, instead of the white sun and white ambient light set here.
@@ -59,6 +61,7 @@ function sprite() {
  *   onSun?: (intensity: number, shadow: number) => void (the sun's strength, and how dark its shadows are, 0 to 1),
  *   onLightning?: () => void,
  *   volume?: object|null (render/weather-volume.js), groundSurface?: object|null (render/ground-surface.js),
+ *   groundTexture?: object|null (render/ground-textures.js: `floorAt` stops the sprites at the ground and cover),
  *   lightRig?: object|null (render/light-rig.js), groundDetail?: object|null (render/ground-detail.js), gloss?: object|null (render/gloss.js),
  *   dressGround?: (material) => material (render/scenery.js: what the ground's own material was given),
  *   richLamps?: boolean ("Truck lamps": the headlights' pools follow each truck's lamp switch, game/truck-lights.js),
@@ -71,6 +74,7 @@ export function createWeatherScene(env) {
   // Whether the track's backdrop is drawn (track-scene.js `createTrackWorld`): a clear day's haze is thinner with it.
   const hasBackdrop = !!world.getObjectByName("backdrops");
   const volume = env.volume ?? null, groundSurface = env.groundSurface ?? null, lightRig = env.lightRig ?? null;
+  const floorAt = env.groundTexture?.floorAt ?? null;
   const root = new THREE.Group();
   root.name = "weather";
   scene.add(root);
@@ -255,9 +259,10 @@ export function createWeatherScene(env) {
     applyLight();
   }
 
-  function fall(group, count, dt, speed, drift, streak) {
+  function fall(group, count, dt, speed, drift, streak, floorFt) {
     const { positions = null, heads } = group;
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
+    let shown = 0;
     for (let i = 0; i < count; i++) {
       let x = heads[i * 3], y = heads[i * 3 + 1] - speed * dt, z = heads[i * 3 + 2];
       x += drift * dt * (streak ? 1 : Math.sin(time + i));
@@ -267,22 +272,29 @@ export function createWeatherScene(env) {
       const px = cx + ((((x - cx) % BOX_FT) + BOX_FT * 1.5) % BOX_FT) - BOX_FT / 2;
       const pz = cz + ((((z - cz) % BOX_FT) + BOX_FT * 1.5) % BOX_FT) - BOX_FT / 2;
       const py = cy - BOX_FT / 2 + y;
+      // The ground, what stands over it and the water: nothing falls below the floor there (scene z is the game's mirrored).
+      if (floorAt && py < floorAt(px, -pz, floorFt)) continue;
       if (group.layer) {
-        group.layer.set(i, px, py, pz, group.sprite[0], group.sprite[1], group.cells[i], streak ? 0.85 : 1);
+        group.layer.set(shown, px, py, pz, group.sprite[0], group.sprite[1], group.cells[i], streak ? 0.85 : 1);
       } else if (streak) {
-        positions.set([px, py, pz, px - drift * 0.05, py + 3.2, pz], i * 6);
+        positions.set([px, py, pz, px - drift * 0.05, py + 3.2, pz], shown * 6);
       } else {
-        positions.set([px, py, pz], i * 3);
+        positions.set([px, py, pz], shown * 3);
       }
+      shown++;
     }
-    if (group.layer) group.layer.commit(count);
-    else group.object.geometry.attributes.position.needsUpdate = true;
+    if (group.layer) {
+      group.layer.commit(shown);
+    } else {
+      group.object.geometry.setDrawRange(0, streak ? shown * 2 : shown);
+      group.object.geometry.attributes.position.needsUpdate = true;
+    }
   }
 
   /**
    * Per frame. `trucks` are `{ x, y, z, heading, lit }` in game feet, heading in radians (the
-   * headlights shine along it; `lit` says they are on). For the volume: `floorFt` the water's level now or null (rain
-   * and snow stop at it), `viewHeight` the picture's height in pixels. `lite` (a headset) asks
+   * headlights shine along it; `lit` says they are on). `floorFt` the water's level now or null (rain
+   * and snow stop at it); `viewHeight` the picture's height in pixels. `lite` (a headset) asks
    * the parts that can for their lighter drawing.
    */
   function update(dt, trucks = [], { floorFt = null, viewHeight = 900, lite = false, beacons = [] } = {}) {
@@ -290,10 +302,10 @@ export function createWeatherScene(env) {
     const w = WEATHER_LOOK[current];
     // The lens came on or went off (render/lens.js): the veil's colour is encoded for where the picture goes now.
     if (atmosphere.linear !== veiledAsLight) veilBackdrop();
-    if (!volume && w.precipitation === "rain") fall(rain, RAIN_COUNT, dt, 70, 12, true);
+    if (!volume && w.precipitation === "rain") fall(rain, RAIN_COUNT, dt, 70, 12, true, floorFt);
     if (!volume && w.precipitation === "snow") {
       snow.object.material.size = SNOW_SIZE * camera.projectionMatrix.elements[5] / FLAT_FOCAL;
-      fall(snow, SNOW_COUNT, dt, 9, 2, false);
+      fall(snow, SNOW_COUNT, dt, 9, 2, false, floorFt);
     }
     if (w.lightning) {
       if (time >= nextBolt) { flash = 0.28; nextBolt = time + 6 + random() * 18; env.onLightning?.(); }

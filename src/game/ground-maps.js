@@ -23,7 +23,7 @@
 
   Pure, so it runs in the asset worker and under Node.
 */
-import { WORLD_FT, worldNoise } from "./terrain-relief.js";
+import { CELL_FT, GRID, WORLD_FT, worldNoise } from "./terrain-relief.js";
 
 export const GROUND_MAP_SIDE = 1024;
 /**
@@ -255,62 +255,68 @@ export function buildPuddleMap(ground, { side = Math.round(Math.sqrt(ground.leng
 
 /*
   Cover (docs/VISUALS.md, "Under cover"). Some tracks build bridges and tunnels of models, and
-  rain and snow fall out of the sky: under a bridge there is neither. The cover map is the
-  height of the highest thing that stands over each sample of the ground map, and the shelter
-  map says, from it and the ground, where the ground lies under cover.
+  rain and snow fall out of the sky: under a bridge there is neither. The cover map is a coarse
+  map, one sample a 32 ft terrain cell, of the highest thing that stands over the cell: the
+  ground boxes' own per-cell tops (the level's .RA0/.RA1 layers) and the bounding boxes of large
+  static models, with no triangle scan. Only a thing at least a terrain cell wide shelters.
+  The shelter map says, from it and the ground, where the ground lies under cover.
 */
 /** The cover map's height where nothing stands, feet: lower than any ground. */
 export const NO_COVER_FT = -1000;
 /** What stands this far or more over the ground shelters it, feet: lower than that it stands on the ground, and is not a roof. */
 export const COVER_CLEAR_FT = 5;
-/** A thing narrower than this across its own footprint, feet, shelters nothing: a gantry's bar, a pole, a sign. */
-export const COVER_MIN_WIDTH_FT = 14;
+/** A thing narrower than this across its own footprint, feet, shelters nothing: only big models, at least a terrain cell wide. */
+export const COVER_MIN_WIDTH_FT = CELL_FT;
+/** The cover map's samples: one per terrain cell, 256 a side over the world. */
+export const COVER_SIDE = GRID;
 
 /**
- * The height of the highest thing over each sample, feet (`NO_COVER_FT` where there is none):
- * `side` x `side` samples, row j along z, as `buildGroundMap`. `shapes` are sets of triangles in
- * the scene's axes (x, y up, z the game's mirrored): `positions` three numbers a point,
- * `indices` three a triangle (or none: every three points are one), `matrix` a 4 x 4 in column
- * order that places them (or none). A sample is under a triangle that any part of its square
- * lies under, and takes the triangle's highest point: cover is never missed between samples.
+ * The coarse cover map, feet (`NO_COVER_FT` where nothing stands), `side` x `side` samples, row j
+ * along game z: a sample at the middle of its 32 ft cell.
+ * `ra0` / `ra1` are the level's ground-box layers (`stepFt` a step from `baseFt`): a cell with a
+ * box whose top stands clear of the ground covers that cell. `boxes` are large static models'
+ * local bounds `{ min, max }` placed by a column-major scene `matrix` (scene z is the game's
+ * mirrored): cells whose middle lies inside the horizontal footprint are covered to the model's
+ * highest point. Models narrower than `COVER_MIN_WIDTH_FT` are skipped. `groundAt(x, z)` is the
+ * ground height in feet.
  */
-export function buildCoverMap(shapes, side = GROUND_MAP_SIDE) {
+export function buildCoverMap({ ra0 = null, ra1 = null, stepFt = 2, baseFt = 0, groundAt, boxes = [], side = COVER_SIDE } = {}) {
   const out = new Float32Array(side * side).fill(NO_COVER_FT), step = WORLD_FT / side;
-  const p = [new Float64Array(3), new Float64Array(3), new Float64Array(3)];
-  for (const { positions, indices = null, matrix = null } of shapes) {
-    const count = indices ? indices.length : positions.length / 3;
-    for (let t = 0; t + 2 < count; t += 3) {
-      for (let k = 0; k < 3; k++) {
-        const v = (indices ? indices[t + k] : t + k) * 3;
-        const x = positions[v], y = positions[v + 1], z = positions[v + 2];
-        // To the map's own measure: samples across (game x) and down (game z, the scene's mirrored).
-        if (matrix) {
-          p[k][0] = (matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12]) / step;
-          p[k][1] = matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13];
-          p[k][2] = -(matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14]) / step;
-        } else { p[k][0] = x / step; p[k][1] = y; p[k][2] = -z / step; }
-      }
-      const top = Math.max(p[0][1], p[1][1], p[2][1]);
-      const i0 = Math.floor(Math.min(p[0][0], p[1][0], p[2][0])), i1 = Math.floor(Math.max(p[0][0], p[1][0], p[2][0]));
-      const j0 = Math.floor(Math.min(p[0][2], p[1][2], p[2][2])), j1 = Math.floor(Math.max(p[0][2], p[1][2], p[2][2]));
-      // A triangle on edge as seen from above covers nothing; one far larger than the world is not a thing in it.
-      const area = (p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) - (p[2][0] - p[0][0]) * (p[1][2] - p[0][2]);
-      if (Math.abs(area) < 1e-6 || i1 - i0 > side || j1 - j0 > side) continue;
-      const sign = area > 0 ? 1 : -1;
-      for (let j = j0; j <= j1; j++) {
-        for (let i = i0; i <= i1; i++) {
-          // The sample's middle, taken as inside when it is within half a square of each edge.
-          const cx = i + 0.5, cz = j + 0.5;
-          let inside = true;
-          for (let k = 0; k < 3 && inside; k++) {
-            const a = p[k], b = p[(k + 1) % 3];
-            const ex = b[0] - a[0], ez = b[2] - a[2];
-            inside = sign * (ex * (cz - a[2]) - ez * (cx - a[0])) >= -0.5 * (Math.abs(ex) + Math.abs(ez));
-          }
-          if (!inside) continue;
-          const at = (((j % side) + side) % side) * side + (((i % side) + side) % side);
-          if (top > out[at]) out[at] = top;
-        }
+  const ground = (x, z) => (groundAt ? groundAt(x, z) : 0);
+  if (ra0 && ra1) {
+    const cells = Math.min(side * side, ra0.length, ra1.length);
+    for (let k = 0; k < cells; k++) {
+      if (ra0[k] === ra1[k]) continue;
+      const top = baseFt + ra1[k] * stepFt, i = k % side, j = Math.floor(k / side);
+      if (top - ground((i + 0.5) * step, (j + 0.5) * step) < COVER_CLEAR_FT) continue;
+      if (top > out[k]) out[k] = top;
+    }
+  }
+  for (const { min, max, matrix } of boxes) {
+    if (Math.min(max[0] - min[0], max[2] - min[2]) < COVER_MIN_WIDTH_FT) continue;
+    const a = matrix[0], b = matrix[8], c = matrix[2], d = matrix[10], det = a * d - b * c;
+    if (Math.abs(det) < 1e-6) continue;
+    let top = -Infinity, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < 8; k++) {
+      const lx = k & 1 ? max[0] : min[0], ly = k & 2 ? max[1] : min[1], lz = k & 4 ? max[2] : min[2];
+      const wx = matrix[0] * lx + matrix[4] * ly + matrix[8] * lz + matrix[12];
+      const wy = matrix[1] * lx + matrix[5] * ly + matrix[9] * lz + matrix[13];
+      const wz = -(matrix[2] * lx + matrix[6] * ly + matrix[10] * lz + matrix[14]);
+      if (wy > top) top = wy;
+      if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
+      if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
+    }
+    if (!(x1 - x0 <= WORLD_FT && z1 - z0 <= WORLD_FT)) continue;
+    const i0 = Math.floor(x0 / step), i1 = Math.floor(x1 / step), j0 = Math.floor(z0 / step), j1 = Math.floor(z1 / step);
+    for (let j = j0; j <= j1; j++) {
+      const z = (j + 0.5) * step;
+      for (let i = i0; i <= i1; i++) {
+        const x = (i + 0.5) * step, dx = x - matrix[12], dz = -z - matrix[14];
+        const lx = (d * dx - b * dz) / det, lz = (-c * dx + a * dz) / det;
+        if (lx < min[0] || lx > max[0] || lz < min[2] || lz > max[2]) continue;
+        if (top - ground(x, z) < COVER_CLEAR_FT) continue;
+        const at = (((j % side) + side) % side) * side + (((i % side) + side) % side);
+        if (top > out[at]) out[at] = top;
       }
     }
   }
@@ -323,7 +329,7 @@ export function buildCoverMap(shapes, side = GROUND_MAP_SIDE) {
  * under an edge). `cover` is `buildCoverMap`'s; `heightAt(x, z)` the ground. Null where nothing
  * on the track gives shelter.
  */
-export function buildShelterMap(cover, heightAt, side = GROUND_MAP_SIDE) {
+export function buildShelterMap(cover, heightAt, side = COVER_SIDE) {
   const hard = new Uint8Array(side * side), step = WORLD_FT / side;
   let any = false;
   for (let j = 0; j < side; j++) {
@@ -359,12 +365,31 @@ export function coveredAt(cover, x, y, z) {
 }
 
 /** How much of the sky a place is under cover from, 0 to 1, read between the shelter map's samples (which lie at the middle of their squares). */
-export function shelterAt(shelter, x, z, side = GROUND_MAP_SIDE) {
+export function shelterAt(shelter, x, z, side = COVER_SIDE) {
   if (!shelter) return 0;
   const step = WORLD_FT / side, wrap = (v) => ((v % side) + side) % side;
   const u = x / step - 0.5, v = z / step - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
   const at = (a, b) => shelter[wrap(b) * side + wrap(a)];
   return ((at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv) / 255;
+}
+
+/**
+ * The height a fallen drop or flake stops at, feet, at game (x, z): the highest of the ground,
+ * what stands over it (`tops`, `NO_COVER_FT` where nothing) and the water's level (`floorFt`
+ * when not null). Read between samples, wrapping with the world, as the ground's texture does.
+ */
+export function fallFloorAt(ground, tops, x, z, floorFt = null, side = GROUND_MAP_SIDE, coverSide = side) {
+  const bilinear = (arr, sampleSide) => {
+    const step = WORLD_FT / sampleSide, wrap = (v) => ((v % sampleSide) + sampleSide) % sampleSide;
+    const u = x / step - 0.5, v = z / step - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    const at = (a, b) => arr[wrap(b) * sampleSide + wrap(a)];
+    return (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+  };
+  let floor = -Infinity;
+  if (ground) floor = bilinear(ground, side);
+  if (tops) floor = Math.max(floor, bilinear(tops, coverSide));
+  if (floorFt !== null) floor = Math.max(floor, floorFt);
+  return floor;
 }
 
 /**

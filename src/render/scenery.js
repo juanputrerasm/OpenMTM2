@@ -22,6 +22,7 @@ import { createContactShade } from "./contact-shade.js";
 import { createGloss } from "./gloss.js";
 import { createGroundDetail, createGroundTiles } from "./ground-detail.js";
 import { createGroundSurface } from "./ground-surface.js";
+import { fallFloorAt, GROUND_MAP_SIDE } from "../game/ground-maps.js";
 import { createGroundTexture, createPuddleTexture, createShelterTexture } from "./ground-textures.js";
 import { createFogState } from "./fog-state.js";
 import { createLens } from "./lens.js";
@@ -71,7 +72,10 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
     ? createLightRig({ scene, sun, ambient, renderer, world, groundArt: build.terrain?.atlas ?? null, indoor: !!build.stadium }) : null;
   // Heights are kept against the water's level, so they are finest at the shore.
   // With what stands over the ground (bridges, tunnels), where there is any: nothing falls under it, and the ground there is dry and bare.
-  const groundTexture = on.water || on.weather ? createGroundTexture(build.groundMap, build.waterLevelFt ?? 0, build.cover ?? null) : null;
+  // The coarse cover map stops the game's sprites too, in clear weathers and without a ground map (scene.js `fall`).
+  const groundTexture = build.groundMap
+    ? createGroundTexture(build.groundMap, build.waterLevelFt ?? 0, build.cover ?? null)
+    : build.cover ? { texture: null, referenceFt: 0, hasCover: true, floorAt: (x, z, floorFt = null) => fallFloorAt(null, build.cover.top, x, z, floorFt, GROUND_MAP_SIDE, build.cover.side) } : null;
   const puddleTexture = on.puddles ? createPuddleTexture(build.puddles) : null;
   const shelterTexture = on.puddles || on.snow ? createShelterTexture(build.cover ?? null) : null;
   // Where the fog lies: on the land taken broadly, and along the course on the course's own height (game/fog-floor.js).
@@ -217,7 +221,7 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
     groundAt: textures ? (x, z) => textures[drawnTileAt(cells, cellsWide, CELL_FT, x, z)] ?? null : () => null,
   } : null;
   return {
-    volume, groundSurface, groundDetail, water, lightRig, gloss, lens, particles,
+    volume, groundSurface, groundDetail, water, lightRig, gloss, lens, particles, groundTexture,
     /**
      * Draw a frame: through the lens on the flat screen, plainly where there is no lens or
      * `plain` asks for it (a headset, which draws each eye straight to its own display).
@@ -353,7 +357,7 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
       groundTiles?.dispose();
       if (water) setWaterfallWater(world, null);
       water?.dispose();
-      groundTexture?.texture.dispose();
+      groundTexture?.texture?.dispose();
       puddleTexture?.dispose();
       shelterTexture?.dispose();
     },

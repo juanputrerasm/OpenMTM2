@@ -16,7 +16,7 @@
   Pure, so the asset worker builds the mesh with it and the main thread asks it where the
   snow's surface is.
 */
-import { shelterAt } from "./ground-maps.js";
+import { COVER_SIDE, shelterAt } from "./ground-maps.js";
 import { CELL_FT, GRID, WORLD_FT, indexCircles, worldNoise } from "./terrain-relief.js";
 
 /** The depth on level, open ground where it drifts deepest, feet. */
@@ -104,7 +104,7 @@ export function createSnowCover({ relief, calm = new Float32Array(0), held = nul
       if (share <= 0) return 0;
     }
     if (course.reaches(cell)) share *= snowBesideCourse(course.beyond(cell, wx, wz));
-    if (shelter) share *= 1 - shelterAt(shelter, wx, wz);
+    if (shelter) share *= 1 - shelterAt(shelter, wx, wz, COVER_SIDE);
     return SNOW_MAX_FT * hold * snowDrift(wx, wz) * share;
   }
 
