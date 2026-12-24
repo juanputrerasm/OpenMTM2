@@ -37,3 +37,23 @@ export function parseEvoParts(input) {
         };
     });
 }
+/**
+ * The groups of a vehicle's body (its `.SMF`) that are drawn whatever parts it has: 4x42.exe's list (`0x67d198`), and
+ * the two it adds at full detail (`0x5d43f0`). Its axles and lamps are taken out of the body and drawn apart
+ * (`0x5d3ad0`, `0x5d6f50`), so they belong to the list as well.
+ */
+export const EVO_BASE_GROUPS = Object.freeze([
+    "BEDCOVR", "BODY", "BUMPERF", "BUMPERR", "CLADFR", "CLADLT", "CLADRR", "CLADRT", "GLASSE", "MIRRORL", "MIRRORR", "UNDBODY",
+    "WIPERLT", "WIPERRR", "WIPERRT", "XHAUST", "RFRACK", "SPARE", "SPARE2", "STEPS", "SUPPORT",
+    "COCKPIT", "GLASSI",
+    "AXLEF", "AXLEFL", "AXLER", "AXLERL",
+    "LIGHTBC", "LIGHTBL", "LIGHTBR", "LIGHTFL", "LIGHTFR", "LIGHTHL", "LIGHTHR", "LIGHTRL", "LIGHTRR",
+]);
+const BASE_GROUPS = new Set(EVO_BASE_GROUPS);
+/** The body groups that the parts fitted (`codes`, a `.TRK`'s `stockParts`) add: their `Models` (`0x5ea8e0`), upper case. */
+export function evoFittedGroups(codes, parts) {
+    const byCode = new Map(parts.map((p) => [p.code.toLowerCase(), p]));
+    return new Set(codes.flatMap((c) => (byCode.get(c.trim().toLowerCase())?.models ?? "").toUpperCase().split(/\s+/)).filter(Boolean));
+}
+/** Whether a body's group is drawn with those parts on (`evoFittedGroups`). A group the game does not know never is. */
+export const evoGroupDrawn = (group, fitted) => BASE_GROUPS.has(group.toUpperCase()) || fitted.has(group.toUpperCase());

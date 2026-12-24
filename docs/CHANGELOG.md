@@ -51,6 +51,15 @@ as it stood when it was written, and the plan's open items list is the one kept 
   trucks, bridges and rocks.
 - **Wet trucks dry in 15 seconds** once out of the rain, evenly, instead of over about a minute.
 
+### 4x4 Evolution trucks
+
+- **Fitted parts, as the games draw them:** a truck shows the bush guard, fog lights, skid plates, roll bar and so on that
+  it is sold with, and no others. This needs 4x4 Evolution 2's `PARTS.POD` mounted, which serves Evo 1's trucks too;
+  without it trucks show no parts. Before, every truck wore every part its model holds (EVO2_EXE_ANALYSIS.md 6.8).
+- **Evo engine counters** (Options, Advanced, EVO; `evoEngineCounters`, on by default): oil pressure, water temperature, fuel
+  and boost over the drive mode, for Evo 1 and 2 vehicles. Neither game works these out, so the figures are the port's
+  own and never affect driving (`game/evo-engine.js`).
+
 ### Community Patch 4 beta 0.55 hotfix 3
 
 - **Modern Ramps:** a ramp with Traxx's Modern Ramp values launches trucks by them (CP4_EXE_ANALYSIS.md 25.2).
@@ -58,6 +67,15 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Cockpit shadows** (Options, Advanced, CP4; `cockpitShadows`, on by default): the 3D cockpit's roof and pillars throw
   the sun's shadow on the dash (`render/cockpit-shadows.js`).
 - **Online with beta 0.55:** the game announces and accepts its network version, 0x3406. Before, each side refused the other.
+
+### Top-crush cars
+
+- **Realistic car crushing** (Options, Effects; `realisticCrush`, on by default): a top-crush car dents where the tires
+  press it. One wheel leaves its own track, the next pass flattens more, and the sides bulge and crease (`game/car-crush.js`).
+  Glass, bits of metal and paint, dust and a few sparks fly with a crunch, more the faster it is crushed, and a flattened
+  car steams for a while (`game/crush-effects.js`). It is a sight only: the trucks drive over the car as before.
+- **The flattened cab stops level with the body,** as in Monster Truck Madness 2. Before, it was played on to its last
+  frame and vanished inside the car. This holds with the option off, too.
 
 ### Fixes
 

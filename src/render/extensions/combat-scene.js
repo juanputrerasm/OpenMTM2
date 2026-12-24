@@ -27,7 +27,7 @@ const WOBBLE_UNDER = 0.4, SMOKE_GREY = 0.5, SMOKE_BLACK = 0.2, FLAMES = 0.06;
 const WRECK_SMOKE_S = 25, PART_LIFE_S = 30;
 
 /** A soft round puff, drawn once. */
-function puffTexture() {
+export function softPuffTexture() {
   const canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(64, 64) : Object.assign(document.createElement("canvas"), { width: 64, height: 64 });
   const g = canvas.getContext("2d");
   const grad = g.createRadialGradient(32, 32, 2, 32, 32, 31);
@@ -48,7 +48,7 @@ export function createCombatScene(scene) {
   const root = new THREE.Group();
   root.name = "combat";
   scene.add(root);
-  const texture = puffTexture();
+  const texture = softPuffTexture();
 
   // ---- Debris: one instanced mesh of small flat shards ----
   const shardGeometry = new THREE.PlaneGeometry(1, 1);

@@ -30,13 +30,15 @@ const stemOf = (name) => podPathTitle(name).toUpperCase().replace(/\.[^.]*$/, ""
 
 /**
  * Decode a model: `{ name, meshes, textureNames, frameNames: null, bounds }`, `bounds` the vertex extents in game feet.
- * `meshes` carry `textureName` as the file names it (upper case), for `loadEvoTexture`.
+ * `meshes` carry `textureName` as the file names it (upper case), for `loadEvoTexture`. `keep(groupName)` leaves groups out
+ * (a truck's parts that are not fitted), unless that would leave nothing.
  */
-export function decodeSmfModel(bytes, name) {
+export function decodeSmfModel(bytes, name, keep = null) {
   const smf = parseSmf(bytes, name);
   const usable = smf.groups.filter((g) => g.indices.length >= 3 && g.frames[0]);
   const preferred = usable.filter((g) => g.visible !== false && !g.lodGroup);
-  const groups = preferred.length ? preferred : usable;
+  const listed = preferred.length ? preferred : usable, kept = keep ? listed.filter((g) => keep(g.name ?? "")) : listed;
+  const groups = kept.length ? kept : listed;
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   const textureNames = new Set();
   /** A group's triangles at one of its frames: positions and normals, mirrored z and reversed winding. */

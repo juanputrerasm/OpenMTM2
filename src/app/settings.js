@@ -265,6 +265,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   backdrops: false,           // the SIT's backdrop models behind the world (off by default)
   sunFlare: true,             // the sun's lens flare with Smooth textures (render/sun-flare.js); off keeps the sun and moon discs
   evoParticles: true,         // 4x4 Evolution tracks: the game's tire debris by surface, and Autumn's leaves (render/evo-particles.js)
+  evoEngineCounters: true,    // a 4x4 Evolution vehicle's oil, water, fuel and boost over its drive mode (game/evo-engine.js; the port's own figures)
   evoForest: true,            // 4x4 Evolution tracks without a .VEG (4x4 Evolution's): a forest generated as Evo 2 does (worker/evo-track-build.js)
   evoForestModelFt: 512,      // 4x4 Evolution tracks: how near a forest chunk's trees are 3D models, feet; beyond, flat cards (render/track-scene.js `FOREST_MODEL_FT`)
   evoLife: true,              // 4x4 Evolution tracks: the game's AI life, its flocks of birds (game/evo-life.js; the game's `ailife`)
@@ -292,6 +293,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   truckLamps: false,          // lamps that glow in their own colour, beams as light in the air, tail lamps that brake bright (render/truck-object.js, light-beam.js)
   lighting: DEFAULT_LIGHTING, // Options, Display, Lighting: how far, long and bright the trucks' lamps shine (game/lighting-settings.js)
   nightGlow: 100,             // how much bright paint and lights glow in the dark weathers, percent, 0 to 150 (game/lighting.js modelGlow, glowCut)
+  realisticCrush: true,       // top-crush cars dent where the tires press them, and throw bits, dust and steam (render/crushed-cars.js; the port's own figures); off, the game's two-frame model
   richParticles: false,       // dust, spray, snow and sparks that are lit and fogged, and tracks pressed into the ground (render/particles.js, tire-tracks.js)
   replayEffects: false,       // dust, tracks, sparks and sun shadows in replays, read off the recorded film (game/replay-effects.js)
   vr: Object.freeze({}),      // the headset's preferences, see game/vr/settings.js (docs/VR.md)

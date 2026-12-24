@@ -8,6 +8,7 @@
 */
 import { TREE_FACE_INDICES } from "../game/drag-tree-face.js";
 import { msg } from "../game/strings.js";
+import { crushMost } from "../game/car-crush.js";
 import { rumbleGrid } from "../game/race-setup.js";
 import { loadHdSky, loadWeatherArt } from "./weather-art.js";
 import { ambientSky } from "../game/ambience.js";
@@ -573,6 +574,12 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     models[title] = await resolveKeyframeModel(model, decodeNamed);
     return models[title];
   };
+  /** The most of its height a top-crush car's cab can lose, by its two models' heights as the simulation has them. */
+  const cabCrushMost = async (group, cabName) => {
+    const car = sit.topCrush?.[group], tall = (b) => b.max[1] - b.min[1];
+    const body = car?.modelName ? (await loadModel(car.modelName))?.bounds : null, cab = models[cabName]?.bounds;
+    return crushMost(body ? tall(body) : car?.sizeFt?.[2] ?? 0, cab ? tall(cab) : car?.size2Ft?.[2] ?? 0);
+  };
   // MTM1 draws its ramps' models, where MTM2 leaves them unseen; its checkpoint banners it draws as an old MTM level's.
   const mtm1Track = sit.origin === "MTM1";
   const objects = [];
@@ -595,8 +602,10 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       ? toSceneMatrix(mtm2Sim.eulerToMatrix(box.theta, box.phi, 0, new Array(9)), [0, 0, 0]) : null;
     objects.push({
       model: name, type: box.type, sitIndex, matrix: toSceneMatrix(m, box.positionFt), billboard, ...(tilt ? { tilt } : {}),
-      // A top-crush car's cab: its frames are intact and flattened, shown by how far it is crushed, not played in time.
-      ...(box.crushRole === "cab" ? { crushCar: box.crushGroup } : {}),
+      // A top-crush car's cab: its frames are intact and flattened, shown by how far it is crushed, not played in time;
+      // `crushMost` is the most of its height it can lose. The body is known by its car too, for the port's own dents.
+      ...(box.crushRole === "cab" ? { crushCar: box.crushGroup, crushMost: await cabCrushMost(box.crushGroup, name) } : {}),
+      ...(box.crushRole === "body" ? { crushBody: box.crushGroup } : {}),
       // A box nothing meets (type 6 or 7, MTM2_PHYSICS.md 14.15) never moves: drawn by chunks around the camera, as 4x4
       // Evolution's trees are (render/track-scene.js `createForest`), once each and culled. Over every copy of the world
       // (`placeObjects`) they were drawn nine times and never culled: an Evo 2 conversion's 3,759 trees and props (TD's

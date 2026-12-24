@@ -24,7 +24,7 @@ export { decodeEvoLzw, isEvoLite, parseEvoLte, EVO_LITE_GRID, EVO_LITE_TERRAIN_B
 export { parseEvoScript } from "./evo/script.js";
 export { isSmfModel, parseSmf, smfTextureReference } from "./evo/smf.js";
 export { truckManifestLines, isEvoTrk, isEvoTrkLines, parseEvoTrk, parseEvoTrkLines, trkSpecValue, EVO_WHEEL_KEYS } from "./evo/trk.js";
-export { parseEvoParts } from "./evo/parts.js";
+export { EVO_BASE_GROUPS, evoFittedGroups, evoGroupDrawn, parseEvoParts } from "./evo/parts.js";
 export { parseMtmTrkLines, mtmTrkCockpit, MTM_WHEEL_KEYS } from "./truck/mtm-trk.js";
 export { findTruckManifests, isTr2Name, mtmHingePoint, mtmPartPivot, mtmPartZones, MTM_MAX_PARTS, MTM_ZONE_RADII, MTM_ENGINE_SOUND_LABELS, MTM_FLAG_SIZE_RANGE, MTM_MAX_FLAGS, MTM_NO_SOUND, MTM_STOCK_ENGINE_SOUNDS, } from "./truck/tr2.js";
 export { isCprCarLines, parseCprCarLines, CPR_WHEEL_KEYS_IN_FILE_ORDER } from "./truck/cpr-car.js";

@@ -33,7 +33,7 @@
 import * as THREE from "three";
 import { createEvoGrass, updateEvoGrass } from "./evo-grass.js";
 import { terrainOfBuild } from "../shared/build-terrain.js";
-import { DEFAULT_FRAME_SECONDS, keyframeWeights, placedFrameSeconds } from "../shared/keyframe-spline.js";
+import { DEFAULT_FRAME_SECONDS, crushWeights, keyframeWeights, placedFrameSeconds } from "../shared/keyframe-spline.js";
 import { backdropMipChain, cp4MipChain } from "../shared/cp4-mips.js";
 import { blockShift, chunkTriangles, indexedBounds } from "../shared/object-chunks.js";
 import { overlayLayers } from "../shared/coplanar-overlays.js";
@@ -46,6 +46,7 @@ import { addShaderHook } from "./shader-hooks.js";
 import { sunShine } from "./sun-shine.js";
 import { greyLayersMaterial, mergeModelParts } from "./part-merge.js";
 import { createLakes } from "./lakes.js";
+import { splitCrushCars } from "./crushed-cars.js";
 import { createVegetation } from "./vegetation.js";
 import { createFogVolumes } from "./fog-volumes.js";
 import { createWaterfalls } from "./waterfalls.js";
@@ -683,12 +684,14 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
   for (const [name, model] of Object.entries(models)) {
     if (!model?.meshes?.length) continue;
     // The parts lying on another of the model in the same plane (lane marks on a road), drawn a little nearer.
-    const layers = overlayLayers(model.meshes.map((mesh) => mesh.positions));
+    const layers = overlayLayers((model.dentedFrom ?? model.meshes).map((mesh) => mesh.positions));
     const parts = model.meshes.map((mesh, meshIndex) => {
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute("position", new THREE.BufferAttribute(mesh.positions, 3));
       geometry.setAttribute("normal", new THREE.BufferAttribute(mesh.normals, 3));
       geometry.setAttribute("uv", new THREE.BufferAttribute(mesh.uvs, 2));
+      // A crushed car's split model shares its vertices (render/crushed-cars.js); the rest are loose triangles.
+      if (mesh.indices) geometry.setIndex(new THREE.BufferAttribute(mesh.indices, 1));
       if (model.keyframes?.length >= 2) {
         geometry.morphAttributes.position = model.keyframes.slice(1).map((frame) =>
           new THREE.BufferAttribute(frame.meshes[meshIndex].positions, 3));
@@ -736,7 +739,8 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
       solid.alphaTest = SOLID_TEXEL;
       liftOverlay(solid, layers[meshIndex]);
       solid.userData.textureName = blendedPart.material.userData.textureName;
-      parts.push({ geometry: blendedPart.geometry.clone(), material: solid, frameCount: blendedPart.frameCount, frameSeconds: blendedPart.frameSeconds });
+      // A crushed car's vertices move (render/crushed-cars.js): both drawings are of the same ones.
+      parts.push({ geometry: model.dentedFrom ? blendedPart.geometry : blendedPart.geometry.clone(), material: solid, frameCount: blendedPart.frameCount, frameSeconds: blendedPart.frameSeconds });
     });
     library.set(name, parts);
   }
@@ -937,7 +941,7 @@ export function placeObjects(library, objects, copies = [[0, 0]], { rounded = fa
   const slots = {};
   for (const object of objects) {
     let parts = library.get(object.model);
-    if (!parts || object.moving || parts.some((part) => part.frameCount > 1)) continue;
+    if (!parts || object.moving || object.dented || parts.some((part) => part.frameCount > 1)) continue;
     const tilt = object.billboard && object.tilt ? object.tilt.map((v) => v.toFixed(4)).join(",") : "";
     const key = object.billboard ? `${object.model}|facing${tilt ? `|${tilt}` : ""}` : object.model;
     if (tilt && !byKey.has(key)) parts = tiltedParts(parts, object.tilt);
@@ -1161,7 +1165,7 @@ export function placeAnimatedObjects(library, objects) {
   const m = new THREE.Matrix4();
   for (const object of objects) {
     let parts = library.get(object.model);
-    if (!parts || !(object.moving || parts.some((part) => part.frameCount > 1))) continue;
+    if (!parts || !(object.moving || object.dented || parts.some((part) => part.frameCount > 1))) continue;
     if (object.billboard && object.tilt) parts = tiltedParts(parts, object.tilt);
     const placed = new THREE.Group();
     placed.name = "placedObject";
@@ -1177,7 +1181,9 @@ export function placeAnimatedObjects(library, objects) {
       const mesh = new THREE.Mesh(part.geometry, part.material);
       mesh.userData.shellModel = object.model;
       // Its shadow is drawn each frame with the trucks', not kept with the still ground's (render/sun-shadows.js).
-      if (object.moving) mesh.userData.moving = true;
+      if (object.moving || object.dented) mesh.userData.moving = true;
+      // Its vertices are moved as it is crushed (render/crushed-cars.js).
+      if (object.dented) mesh.userData.dented = true;
       if (part.frameCount > 1) {
         mesh.updateMorphTargets();
         mesh.userData.frameCount = part.frameCount;
@@ -1185,8 +1191,8 @@ export function placeAnimatedObjects(library, objects) {
         // the keyframed collision takes it (worker/models.js keyframedCollisionSoup).
         const frameSeconds = placedFrameSeconds(object.frameSeconds, part.frameSeconds);
         if (frameSeconds) mesh.userData.frameSeconds = frameSeconds;
-        // A top-crush car's cab stands at its crush, not played in time (`crushFrame`).
-        if (object.crushCar !== undefined) mesh.userData.crushCar = object.crushCar;
+        // A top-crush car's cab stands at its crush, not played in time (`crushWeights`).
+        if (object.crushCar !== undefined) Object.assign(mesh.userData, { crushCar: object.crushCar, crushMost: object.crushMost });
       }
       placed.add(mesh);
     }
@@ -1731,12 +1737,10 @@ export function placeBlocks(world, camera, viewRange = Infinity) {
   if (moved) bumpShadowStatic(world);
 }
 
-/**
- * Where a top-crush cab stands among its `frames` (0 the first, intact; the last, flat) when it is crushed by `share`
- * of the most it can be (worker/sim-worker.js `crushShare`).
- */
-export function crushFrame(share, frames) {
-  return Math.max(0, Math.min(1, share)) * (frames - 1);
+/** Stands a top-crush cab's mesh at its car's crush. */
+function poseCrushed(mesh, frames, crush) {
+  const weights = crushWeights(crush?.[mesh.userData.crushCar] ?? 0, mesh.userData.crushMost ?? 1, frames, mesh.userData.frameSeconds);
+  for (let k = 1; k < frames; k++) mesh.morphTargetInfluences[k - 1] = weights[k];
 }
 
 const _target = new THREE.Vector3();
@@ -1773,10 +1777,9 @@ export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fine
     }
     for (const mesh of parts.morphing) {
       const n = mesh.userData.frameCount;
-      // A top-crush car's cab: its frames run from intact to flat, and it stands where its crush is.
+      // A top-crush car's cab is not played in time: its frame clock stands at its crush (`crushWeights`).
       if (mesh.userData.crushCar !== undefined) {
-        const at = crushFrame(world.userData.crush?.[mesh.userData.crushCar] ?? 0, n);
-        for (let k = 1; k < n; k++) mesh.morphTargetInfluences[k - 1] = Math.max(0, 1 - Math.abs(at - k));
+        poseCrushed(mesh, n, world.userData.crush);
         continue;
       }
       if (keyframedOnClock(mesh, n, world.userData.keyframeClock)) continue;
@@ -1823,11 +1826,9 @@ export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fine
     }
     const n = object.userData.frameCount;
     if (!n || !object.morphTargetInfluences) return;
-    // A top-crush car's cab is not played: its frames run from intact to flat, and it stands where its crush is.
+    // A top-crush car's cab is not played in time: its frame clock stands at its crush (`crushWeights`).
     if (object.userData.crushCar !== undefined) {
-      const at = crushFrame(world.userData.crush?.[object.userData.crushCar] ?? 0, n);
-      // Between two frames the nearer weighs more; frame 0 is the mesh itself.
-      for (let k = 1; k < n; k++) object.morphTargetInfluences[k - 1] = Math.max(0, 1 - Math.abs(at - k));
+      poseCrushed(object, n, world.userData.crush);
       return;
     }
     if (keyframedOnClock(object, n, world.userData.keyframeClock)) return;
@@ -2142,9 +2143,15 @@ export function createRoad(road, look) {
  * `options.backdrops` draws the SIT's backdrop models (off unless asked), `options.drawDistance` the world's reach in feet
  * (the sky dome stays inside it), `options.naturalLight` lights camera-facing scenery as round things (docs/VISUALS.md, "Light").
  * `options.terrainDetail` and `options.reflections` are Community Patch 3's extras (the enhanced look only).
+ * `options.crushedCars` gives the top-crush cars split models of their own (render/crushed-cars.js), in `world.userData.crushCars`.
  */
-export function createTrackWorld(build, look, { backdrops: showBackdrops = false, drawDistance = 20000, naturalLight = false, terrainDetail = true, reflections = true, grass: grassRadius = 16, groundBoxDetail = false } = {}) {
+export function createTrackWorld(build, look, { backdrops: showBackdrops = false, drawDistance = 20000, naturalLight = false, terrainDetail = true, reflections = true, grass: grassRadius = 16, groundBoxDetail = false, crushedCars = false } = {}) {
   const world = new THREE.Group();
+  if (crushedCars) {
+    const split = splitCrushCars(build);
+    build = split.build;
+    world.userData.crushCars = split.cars;
+  }
   // The world's size: 8192 ft, or a track format version 6 world's (docs/EXTENSIONS.md), for every copy and wrap below.
   const worldFt = worldFtOf(build);
   world.userData.worldFt = worldFt;

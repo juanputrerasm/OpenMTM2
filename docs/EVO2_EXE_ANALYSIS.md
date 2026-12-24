@@ -713,6 +713,50 @@ from them by `parent`, moved every step; the script acted on for objectsIntersec
 commands and Message, shown in the caption; money, objectives, secrets and tides are the career's and
 are not acted on; a message a rule keeps saying is shown once).
 
+### 6.8 Fitted parts on the body, and engine gauges
+
+**The body holds every part.** A truck's body `.SMF` has a named group for each part the truck can be sold with (bush
+guard, winch, snorkel, roll bars, fog lights, skid plates...) beside its own. What is drawn is worked out per vehicle:
+
+- `0x5d43f0` hides every group, then shows those in its list of 21 (`0x67d198`: `BEDCOVR`, `BODY`, `BUMPERF`,
+  `BUMPERR`, `CLADFR`, `CLADLT`, `CLADRR`, `CLADRT`, `GLASSE`, `MIRRORL`, `MIRRORR`, `UNDBODY`, `WIPERLT`, `WIPERRR`,
+  `WIPERRT`, `XHAUST`, `RFRACK`, `SPARE`, `SPARE2`, `STEPS`, `SUPPORT`), and at full detail `COCKPIT` and `GLASSI`.
+  The group's own visible flag in the file is overwritten.
+- `0x5ea8e0` then shows the groups that each fitted part names in its `Models` field (`PARTS\PARTS.TXT`, up to four a
+  part, from the 57 names at `0x674a00`).
+- Axles (`0x5d3ad0`) and lamps (`0x5d6f50`) are taken out of the body and drawn apart (6.4, 6.6).
+- Names are read as they are in the file (`0x5b1520`) and compared whole, without case (`0x610210`), so a group the
+  game does not know, such as an add-on's `body.001`, is never drawn.
+
+| Part code | Groups |
+|---|---|
+| `Bushguard` | `BUSHBAR` |
+| `Skidplates`, `RaceSkidPlates` | `SKID` |
+| `Rollbar`, `Rollbar2` | `ROLLBR1`, `ROLLBR2` |
+| `FogLights` | `FOGB1` to `FOGB4` |
+| `HighDrivingLights` | `FOGR1` to `FOGR4` |
+| `Winch1` to `Winch12` | `WINCH` |
+| `Snorkel`, `FenderFlares`, `MudFlaps` | `SNORKEL`, `FFLARES`, `MUDFLPS` |
+| `BugShield`, `SunVisor`, `Hoodscoop`, `Antenna` | `BUGSHLD`, `VISOR`, `HSCOOP`, `ANTENNA` |
+
+Evo 1's executable has the same group table (`0x603830`) and reads `parts.txt` too. Of the stock trucks, 41 of Evo 1's
+121 and 61 of Evo 2's 150 are sold with parts.
+
+In the port (`worker/foreign-truck-build.js`, OpenPhotex `src/evo/parts.ts` `evoGroupDrawn`): the same rule, for both
+games' trucks. The list is read from whichever mounted archive has it, so Evo 2's `PARTS.POD` serves Evo 1's trucks.
+Without it no fitted part is drawn. Before, every group was, so almost every truck wore parts it does not have.
+
+**Neither game has oil, water, fuel or boost gauges.** Both draw a speedometer, a tachometer, an odometer and the gear
+and drive text, and work out none of the four. The `.TRK` has fields near them, unused:
+
+- `eng.fuel_consum` (+0x5d8) is only read and written by the file code, and `fuel.weight` (+0x714) is only added to the
+  weight. Both are 0 in all 271 stock files.
+- `eng.aspiration` (+0x680: 0 none, 1 turbo, 2 supercharger) is a flag that the `Turbocharger` and `Supercharger` parts
+  set (`0x5eaa40`). It is 0 in all but four stock files, which have 2.
+
+The port's four counters (`game/evo-engine.js`, "Evo engine counters") are therefore its own: figures chosen to read like
+a real truck's from the engine speed, throttle, road speed, torque curve and the blower fitted. Display only.
+
 ## 7. What OpenMTM2 did, and does now
 
 **Built, to be tested** (`src/worker/evo-track-build.js`, `render/evo-grass.js`, `render/evo-particles.js`,
@@ -802,7 +846,8 @@ MTM2's vehicle model.
   handling and transfer gear have setters in `vehicle.cpp` (`0x5ecba0` and following) with the
   in-game help texts. They map onto the Evo 2 model once it exists.
 - **Parts:** `PARTS\PARTS.TXT` holds Aero, Brake, CG, Tire CF, Torque and Weight modifiers per
-  part (`0x5dbe20` prints them). Stock parts per vehicle are in the `.TRK`.
+  part (`0x5dbe20` prints them). Stock parts per vehicle are in the `.TRK`. Their figures are applied
+  (EVO2_PHYSICS.md 2.1) and their groups drawn (6.8); fitting others in the garage is not done.
 - **Missions** (`MISSIONS\*.MSN`, `SCRIPTS\*.SC`): the script language has conditions such as
   `objectsIntersect`, `vehicleIn4WDHigh` and `waterLevelInRange` (`0x4528a0`). That is enough to
   start on El Norte and Obs Park missions, which load as free roam today.

@@ -7,7 +7,7 @@
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
 import { surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { scaleTire } from "../../game/truck-scale.js";
-import { dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
+import { STOCK_TIRE, dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
 import { terrainOfBuild } from "../../shared/build-terrain.js";
 import * as THREE from "three";
 import { el } from "../dom.js";
@@ -29,6 +29,7 @@ import { createWaterEffects, createWaterSurface } from "../../render/water-effec
 import { lakeMeshes } from "../../render/lakes.js";
 import { waterLevelAt } from "../../game/lakes.js";
 import { createTireEffects } from "../../render/tire-effects.js";
+import { createCrushedCarScene } from "../../render/crushed-cars.js";
 import { coverFor, echoTaps, surfaceFamily } from "../../game/sound-model.js";
 import { standOnFt } from "../../game/ice.js";
 import { ON_GROUND_FT, replayContacts } from "../../game/replay-effects.js";
@@ -137,10 +138,14 @@ export default async function mount(container, context, { replay, namesMode: sta
     backdrops: !!context.settings.backdrops, drawDistance, naturalLight,
     terrainDetail: context.settings.terrainDetail !== false, reflections: context.settings.reflections !== false,
     grass: GRASS_RADII[grassLevel(context.settings)], groundBoxDetail: context.settings.cp4GroundBoxDetail === true,
+    crushedCars: context.settings.realisticCrush !== false,
   });
   scene.add(world);
   const extensionScene = createExtensionScene(scene, world, replay.extension);
-  cleanups.push(() => { extensionScene.dispose(); disposeObject(scene); renderer.dispose(); });
+  // Top-crush cars that dent where the tires press them (Options, "Realistic car crushing"), from the film's own trucks.
+  const crushedCars = createCrushedCarScene(scene, world, { worldFt });
+  let crushClock = 0;
+  cleanups.push(() => { extensionScene.dispose(); crushedCars?.dispose(); disposeObject(scene); renderer.dispose(); });
 
   let shadows = null;
   const playback = createPlayback(replay, { boxes: build.replayBoxes ?? null, worldFt });
@@ -684,6 +689,18 @@ export default async function mount(container, context, { replay, namesMode: sta
           for (const contact of hullHits[i]) tireFx.hit(i, drawn[i], contact.zone, contact.steps, contact.force, pose.speed ?? 0, flags);
         });
       }
+    }
+    if (crushedCars) {
+      // Back in the film, the cars are whole again but for what it says of them.
+      if (clock < crushClock - 1e-3) crushedCars.reset();
+      crushClock = clock;
+      const thrown = crushedCars.frame({
+        dt: filmDt, shares: state.crush ?? null,
+        trucks: state.trucks.map((pose, i) => (pose && drawn[i] ? { hubs: pose.tires.map((_, k) => drawn[i].tireHub(k)), radius: drawn[i].tireRadius, width: STOCK_TIRE.widthFt * drawn[i].tread } : null)),
+        near: (pos) => nearestCopy(pos, drawAnchor ?? pos, worldFt), floorAt: (x, z, y) => standOn(x, z, y),
+      }, weatherScene.lightLevel());
+      for (const s of thrown.sparks) tireFx?.touch(s.truck, s.pos, s.steps, s.force, s.speed, flags, true);
+      for (const s of thrown.sounds) worldAudio.crunch(s, { sourceUnder: false });
     }
     state.damage.forEach((code, i) => syncDamage(i, code));
     state.parts.forEach((parts, i) => {

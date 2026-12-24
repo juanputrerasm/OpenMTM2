@@ -14,6 +14,10 @@
     `16R`, else the next detail down; without them `<tire base>L` and `R`, an `.SMF`, else a `.BIN`). As 4x42.exe does (game/evo-suspension.js), a body's AXLEF and AXLER groups are taken out of it,
     recentred and scaled to their axle's track, and drawn at the axles; a truck with an axle-bar texture (AMT.TRK) has
     the game's bars and shocks too.
+    Its body holds every part it could be sold with (bush guard, winch, snorkel, roll bars, fog lights, skid plates...),
+    a group each. As 4x42.exe does (0x5d43f0, 0x5ea8e0) only its own groups are drawn and those of the parts its TRK
+    fits, which the parts list names (PARTS\\PARTS.TXT, 4x4 Evolution 2's PARTS.POD, read for both games' trucks): without
+    that archive mounted a truck has none of them.
 
     An Evolution truck's materials and lamps are drawn as 4x42.exe draws them (EVO2_EXE_ANALYSIS.md 6.6,
     `evoTruckMaterials` and `evoLights`): its glass and lenses blended, its bump maps as normal maps, and its TRK's
@@ -27,7 +31,7 @@
 import { CMD_NORMAL_SCALE, CMD_POSITION_SCALE, CMD_UV_SCALE, cmdFaceTriangles, cmdWingPackages, parseCprCmd } from "../vendor/openphotex/cpr/cmd.js";
 import { EVO_WHEEL_KEYS } from "../vendor/openphotex/evo/trk.js";
 import { MTM_WHEEL_KEYS } from "../vendor/openphotex/truck/mtm-trk.js";
-import { parseEvoParts } from "../vendor/openphotex/evo/parts.js";
+import { evoFittedGroups, evoGroupDrawn, parseEvoParts } from "../vendor/openphotex/evo/parts.js";
 import { parseTruckManifest } from "../vendor/openphotex/truck/manifest.js";
 import { podPathTitle } from "../vendor/openphotex/pod/paths.js";
 import * as evoSim from "../vendor/openphotex/sim/evo/index.js";
@@ -35,6 +39,7 @@ import { loadArtTexture } from "./art-texture.js";
 import { decodeSmfModel, loadEvoModelTextures, loadEvoTexture } from "./evo-models.js";
 import { decodeModel } from "./models.js";
 import { AMT_SUSPENSION, EVO_BAR_AXLE_SPAN } from "../game/evo-suspension.js";
+import { inductionOf } from "../game/evo-engine.js";
 import { EVO_LAMP_NUDGE, evoLampGroup } from "../game/truck-lights.js";
 import { createPaletteResolver } from "./palette-resolver.js";
 import { CPR_DEFAULT_SETUP } from "../vendor/openphotex/cpr/garage.js";
@@ -146,13 +151,15 @@ async function evoTruck(view, file, game) {
   const parsed = parseTruckManifest(bytes, file);
   if (parsed.kind !== "evo") return null;
   const manifest = parsed.manifest;
-  const smf = async (stem) => {
+  const smf = async (stem, keep = null) => {
     const data = stem ? await view.read(`MODELS\\${stem}.SMF`) : null;
-    return data ? decodeSmfModel(data, `${stem}.SMF`) : null;
+    return data ? decodeSmfModel(data, `${stem}.SMF`, keep) : null;
   };
   // Its stock parts fitted (a Class 2 or 3 version: docs/EVO2_PHYSICS.md 2.1): figures, lift and tires.
-  const fitted = manifest.stockParts?.length
-    ? evoSim.applyEvoParts(evoSim.evoSpecFromTrk(manifest), manifest.stockParts, await evoParts(view))
+  const stockParts = manifest.stockParts ?? [], partsList = stockParts.length ? await evoParts(view) : [];
+  const partGroups = evoFittedGroups(stockParts, partsList);
+  const fitted = stockParts.length
+    ? evoSim.applyEvoParts(evoSim.evoSpecFromTrk(manifest), stockParts, partsList)
     : { spec: evoSim.evoSpecFromTrk(manifest), liftFt: 0, tireModelBase: null };
   const tireBase = fitted.tireModelBase ?? stemOf(manifest.tireModelBaseName);
   // 4x42.exe's tire names (0x5ef9ac): `<base>16l.smf` and its 12 and 08 levels; without them one model per side for
@@ -167,7 +174,7 @@ async function evoTruck(view, file, game) {
     const model = data ? decodeModel(data, `${tireBase}${side}.BIN`) : null;
     return model?.meshes.length ? model : null;
   };
-  const parts = { body: await smf(stemOf(manifest.truckModelBaseName)), tireLeft: await tire("L"), tireRight: await tire("R") };
+  const parts = { body: await smf(stemOf(manifest.truckModelBaseName), (group) => evoGroupDrawn(group, partGroups)), tireLeft: await tire("L"), tireRight: await tire("R") };
   if (!parts.body?.meshes.length) return null;
   // A lift kit lowers the wheels' anchors: the body stands higher on them.
   const anchors = EVO_WHEEL_KEYS.map((key) => xyz(manifest.wheelAnchors[key])).map((a) => (a && fitted.liftFt ? [a[0], a[1] - fitted.liftFt, a[2]] : a));
@@ -214,6 +221,8 @@ async function evoTruck(view, file, game) {
     tire: tireFt, game, evoSuspension, lights, lightTextures, missing,
     // The vehicle's own figures for the 4x4 Evolution physics (OpenPhotex evoSim; docs/EVO2_PHYSICS.md 2).
     evoSpec: fitted.spec,
+    // What the engine counters go by (game/evo-engine.js).
+    evoEngine: { redline: fitted.spec.redline, torqueTable: fitted.spec.torqueTable, induction: inductionOf(Number(manifest.specs?.["eng.aspiration"]), stockParts) },
   };
 }
 

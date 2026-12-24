@@ -20,13 +20,14 @@ import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, vie
 import { createLineHeights, surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { createSpawnGround } from "../../game/spawn-ground.js";
 import { createMtm1Particles } from "../../render/mtm1-particles.js";
+import { createEvoEngine, evoEngineFigures, stepEvoEngine } from "../../game/evo-engine.js";
 import { createEvoParticles } from "../../render/evo-particles.js";
 import { createEvoLifeScene } from "../../render/evo-life.js";
 import { createLean, stepLean, touchLean } from "../../game/falling-trees.js";
 import { createTruckReflections } from "../../render/truck-reflection.js";
 import { createWaterMirror } from "../../render/water-mirror.js";
 import { scaleParts, scaleTire } from "../../game/truck-scale.js";
-import { dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
+import { STOCK_TIRE, dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
 import { drawnTileGrid } from "../../game/particles.js";
 import { drawAlpha } from "../../game/draw-time.js";
 import { WATERMARK } from "../../app/version.js";
@@ -152,9 +153,12 @@ import { effectiveAiSpeed } from "../../game/ai-speed.js";
 import { withHostRules } from "../../game/host-rules.js";
 import { listedTruck, truckStem } from "../../shared/truck-files.js";
 import { createLooseParts } from "../../render/loose-parts.js";
+import { createCrushedCarScene } from "../../render/crushed-cars.js";
 
 /** The race HUD text is a light grey with a one-pixel black shadow (the game's own look). */
 const DRIVE_MODES = ["2WD", "4WD High", "4WD Low"];
+/** An Evolution vehicle's two engine boards: each one's width in font pixels, and the gap between them in 640 x 480 ones. */
+const ENGINE_BOARD_W = 118, ENGINE_BOARD_GAP = 12;
 const HUD_GREY = "#cfcfcf";
 /** A headset draws everything twice: the smoothed ground is drawn fine less far out than on the flat screen (render/track-scene.js). */
 const HEADSET_FINE_RANGE_FT = 800;
@@ -431,6 +435,13 @@ async function mountRace(container, context, params, owned = []) {
   const driveHud = createTextPanel(hudFont, { fit: true, scale, color: HUD_GREY });
   driveHud.element.classList.add("race-drive-hud");
   driveHud.element.hidden = true;
+  // Its engine's oil, water, fuel and boost over that (game/evo-engine.js), two boards of two so that no figure moves another.
+  const engineHuds = [0, 1].map(() => {
+    const panel = createTextPanel(hudFont, { width: ENGINE_BOARD_W, scale, labelColor: HUD_GREY, valueColor: HUD_GREY });
+    panel.element.classList.add("race-drive-hud");
+    panel.element.hidden = true;
+    return panel;
+  });
   const gauges = createRaceGauges(hudFont, { needle, units: context.settings.units });
   gauges.setVisible(context.settings.dashboard !== false);
   /*
@@ -476,7 +487,7 @@ async function mountRace(container, context, params, owned = []) {
   // A mode may say so in its manifest (`names: false`: Time Attack, the player alone).
   let namesMode = extension && (settingsForExtension(raceRules, extension).names ?? extension.names) !== false ? NAMES_DRIVERS : savedNames;
   const enterVr = vrButton(context, "race-vr");
-  const view = el("section", { class: "race-view" }, canvas, ...(cockpit ? [cockpit.dashboard, cockpit.mirror, cockpit.finder] : []), hud.element, flyHud.element, driveHud.element, dragTree.element, fpsCounter.element, rumbleReadout.element, gauges.element, caption.element, enterVr.element, pauseMenu, loading);
+  const view = el("section", { class: "race-view" }, canvas, ...(cockpit ? [cockpit.dashboard, cockpit.mirror, cockpit.finder] : []), hud.element, flyHud.element, driveHud.element, ...engineHuds.map((p) => p.element), dragTree.element, fpsCounter.element, rumbleReadout.element, gauges.element, caption.element, enterVr.element, pauseMenu, loading);
   container.append(view);
 
   let disposed = false;
@@ -596,6 +607,7 @@ async function mountRace(container, context, params, owned = []) {
     backdrops: !!context.settings.backdrops, drawDistance, naturalLight,
     terrainDetail: context.settings.terrainDetail !== false, reflections: context.settings.reflections !== false,
     grass: GRASS_RADII[grassLevel(context.settings)], groundBoxDetail: context.settings.cp4GroundBoxDetail === true,
+    crushedCars: context.settings.realisticCrush !== false,
   });
   scene.add(world);
   // 4x4 Evolution's trees by id, and the leans under way (game/falling-trees.js).
@@ -613,6 +625,8 @@ async function mountRace(container, context, params, owned = []) {
     : looseWheelsFor(context.settings, { extension, physics });
   const extensionScene = createExtensionScene(scene, world, extensionDress, { looseWheels: !!looseWheels });
   // Parts off a destructible truck (docs/DESTRUCTIBLE_TRUCKS.md), in any mode.
+  // Top-crush cars that dent where the tires press them (Options, "Realistic car crushing").
+  const crushedCars = createCrushedCarScene(scene, world, { worldFt });
   const looseParts = entrants.some((e) => build.truckModels[e.file]?.destructible) ? createLooseParts(scene) : null;
   // Sound: the engines, skids and impacts of every truck, and the world's ambience and music.
   context.menuMusic?.stop();
@@ -765,7 +779,7 @@ async function mountRace(container, context, params, owned = []) {
     if (truckReflections) truckReflections.setImage(await context.assets.call("envMap", { weather: next }).catch(() => null));
   };
   // The renderer is the app's: it is handed back, with the headset's rig taken out of the scene first.
-  cleanups.push(() => { extensionScene.dispose(); looseParts?.dispose(); host.release(); disposeObject(scene); });
+  cleanups.push(() => { extensionScene.dispose(); looseParts?.dispose(); crushedCars?.dispose(); host.release(); disposeObject(scene); });
 
   // The lamps as the port draws them, where "Truck lamps" is on (docs/VISUALS.md, "Lamps").
   const richLamps = visualSettings(context.settings).lamps;
@@ -1194,6 +1208,8 @@ async function mountRace(container, context, params, owned = []) {
   const zCameras = () => !!context.settings.zModeCameras;
   /** Whether the player drives a 4x4 Evolution vehicle (its own figures), which has the 4WD indicator. */
   const playerEvo = !!build.truckModels[entrants.find((e) => e.player)?.file]?.evoSpec;
+  const evoEngine = playerEvo ? build.truckModels[entrants.find((e) => e.player)?.file]?.evoEngine ?? null : null;
+  const engineState = createEvoEngine();
   /** The transfer case last shown (Evo physics), so that a Drive Mode press is answered in the caption. */
   let shownTransfer = null;
   // The Camera key's views: the camera system's (Options, Advanced, Cameras), with the Inertia view under Z-mode cameras.
@@ -1621,6 +1637,7 @@ async function mountRace(container, context, params, owned = []) {
     flyHud.element.style.top = hud.element.style.top;
     // Centred over the gear strip (render/race-gauges.js GEAR_Y 461 of 480), on a whole device pixel.
     driveHud.setScale(k, ratio);
+    for (const panel of engineHuds) panel.setScale(k, ratio);
     driveHud.element.style.top = `${Math.round((436 * height) / 480) / ratio}px`;
     gauges.setSize(width, height, s, k);
     cockpit?.setFinderSize(width, height, s, ratio);
@@ -3031,7 +3048,26 @@ async function mountRace(container, context, params, owned = []) {
         const ratio = window.devicePixelRatio || 1, panel = driveHud.element;
         panel.style.left = `${Math.round((view.clientWidth * ratio - (panel.width || panel.offsetWidth * ratio)) / 2) / ratio}px`;
       }
-      gauges.setVisible(viewMode === 0 ? dashMode() === 1 : context.settings.dashboard !== false);
+      const gaugesShown = viewMode === 0 ? dashMode() === 1 : context.settings.dashboard !== false;
+      gauges.setVisible(gaugesShown);
+      if (evoEngine) {
+        stepEvoEngine(engineState, evoEngine, mine, paused ? 0 : dt);
+        const engineShown = context.settings.evoEngineCounters !== false && gaugesShown && !host.presenting && !flyer?.enabled;
+        for (const panel of engineHuds) panel.element.hidden = !engineShown;
+        if (engineShown) {
+          const f = evoEngineFigures(engineState, context.settings.units);
+          engineHuds[0].set([[t("Oil"), f.oil], [t("Fuel"), f.fuel]]);
+          engineHuds[1].set([[t("Water"), f.water], [t("Boost"), f.boost]]);
+          // Side by side in the middle, their feet on the drive mode's top (436 of 480), on whole device pixels.
+          const ratio = window.devicePixelRatio || 1, middle = Math.round((view.clientWidth * ratio) / 2), foot = Math.round((436 * view.clientHeight * ratio) / 480);
+          const gap = Math.round((ENGINE_BOARD_GAP * view.clientHeight * ratio) / 480 / 2);
+          engineHuds.forEach(({ element }, i) => {
+            const w = element.width || element.offsetWidth * ratio, h = element.height || element.offsetHeight * ratio;
+            element.style.left = `${(i ? middle + gap : middle - gap - w) / ratio}px`;
+            element.style.top = `${(foot - h) / ratio}px`;
+          });
+        }
+      }
       gauges.set(watchedState);
       const shownCockpit3d = seatCockpit3d() ?? null;
       for (const c of cockpits3d.values()) c?.setVisible(c === shownCockpit3d);
@@ -3076,6 +3112,15 @@ async function mountRace(container, context, params, owned = []) {
       else if (freeRoam && !latest.race) setHud([[t("Clock:"), formatRaceTime(latest.time ?? 0)]]);
     } else if (host.presenting) vr.place(startPose, dt, camera);
     // After the camera is placed: the arrow faces it, and a wall in front of it hides it.
+    if (crushedCars && shownPoses) {
+      const thrown = crushedCars.frame({
+        dt: (paused || raceHeld) ? 0 : dt, shares: latest?.crush ?? null,
+        trucks: shownPoses.map((p, i) => (p && drawn[i] ? { hubs: p.tires.map((_, k) => drawn[i].tireHub(k)), radius: seats[i].radius, width: STOCK_TIRE.widthFt * seats[i].tread } : null)),
+        near: (pos) => nearestCopy(pos, shownPoses[cameraTarget]?.pos ?? pos, worldFt), floorAt: tireFloor,
+      }, weatherScene.lightLevel());
+      for (const s of thrown.sparks) tireFx.touch(s.truck, s.pos, s.steps, s.force, s.speed, effectFlags(), true);
+      for (const s of thrown.sounds) worldAudio.crunch(s, { sourceUnder: soundUnder(s.pos), echo: echoOf(s.pos) });
+    }
     looseParts?.update(latest?.parts?.loose ?? [], drawn, (pos) => nearestCopy(pos, shownPoses?.[cameraTarget]?.pos ?? pos, worldFt));
     if (extensionDress || looseWheels) {
       const extensionNow = latest?.race?.extension;

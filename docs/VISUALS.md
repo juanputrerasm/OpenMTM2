@@ -1873,6 +1873,23 @@ sprites they replace were a draw each: in a dusty start on Voodoo Island the fra
 with the switch on than off. At 2560 by 1440 on a desktop card, the dust of a race under way on
 Voodoo Island, some 500 puffs, costs 0.1 to 0.2 ms through the lens and 0.3 ms without it.
 
+## Crushed cars
+
+"Realistic car crushing" (Options, Effects; `realisticCrush`, on by default) draws a track's top-crush cars by where the
+trucks' tires press them. The shapes and every figure are the port's own: the game plays a two-frame model by how far
+the roof is down (MTM2_PHYSICS.md 7.6), and that is what the option off draws. The simulation is the same either way.
+
+- **The shape** (`src/game/car-crush.js`): each car's two models are split into triangles with edges of 0.75 ft at most (4,000
+  triangles a car, 160,000 a track). A map over the car, a point every half foot, keeps how low a tire as drawn has
+  pressed. The cab goes down to that and to the simulation's roof, the body by half its height at most, and what lost
+  height bulges at the sides and creases. A tire bites half a foot into the metal.
+- **What flies off** (`src/game/crush-effects.js`): glass, metal and bits in the paint's own colour, dust from the sides and
+  sparks, by how many cubic feet were crushed and how fast, with the game's `CRUNCHX` sound. A flattened car then steams
+  from the hood, once.
+- **Drawing** (`src/render/crushed-cars.js`): one draw a part, its vertices sent again only while it changes.
+
+A replay works the dents out again from the film's trucks and crush. The fly-by shows the cars whole.
+
 ## Tracks
 
 `src/render/tire-tracks.js`, with "Rich particles" and Options, Effects, Tire tracks. A track

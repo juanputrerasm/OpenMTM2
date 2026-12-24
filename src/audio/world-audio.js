@@ -257,6 +257,11 @@ export function createWorldAudio(audio, { ambient, cues = ambient, weather, musi
       const mix = underwaterMix(sourceUnder, place.underwater);
       audio.play(sound.name, { gain: sound.gain * mix.gain, rate: sound.rate * (place.underwater ? UNDERWATER_PITCH : 1), position, ...(echo?.length ? { echo } : {}) });
     },
+    /** A top-crush car crushed (game/crush-effects.js): `{ name, gain, rate, pos }`, at the world one-shots' under-water mix. */
+    crunch(sound, { sourceUnder = false, echo = null } = {}) {
+      const mix = underwaterMix(sourceUnder, place.underwater);
+      audio.play(sound.name, { gain: sound.gain * mix.gain, rate: sound.rate * mix.rate, position: sound.pos, ...(echo?.length ? { echo } : {}) });
+    },
     /** The jukebox started or stopped: the track's music stops for it, or comes back after it. */
     refreshMusic() {
       if (disposed) return;

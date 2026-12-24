@@ -1051,6 +1051,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       el("h3", {}, t("Effects")),
       toggle(msg("Lens flare"), "sunFlare", msg("With Smooth textures: the sun's flare across the screen. Off keeps the sun and moon")),
       toggle(msg("Tire tracks"), "tireTracks"), toggle(msg("Water splashes"), "waterSplash"),
+      toggle(msg("Realistic car crushing"), "realisticCrush", msg("Cars made to be driven over, such as the two in Arizona, dent where the tires press them, and throw glass, bits, dust and steam. Off, the game's own flattening. A sight only: the trucks drive the same. From the next race")),
       // The port's own (game/truck-grime.js): the trucks take the ground's muck and the weather's water.
       toggle(msg("Wet and dirty trucks"), "truckGrime", msg("The wheels and the body pick up mud, dust and snow off the ground they run on, and get wet in the rain and in water; rain slowly rinses them, deep water washes them and they dry out of the rain. Not in the games. From the next race")),
       // One amount for both pictures (game/tire-effects.js `CLASSIC_DUST`, `RICH_DUST`): Few is the game's own puffs.
@@ -1354,6 +1355,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         title: msg("4x4 Evolution tracks: how far around the camera the grass is drawn, on every tile its .TEX marks for vegetation, pressed down under the trucks. Near is about the game's own. From the next race"),
       }),
       toggle(msg("Evo particles"), "evoParticles", msg("4x4 Evolution tracks: the game's tire debris, in the ground's colour, by surface (gravel, grass, sand, mud, snow) from spinning and sliding tires, and the leaves on Autumn. From the next race")),
+      toggle(msg("Evo engine counters"), "evoEngineCounters", msg("4x4 Evolution vehicles: the engine's oil pressure, water temperature, fuel and boost over the drive mode, shown with the dashboard gauges. The games work none of them out, so the figures are OpenMTM2's own and for show: they never change how the vehicle drives")),
       toggle(msg("Evo AI life"), "evoLife", msg("4x4 Evolution tracks: the game's AI life, four flocks of birds that follow the computer drivers' line, circle, land and take off when a truck comes near, as the game's ailife setting. From the next race")),
       toggle(msg("Evo forest"), "evoForest", msg("4x4 Evolution tracks without a vegetation file (the first game's): a forest generated over every tile its .TEX marks for trees, as 4x4 Evolution 2 does, from the track's own tree models. From the next race")),
       slider(msg("Evo forest model distance"), {

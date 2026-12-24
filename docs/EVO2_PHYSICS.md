@@ -118,7 +118,8 @@ A vehicle's parts (the `.TRK`'s `stockPartList[]`, then the garage's) are applie
 constructor, by `0x5eaa40` (callers `0x507000`, `0x5a6520`, `0x5f6a40`). The parts come from
 `PARTS.POD` `PARTS\PARTS.TXT`: per part `Name`, `Code`, `Type`, `Cost`, then `Aero Mod`, `Brake Mod`,
 `CG Mod`, `Tire CF Mod`, `Torque Mod`, `Weight Mod` (a 0xD8-byte record, the code at +0x40, the six
-modifiers at +0x68..+0x7C in that order), `Models` and the rules fields.
+modifiers at +0x68..+0x7C in that order), `Models` (the body groups it shows, EVO2_EXE_ANALYSIS.md 6.8)
+and the rules fields.
 
 - **Sums** over the fitted parts: aero, brake and torque add up; the aero and brake sums are held
   in [-1, 1], the torque sum in [-1, 2] (`0x65d74e` -1, `0x65d752` 2). A part's weight modifier

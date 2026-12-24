@@ -42,3 +42,14 @@ export function placedFrameSeconds(placementSeconds, modelSeconds) {
   if (modelSeconds > 0) return modelSeconds;
   return null;
 }
+
+/**
+ * A top-crush cab's frames' weights when it is crushed by `share` of the `most` it can be (worker/sim-worker.js
+ * `crushShare`, `crushMost`). The game (0x54ec00) does not run the frames from intact to flat: it sets the cab's own
+ * frame clock to the part of its height it has lost, a second for the whole, and plays the model there. The stock wreck
+ * can lose 0.4375 of it, where its flat frame weighs 0.41: the roof comes level with the body's top, not inside it.
+ */
+export function crushWeights(share, most, frames, frameSeconds) {
+  const clock = Math.max(0, Math.min(1, share)) * most * (65535 / 65536);
+  return keyframeWeights(clock, frames, frameSeconds || DEFAULT_FRAME_SECONDS);
+}

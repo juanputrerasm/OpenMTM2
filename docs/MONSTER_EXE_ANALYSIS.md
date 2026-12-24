@@ -383,6 +383,8 @@ checkpoint (type 6) is drawn only on an old-MTM level (LVL line 1 = 4) outside d
 even then not when its model name's fourth letter is `O` (`CKBOX`, `CKBOXN`) unless a debug flag
 (0x640784) is set. So on MTM2's own tracks checkpoints are invisible. In a Summit Rumble the
 first two checkpoints are the scoring zone and the summit (SUMMIT1: 64x64x92 and 128x128x42).
+The same routine draws the top-crush cars, body and cab: the cab's frame clock is its crushed fraction
+(MTM2_PHYSICS.md 7.6).
 
 ---
 

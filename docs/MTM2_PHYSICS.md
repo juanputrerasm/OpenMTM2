@@ -452,6 +452,10 @@ tested against each other too (14.20).
   the car's roof, the roof comes down by **15% of the excess per step**, never below half the
   car's height. The truck's penetration drops by the same amount, and the crushed fraction
   `1 - (roof - base) / height` drives the car's keyframed crush animation.
+- **Drawn** (`0x54ec00`): the cab's model plays its frames by the spline of every keyframed model (`0x431960`), its frame
+  clock standing at the crushed fraction itself, 1.0 being one second. The roof stops 0.25 ft over the body, so the
+  clock never reaches the last frame: the stock wreck's fraction ends at 0.4375, where the flat frame weighs 0.407 and
+  the drawn roof is level with the body's top (`shared/keyframe-spline.js` `crushWeights`).
 
 ### 7.7 Box against box (`0x49f0d0`, `0x4ae1d0`)
 
