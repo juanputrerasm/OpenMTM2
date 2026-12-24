@@ -13,6 +13,8 @@ as it stood when it was written, and the plan's open items list is the one kept 
 
 - **Flags:** a `.TR2` truck may fly up to four flags that hang, stream out with the speed and swing with turns and jumps.
   A flag hangs with its part and goes with it. It is a sight only: nothing about it is sent or recorded (`game/flag-cloth.js`, `render/truck-flags.js`).
+- **Real cloth for flags near the camera** (`game/flag-sheet.js`): within 150 ft a flag folds, curls at its free end, flutters with the
+  speed, and drops and settles when the truck stops. Farther off it keeps the lighter motion.
 - **Engine sounds:** a `.TR2` may bring its own engine and gear change sounds, heard by everyone in the race and in its
   replay. A sound that is missing leaves the game's.
 - **Trucks' own engine sounds** (Options, Advanced, OMTM2; `truckEngineSounds`, on by default): off, every truck keeps

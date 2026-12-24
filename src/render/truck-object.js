@@ -573,7 +573,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
       const fine = away < FINE_PARTS_FT;
       if (flags) {
         flagsSeen = away < (flagsSeen ? FAR_TRUCK_FT : NEAR_TRUCK_FT);
-        flags.update(pose, env.dt ?? 0, flagsSeen && !bodyHidden && !standIn);
+        flags.update(pose, env.dt ?? 0, away, flagsSeen && !bodyHidden && !standIn);
       }
       // Far off, the one still piece (`farTruck`); with a little play between the two, so a truck at the line does not flicker.
       const wantFar = away > (far ? NEAR_TRUCK_FT : FAR_TRUCK_FT);

@@ -6,6 +6,9 @@ import * as THREE from "three";
 import { FLAG_FLOATS, createFlagCloth, flagPlace, flagTriangles, flagUvs } from "../game/flag-cloth.js";
 import { dataTexture } from "./track-scene.js";
 
+/** Nearer than this to the eye, feet, a flag is real cloth, and until it is `CLOTH_TO_FT` away; past it, its line's (game/flag-cloth.js). */
+const CLOTH_FT = 150, CLOTH_TO_FT = 170;
+
 /** The flags of `truck` (worker/truck-build.js `flags`) drawn at `scale`, or null when it flies none. */
 export function createTruckFlags(truck, look, scale = 1) {
   if (!truck.flags?.length) return null;
@@ -33,7 +36,7 @@ export function createTruckFlags(truck, look, scale = 1) {
     group.add(mesh);
     return { mesh, list };
   });
-  let parts = { off: 0, hanging: 0 }, changed = true;
+  let parts = { off: 0, hanging: 0 }, changed = true, cloth = false;
 
   const place = () => {
     for (const flag of flags) flag.now = flagPlace(flag, truck.destructible?.[flag.part], parts, flag.shift);
@@ -55,8 +58,8 @@ export function createTruckFlags(truck, look, scale = 1) {
       parts = state;
       place();
     },
-    /** One frame of a truck at `pose`, `dt` seconds after the last (0 while the race is held); `seen` false: too far off to draw. */
-    update(pose, dt, seen) {
+    /** One frame of a truck at `pose`, `dt` seconds after the last (0 while the race is held); `away` feet from the eye; `seen` false: too far off to draw. */
+    update(pose, dt, away, seen) {
       group.visible = seen;
       if (!seen) {
         for (const flag of flags) flag.cloth.rest();
@@ -64,11 +67,13 @@ export function createTruckFlags(truck, look, scale = 1) {
         return;
       }
       const { matrix: m, pos } = pose;
+      cloth = away < (cloth ? CLOTH_TO_FT : CLOTH_FT);
       for (const flag of flags) {
         if (!flag.now) { flag.cloth.rest(); continue; }
         const [x, y, z] = flag.now.corner;
         const at = (r) => pos[r] + (m[r * 3] * x + m[r * 3 + 1] * y + m[r * 3 + 2] * z) * scale;
-        flag.cloth.follow(at(0), at(1), at(2), dt);
+        const p = flag.now.pole, way = (r) => m[r * 3] * p[0] + m[r * 3 + 1] * p[1] + m[r * 3 + 2] * p[2];
+        flag.cloth.follow(at(0), at(1), at(2), dt, cloth ? [way(0), way(1), way(2)] : null);
       }
       if (!(dt > 0) && !changed) return;
       changed = false;

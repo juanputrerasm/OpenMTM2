@@ -35,9 +35,20 @@ Deathmatch's respawn, the pit crew of Wheels damage. Its wait puts the wheels ba
 ## Flags
 
 A `.TR2` may fly up to four flags (the specification's 5.5), each a picture with a place on its pole. The cloth is worked
-out where the truck is drawn, never in the simulation: a line of 8 points trails from the flag's top corner through the
-world in steps of 1/60 s, and a sheet of 13 by 7 vertices hangs along it with a ripple that quickens with the speed. So it
-waves alike at any frame rate, stands still while the race is paused, and falls downwards from an overturned truck.
+out where the truck is drawn, never in the simulation, through the world and in steps of its own. So it waves alike at any
+frame rate, stands still while the race is paused, and falls downwards from an overturned truck. There are two motions, on
+one mesh of 13 by 7 vertices:
+
+- **Near the camera, real cloth** (`game/flag-sheet.js`): each vertex is a point held at its distance from its neighbours,
+  with gravity, the air it goes through and eddies that ride down it from the pole, in steps of 1/120 s. It passes through
+  itself and the truck. When the truck has stood for four seconds it eases to a stop, and two seconds later it is no longer
+  worked out. About 0.036 ms a flag a frame (JavaScript, Apple M5).
+- **Farther off, a line** (`game/flag-cloth.js`): 8 points trail from the flag's top corner in steps of 1/60 s, and the
+  sheet hangs along it with a ripple that quickens with the speed. About 0.003 ms.
+
+Cloth begins nearer than 150 ft and ends past 170 ft (`render/truck-flags.js`). Each motion starts from the other's shape
+and speed, so the change does not show.
+
 
 - A flag on a part hangs with it, goes with it and comes back with it. A dent near its corner moves it.
 - Flags are not drawn on a truck more than 600 ft away, nor on the one whose cockpit the view sits in.

@@ -8,13 +8,13 @@ const CORNER = [0, 6, -10], UP = [0, 1, 0], SIZE = { length: 4, height: 2.5, pha
 const turned = (heading = 0, pitch = 0, bank = 0) => S.eulerToMatrix(heading, pitch, bank, new Float64Array(9));
 const world = (m, pos, v) => [0, 1, 2].map((r) => pos[r] + m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2]);
 /** Drive a flag for `seconds` at `fps`, the truck forward (+z) at `speed` ft/s, and drape it: its vertices in body axes. */
-function drive({ speed, seconds, fps = 60, m = turned(), flag = createFlagCloth(SIZE), from = 0 }) {
-  const frames = Math.round(seconds * fps);
+function drive({ speed, seconds, fps = 60, m = turned(), flag = createFlagCloth(SIZE), from = 0, near = false }) {
+  const frames = Math.round(seconds * fps), positions = new Float32Array(FLAG_FLOATS), normals = new Float32Array(FLAG_FLOATS);
   for (let n = 0; n <= frames; n++) {
     const p = world(m, [0, 0, from + (speed * n) / fps], CORNER);
-    flag.follow(...p, n || from ? 1 / fps : 0);
+    flag.follow(...p, n || from ? 1 / fps : 0, near ? world(m, [0, 0, 0], UP) : null);
+    if (near) flag.drape(m, CORNER, UP, positions, normals);
   }
-  const positions = new Float32Array(FLAG_FLOATS), normals = new Float32Array(FLAG_FLOATS);
   flag.drape(m, CORNER, UP, positions, normals);
   const at = (r, c) => { const o = (r * FLAG.columns + c) * 3; return [positions[o], positions[o + 1], -positions[o + 2]]; };
   return { flag, at, positions, normals, end: from + speed * seconds };
@@ -67,6 +67,45 @@ test("on an overturned truck it still falls down in the world", () => {
 test("a flag drawn at a quarter size moves in the world at that size", () => {
   const { at } = drive({ speed: 0, seconds: 3, flag: createFlagCloth({ ...SIZE, scale: 0.25 }) });
   assert.ok(Math.abs(Math.hypot(...at(0, last.c).map((v, a) => v - CORNER[a])) - 4) < 0.1);
+});
+
+const farthest = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+
+test("near, a parked flag's cloth hangs still, and at speed it streams out, waves and does not stretch", () => {
+  const parked = drive({ speed: 0, seconds: 7, near: true });
+  assert.ok(parked.at(0, last.c)[1] < CORNER[1] - 3, `${parked.at(0, last.c)}`);
+  assert.deepEqual(drive({ speed: 0, seconds: 0.5, near: true, flag: parked.flag, from: 1e-9 }).positions, parked.positions);
+  const fast = drive({ speed: 90, seconds: 3, near: true });
+  assert.ok(fast.at(0, last.c)[2] < CORNER[2] - 3 && fast.at(0, last.c)[1] > CORNER[1] - 2, `${fast.at(0, last.c)}`);
+  const later = drive({ speed: 90, seconds: 0.2, near: true, flag: fast.flag, from: fast.end });
+  assert.ok(farthest(fast.positions, later.positions) > 0.1);
+  for (let r = 0; r <= last.r; r++) {
+    assert.ok(fast.at(r, 0).every((v, a) => Math.abs(v - (CORNER[a] - (UP[a] * 2.5 * r) / last.r)) < 1e-3));
+    for (let c = 1; c <= last.c; c++) assert.ok(Math.hypot(...fast.at(r, c).map((v, a) => v - fast.at(r, c - 1)[a])) < (4 / last.c) * 1.07);
+  }
+  for (const n of [parked.normals, fast.normals]) for (let i = 0; i < n.length; i += 3) assert.ok(Math.abs(Math.hypot(n[i], n[i + 1], n[i + 2]) - 1) < 1e-3);
+});
+
+test("near, held or put elsewhere the cloth keeps its shape, and a quarter-size truck's is a quarter the size", () => {
+  const { flag, positions, end } = drive({ speed: 90, seconds: 3, near: true }), corner = world(turned(), [0, 0, end], CORNER);
+  const again = () => { const p = new Float32Array(FLAG_FLOATS); flag.drape(turned(), CORNER, UP, p, new Float32Array(FLAG_FLOATS)); return p; };
+  for (let n = 0; n < 100; n++) flag.follow(...corner, 0, UP);
+  assert.deepEqual(again(), positions);
+  flag.follow(corner[0], corner[1], corner[2] - 8192, 1 / 60, UP);
+  assert.ok(farthest(again(), positions) < 1e-3);
+  const { at } = drive({ speed: 0, seconds: 5, near: true, flag: createFlagCloth({ ...SIZE, scale: 0.25 }) });
+  const far = Math.hypot(...at(0, last.c).map((v, a) => v - CORNER[a]));
+  assert.ok(far > 3 && far < 4.1, `${far}`);
+});
+
+test("the cloth and the line take over from each other without a jump", () => {
+  const line = drive({ speed: 60, seconds: 3 });
+  const p = new Float32Array(FLAG_FLOATS), n = new Float32Array(FLAG_FLOATS), z = (k) => line.end + 60 * k / 60 + CORNER[2];
+  const frame = (k, pole) => { line.flag.follow(0, CORNER[1], z(k), 1 / 60, pole); line.flag.drape(turned(), CORNER, UP, p, n); return p.slice(); };
+  let was = line.positions;
+  for (let k = 1; k < 20; k++) { const now = frame(k, UP); assert.ok(farthest(now, was) < 0.8, `to cloth, frame ${k}: ${farthest(now, was)}`); was = now; }
+  const top = (a) => a.slice(0, FLAG.columns * 3);
+  for (let k = 20; k < 30; k++) { const now = frame(k, null); assert.ok(farthest(top(now), top(was)) < 0.8, `to the line, frame ${k}: ${farthest(top(now), top(was))}`); was = now; }
 });
 
 test("the triangles cover the sheet once", () => {
