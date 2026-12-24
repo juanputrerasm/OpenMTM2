@@ -288,7 +288,8 @@ ticks (2 s). The match ends at minutes x 60 x 25 ticks. Online the owner of a tr
 
 ## 10. Network
 
-- Packet 3's version is (build << 8) | revision: 2.0.52.0 = 0x3400, 2.0.52.2 = 0x3402, **2.0.52.4 = 0x3404**. The
+- Packet 3's version is (build << 8) | revision: 2.0.52.0 = 0x3400, 2.0.52.2 = 0x3402, 2.0.52.4 = 0x3404,
+  **2.0.52.6 = 0x3406** (beta 0.55 and its hotfixes). The
   hello's client string in CP4 is `"CP4 2.0.52.4"`. The version is a layout id; a mismatch only warns.
 - **Packet 42, Original Physics**: one signed 16-bit value after the 12-byte header, 0 off, 1 on; read only those two
   bytes. Only the host sends it: on every toggle, in the late joiner's snapshot and just before the start packet

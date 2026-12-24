@@ -163,7 +163,8 @@ These are the defaults; every driving key can be rebound in Options.
 | Change camera; go back one camera | V; Shift+V |
 | Turn the camera; tilt it | Insert / End; keypad - / + (or - / =) |
 | Face the camera forward; back (in the cockpit, look behind while held) | Home; Backspace |
-| Recenter the camera | Delete |
+| FOV zoom in / out | Shift with + / - (or with the mouse wheel) |
+| Recenter the camera and its zooms | Delete |
 | In the cockpit: turn the head; rear-view mirror | Insert, End, keypad - / + (held); M |
 | Course map; names on the map | Tab; N |
 | Dashboard gauges; finder ring | G; F |
@@ -282,8 +283,8 @@ See [the multiplayer guide](docs/MULTIPLAYER.md) for the protocols, ports and se
 - The truck simulation is a clean-room implementation of the original game's documented behaviour:
   suspension, tires, drivetrain, collisions and AI all advance at a fixed 60 Hz in a worker.
 - Ten camera views include chase, cockpit and track cameras. The cockpit has its dashboard, steering
-  wheel, shifter and mirror, and its side and rear windows when you look round; Z mode adds the game's
-  zoom, while Inertia pulls back with speed. The
+  wheel, shifter and mirror, and its side and rear windows when you look round; the FOV zoom adds a
+  lens over them, while Inertia pulls back with speed. The
   mouse looks round the exterior views, and the wheel's zoom on each view is kept between games.
 - The HUD recreates the game's timing board, Lead and Back gaps, speedometer, tachometer, gear strip,
   finder ring, course map and message bar. Speed can be shown in MPH or KPH.

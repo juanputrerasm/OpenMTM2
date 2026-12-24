@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ACTIONS, DEFAULT_BINDINGS, codeLabel, conflictFor, mergeBindings } from "../src/game/input/bindings.js";
+import { ACTIONS, DEFAULT_BINDINGS, actionHeld, codeLabel, conflictFor, editBinding, goldClaimsChord, mergeBindings, raceKeyCombination, shiftFovUses } from "../src/game/input/bindings.js";
 import { createKeyboardInput } from "../src/game/input/keyboard.js";
 
 test("bindings: defaults, overrides, and bad saved data falls back", () => {
@@ -109,4 +109,70 @@ test("bindings: the old default Delete on View Right moves to Recenter Camera; a
   assert.deepEqual(old.recenterCamera, ["Delete"]);
   assert.deepEqual(mergeBindings({ viewRight: ["Delete"], recenterCamera: ["KeyJ"] }).viewRight, ["Delete"]);
   assert.deepEqual(mergeBindings({ viewRight: ["KeyL"] }).viewRight, ["KeyL"]);
+});
+
+// OMC input/bindings.rs `fov_defaults_are_independent_and_preserve_custom_bindings`, `fov_defaults_share_reversed_legacy_tilt_bindings`.
+test("the FOV zoom's keys are Shift with the tilt's, and never a key the player gave to another action", () => {
+  const b = mergeBindings(null);
+  assert.deepEqual(b.fovZoomIn, ["Shift+Equal", "Shift+NumpadAdd"]);
+  assert.deepEqual(b.fovZoomOut, ["Shift+Minus", "Shift+NumpadSubtract"]);
+  assert.equal(shiftFovUses(b, "Equal"), true);
+  assert.equal(shiftFovUses(b, "KeyW"), false);
+  const custom = mergeBindings({ handbrake: ["Equal"], fovZoomOut: [] });
+  assert.deepEqual([custom.fovZoomIn, custom.fovZoomOut], [["Shift+NumpadAdd"], []]);
+  const reversed = mergeBindings({ cameraUp: ["NumpadAdd"], cameraDown: ["NumpadSubtract"] });
+  assert.deepEqual([reversed.fovZoomIn, reversed.fovZoomOut], [b.fovZoomIn, b.fovZoomOut]);
+  assert.equal(codeLabel("Shift+Equal"), "Shift + +");
+  assert.equal(codeLabel("Shift+NumpadAdd"), "Shift + Numpad Add");
+});
+
+test("a Shift chord holds the FOV zoom and not the key's own action; any other key is itself with Shift", () => {
+  const b = mergeBindings(null), down = new Set(["Equal", "KeyW"]);
+  assert.equal(actionHeld(b, "cameraDown", down, false), true);
+  assert.equal(actionHeld(b, "fovZoomIn", down, false), false);
+  assert.equal(actionHeld(b, "cameraDown", down, true), false);
+  assert.equal(actionHeld(b, "fovZoomIn", down, true), true);
+  assert.equal(actionHeld(b, "accelerate", down, true), true);
+});
+
+// OMC input/bindings.rs `edit_binding`.
+test("one key at a time: added, changed and moved from its old action, the others kept", () => {
+  const b = mergeBindings(null);
+  editBinding(b, "horn", null, "KeyH");
+  assert.deepEqual([b.horn, b.helicopter], [["Space", "KeyH"], []]);
+  editBinding(b, "accelerate", 1, "KeyI");
+  assert.deepEqual([b.accelerate, b.dragBeams], [["ArrowUp", "KeyI"], []]);
+  editBinding(b, "accelerate", 0, "KeyI");
+  assert.deepEqual(b.accelerate, ["ArrowUp", "KeyI"], "one it has already");
+  editBinding(b, "accelerate", 5, "KeyJ");
+  editBinding(b, "bogus", null, "KeyJ");
+  assert.deepEqual(b.accelerate, ["ArrowUp", "KeyI"]);
+  editBinding(b, "horn", null, "KeyS");
+  assert.deepEqual(b.brake, ["ArrowDown"], "the action it leaves keeps its other key");
+});
+
+// OMC app.rs `race_key_combination`, gold.rs `claims_chord`.
+test("Ctrl is a race key where the player gave it to one, but for GOLD's and Z mode's own shortcuts", () => {
+  const ctrl = (code) => ({ code, ctrlKey: true }), bound = mergeBindings({ handbrake: ["ControlLeft"] });
+  const gold = (code) => goldClaimsChord(code, { gold: true }), z = (code) => goldClaimsChord(code, { zKeys: true });
+  for (const code of ["ControlLeft", "KeyW", "KeyA", "KeyL"]) assert.equal(raceKeyCombination(ctrl(code), bound), false, code);
+  for (const code of ["KeyT", "KeyB", "KeyW", "KeyY"]) assert.equal(raceKeyCombination(ctrl(code), bound, gold), true, code);
+  assert.equal(raceKeyCombination(ctrl("KeyL"), bound, gold), false);
+  assert.equal(raceKeyCombination(ctrl("KeyL"), bound, z), true);
+  assert.equal(raceKeyCombination(ctrl("KeyW"), bound, z), false);
+  // Not one of the player's keys: the browser's shortcuts press nothing.
+  assert.equal(raceKeyCombination(ctrl("KeyR"), mergeBindings(null)), true);
+  assert.equal(raceKeyCombination({ code: "KeyA", altKey: true }, bound), true);
+  assert.equal(raceKeyCombination({ code: "KeyA", metaKey: true }, bound), true);
+
+  const listeners = {};
+  const input = createKeyboardInput({ addEventListener: (type, f) => { listeners[type] = f; }, removeEventListener() {} }, { handbrake: ["ControlLeft"] }, gold);
+  const press = (code, extra = {}) => listeners.keydown({ code, repeat: false, preventDefault() {}, ...extra });
+  press("ControlLeft", { ctrlKey: true });
+  press("KeyA", { ctrlKey: true });
+  press("KeyW", { ctrlKey: true });
+  const held = input.sample();
+  assert.equal(held.handbrake, true);
+  assert.equal(held.left, true);
+  assert.equal(held.accelerate, false, "Ctrl+W is GOLD's weather");
 });

@@ -92,3 +92,13 @@ test("a finished tournament enters the player's total in the Hall of Fame, once"
   // Not finished: nothing.
   assert.equal(await enterHall({ tournament: { run: { done: false } } }), null);
 });
+
+test("a Rumble runs its minutes and scores by place, not by its own points", async () => {
+  const context = fakeContext(), summit = [{ file: "SUMMIT1.SIT", name: "The Heights", raceType: "summit", defaultLaps: 5 }];
+  const tournament = tournamentFromText(TRN.replace("\r\n1\r\n== Number Of Tracks ==\r\n2", "\r\n0\r\n== Number Of Tracks ==\r\n1").replace("CIRC4.SIT,4", "SUMMIT1.SIT,3").replace(/== Track Entry #2[^]*$/, ""), summit);
+  const t = await beginTournament(context, tournament, { tracks: summit, trucks, size: 3, difficulty: 1, random: () => 0 });
+  await runEvent(context);
+  assert.deepEqual([context.went.at(-1)[1].mode, context.went.at(-1)[1].laps], ["summit", 3]);
+  await takeRace(context, [{ place: 2 }, { place: 1 }, { place: 3 }], [4000, 9000, 10]);
+  assert.deepEqual(t.run.events[0].points, [700, 900, 500]);
+});

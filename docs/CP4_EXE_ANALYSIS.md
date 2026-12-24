@@ -24,6 +24,7 @@ addresses (`FUN_...` or bare hex) and globals are for this exact build. World co
 | Beta 0.54 build (section 18) | `monster.exe`, 14,976,000 bytes, MD5 `d863d8143aff145b549693919c07595d`, built Nov 24 2026, "Version 2.0.52.4", join version 0x3404; renderers `trid3d11.dll` 1,972,736 bytes and `trivk.dll` 3,270,144 bytes; with `MTM2_LevelCacher.exe` |
 | Beta 0.54 hotfix 2 build (section 19) | `monster.exe`, 15,322,624 bytes, MD5 `1f7a1ecc8481b0aa71e967bdd079e8ae`, built Nov 29 2026, from `Beta0.54_hotfix2.zip` as downloaded 2026-12-01; renderers `trid3d11.dll` 1,991,168 bytes and `trivk.dll` 3,462,656 bytes |
 | Beta 0.55 build (sections 22 to 24) | `monster.exe`, 17,660,928 bytes, MD5 `c664eb04b27c05d140c42a236fc35165`, "Version 2.0.52.6", from `Beta0.55.zip` as downloaded 2026-12-15 (needs CP3 and beta 0.52); renderers `trid3d11.dll` 2,391,040 bytes and `trivk.dll` 4,504,576 bytes; with `mtm2pack.exe` 1,639,936 bytes, MD5 `6271c2bea29a49495e0cb098dac598ae` (MTM2 Pack v1.0.0, GPLv3) and `MTM2_LevelCacher.exe` |
+| Beta 0.55 hotfix 3 build (section 25) | `monster.exe`, 18,811,392 bytes, MD5 `71315a77b05051de74e3d57b8725c489`, from `Beta0.55_hotfix3.zip` (forum.mtm2.com t=7580); holds hotfixes 1 and 2 |
 | Beta 0.54 hotfix 4 build (section 21) | `monster.exe`, 15,336,960 bytes, MD5 `ba2dee474bddb109ca055c61b972b9e4`, built Dec 1 2026, from `Beta0.54_hotfix4.zip` (forum.mtm2.com t=7573, 2026-12-02); renderers `trid3d11.dll` 1,991,168 bytes (MD5 `8d286d5b039f6aa6a875beb44ca081ff`) and `trivk.dll` 3,462,656 bytes (MD5 `1dac4bceea9735a1120baa177d0000c0`), the sizes of hotfix 2's; `MTM2_LevelCacher.exe` 356,352 bytes; supersedes hotfix 3 (not analysed separately); decompiled with `tools/re/decompile.sh cp4b7`, hotfix 2 with `cp4b6` |
 
 ---
@@ -385,6 +386,7 @@ other numbers |v| <= 1e6.
 | SHIFTER | model, p(3), a(3), g0..g5 |
 | GEARLAMP_P/R/N/1/2/3 | a model, or a quad x, y, z, w, h (0 < w, h <= 64) |
 | SHIFTLIGHT | model or quad, optional rpm (default 6500) |
+| BACKLIT | up to 8 texture names (beta 0.55 hotfix 3; see below) |
 | MIRROR | cx, cy, cz, nx, ny, nz, w, h, optional 9th int (<= 0x40000) |
 
 Angles (degrees, mod 360, about the part's axis; `FUN_1401fd050`, `FUN_1401fca10`):
@@ -399,6 +401,19 @@ Angles (degrees, mod 360, about the part's axis; `FUN_1401fd050`, `FUN_1401fca10
 Only the current gear's lamp is drawn; quad lamps are camera-facing billboards. The shift light is
 lit above its rpm. Shipped default: speedo 304.5 + 2.65/mph, tach 153 + 0.0261/rpm, wheel ratio 7,
 shifter -5.42, 5.38, 17.74, 30.26, 42.62, 53.42 about (1, 0, 0).
+
+**BACKLIT (CONFIRMED, beta 0.55 hotfix 3):** the cockpit's textures that shine by themselves while the truck's
+headlights are on. A name is 5..31 printable characters with no space, `\`, `/` or `:`, and ends in `.RAW` in any case;
+one that is not is skipped, as is any past the eighth. A line with no good name is as if it were not there, except an
+empty one (`BACKLIT =`), which says that nothing is lit; the last good line counts. A custom layout with the key replaces
+the default's whole list, and one without it keeps that list. A name is matched with a face's texture up to the first
+dot, in any case, on every model the cockpit draws, and the texture is then drawn at its full brightness, out of the
+scene's light. With no key nothing is lit: the engine has no names of its own. The hotfix's `_DEFAULT_CP.CPT` has
+`BACKLIT = CPD_SPEEDO.RAW, CPD_TACH.RAW`.
+
+The port reads the key by these rules (`game/cockpit3d.js` `checkBacklit`). Where neither layout has it (every
+`cockpit.pod` before the hotfix) the speedometer and tachometer faces are lit as before; the lit colour, the needles and
+the default cab's small dials are the port's own and do not go by the list.
 
 **EYE/FOV:** EYE in feet, the view is translated by -EYE*256. Projection value
 int(tan(FOV/2) * 49152 + 0.5), so 106.26 deg = 65536 (camera +0xb8).
@@ -3569,3 +3584,64 @@ Each rule is its own switch under Options, Advanced, CP4, off by default and dec
   (`courseLookAhead`, `src/game/heli-flight.js`). Not in drags. The missed-checkpoint drops of 24.4 are not taken.
 - Neutral from 1st only when slow (`cp4LowSpeedNeutral`): `src/game/cp4-shift.js` takes 1st to Neutral and Neutral to
   Reverse at up to 44 ft/s before the truck step, whose gearbox would refuse them while rolling.
+
+## 25. Beta 0.55 hotfixes 1 to 3
+
+Hotfix 3 (`Beta0.55_hotfix3.zip`, posted 2026-12-21 in forum thread 7580) carries the fixes of hotfixes 1 and 2, which are no longer
+offered. The figures below are CONFIRMED from our reading of its `monster.exe` against beta 0.55's and from its renderer's
+shader text, unless marked. CP4's author gave no source code.
+
+### 25.1 What the posts list, and what the port has
+
+| Post | OpenMTM2 and OpenMetalCrush |
+|---|---|
+| 1: hood camera, 4x4 Evolution inertia camera, right-stick look in the 3D cockpit | had their own already |
+| 1: computer trucks frozen after the helicopter | no new rule found in the code read; not taken |
+| 2: dust slider | had one (None, Few, Normal, Many) |
+| 2: free roam tracks, sun glare | the engine's own faults |
+| 3: camera that follows the slope | had one |
+| 3: engine sound on type 0 tracks | never depended on a race |
+| 3: cockpit shadows (25.4), gauges lit with the lamps (`BACKLIT`, section 6) | taken |
+| 3: Rumbles in tournaments (25.3) | taken |
+| 3: Pod Manager presets (the `PodPresets` folder) | not taken |
+| 3: the new Drag AI | not taken: its author calls it not final |
+| 0.55: Modern Ramps (25.2) | taken |
+
+### 25.2 Modern Ramps (`14021c700`)
+
+A ramp of a `.SIT` or `.SI3` may carry the Modern Ramp values: percentages for the front, the centre and the rear, held to 0
+to 300, 100 where missing. The pass runs once a 25 Hz tick, after the physics, for every truck:
+
+- **Held.** A truck belongs to a ramp while an axle (its hub's middle) whose springs are pressed is over the ramp's plan. The lip reaches
+  a rear tire's radius further for an axle no lower than the top less that radius.
+- **Leaving.** It leaves once both axles are in the air, the rear a tire's radius past the lip and the front past the lip.
+  A pitch rate that drops the nose is then set to 0. With `ideal` = the speed along the ramp x its height / its length and
+  `vF`, `vR` the ends' upward speeds: F = (front / 100 - 1) ideal + vF, R = (rear / 100 - 1) ideal + vR,
+  q = (F - R) / (armF - armR), and the truck's upward speed is (centre / 100 - 1) ideal + F - q armF. Nothing is done with
+  all three at 100, or `ideal` not above 0.
+- **On the ramp**, once the rear has come over the foot and the truck is moving up: pitch rate = (slope - pitch) / 0.08 -
+  0.5 x (its change since the last tick). The slope is the ground's under the two axles, or the ramp's own once the front is past the lip.
+  `[Debug] modernRampPitchHold` (1) turns this off.
+
+The port runs it in OpenPhotex (`sim/cp4/modern-ramp.js`) under every physics model built on MTM2's, not under the 4x4
+Evolution or CART ones, for trucks this machine drives.
+
+### 25.3 Rumbles in tournaments (`14020b880`, `140208940`)
+
+A standard season (not a drags-only one) may hold Summit Rumbles. The round's laps field is its length in minutes, 1 to 20,
+0 for the track's own. A Rumble gives no race points, so its row is scored by place from the race's table: 900, 700, 500, 400,
+300, 200, 150, 100 in Classic scoring, 10, 8, 6, 5, 4, 3, 2, 1 in Championship.
+
+### 25.4 Cockpit shadows (`14034cf30`, `14034d4c0`, the renderer's `_cabLit`)
+
+`[Graphics] cockpitShadows`, 1 by default. The 3D cockpit is drawn into a sun shadow map of its own, the cab with its needles,
+wheel and shifter. Each point of it takes the darker of the world's shadow and the cab's own, sixteen compared reads on a disc round
+the point, offset along the face's normal by more at a grazing sun. Faces lit by the headlights switch are drawn out of it.
+
+The port: `cockpitShadows`, on by default, Enhanced look only (`render/cockpit-shadows.js`, a 2048 map over the sphere round
+the cab, nine reads). The number of reads and the offsets are the port's own.
+
+### 25.5 Network version
+
+Packet 3 announces **0x3406** ((build << 8) | revision, 2.0.52.6) from beta 0.55 on, hotfix 3 included. The packets' layouts, the results
+barrier and the 0x18 sender are those of 0.54 hotfix 4.

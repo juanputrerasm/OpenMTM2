@@ -61,3 +61,38 @@ test("an Evo model's faces back to back in one plane (a board, a banner) are fou
   assert.equal(hasBackToBackFaces(new Float32Array([...front, ...front])), false);
   assert.equal(hasBackToBackFaces(new Float32Array([...front, 0, 0, 1, 0, 1, 1, 1, 0, 1])), false);
 });
+
+/** A model of one rotor as MTM2's HELI.BIN has it, each of `words` an int32 or a 32-byte name. */
+function binOf(words) {
+  const out = [];
+  for (const w of words.flat()) {
+    if (typeof w === "number") { out.push(w); continue; }
+    const name = new DataView(new ArrayBuffer(32));
+    [...w].forEach((c, i) => name.setUint8(i, c.charCodeAt(0)));
+    for (let i = 0; i < 32; i += 4) out.push(name.getInt32(i, true));
+  }
+  return new Uint8Array(new Int32Array(out).buffer);
+}
+
+test("a rotor's square: its texture cycle's own time, its opacity, seen from both sides", () => {
+  const rotor = (ny) => [0x38, 4, 0, ny, 0, 0, 0, 0, 0, 1, 0xff0000, 0, 2, 0xff0000, 0xff0000, 3, 0, 0xff0000];
+  const bytes = binOf([
+    0x14, 65536, 2, 0, 4, 0, 0, 0, 2560, 0, 0, 2560, 0, 2560, 0, 0, 2560,
+    0x1d, 0, 2, 0, 0x400, 0, 0, "rotor1.raw", "rotor2.raw", 0x3d, 0x4000, rotor(0), rotor(65536), 0,
+  ]);
+  const { meshes, textureNames } = decodeModel(bytes, "HELI.BIN");
+  assert.deepEqual(textureNames, ["ROTOR1.RAW", "ROTOR2.RAW"]);
+  // One with a stored normal is culled by it, as the engine does.
+  assert.deepEqual(meshes.map((m) => !!m.doubleSided), [true, false]);
+  const [m] = meshes;
+  assert.deepEqual([m.textureFrameSeconds, m.opacity, m.cutout, m.blended], [1 / 64, 64 / 255, true, false]);
+});
+
+test("MTM2's own helicopter has its two rotors", { skip: skipWithoutStock("STARTUP.POD") }, () => {
+  const pod = readStock("STARTUP.POD");
+  const entry = parsePod(pod).entries.find((e) => e.title === "HELI.BIN");
+  const heli = decodeModel(readPodEntry(pod, entry), "HELI.BIN");
+  const rotors = heli.meshes.filter((m) => m.textureFrames?.length === 8);
+  assert.equal(rotors.reduce((n, m) => n + m.positions.length / 9, 0), 4);
+  assert.ok(rotors.every((m) => m.doubleSided && m.opacity < 1 && m.textureFrameSeconds === 1 / 64));
+});

@@ -25,6 +25,7 @@ export function createRamp(src, bounds = null) {
         pos: [src.positionFt[0], src.positionFt[1], src.positionFt[2]], width, length, height,
         radius: Math.sqrt(height * height + (width / 2) ** 2 + (length / 2) ** 2),
         sinPsi: Math.sin(src.psi), cosPsi: Math.cos(src.psi), matrix,
+        ...(src.modernRamp ? { modern: src.modernRamp } : {}),
     };
 }
 /** The ramp's top under (x, z), or null when the point is outside its footprint (`0x54feb0`). */

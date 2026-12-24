@@ -18,6 +18,8 @@
 #   CP4B5_DIR=~/Downloads/Beta0.54 tools/re/decompile.sh cp4b5       (beta 0.54, x64, into re/cp4b5/)
 #   CP4B6_DIR=~/Downloads/Beta0.54_hotfix2 tools/re/decompile.sh cp4b6  (beta 0.54 hotfix 2, x64, into re/cp4b6/)
 #   CP4B7_DIR=~/Downloads/Beta0.54_hotfix4 tools/re/decompile.sh cp4b7  (beta 0.54 hotfix 4, x64, into re/cp4b7/)
+#   CP4B8_DIR=<Beta0.55.zip unpacked> tools/re/decompile.sh cp4b8          (beta 0.55, x64, into re/cp4b8/)
+#   CP4B9_DIR=<Beta0.55_hotfix3.zip unpacked> tools/re/decompile.sh cp4b9  (beta 0.55 hotfix 3, x64, into re/cp4b9/)
 # Needs Ghidra (brew install ghidra) and Python 3. Takes a few minutes.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -107,6 +109,13 @@ elif [ "$TARGET" = cp4b6 ] || [ "$TARGET" = cp4b7 ]; then
   # Community Patch 4 beta 0.54 hotfix 2 (Nov 29 2026, keyframed collision, CP4_EXE_ANALYSIS.md 19 and 20) and
   # hotfix 4 (Dec 1 2026, loops on surface models, camera and racing line on them, CP4_EXE_ANALYSIS.md 21). No source.
   if [ "$TARGET" = cp4b6 ]; then GAME_DIR=${CP4B6_DIR:-$HOME/Downloads/Beta0.54_hotfix2}; else GAME_DIR=${CP4B7_DIR:-$HOME/Downloads/Beta0.54_hotfix4}; fi
+  WORK="$REPO/re/$TARGET"
+  EXE=monster.exe
+  SCRIPTS="-postScript FindFuncs.java -postScript ExportAll.java"
+elif [ "$TARGET" = cp4b8 ] || [ "$TARGET" = cp4b9 ]; then
+  # Community Patch 4 beta 0.55 (Dec 15 2026, CP4_EXE_ANALYSIS.md 22 to 24) and its hotfix 3 (Dec 21 2026,
+  # CP4_EXE_ANALYSIS.md 25), which holds hotfixes 1 and 2. No source.
+  if [ "$TARGET" = cp4b8 ]; then GAME_DIR=${CP4B8_DIR:-$HOME/Downloads/Beta0.55}; else GAME_DIR=${CP4B9_DIR:-$HOME/Downloads/Beta0.55_hotfix3}; fi
   WORK="$REPO/re/$TARGET"
   EXE=monster.exe
   SCRIPTS="-postScript FindFuncs.java -postScript ExportAll.java"

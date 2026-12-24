@@ -53,15 +53,59 @@ test("The smaller chase mirror: 16% of the width (12% in a drag race), same shap
   assert.equal(chaseMirrorRect({ x: 1000, y: 640 }, true, chaseMirrorFigures("small")).w, 120);
 });
 
-// OpenMetalCrush PR #4 (och-dx), gold.rs `z_zoom_follows_remapped_view_keys`: Z mode's zoom keys are the Camera Up and Down keys.
-test("Z mode's zoom follows the player's Camera Up and Down keys, not fixed ones", async () => {
-  const { zoomKeyWay } = await import("../src/game/z-zoom.js");
-  const { mergeBindings } = await import("../src/game/input/bindings.js");
-  const defaults = mergeBindings(null);
-  assert.equal(zoomKeyWay(defaults, "Minus"), -1);
-  assert.equal(zoomKeyWay(defaults, "NumpadAdd"), 1);
-  const remapped = mergeBindings({ cameraUp: ["Home"], cameraDown: ["End"] });
-  assert.equal(zoomKeyWay(remapped, "Minus"), 0);
-  assert.equal(zoomKeyWay(remapped, "Home"), -1);
-  assert.equal(zoomKeyWay(remapped, "End"), 1);
+// OMC z_zoom.rs.
+test("the FOV zoom's keys: a tap is one of the game's steps, held it goes on, and the other way starts afresh", async () => {
+  const { ZOOM_MAX, ZOOM_MIN, ZOOM_ONE, ZOOM_STEP, createFovZoomInput, heldZoom } = await import("../src/game/z-zoom.js");
+  const input = createFovZoomInput();
+  let v = input.step(ZOOM_ONE, 1, 0.016);
+  assert.equal(v, ZOOM_ONE - ZOOM_STEP);
+  assert.equal(input.step(v, 1, 0.1), null, "nothing more until the key has been held a while");
+  assert.equal(input.step(v, 1, 0.1), null);
+  const held = input.step(v, 1, 0.1);
+  assert.ok(Math.abs(held - heldZoom(v, 1, 0.05)) < 1e-6);
+  assert.equal(input.step(v, -1, 0.016), v + ZOOM_STEP);
+  assert.equal(input.step(v, 0, 0.016), null);
+  assert.equal(input.step(v, 1, 0), null, "no time, no zoom");
+  assert.equal(createFovZoomInput().step(ZOOM_MIN, 1, 0.016), null);
+  assert.equal(createFovZoomInput().step(ZOOM_MAX, -1, 0.016), null);
+});
+
+test("Shift and the wheel: a notch is one step, in proportion, within the range", async () => {
+  const { ZOOM_MAX, ZOOM_MIN, ZOOM_ONE, ZOOM_STEP, wheelZoom, zoomFigure } = await import("../src/game/z-zoom.js");
+  assert.equal(wheelZoom(ZOOM_ONE, -100), ZOOM_ONE - ZOOM_STEP);
+  assert.equal(wheelZoom(ZOOM_ONE, 100), ZOOM_ONE + ZOOM_STEP);
+  assert.equal(wheelZoom(ZOOM_ONE, -250), ZOOM_ONE - 2.5 * ZOOM_STEP);
+  assert.ok(Math.abs(wheelZoom(ZOOM_ONE, 10) - (ZOOM_ONE + 0.1 * ZOOM_STEP)) < 1e-6);
+  assert.equal(wheelZoom(ZOOM_ONE, -1e8), ZOOM_MIN);
+  assert.equal(wheelZoom(ZOOM_ONE, 1e8), ZOOM_MAX);
+  assert.equal(wheelZoom(ZOOM_MIN, -100), null);
+  assert.equal(wheelZoom(ZOOM_MAX, 100), null);
+  for (const bad of [0, Number.NaN, Infinity]) assert.equal(wheelZoom(ZOOM_ONE, bad), null);
+  assert.equal(zoomFigure(ZOOM_ONE), 1);
+  assert.equal(zoomFigure(ZOOM_ONE - ZOOM_STEP), 1.07);
+});
+
+test("the wheel's turn in pixels: Shift scrolls sideways in a browser, and lines count a third of a notch", async () => {
+  const { wheelPixels } = await import("../src/game/camera-look.js");
+  assert.equal(wheelPixels({ deltaY: 100, deltaX: 0, deltaMode: 0 }), 100);
+  assert.equal(wheelPixels({ deltaY: 0, deltaX: -100, deltaMode: 0, shiftKey: true }), -100);
+  assert.equal(wheelPixels({ deltaY: 0, deltaX: -100, deltaMode: 0 }), 0, "a sideways scroll alone is no zoom");
+  assert.equal(Math.round(wheelPixels({ deltaY: 3, deltaX: 0, deltaMode: 1 })), 100);
+});
+
+// OMC camera_look.rs `normal_zoom_text`, `ZoomReadout`.
+test("the zoom's readout: distance for a chase view, camera for a fixed one, none for the Hood, three seconds long", async () => {
+  const { HOOD_MODE, normalZoomText } = await import("../src/game/cameras.js");
+  const { createZoomReadout } = await import("../src/game/camera-look.js");
+  assert.deepEqual(normalZoomText(14, 0.95), ["Distance zoom <<1>>x", "1.05"]);
+  assert.deepEqual(normalZoomText(14, 0.5), ["Distance zoom <<1>>x", "2.00"]);
+  assert.deepEqual(normalZoomText(0, 1.4), ["Camera zoom <<1>>x", "0.71"]);
+  for (const [mode, zoom] of [[HOOD_MODE.id, 1], [999, 1], [14, 0], [14, Number.NaN]]) assert.equal(normalZoomText(mode, zoom), null);
+  const readout = createZoomReadout();
+  assert.equal(readout.visible(0), "");
+  readout.show("a", 10);
+  assert.equal(readout.visible(12.9), "a");
+  readout.show("b", 12);
+  assert.equal(readout.visible(14.9), "b", "each zoom renews it");
+  assert.equal(readout.visible(15), "");
 });

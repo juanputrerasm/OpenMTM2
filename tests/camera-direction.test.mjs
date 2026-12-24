@@ -23,7 +23,6 @@ test("cockpit head: Camera Left and Right turn it, Up and Down tilt it, and none
   assert.ok(down.pitch < 0 && !down.back, "Camera Down does not look behind");
   // Reverse camera tilt swaps the keys in the cockpit too; Shift (the zoom's) leaves the tilt to the stick.
   assert.ok(stepCockpitHead(COCKPIT_HEAD, { cameraUp: true }, null, 0.25, true).pitch < 0);
-  assert.equal(stepCockpitHead(COCKPIT_HEAD, { cameraUp: true, shift: true }, null, 0.25).pitch, 0);
 });
 
 test("cockpit head: View Backward held looks behind whatever the stick, and letting go looks ahead again", () => {
@@ -221,19 +220,4 @@ test("Look Back options: held by default, each kept on its own", async () => {
     const saved = migrateSettings(JSON.parse(JSON.stringify({ momentaryCockpitLookBack: cockpit, momentaryExternalLookBack: external })));
     assert.deepEqual(lookBackModes(saved), { cockpit, external });
   }
-});
-
-// OMC camera_rig.rs `only_legacy_zoom_shift_suppresses_vertical_camera_input` and gold.rs
-// `shift_only_reserves_camera_tilt_when_z_zoom_is_enabled` (OpenMetalCrush PR #25 by och-dx).
-test("Shift reserves the camera's tilt keys for Z mode's zoom only where that zoom is", async () => {
-  const { legacyZoomShift } = await import("../src/game/z-zoom.js");
-  assert.equal(legacyZoomShift({ offline: true }), false);
-  assert.equal(legacyZoomShift({ offline: true, shift: true }), false, "normal racing does not reserve Shift");
-  assert.equal(legacyZoomShift({ offline: true, zMode: true }), true, "Z mode's own zoom keys, as before");
-  assert.equal(legacyZoomShift({ offline: true, zCameras: true, shift: true }), true, "the Z-mode cameras option keeps Shift's zoom");
-  assert.equal(legacyZoomShift({ offline: true, zCameras: true }), false);
-  assert.equal(legacyZoomShift({ offline: false, zCameras: true, shift: true }), false, "a network race has no GOLD mode");
-  // The cockpit's tilt keys turn the head unless they are the zoom's.
-  assert.ok(stepCockpitHead(COCKPIT_HEAD, { cameraUp: true, shift: false }, null, 0.1).pitch > 0);
-  assert.equal(stepCockpitHead(COCKPIT_HEAD, { cameraUp: true, shift: true }, null, 0.1).pitch, 0);
 });

@@ -262,6 +262,23 @@ export function sunGlint(weather) {
 export const skyShade = (weather) => (weather === 7 ? 0.35 : 1);
 
 /**
+ * How bright the scenery is lit in `weather` (OpenMetalCrush `light_rig::night_scene`): at Night the sun's, the sky's and
+ * the lamps' light on the ground, the models and the trucks is 30% less than the weather's own, which read as too bright
+ * for a night.
+ */
+export const nightScene = (weather) => (weather === 7 ? 0.7 : 1);
+
+/**
+ * How much bright paint glows in the dark (OpenMetalCrush `light_rig::DARK_GLOW`): two thirds of the lens's glow at Dusk,
+ * Night and Pitch Black and of the lamps' light on a model, times Options' "Night glow" (`amount`, 1 the port's own).
+ */
+const DARK_GLOW = 2 / 3;
+/** The share of the lens's glow taken off in `weather`, 0 none. */
+export const glowCut = (weather, amount = 1) => (weather >= 6 && weather <= 8 ? Math.max(1 - DARK_GLOW * Math.max(amount, 0), -1) : 0);
+/** The lamps' light on a model as a share of the ground's (render/lamp-light.js). */
+export const modelGlow = (amount = 1) => DARK_GLOW * Math.max(amount, 0);
+
+/**
  * How a track's backdrop is shaded in `weather`, linear rgb (OpenMetalCrush `light_rig::backdrop_shade`): Dusk's and
  * Night's darkened, where the far scenery stood in daylight against the dark sky; null for the rest, which keep their
  * tint (render/track-scene.js `BACKDROP_WEATHER`). Dusk's is dark and warm to match the far terrain under its low orange

@@ -7,7 +7,7 @@
   one.
 */
 import * as THREE from "three";
-import { aaFor } from "../game/aa.js";
+import { aaFor, sharpnessShare } from "../game/aa.js";
 import { createDrawnGround } from "../game/drawn-ground.js";
 import { createDecks, groundBoxGrids } from "../game/ground-boxes.js";
 import { FOG_AMOUNTS, weatherLevel } from "../game/atmosphere.js";
@@ -26,6 +26,7 @@ import { fallFloorAt, GROUND_MAP_SIDE } from "../game/ground-maps.js";
 import { createGroundTexture, createPuddleTexture, createShelterTexture } from "./ground-textures.js";
 import { createFogState } from "./fog-state.js";
 import { createLens } from "./lens.js";
+import { createAmbientOcclusion } from "./ambient-occlusion.js";
 import { createLightRig } from "./light-rig.js";
 import { createOverScene } from "./over-scene.js";
 import { createWaterReflection } from "./water-reflection.js";
@@ -118,11 +119,14 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
   // Where the screen was made without samples (game/aa.js `screenSampled`, when the renderer was made) MSAA without the
   // lens draws into a picture of its own that has them, put on the screen as the others' is.
   const mode = aaFor({ aa: settings.aa, lensEffects: on.lens });
-  const aa = renderer && (mode !== "msaa" || (!on.lens && !screenSamples(renderer))) ? createAntiAlias({ renderer, mode }) : null;
+  // Ambient occlusion reads the scene's depth, which only a picture of the scene's own keeps.
+  const occlusion = settings.ambientOcclusion === true && renderer ? createAmbientOcclusion({ renderer, turning: mode === "taa" }) : null;
+  const aa = renderer && (mode !== "msaa" || (!on.lens && (occlusion || !screenSamples(renderer))))
+    ? createAntiAlias({ renderer, mode, sharpness: sharpnessShare(settings.sharpness), occlusion }) : null;
   // What is drawn over the scene, the puffs of "Rich particles" (render/over-scene.js). Without the lens and with MSAA
   // the scene goes straight to the screen, and it is this that puts the frame there.
   const over = on.particles && renderer ? createOverScene({ renderer, plainScreen: !(on.lens || aa), soft: on.lens }) : null;
-  const lens = on.lens && renderer ? createLens({ renderer, aa, over }) : null;
+  const lens = on.lens && renderer ? createLens({ renderer, aa, over, occlusion }) : null;
   const gloss = on.gloss ? createGloss({ world, sun, groundArt: build.terrain?.atlas ?? null }) : null;
   // The land the water mirrors, worked out once a frame from the map of the ground and the colours of its textures (render/water-reflection.js).
   const reflection = hasWater && renderer && build.groundMap && groundTexture
@@ -349,6 +353,7 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
       fogState?.dispose();
       over?.dispose();
       aa?.dispose();
+      occlusion?.dispose();
       ripples?.dispose();
       underwaterLook?.dispose();
       reflection?.dispose();

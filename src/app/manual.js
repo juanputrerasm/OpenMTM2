@@ -52,6 +52,8 @@ export const MANUAL = Object.freeze([
           msg("With automatic shifting (Options, Game) the truck changes gear by itself: hold Brake to stop, and keep holding it to back up. Without it, shift up and down yourself, through reverse and neutral."),
           { keys: [["accelerate", msg("Accelerate")], ["brake", msg("Brake")], ["left", msg("Turn Left")], ["right", msg("Turn Right")], ["shiftUp", msg("Shift Up")], ["shiftDown", msg("Shift Down")]] },
           msg("A gamepad drives the same way: the left stick steers, the triggers (or the stick) are the pedals, RB and LB shift, Y calls the helicopter, X changes the camera, A the dashboard, B the map, Start pauses, D-pad up is Drive Mode and D-pad down the Emergency Brake. Options, Keys changes any key and any gamepad button."),
+          msg("Each action in Options, Keys can have several keys or buttons: + adds one, a click on one changes it, and its x takes it off. One already in use moves over from its old action, and a line tells you so. Ctrl can be a race key too, though the browser keeps some of its own Ctrl shortcuts."),
+          msg("System, Replay, Free Camera and GOLD / Z-mode in Options, Keys list the keys that cannot be changed."),
         ],
       },
       {
@@ -81,7 +83,7 @@ export const MANUAL = Object.freeze([
       {
         id: "cab", title: msg("Looking around from the cab"),
         body: [
-          msg("In the cockpit, the right stick or Camera keys set the head angle. Let go to look straight ahead again. Hold Look Back to look behind; let go to look forward. Look Forward and Recenter Camera return the view to the centre."),
+          msg("In the cockpit, the right stick or the Camera keys set the head angle. Let go to look straight ahead again. Hold Look Back to look behind; let go to look forward. Look Forward and Recenter Camera return the view to the centre."),
           { keys: [
             ["viewLeft", msg("Look left")], ["viewRight", msg("Look right")], ["cameraUp", msg("Look up")], ["cameraDown", msg("Look down")],
             ["viewForward", msg("Look Forward")], ["viewBackward", msg("Look behind while held")], ["toggleMirror", msg("Rear-view mirror on and off")],
@@ -98,8 +100,11 @@ export const MANUAL = Object.freeze([
           { keys: [
             ["viewLeft", msg("Camera to the left")], ["viewRight", msg("Camera to the right")], ["cameraUp", msg("Camera higher")], ["cameraDown", msg("Camera lower")],
             ["viewForward", msg("Look Forward")], ["viewBackward", msg("Look Back")], ["recenterCamera", msg("Reset camera angle and zoom")],
+            ["zoomIn", msg("Camera closer")], ["zoomOut", msg("Camera farther")], ["fovZoomIn", msg("FOV zoom in")], ["fovZoomOut", msg("FOV zoom out")],
           ] },
-          msg("The mouse looks round as well. Use Camera Zoom In, Camera Zoom Out or the mouse wheel to change distance (field of view in fixed views or the cockpit). Options, Keys, Gamepad and Mouse have the camera input switches."),
+          msg("The mouse looks round as well, and keeps its turn when you hold Look Back. Camera Distance In, Camera Distance Out or the mouse wheel change the distance (the field of view in fixed views or the cockpit)."),
+          msg("The FOV zoom is a lens of its own over every view: its keys, or Shift and the mouse wheel. The screen shows the zoom for three seconds, and Recenter Camera resets both."),
+          msg("Options, Keys, Mouse has the mouse's switches. In Gamepad the right stick's four directions can be given to any camera action, or taken off."),
         ],
       },
       {
@@ -137,6 +142,7 @@ export const MANUAL = Object.freeze([
         id: "weather", title: msg("Weather and time of day"),
         body: [
           msg("Each track lists the weather it allows: clear, cloudy, fog, dense fog, rain, snow, dusk, night and pitch black, or Random. Rain and snow make the ground slippery; the others change only what you can see. In the dark, switch your headlights on."),
+          msg("The Headlights key turns every lamp on and then off. On a truck with roof lamps or beacons it stops in between with the headlights alone. Options, Display, Lighting sets how far and how brightly the lamps shine."),
           msg("In the rain the cockpit has its own sound: the rain on the roof, out in the open."),
         ],
       },

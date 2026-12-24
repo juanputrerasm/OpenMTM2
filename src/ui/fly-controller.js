@@ -13,7 +13,7 @@ import {
 } from "../game/fly-camera.js";
 import { FLY_HELP, flyInput, flyKeyCodes, flyKeyLines, flyUsesMouse } from "../game/input/fly-controls.js";
 import { createStrings, msg } from "../game/strings.js";
-import { cameraWheelDelta } from "../game/camera-look.js";
+import { cameraWheelAction, wheelPixels } from "../game/camera-look.js";
 
 /** The keys the controller takes for itself whatever the scheme: the scheme, following the course (T, the tour: F is
  * Hellbender's turbo), the list. */
@@ -36,12 +36,13 @@ export const listFontScale = (deviceHeight) => Math.max(1, Math.round(deviceHeig
  * @param {(x: number, z: number) => number} options.groundAt
  * @param {(text: string, seconds?: number) => void} options.say a line for the caption
  * @param {() => boolean} options.blocked whether the keys are someone else's now (a pause, the console)
+ * @param {boolean} options.fovWheel Shift and the wheel are the race's lens zoom
  * @param {number} options.baseFov the view's field of view at zoom 1, degrees
  * @param {object} [options.font] the game's bitmap font (render/bitmap-text.js) the list of keys is drawn in, as the HUD is
  * @param {() => void} [options.onListKey] what the O key does instead of showing and hiding the list (a watched race
  *   cycles the lap and clock with it)
  */
-export function createFlyController({ canvas, settings, save, course = [], courseOpen = false, groundAt, say = () => {}, blocked = () => false, baseFov = 60, font = null, t = createStrings(), onListKey = null, worldFt = 8192 }) {
+export function createFlyController({ canvas, settings, save, course = [], courseOpen = false, groundAt, say = () => {}, blocked = () => false, baseFov = 60, font = null, t = createStrings(), onListKey = null, worldFt = 8192, fovWheel = false }) {
   const fly = createFlyCamera();
   const tour = createCourseTour(course, { open: courseOpen });
   let scheme = FLY_SCHEMES.includes(settings.flyControls) ? settings.flyControls : "traxx";
@@ -118,8 +119,9 @@ export function createFlyController({ canvas, settings, save, course = [], cours
   const onWheel = (event) => {
     if (!enabled || !flyUsesMouse(scheme) || blocked()) return;
     event.preventDefault();
-    const dy = cameraWheelDelta(settings, event.deltaY);
-    if (dy !== null) zoomSteps += dy > 0 ? -1 : 1;
+    // In a race Shift and the wheel are the lens zoom's (ui/screens/race.js), not the camera's own.
+    const wheel = cameraWheelAction(settings, wheelPixels(event), fovWheel && event.shiftKey);
+    if (wheel && !wheel.fov) zoomSteps += wheel.delta > 0 ? -1 : 1;
   };
   // Capturing, so a screen with keys of its own (a race) does not also act on a key the camera took.
   window.addEventListener("keydown", onKeyDown, true);

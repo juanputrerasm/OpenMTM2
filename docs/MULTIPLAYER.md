@@ -117,7 +117,7 @@ keeps one layout per game version, a **profile**, picked by the version in a pla
 |---|---|---|---|---|
 | retail | 0x0201 | 61 bytes, angles and steering byte-coded | 36 | none |
 | cp3 | 0x3400 | 65: angles and steering f32 radians, then a u32 sender tick (25 Hz, 0xa3d/65536 s) at +0x3D | 36 | 0x26 progress (24), 0x27 collision (44) |
-| cp4 | 0x3404 (and beta 0.52's 0x3402) | 116: CP3's, then up to two older poses (+0x41 count, +0x42 ages in ticks, +0x44 positions, +0x5C theta, +0x64 phi, +0x6C psi) | 40, raceId at +0x24 | CP3's, 0x28 race loaded / 0x29 race release (16, raceId at +0x0C), and 2.0.52.4's 0x2a Original Physics (an s16 at +0x0C, 0 or 1; 14 bytes or more, only those two read) and 0x2b Parallel race penalty (20: s32 truck at +0x0C, u32 total ms at +0x10), both reliable |
+| cp4 | 0x3406 (and 0x3404 of beta 0.54, 0x3402 of beta 0.52) | 116: CP3's, then up to two older poses (+0x41 count, +0x42 ages in ticks, +0x44 positions, +0x5C theta, +0x64 phi, +0x6C psi) | 40, raceId at +0x24 | CP3's, 0x28 race loaded / 0x29 race release (16, raceId at +0x0C), and 2.0.52.4's 0x2a Original Physics (an s16 at +0x0C, 0 or 1; 14 bytes or more, only those two read) and 0x2b Parallel race penalty (20: s32 truck at +0x0C, u32 total ms at +0x10), both reliable |
 
 0x25 (the track checksum) and every other packet are retail's in all three. Any other version is
 read as retail. Decoding is strict: a packet must have its profile's exact size (0x89, the voice
@@ -167,7 +167,7 @@ cross-play** on, OpenMTM2 declares the `cp3-relay/1` capability, lists and joins
   packet, its 12-byte header included; flags bit 0 asks for reliable delivery;
 - the room's `member`, `left` and `owner` messages are the direct connect's joined, left and host
   events, and the host is the room's owner, whom the server chooses;
-- OpenMTM2 announces CP4 2.0.52.4's version (0x3404) and sends CP4's layouts whether it hosts or joins
+- OpenMTM2 announces CP4 2.0.52.6's version (0x3406) and sends CP4's layouts whether it hosts or joins
   (`createLegacySession({ profile: PROFILES.cp4 })`); as host it gives the 0x14 a raceId
   (`now ^ (id << 20) | 1`), broadcasts its own 0x28, waits up to 120 s for every human's, then
   broadcasts 0x29, and answers a late 0x28 with 0x29 at once.
@@ -182,7 +182,7 @@ barrier, and OpenMTM2 answers it as in classic play.
 **Versions:** a Community Patch version is `(build << 8) | rev` and names exactly that build's layouts,
 with nothing negotiated. OpenMTM2 refuses what it cannot read rather than guess (`knownVersion` in the
 vendored `mtm2-packets.js`): a patch build it has no profile for, and in a relay room any build but
-CP4's (0x3404, or beta 0.52's 0x3402, read with the same layouts). Such a player's packets are dropped and a notice says why; when it is the host, the
+CP4's (0x3406, or 0x3404 and 0x3402 of betas 0.54 and 0.52, read with the same layouts). Such a player's packets are dropped and a notice says why; when it is the host, the
 session ends ("The host runs a version of the game this one cannot play with.").
 
 **CP4 2.0.52.4's packets** (docs/CP4_ENGINE_UPDATES.md 10): the host sends 0x2a with its "CP4 collisions: Classic

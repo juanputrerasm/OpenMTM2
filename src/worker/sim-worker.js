@@ -1002,6 +1002,23 @@ export function createSession(init) {
   const tideSubsteps = cp4Model ? C4.cp4Substeps(rules, cp4Split).n : 1;
   let tideCalls = 0;
   /*
+    CP4 beta 0.55's modern ramps (CP4_EXE_ANALYSIS.md 25.2): what each truck's ramps remember, null on a level with none.
+    They run once a physics tick after the contacts, so with CP4's 10 ms substeps once every `tideSubsteps` steps.
+  */
+  const modernRamps = allRamps.some((r) => r.modern) ? new Map() : null;
+  let modernCalls = 0;
+  const modernRampStep = () => {
+    if (++modernCalls < tideSubsteps) return;
+    modernCalls = 0;
+    for (const t of trucks) {
+      // A remote truck's flight is its owner's; a helicopter carries a lifted one. The Evo and CART models have their own state.
+      if (t.remote || t.flight || t.state.heliTimer > 0 || t.cprCar || t.state.evo) { modernRamps.delete(t); continue; }
+      let m = modernRamps.get(t);
+      if (!m) modernRamps.set(t, m = C4.createModernRampState());
+      C4.stepModernRamps(m, t.state, t.params, allRamps, (x, z) => t.ctx.ground.height(x, z), STEP * tideSubsteps, worldFt);
+    }
+  };
+  /*
     The keyframed shapes' clock (CP4_EXE_ANALYSIS.md 20.3), 16.16 s: 0 at the start and a saved race's load, one tick
     more before each physics tick while the race runs, so the models stand at frame 0 through the countdown. `kfTickEnd`
     is the simulated time the last whole tick ended, for the drawn pose (`keyframeClock` in the reply).
@@ -2122,6 +2139,7 @@ export function createSession(init) {
     if (tide) { S.resetTide(tide); tideCalls = 0; terrainGround.waterLevelFt = S.tideLevelFt(tide); }
     // And CP4's keyframed models' clock (20.3).
     if (kfShapes.size) { kfCalls = 0; poseKeyframed(0); }
+    if (modernRamps) { modernRamps.clear(); modernCalls = 0; }
     if (!race || drag || !Array.isArray(saved?.trucks)) return false;
     const n = race.checkpoints.length;
     if (Number.isFinite(saved.clock)) race.clock = saved.clock;
@@ -2940,6 +2958,7 @@ export function createSession(init) {
     // meet the same one the hull does, not the terrain under it.
     for (const t of trucks) S.postStepTruck(t.state, t.params, t.ctx.ground, STEP);
     wrapAfter();
+    if (modernRamps) modernRampStep();
     if (rules.crashDamage) for (const t of trucks) noteHull(t);
     // The parts of the trucks this machine drives, by those contacts (a mode with hit points wears them by its hits).
     if (parts.any) trucks.forEach((t, i) => { if (!t.remote) parts.contact(i, t.state.depths, t.state.impactForce); });

@@ -48,6 +48,7 @@
   there wherever the line falls short.
 */
 import * as THREE from "three";
+import { litAsGround } from "./lamp-light.js";
 import { PLOUGH, PLOUGH_MAP, RUT, TRACK_FADE_FT, TRACK_KINDS, TRACK_WIDTH_FT, TREAD_REPEAT_FT } from "../game/particles.js";
 import { SCOUR, SCOUR_POOL, scourLid, scourLidFt } from "../game/snow-scour.js";
 import { TRACK_BREAK_FT, TRACK_FADE_PIECES, TRACK_FADE_SHARE, TRACK_LONGEST_FT, TRACK_ORDER, TRACK_POOL, TRACK_PRESS_SAME, TRACK_STEP_FT, edgeHolds, trackLevel } from "../game/tire-effects.js";
@@ -878,7 +879,7 @@ export function createTireTracks({ scene, art = null, ground, snowDepth = () => 
   // A ribbon's strips all face up, and a ridge is raised out of them: one of its faces seen from behind is hidden by the
   // ridge itself, and is left out. (The hollows' lids below are flat, and drawn from either side.)
   const ribbon = { ...options, side: THREE.FrontSide };
-  const material = look === "classic" ? new THREE.MeshBasicMaterial(ribbon) : new THREE.MeshLambertMaterial(ribbon);
+  const material = look === "classic" ? new THREE.MeshBasicMaterial(ribbon) : litAsGround(new THREE.MeshLambertMaterial(ribbon));
   addShaderHook(material, `tire-tracks${pools ? ":pools" : ""}${snowLine ? ":snow-line" : ""}${plough ? ":plough" : ""}`, 10, (shader) => {
     Object.assign(shader.uniforms, uniforms, pools?.uniforms ?? {}, snowLine?.uniforms ?? {}, plough?.shared ?? {});
     shader.vertexShader = shader.vertexShader
@@ -909,7 +910,7 @@ export function createTireTracks({ scene, art = null, ground, snowDepth = () => 
   mesh.renderOrder = TRACK_ORDER;
   scene.add(mesh);
   // The hollows' lids, drawn as the ruts' are, after them.
-  const patchMaterial = look === "classic" ? new THREE.MeshBasicMaterial(options) : new THREE.MeshLambertMaterial(options);
+  const patchMaterial = look === "classic" ? new THREE.MeshBasicMaterial(options) : litAsGround(new THREE.MeshLambertMaterial(options));
   addShaderHook(patchMaterial, `snow-scours${plough ? ":plough" : ""}`, 10, (shader) => {
     Object.assign(shader.uniforms, uniforms, plough?.shared ?? {});
     shader.vertexShader = shader.vertexShader

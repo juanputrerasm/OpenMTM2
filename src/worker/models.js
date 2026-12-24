@@ -10,10 +10,9 @@
   texture, cutout or blended, flat colour, and the material record in force. The normals are
   smoothed across the whole model (shared/smooth-normals.js); the classic look shades flat anyway.
 */
-import { BIN_UV_SCALE, MRGL, MRGLMAT, parseBin } from "../vendor/openphotex/model/bin.js";
+import { BIN_TRANSPARENT_FACE_TYPES, BIN_UV_SCALE, MRGL, MRGLMAT, parseBin } from "../vendor/openphotex/model/bin.js";
 import { smoothNormals } from "../shared/smooth-normals.js";
 
-const CUTOUT_FACE_TYPES = new Set([0x11, 0x33]);
 const FLAT_FACE_TYPE = 0x19;
 /** The Gouraud facet (MRGL_ZGFACETTMAP), which Community Patch 3 draws shiny (CP3_EXE_ANALYSIS.md 6). */
 const SHINY_FACE_TYPE = 0x29;
@@ -36,22 +35,24 @@ export function binScale(magnify) {
 /**
  * Decode a model. Returns `{ name, meshes, textureNames, bounds }` or null for anything that is
  * not a plain MRGL model (animated BINs list frame models instead; see `frameNames`). `unitScale` multiplies the
- * model's size, for a game whose vertex units are not MTM's.
+ * model's size, for a game whose vertex units are not MTM's; `lowBit` keeps the lowest bit of the vertices, which the
+ * games drop and Community Patch 4's default cab uses (cockpit-cab.js).
  */
-export function decodeModel(bytes, name, unitScale = 1) {
+export function decodeModel(bytes, name, unitScale = 1, { lowBit = false } = {}) {
   const bin = parseBin(bytes);
   if (bin.kind === "animated") return { name, meshes: [], textureNames: [], frameNames: bin.frameNames, frameSeconds: bin.frameSeconds ?? null, bounds: null };
   if (bin.kind !== "mrgl" || !bin.vertexListValid) return null;
   const magnify = bin.magnifyRecords.length ? bin.magnifyRecords[bin.magnifyRecords.length - 1] : bin.magnify;
   // `unitScale`: another game's models count their units finer (worker/tv-track-build.js).
   const scale = binScale(magnify) * unitScale;
+  const feet = lowBit ? (v) => v * (scale * 0.5) : (v) => (v >> 1) * scale;
   const w = bin.vertices;
   const count = w.length / 3;
   // Scene-frame vertices: (x, y, -z).
   const vx = new Float32Array(count), vy = new Float32Array(count), vz = new Float32Array(count);
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   for (let i = 0; i < count; i++) {
-    const x = (w[i * 3] >> 1) * scale, y = (w[i * 3 + 1] >> 1) * scale, z = (w[i * 3 + 2] >> 1) * scale;
+    const x = feet(w[i * 3]), y = feet(w[i * 3 + 1]), z = feet(w[i * 3 + 2]);
     vx[i] = x; vy[i] = y; vz[i] = -z;
     const g = [x, y, z];
     for (let k = 0; k < 3; k++) { if (g[k] < lo[k]) lo[k] = g[k]; if (g[k] > hi[k]) hi[k] = g[k]; }
@@ -65,17 +66,22 @@ export function decodeModel(bytes, name, unitScale = 1) {
     const textureName = (face.textureName ?? "").toUpperCase();
     const flags = face.material === null || face.material === undefined ? null : bin.materials[face.material]?.flags ?? 0;
     const blended = flags !== null && !!(flags & MRGLMAT.BLEND);
-    const cutout = flags !== null ? !!(flags & (MRGLMAT.ALPHATEST | MRGLMAT.TEXSOLID)) : CUTOUT_FACE_TYPES.has(face.opcode);
+    const cutout = flags !== null ? !!(flags & (MRGLMAT.ALPHATEST | MRGLMAT.TEXSOLID)) : BIN_TRANSPARENT_FACE_TYPES.has(face.opcode);
     const flat = face.opcode === FLAT_FACE_TYPE || !textureName;
     // MRGL_TEXTURECYCLE: the faces' texture runs through these frames (render/track-scene.js animates it).
     const frames = !flat && face.textureFrames?.length > 1 ? face.textureFrames.map((n) => n.toUpperCase()) : null;
+    // How long each frame lasts, the record's own (0 where it gives none).
+    const frameSeconds = frames ? face.textureFrameSeconds ?? 0 : 0;
     const shiny = !flat && face.opcode === SHINY_FACE_TYPE;
-    const key = `${flat ? `#${face.solidColor ?? 0}` : frames ? frames.join(",") : textureName}|${blended ? "b" : cutout ? "c" : "o"}|${face.material ?? "-"}|${face.material2 ?? "-"}|${shiny ? "s" : ""}`;
+    // MRGL_ZXFACETTMAP: drawn at the opacity in force; the engine culls by the stored normal, so one with none is seen from
+    // both sides (the helicopter's rotors; MONSTER_EXE_ANALYSIS.md 8.2b).
+    const seeThrough = !flat && face.opcode === MRGL.ZXFACETTMAP, sheet = seeThrough && !face.storedNormal.some((n) => n), opacity = seeThrough ? face.opacity ?? 1 : 1;
+    const key = `${flat ? `#${face.solidColor ?? 0}` : frames ? frames.join(",") : textureName}|${blended ? "b" : cutout ? "c" : "o"}|${face.material ?? "-"}|${face.material2 ?? "-"}|${shiny ? "s" : ""}|${frameSeconds}|${sheet ? 2 : 1}|${opacity}`;
     let g = groups.get(key);
     if (!g) {
       g = {
         textureName: flat ? "" : textureName, textureFrames: frames, color: flat ? (face.solidColor ?? 0) >>> 0 : null,
-        cutout, blended, shiny, material: face.material === null || face.material === undefined ? null : bin.materials[face.material],
+        cutout, blended, shiny, frameSeconds, sheet, opacity, material: face.material === null || face.material === undefined ? null : bin.materials[face.material],
         material2: face.material2 === null || face.material2 === undefined ? null : bin.materials2?.[face.material2] ?? null,
         positions: [], normals: [], uvs: [],
       };
@@ -102,6 +108,8 @@ export function decodeModel(bytes, name, unitScale = 1) {
   smoothNormals([...groups.values()]);
   const meshes = [...groups.values()].filter((g) => g.positions.length).map((g) => ({
     textureName: g.textureName, textureFrames: g.textureFrames, color: g.color, cutout: g.cutout, blended: g.blended, shiny: g.shiny,
+    // A texture cycle's seconds a frame; a sheet seen from both sides, and how much of it is seen.
+    ...(g.frameSeconds ? { textureFrameSeconds: g.frameSeconds } : {}), ...(g.sheet ? { doubleSided: true } : {}), ...(g.opacity < 1 ? { opacity: g.opacity } : {}),
     emissive: !!(g.material && g.material.flags & MRGLMAT.EMISSIVE),
     // Community Patch 3 materials (MRGL_MATERIAL / MATERIAL2): the record itself, for the renderer to map (track-scene.js).
     material: g.material ? { ...g.material, tint: g.material.tint ? [...g.material.tint] : null } : null,

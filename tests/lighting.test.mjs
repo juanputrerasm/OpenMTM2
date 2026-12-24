@@ -4,7 +4,7 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
+import { glowCut, modelGlow, nightScene,
   DEFAULT_GROUND, DEFAULT_TONES, SHADOW_CASCADE_ENDS_FT, SHADOW_FAR_FT, TONE_KNEE,
   backdropShade, lightRig, meanTone, skyShade, skyTones, sunGlint, sunOnDust, tileTones, sunDirection, toneCurve,
 } from "../src/game/lighting.js";
@@ -221,4 +221,17 @@ test("dust takes the sun as its ground does: whole at the stock levels' sun, a q
   near(sunOnDust(sunDirection(6, TO_SUN)[1]), Math.sin(11 * Math.PI / 180) * Math.SQRT2);
   assert.equal(sunOnDust(1), 1);
   assert.equal(sunOnDust(-0.2), 0);
+});
+
+test("Night is lit 30% darker and paint glows two thirds as much in the dark, by Night glow (OpenMetalCrush light_rig.rs)", () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].map(nightScene), [1, 1, 1, 1, 1, 1, 1, 0.7, 1]);
+  for (const weather of [0, 1, 2, 3, 4, 5]) assert.equal(glowCut(weather), 0);
+  for (const weather of [6, 7, 8]) {
+    near(glowCut(weather), 1 / 3);
+    near(glowCut(weather, 0), 1);
+    near(glowCut(weather, 1.5), 0);
+  }
+  near(modelGlow(), 2 / 3);
+  near(modelGlow(1.5), 1);
+  assert.equal(modelGlow(0), 0);
 });

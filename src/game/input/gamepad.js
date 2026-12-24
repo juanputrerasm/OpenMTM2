@@ -1,8 +1,8 @@
 /*
   A gamepad or wheel as the game's analog joystick (MONSTER_EXE_ANALYSIS.md section 7, mode 2):
   the left stick steers, RB / LB shift up and down, and the D-pad's down, held, is an Evolution truck's handbrake.
-  The camera (the port's own, `camera()`): the right stick's up and down tilt the chase camera as the Camera up and down
-  keys do, and the D-pad's left and right zoom as the Z-mode cameras option's Shift - and + do.
+  The camera (the port's own, `camera()`): the right stick turns and tilts the camera as the Camera keys do, and the
+  D-pad's left and right change its distance as the Camera Distance keys do.
   The other buttons are the race's keys (ui/gamepad-nav.js). Every button is the player's to change (Options, Keys,
   Gamepad; game/input/pad-bindings.js); the layout above is the default.
   Browsers report every axis already centred to -1..1, so the game's calibration reduces to the
@@ -22,11 +22,10 @@
   Uses the first connected pad in the standard mapping, else the first connected pad; `sample()`
   returns null when there is none, and the keyboard then drives alone.
 */
-import { mergePadBindings, padHeld } from "./pad-bindings.js";
+import { PAD, mergePadBindings, padHeld, padPressed, rightStickDirection } from "./pad-bindings.js";
 import { mergeWheel, wheelPad } from "./wheel.js";
 
 const TRIGGER_LEFT = 6, TRIGGER_RIGHT = 7;
-const RIGHT_STICK_X = 2, RIGHT_STICK_Y = 3;
 const DEAD_ZONE = 0.12;
 /**
  * The Gamepad dead zone option (percent, 0 to 25; Community Patch 3's dead zone slider reaches a quarter of the throw)
@@ -40,26 +39,26 @@ export const padDeadZone = (percent) => {
 const TILT_DEAD_ZONE = 0.25;
 
 /**
- * A pad's camera input: `tilt` -1..1 (the right stick pushed up is +1, tilting up as the Camera up key does), `turn`
- * -1..1 (the right stick pushed right is +1), `zoom` -1 (D-pad left, out), +1 (right, in) or 0. A pad without the
- * standard mapping has none.
+ * A pad's camera input: `tilt` -1..1 (the way bound to Camera Up is +1, by default the right stick up), `turn` -1..1
+ * (Camera Right is +1), both by how far the right stick is pushed the ways they are bound to, and `zoom` -1 (D-pad left,
+ * out), +1 (right, in) or 0. A pad without the standard mapping has none (OMC gamepad.rs `pad_camera`).
  */
 export function padCamera(pad, bindings = mergePadBindings(null)) {
   if (!pad || pad.mapping !== "standard") return { tilt: 0, zoom: 0, turn: 0 };
-  const y = pad.axes[RIGHT_STICK_Y] ?? 0, x = pad.axes[RIGHT_STICK_X] ?? 0;
-  const tilt = Math.abs(y) < TILT_DEAD_ZONE ? 0 : -Math.sign(y) * (Math.abs(y) - TILT_DEAD_ZONE) / (1 - TILT_DEAD_ZONE);
-  // The right stick's left and right: the cockpit's head angle (game/cockpit3d.js) and the camera's turn, right positive.
-  const turn = Math.abs(x) < TILT_DEAD_ZONE ? 0 : Math.sign(x) * (Math.abs(x) - TILT_DEAD_ZONE) / (1 - TILT_DEAD_ZONE);
+  const analog = (id) => Math.max(0, ...(bindings[id] ?? []).map((b) => (rightStickDirection(pad, b) - TILT_DEAD_ZONE) / (1 - TILT_DEAD_ZONE)));
+  const tilt = analog("cameraUp") - analog("cameraDown");
+  // The cockpit's head angle (game/cockpit3d.js) and the camera's turn, right positive.
+  const turn = analog("viewRight") - analog("viewLeft");
   const zoom = (padHeld(pad, bindings.zoomIn) ? 1 : 0) - (padHeld(pad, bindings.zoomOut) ? 1 : 0);
   return { tilt, zoom, turn };
 }
 
-/**
- * The pad's camera input with "Enable Right Stick Camera Control" (`settings.padCameraRotation`, on by default; OMC
- * gamepad.rs `with_rotation`, OpenMetalCrush PR #20 by och-dx): off, the right stick neither turns nor tilts the camera,
- * and the pad's zoom buttons still work.
- */
-export const padCameraWithRotation = (camera, enabled) => (enabled ? camera : { ...camera, tilt: 0, turn: 0 });
+/** A pad with its right stick at rest, for the camera while the stick picks a quick message (ui/race-chat.js). */
+export const withoutRightStick = (pad) => pad && { connected: pad.connected, mapping: pad.mapping, buttons: pad.buttons, axes: [pad.axes[0] ?? 0, pad.axes[1] ?? 0, 0, 0] };
+/** Whether the right stick is back at rest: inside the camera's dead zone both ways. */
+export const rightStickRests = (pad) => Math.abs(pad?.axes[2] ?? 0) <= TILT_DEAD_ZONE && Math.abs(pad?.axes[3] ?? 0) <= TILT_DEAD_ZONE;
+
+const TURN_ACTIONS = new Set(["viewLeft", "viewRight", "cameraUp", "cameraDown"]);
 
 /** The Gamepad pedals choices, the first the default. */
 export const PAD_PEDALS = Object.freeze(["triggers", "stick", "both"]);
@@ -122,17 +121,33 @@ export async function testRumble(nav = navigator) {
 
 /**
  * `pedals` gives the Gamepad pedals choice and `bindings` the player's button changes (`settings.padBindings`), both read
- * at every sample so that a change in the options takes effect at once.
+ * at every sample so that a change in the options takes effect at once. `quickChat` says whether View and the right stick
+ * pick quick messages now.
  */
-export function createGamepadInput(nav = navigator, pedals = () => PAD_PEDALS[0], bindings = () => null, deadZone = () => DEAD_ZONE) {
+export function createGamepadInput(nav = navigator, pedals = () => PAD_PEDALS[0], bindings = () => null, deadZone = () => DEAD_ZONE, quickChat = () => false) {
   let upHeld = false, downHeld = false, rumbling = false, sentStrong = 0, sentWeak = 0, sentAt = 0;
   const sends = [];
   const padNow = () => choosePad(nav.getGamepads ? [...nav.getGamepads()] : []);
+  // The quick messages take the right stick (View held, ui/race-chat.js), and the camera has it back once it has come to rest.
+  let stickTaken = false;
+  const cameraPad = () => {
+    const pad = padNow();
+    if (pad?.mapping !== "standard") { stickTaken = false; return pad; }
+    if (quickChat() && pad.buttons[PAD.BACK]?.pressed) stickTaken = true;
+    else if (stickTaken && rightStickRests(pad)) stickTaken = false;
+    return stickTaken ? withoutRightStick(pad) : pad;
+  };
   return {
     /** The pad's camera input this frame (`padCamera`). */
-    camera() { return padCamera(padNow(), mergePadBindings(bindings())); },
-    /** Whether a button bound to `action` is held now (the camera's buttons, read apart from the keys). */
-    held(action) { return padHeld(padNow(), mergePadBindings(bindings())[action]); },
+    camera() { return padCamera(cameraPad(), mergePadBindings(bindings())); },
+    /**
+     * Whether an input bound to `action` is held now (the camera's buttons, read apart from the keys). The turn and tilt
+     * take the right stick by how far it is pushed (`camera`), so only real buttons hold them.
+     */
+    held(action) {
+      const inputs = mergePadBindings(bindings())[action];
+      return TURN_ACTIONS.has(action) ? padPressed(cameraPad(), inputs) : padHeld(cameraPad(), inputs);
+    },
     /** The joystick input for the simulation, or null with no pad. */
     sample() {
       const pad = choosePad(nav.getGamepads ? [...nav.getGamepads()] : []);

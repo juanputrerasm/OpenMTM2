@@ -371,3 +371,35 @@ test("wet and dirty trucks are on by default and in the OpenMTM2 preset, off in 
   assert.equal(applyMtm2Classic({ truckGrime: true }).truckGrime, false);
   assert.equal(applyOpenMtm2({ truckGrime: false }).truckGrime, true);
 });
+
+test("the lamps' lighting: defaults, ranges, the modern preset and older saves (OpenMetalCrush settings.rs)", async () => {
+  const { DEFAULT_SETTINGS, migrateSettings } = await import("../src/app/settings.js");
+  const { DEFAULT_LIGHTING, LIGHTING_RANGES, MODERN_LIGHTING, lightingScales, lightingSettings, nightGlowShare, stretchedBeam } = await import("../src/game/lighting-settings.js");
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ${b}`);
+  assert.deepEqual(DEFAULT_SETTINGS.lighting, { ...DEFAULT_LIGHTING });
+  assert.deepEqual(lightingSettings(undefined), { ...DEFAULT_LIGHTING });
+  assert.deepEqual(lightingSettings({ headlightWidth: 65, headlightRange: "wide" }), { ...DEFAULT_LIGHTING, headlightWidth: 65 });
+  assert.deepEqual(lightingSettings(MODERN_LIGHTING), { ...MODERN_LIGHTING });
+  assert.deepEqual(Object.keys(LIGHTING_RANGES), Object.keys(DEFAULT_LIGHTING));
+  for (const [key, [least, most]] of Object.entries(LIGHTING_RANGES)) {
+    assert.equal(lightingSettings({ roofBeamLength: 100, [key]: -99 })[key], least, key);
+    assert.equal(lightingSettings({ roofBeamLength: 100, [key]: 99999 })[key], most, key);
+  }
+  // The roof lamps' reach once set their rays' length too.
+  assert.equal(migrateSettings({ lighting: { headlightRange: 180, roofLightRange: 3000 } }).lighting.roofBeamLength, 3000);
+  assert.equal(migrateSettings({ lighting: { roofLightRange: 1500, roofBeamLength: 75 } }).lighting.roofBeamLength, 75);
+  assert.equal(migrateSettings({ lighting: { beamLength: 50 } }).lighting.beamLength, 100);
+  const own = lightingScales(DEFAULT_LIGHTING), modern = lightingScales(MODERN_LIGHTING);
+  assert.deepEqual([own.range, own.roofRange, own.roofSurface, own.beacon, own.beam.length, own.beam.strength, own.roofBeam.length], [1, 1, 1, 1, 1, 1, 1]);
+  near(own.roofBeam.strength, 0.303);
+  near(modern.beam.strength, 0.2);
+  near(modern.roofBeam.strength, 3 * 0.6);
+  near(modern.roofSurface, 3 / 0.303);
+  assert.deepEqual([modern.roofRange, modern.roofBeam.length], [30, 30]);
+  near(lightingScales({ roofBeamBrightness: 50 }).roofBeam.strength, 1.6515);
+  assert.deepEqual([0, 50, 100].map((beaconIntensity) => lightingScales({ beaconIntensity }).beacon), [0, 1, 2]);
+  assert.deepEqual(stretchedBeam({ length: 10, base: 1, rim: 3 }, 2), { length: 20, base: 1, rim: 5 });
+  assert.equal(DEFAULT_SETTINGS.nightGlow, 100);
+  assert.deepEqual([undefined, 0, 100, 900].map(nightGlowShare), [1, 0, 1, 1.5]);
+  assert.equal(migrateSettings({ nightGlow: 900 }).nightGlow, 150);
+});

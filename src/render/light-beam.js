@@ -82,8 +82,13 @@ export function beamMaterial(map, length, tint = [1, 1, 1]) {
 
   It is light added to the picture, so the fog dims it by what lies between it and the eye. How
   much there is in the air to show it at all is the caller's to say (`uniforms.intensity`).
+
+  A truck lamp's (`truck`) is a soft one: faint, drawn in to its axis and fading all the way to its end, as OpenMetalCrush
+  draws it; a track light's keeps the plainer beam both were drawn with before.
 */
-export const SHAFT_INTENSITY = 0.2;
+export const SHAFT_INTENSITY = 0.035, TRACK_SHAFT_INTENSITY = 0.2;
+/** How much wider than its cone a truck lamp's beam opens in the air. */
+export const TRUCK_SHAFT_WIDEN = 1.5;
 const SHAFT_STEPS = 10;
 
 const SHAFT_VERTEX = /* glsl */ `
@@ -140,7 +145,11 @@ const SHAFT_FRAGMENT = /* glsl */ `
       float radius = near + widen * p.z;
       float across = max( 1.0 - dot( p.xy, p.xy ) / ( radius * radius ), 0.0 );
       // Thinner as the beam spreads, and gone by its end.
-      lit += across * across * pow( near / radius, 1.25 ) * ( 1.0 - smoothstep( 0.25, 0.95, p.z / len ) ) * step( 0.0, p.z );
+      #ifdef TRUCK_SHAFT
+        lit += pow( across, 5.0 ) * pow( near / radius, 1.25 ) * ( 1.0 - smoothstep( 0.0, 1.0, p.z / len ) ) * step( 0.0, p.z );
+      #else
+        lit += across * across * pow( near / radius, 1.25 ) * ( 1.0 - smoothstep( 0.25, 0.95, p.z / len ) ) * step( 0.0, p.z );
+      #endif
     }
     lit *= ( to - from ) / ${SHAFT_STEPS}.0;
     gl_FragColor = vec4( tint * ( intensity * vSeen * ( 1.0 - exp( - lit ) ) ), 1.0 );
@@ -157,12 +166,13 @@ export function shaftGeometry(length, base, rim) {
 }
 
 /** The material of a beam as light in the air; `uniforms.intensity` is set by the caller, `eye` and `shape.w` by `aimShaft`. */
-export function shaftMaterial(length, base, rim, tint = [1, 1, 1]) {
+export function shaftMaterial(length, base, rim, tint = [1, 1, 1], { truck = false } = {}) {
   return new THREE.ShaderMaterial({
+    defines: truck ? { TRUCK_SHAFT: "" } : {},
     uniforms: {
       ...veilUniforms(),
       eye: { value: new THREE.Vector3() }, shape: { value: new THREE.Vector4(length, Math.max(base, 0.01), Math.max(rim, 0.01), 0) },
-      intensity: { value: SHAFT_INTENSITY }, tint: { value: new THREE.Color(tint[0], tint[1], tint[2]) },
+      intensity: { value: truck ? SHAFT_INTENSITY : TRACK_SHAFT_INTENSITY }, tint: { value: new THREE.Color(tint[0], tint[1], tint[2]) },
     },
     vertexShader: SHAFT_VERTEX, fragmentShader: SHAFT_FRAGMENT,
     blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,

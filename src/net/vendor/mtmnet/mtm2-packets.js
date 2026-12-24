@@ -14,7 +14,7 @@
   Profiles: Community Patch 3 and 4 change some packets (OpenMTM2 docs/CP4_EXE_ANALYSIS.md section 9).
   Which layout a peer uses follows from the version it announces in its player info (0x03 at +0x3A,
   the same in every profile): `profileForVersion(version)` gives PROFILES.retail (0x0201), .cp3
-  (0x3400) or .cp4 (0x3402). The profile defaults to retail everywhere. A Community Patch version
+  (0x3400) or .cp4 (0x3406). The profile defaults to retail everywhere. A Community Patch version
   is `(build << 8) | rev` and names exactly that build's layouts, with nothing negotiated (CP4's
   developers, reply_to_kmaster_online_rooms_2.md section 3), so `knownVersion` says whether we can read
   a peer at all: a patch build we have no profile for must be refused, not read as retail.
@@ -28,10 +28,13 @@ export const MTM2_APPLICATION = "{6CD1C6E0-96FB-11D1-A268-00A024F2C995}";
 export const MTM2_NET_VERSION = 0x0201;
 /**
  * The version is (build << 8) | revision, a layout id (OpenMTM2 docs/CP4_ENGINE_UPDATES.md 10): Community Patch 3
- * (2.0.52.0) 0x3400, CP4 beta 0.52 (2.0.52.2) 0x3402, CP4 2.0.52.4 0x3404, which adds packets 0x2a and 0x2b.
+ * (2.0.52.0) 0x3400, CP4 beta 0.52 (2.0.52.2) 0x3402, CP4 2.0.52.4 (beta 0.54) 0x3404, which adds packets 0x2a and
+ * 0x2b, CP4 2.0.52.6 (beta 0.55 and its hotfixes) 0x3406, the same packets as 0x3404.
  */
 export const CP3_NET_VERSION = 0x3400;
-export const CP4_NET_VERSION = 0x3404;
+export const CP4_NET_VERSION = 0x3406;
+/** CP4 beta 0.54's (2.0.52.4): the same layouts, still read. CP4 0.55 itself refuses anything but 0x3406. */
+export const CP4_054_NET_VERSION = 0x3404;
 /** CP4 beta 0.52's layout id: the same packets as 2.0.52.4 but 0x2a and 0x2b (read with CP4's profile). */
 export const CP4_BETA_NET_VERSION = 0x3402;
 /** The first Community Patch version: build 52 (0x34), rev 0. Versions from here up name a patch build's own layouts. */
@@ -156,9 +159,10 @@ export const PROFILES = Object.freeze({
   cp3: makeProfile("cp3", CP3_NET_VERSION, overlay(CP3_PACKETS), GUARANTEED),
   cp4: makeProfile("cp4", CP4_NET_VERSION, overlay(CP4_PACKETS), [...GUARANTEED, 0x28, 0x29, 0x2a, 0x2b]),
 });
+const CP4_VERSIONS = Object.freeze([CP4_NET_VERSION, CP4_054_NET_VERSION, CP4_BETA_NET_VERSION]);
 /** The profile for a version from a player's 0x03: CP3's or CP4's exactly, anything else retail's. */
 export function profileForVersion(version) {
-  if (version === CP4_NET_VERSION || version === CP4_BETA_NET_VERSION) return PROFILES.cp4;
+  if (CP4_VERSIONS.includes(version)) return PROFILES.cp4;
   if (version === CP3_NET_VERSION) return PROFILES.cp3;
   return PROFILES.retail;
 }
@@ -168,7 +172,7 @@ export function profileForVersion(version) {
  */
 export function knownVersion(version) {
   if (!Number.isInteger(version)) return false;
-  return version < CP_FIRST_VERSION || version === CP3_NET_VERSION || version === CP4_NET_VERSION || version === CP4_BETA_NET_VERSION;
+  return version < CP_FIRST_VERSION || version === CP3_NET_VERSION || CP4_VERSIONS.includes(version);
 }
 /** A profile from its object or name, retail when none is given. */
 function resolveProfile(profile) {

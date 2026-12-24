@@ -8,11 +8,11 @@ import {
   DEFAULT_SHORT_VIEWS, HOOD_MODE, SHORT_VIEW_CHOICES, cameraDisplayName, cameraMode, fovFor, modeForShortcut, nextInList, shortViews, shortcutView,
   shortcutViews, zoomToFov,
 } from "../src/game/cameras.js";
-import { COCKPIT_ZOOM_MAX, COCKPIT_ZOOM_MIN, ZOOM_MIN, cameraWheelDelta, createCameraLook, keyZoomFactor, storedZooms } from "../src/game/camera-look.js";
+import { COCKPIT_ZOOM_MAX, COCKPIT_ZOOM_MIN, ZOOM_MIN, cameraWheelAction, cameraWheelDelta, createCameraLook, keyZoomFactor, storedZooms } from "../src/game/camera-look.js";
 import { DEFAULT_SETTINGS, migrateSettings } from "../src/app/settings.js";
 import { ACTIONS, mergeBindings } from "../src/game/input/bindings.js";
 import { PAD, PAD_ACTIONS, bindPadButton, mergePadBindings } from "../src/game/input/pad-bindings.js";
-import { padCamera, padCameraWithRotation } from "../src/game/input/gamepad.js";
+import { padCamera } from "../src/game/input/gamepad.js";
 import { createStrings } from "../src/game/strings.js";
 
 const key = (code, extra = {}) => ({ code, ctrlKey: false, altKey: false, metaKey: false, ...extra });
@@ -114,13 +114,13 @@ test("the zooms kept from the last races are held to each view's range, the cock
 test("the camera's device options: on by default, kept, and the wheel's way with its Reverse", () => {
   const old = migrateSettings({ freeLook: false });
   assert.equal(old.freeLook, false);
-  assert.ok(old.padCameraRotation && old.mouseWheelZoom);
+  assert.ok(old.mouseWheelZoom && old.mouseWheelFovZoom);
   assert.equal(old.mouseWheelZoomReverse, false);
   assert.equal(cameraWheelDelta(old, 100), 100);
   assert.equal(cameraWheelDelta(old, -100), -100);
-  const custom = { ...DEFAULT_SETTINGS, padCameraRotation: false, mouseWheelZoom: false, mouseWheelZoomReverse: true };
+  const custom = { ...DEFAULT_SETTINGS, mouseWheelZoom: false, mouseWheelZoomReverse: true };
   const read = migrateSettings(JSON.parse(JSON.stringify(custom)));
-  assert.ok(!read.padCameraRotation && !read.mouseWheelZoom);
+  assert.ok(!read.mouseWheelZoom);
   assert.equal(read.mouseWheelZoomReverse, true);
   assert.equal(cameraWheelDelta(read, 100), null);
   const reversed = { ...read, mouseWheelZoom: true };
@@ -129,12 +129,51 @@ test("the camera's device options: on by default, kept, and the wheel's way with
   assert.equal(cameraWheelDelta(reversed, Number.NaN), null);
 });
 
-test("the right stick's camera switch leaves the pad's zoom buttons alone", () => {
+// OMC settings.rs `shifted_wheel_routes_to_fov_only_and_respects_independent_switches`.
+test("Shift sends the wheel to the FOV zoom alone, each with its own switch and one Reverse", () => {
+  const s = migrateSettings({ freeLook: false });
+  assert.deepEqual(cameraWheelAction(s, -100, false), { fov: false, delta: -100 });
+  assert.deepEqual(cameraWheelAction(s, -100, true), { fov: true, delta: -100 });
+  s.mouseWheelZoom = false;
+  assert.equal(cameraWheelAction(s, -100, false), null);
+  assert.deepEqual(cameraWheelAction(s, -100, true), { fov: true, delta: -100 });
+  s.mouseWheelZoomReverse = true;
+  assert.deepEqual(cameraWheelAction(s, 100, true), { fov: true, delta: -100 });
+  assert.equal(cameraWheelAction(s, 0, true), null);
+  assert.equal(cameraWheelAction(s, Infinity, true), null);
+  s.mouseWheelFovZoom = false;
+  assert.equal(cameraWheelAction(s, 100, true), null);
+  s.mouseWheelZoom = true;
+  assert.deepEqual(cameraWheelAction(s, 100, true), { fov: false, delta: -100 }, "with it off Shift changes nothing");
+});
+
+// OMC settings.rs `fov_zoom_migration_respects_previously_visible_lens_and_persists`.
+test("the FOV zoom starts from the lens the last version showed, and is kept from then on", () => {
+  assert.equal(migrateSettings({ zModeCameras: true, zModeZoom: 32768 }).cameraFovZoom, 32768);
+  assert.equal(migrateSettings({ zModeCameras: false, zModeZoom: 32768 }).cameraFovZoom, 65536, "a zoom that was not shown");
+  assert.equal(migrateSettings({ zModeCameras: true, zModeZoom: 5 }).cameraFovZoom, 65536);
+  assert.equal(migrateSettings({ zModeCameras: false, zModeZoom: 65536, cameraFovZoom: 40000 }).cameraFovZoom, 40000);
+});
+
+// OMC settings.rs: the right stick's ways in place of the "Enable Right Stick Camera Control" switch.
+test("the right stick's ways join a save's camera buttons, or stay unbound where its switch was off", () => {
+  const on = migrateSettings({ padCameraRotation: true, padBindings: { cameraUp: [1], viewLeft: [] } });
+  const b = mergePadBindings(on.padBindings);
+  assert.deepEqual([b.cameraUp, b.viewLeft, b.viewRight, b.cameraDown], [[1, 34], [32], [33], [35]]);
+  assert.equal("padCameraRotation" in on, false);
+  const off = migrateSettings({ padCameraRotation: false, padBindings: { cameraUp: [1] } });
+  const o = mergePadBindings(off.padBindings);
+  assert.deepEqual([o.cameraUp, o.viewLeft, o.viewRight, o.cameraDown, o.zoomIn], [[1], [], [], [], [15]]);
+  // Once only: a way taken off stays off.
+  assert.deepEqual(migrateSettings({ ...on, padBindings: { viewLeft: [] } }).padBindings, { viewLeft: [] });
+});
+
+test("the right stick turns and tilts the camera beside the pad's zoom buttons, by the ways bound to it", () => {
   const pad = { mapping: "standard", axes: [0, 0, 1, 1], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === PAD.RIGHT, value: 0 })) };
   const full = padCamera(pad);
   assert.deepEqual(full, { tilt: -1, zoom: 1, turn: 1 });
-  assert.deepEqual(padCameraWithRotation(full, false), { tilt: 0, zoom: 1, turn: 0 });
-  assert.deepEqual(padCameraWithRotation(full, true), full);
+  const none = mergePadBindings({ viewLeft: [], viewRight: [], cameraUp: [], cameraDown: [] });
+  assert.deepEqual(padCamera(pad, none), { tilt: 0, zoom: 1, turn: 0 });
 });
 
 test("the actions: each once, in their groups, the groups in order", () => {
@@ -154,7 +193,7 @@ test("Shift Up and Shift Down share a row on both pages", () => {
 });
 
 test("the camera's controls come in opposite pairs on both pages", () => {
-  const expected = ["viewLeft", "viewRight", "cameraUp", "cameraDown", "zoomIn", "zoomOut", "viewBackward", "viewForward",
+  const expected = ["viewLeft", "viewRight", "cameraUp", "cameraDown", "zoomIn", "zoomOut", "fovZoomIn", "fovZoomOut", "viewBackward", "viewForward",
     "camera", "recenterCamera", "nextTruck", "dashboard", "toggleMirror", "recenter"];
   const keyboard = ACTIONS.filter((a) => a.group === "camera").map((a) => a.id);
   assert.deepEqual(keyboard, expected);

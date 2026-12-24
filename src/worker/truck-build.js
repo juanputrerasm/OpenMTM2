@@ -288,6 +288,7 @@ export async function buildTruckRender(vfs, trkName, paletteResolver) {
     coneTexture: (l.coneTexture ?? "").toUpperCase(), source: (l.sourceBitmap ?? "").toUpperCase(),
     msOn: l.msOn ?? 0, msOff: l.msOff ?? 0,
   }));
+  freepackRoofLamps(title, manifest.truckName, lights);
   // An MTM1 manifest has no lamp records: such a truck is given lamps (`mtm1Lamps`), lit with MTM2's lamp art.
   const synthesized = manifest.dialect === "MTM1" && !lights.length && parts.body ? mtm1Lamps(parts.body, manifest.truckName) : [];
   if (synthesized.length) lights = synthesized;
@@ -349,10 +350,66 @@ const MTM1_LAMP_PLACES = Object.freeze({
 });
 
 /**
+ * OpenMTM2's free pack gives Iron Verdict's four roof lamps as headlights (type 0), so the Headlights key could not put
+ * them out by themselves: they are taken as roof lamps (type 3), where they are, by being over the bonnet, behind the
+ * headlights and pointing forward. Another truck's lamps, and one of its own moved elsewhere, stay as the TRK has them.
+ */
+export function freepackRoofLamps(file, truckName, lights) {
+  if (!/^OMIRONVD(\.TRK)?$/.test(file) || String(truckName ?? "").toUpperCase() !== "IRON VERDICT") return;
+  for (const l of lights) if (l.type === 0 && l.pos[1] >= 4.5 && Math.abs(l.pos[2]) <= 2 && Math.abs(l.heading) < 0.5 && l.coneLength > 0) l.type = 3;
+}
+
+/**
+ * MTM1's Monster Patrol has seven small domes on its roof, white, red and blue, in its body's mesh: the lamps in them
+ * (type 4, lit by the Headlights key), each where its dome is, turning and throwing a short beam as MTM2's do. The
+ * triangles of one colour come in one mesh, and are told apart into domes by where they lie across the roof.
+ */
+const PATROL_DOMES = Object.freeze([
+  ["MONWHT.RAW", "HEADLITE.RAW", "LITEFUZZ.RAW", 6.25], ["MONRED.RAW", "BRAKLITE.RAW", "REDFUZZ.RAW", -6.25],
+  ["MONBLUE.RAW", "MTM1-BEACON-BLUE.RAW", "BLUEFUZZ.RAW", 6.25],
+]);
+export function mtm1PatrolBeacons(body) {
+  const lamps = [];
+  for (const [texture, source, coneTexture, spin] of PATROL_DOMES) {
+    const triangles = [];
+    for (const mesh of body.meshes ?? []) {
+      if (String(mesh.textureName ?? "").toUpperCase() !== texture) continue;
+      const p = mesh.positions;
+      for (let i = 0; i + 8 < p.length; i += 9) {
+        const corner = (k) => [p[i + k], p[i + 3 + k], p[i + 6 + k]];
+        const sides = [corner(0), corner(1), corner(2)];
+        if (sides.flat().every(Number.isFinite)) triangles.push({ min: sides.map((v) => Math.min(...v)), max: sides.map((v) => Math.max(...v)) });
+      }
+    }
+    triangles.sort((a, b) => a.min[0] - b.min[0]);
+    const domes = [];
+    for (const tri of triangles) {
+      const dome = domes[domes.length - 1];
+      if (!dome || tri.min[0] > dome.max[0] + 0.04) { domes.push(tri); continue; }
+      for (let k = 0; k < 3; k++) { dome.min[k] = Math.min(dome.min[k], tri.min[k]); dome.max[k] = Math.max(dome.max[k], tri.max[k]); }
+    }
+    for (const { min, max } of domes) {
+      const across = max[0] - min[0], deep = max[2] - min[2];
+      // A lamp's dome, not a panel of the body painted the same.
+      if (!(across >= 0.12 && across <= 1.4 && deep >= 0.12 && deep <= 1.4)) continue;
+      lamps.push({
+        // (The mesh holds the scene's z, a lamp the game's.)
+        type: 4, pos: [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5 + 0.08, -(min[2] + max[2]) * 0.5],
+        radius: Math.min(0.8, Math.max(0.45, Math.max(across, deep) * 1.2)), heading: 0, pitch: 0, spin,
+        coneLength: 7, coneBase: 0.5, coneRim: 1.4, coneTexture, source, msOn: 0, msOff: 0,
+      });
+    }
+  }
+  return lamps;
+}
+
+/**
  * An MTM1 truck's lamps, as worker/truck-build.js reads a TRK's (`body` its decoded body model, `truckName` the TRK's
  * name): a pair of headlights throwing a beam and a pair of tail lamps, each pair either side of the body's middle on its
  * outermost face (`lampSurfaceZ`). Grave Digger's headlights are red. A pair whose place meets no face near the body's
- * end is tried at three places from the body's size, and left out if none does.
+ * end is tried at three places from the body's size, and left out if none does. Inside the tail lamps goes a smaller white
+ * pair, the reversing lamps, where the body's rear has a face for them. Monster Patrol has its roof's lamps too
+ * (`mtm1PatrolBeacons`).
  */
 export function mtm1Lamps(body, truckName) {
   const bounds = body?.bounds;
@@ -390,17 +447,36 @@ export function mtm1Lamps(body, truckName) {
         msOn: 0, msOff: 0,
       });
     }
+    if (front) continue;
+    const out = (pair[1][0] - pair[0][0]) * 0.5, tailY = pair[0][1];
+    const reversing = () => {
+      for (const share of [0.45, 0.3, 0.6]) {
+        for (const y of [tailY, tailY - span[1] * 0.1, tailY + span[1] * 0.1]) {
+          const sides = [centreX - out * share, centreX + out * share].map((x) => [x, y, lampSurfaceZ(body, x, y, false)]);
+          if (sides.every(([, , z]) => z !== null && Math.abs(z - end) <= span[2] * 0.25)) return sides;
+        }
+      }
+      return [];
+    };
+    for (const pos of reversing()) {
+      lights.push({
+        type: 5, pos, radius: 0.55, heading: Math.PI, pitch: 0, spin: 0,
+        coneLength: 0, coneBase: 0, coneRim: 0, coneTexture: "", source: "HEADLITE.RAW", msOn: 0, msOff: 0,
+      });
+    }
   }
+  if (stem === "MONSTER" || String(truckName ?? "").toUpperCase().replace(/[^0-9A-Z]/g, "").includes("MONSTERPATROL")) lights.push(...mtm1PatrolBeacons(body));
   return lights;
 }
 
 /**
- * A glow for an MTM1 truck's lamp when no mounted archive has MTM2's art for it (`name`): 32 x 32, white or red, a round
+ * A glow for an MTM1 truck's lamp when no mounted archive has MTM2's art for it (`name`): 32 x 32, white, red or blue, a round
  * glow for a lens and an even half for a cone (the beam fades it along its length itself). Black is no light.
  */
 export function generatedMtm1LampArt(name) {
   const size = 32;
   const red = name === "BRAKLITE.RAW" || name === "REDFUZZ.RAW";
+  const blue = name === "MTM1-BEACON-BLUE.RAW" || name === "BLUEFUZZ.RAW";
   const beam = name.endsWith("FUZZ.RAW");
   const rgba = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
@@ -408,7 +484,7 @@ export function generatedMtm1LampArt(name) {
       const dx = ((x + 0.5) * 2) / size - 1, dy = ((y + 0.5) * 2) / size - 1;
       const fade = beam ? 0.5 : Math.max(0, 1 - Math.hypot(dx, dy)) ** 2;
       const value = Math.min(255, Math.floor(255 * fade));
-      rgba.set([value, red ? 0 : value, red ? 0 : value, 255], (y * size + x) * 4);
+      rgba.set([blue ? 0 : value, red || blue ? 0 : value, red ? 0 : value, 255], (y * size + x) * 4);
     }
   }
   return { width: size, height: size, rgba, source: "GENERATED" };

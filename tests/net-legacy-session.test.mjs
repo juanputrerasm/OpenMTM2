@@ -404,8 +404,8 @@ test("CP4 2.0.52.4: the host's Original Physics (0x2a) reaches every joiner; a P
   assert.equal(ann.state().game.originalPhysics, false);
 });
 
-test("CP4 2.0.52.4's version is 0x3404, and a beta 0.52 player is read with the same layouts", () => {
-  assert.equal(PROFILES.cp4.version, 0x3404);
+test("CP4 beta 0.55's version is 0x3406, and a beta 0.52 player is read with the same layouts", () => {
+  assert.equal(PROFILES.cp4.version, 0x3406);
   const { sessions, flush } = lobby(["Host", "Ann"], { profile: PROFILES.cp4 });
   flush();
   assert.equal(sessions[1].state().players.filter((p) => p.unreadable).length, 0);

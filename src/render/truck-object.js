@@ -12,12 +12,14 @@ import { smoothNormals } from "../shared/smooth-normals.js";
 import { crushVertices, hingeMatrix, samePartsState } from "../game/truck-parts.js";
 import { BAR_HALF_WIDTH_FT, SHOCK_HALF_WIDTH_FT, ribbonCorners, ribbonNormal, suspensionParts } from "../game/suspension.js";
 import { EVO_BAR_HALF_FT, EVO_SHOCK_HALF_FT, evoSuspensionParts, stripCorners } from "../game/evo-suspension.js";
-import { BRAKE_ON, EVO_LAMP_PASSES, beamShows, blinkOn, coloredBeamChannel, filteredHeadlightPixels, evoLampFacing, evoLampLevel, evoLampLights, freshKnock, knockLamp, lampDecalAxes, lampHeading, lampLevel, lampTone, lensGlow, lightIntensity, throwsBeam } from "../game/truck-lights.js";
+import { BRAKE_ON, EVO_LAMP_PASSES, beamShows, blinkOn, beaconLamps, coloredBeamChannel, dedicatedLampArt, filteredHeadlightPixels, evoLampFacing, evoLampLevel, evoLampLights, freshKnock, knockLamp, lampPhase, lampPlace, lampTone, lensStrength, throwsBeam } from "../game/truck-lights.js";
 import { TRUCK_GLASS_ORDER, createModelLibrary, dataTexture } from "./track-scene.js";
-import { BEAM_AXIS, BEAM_INTENSITY, SHAFT_INTENSITY, aimShaft, beamGeometry, beamMaterial, shaftGeometry, shaftMaterial } from "./light-beam.js";
+import { lightingScales, stretchedBeam } from "../game/lighting-settings.js";
+import { BEAM_AXIS, BEAM_INTENSITY, SHAFT_INTENSITY, TRUCK_SHAFT_WIDEN, aimShaft, beamGeometry, beamMaterial, shaftGeometry, shaftMaterial } from "./light-beam.js";
+import { aimLens, lampLens } from "./lamp-glow.js";
 import { GLOSS } from "./gloss.js";
 import { mergeModelParts } from "./part-merge.js";
-import { classicFogDims, fogDims } from "./atmosphere.js";
+import { classicFogDims } from "./atmosphere.js";
 import { dressTruckGrime } from "./truck-grime.js";
 import { createTruckFlags } from "./truck-flags.js";
 
@@ -94,7 +96,8 @@ function meshesOf(library, model, joined = null) {
  * @param {object} truck the asset worker's truck build (worker/truck-build.js)
  * @param {[number, number, number][]} hubs wheel anchors used by the simulation (FR, FL, RR, RL)
  * @param {string} look the look (settings.look)
- * @param {{ richLamps?: boolean, grime?: boolean, scale?: number }} [options] `scale` draws the whole truck at that share
+ * @param {{ richLamps?: boolean, grime?: boolean, scale?: number, lighting?: object }} [options] `lighting` Options, Display,
+ *   Lighting's figures (game/lighting-settings.js), for the lamps' rays; `scale` draws the whole truck at that share
  *   of its size (Tiny trucks: `truck` and `hubs` stay the full size's, the poses are the small truck's); `richLamps` draws the lamps as the port's own ("Truck lamps",
  *   docs/VISUALS.md); `grime` lets the truck be drawn wet and dirty ("Wet and dirty trucks", render/truck-grime.js `setGrime`)
  */
@@ -105,7 +108,7 @@ export function hullPointsOf(object) {
   return out;
 }
 
-export function createTruckObject(truck, hubs, look, { richLamps = false, grime = false, scale = 1 } = {}) {
+export function createTruckObject(truck, hubs, look, { richLamps = false, grime = false, scale = 1, lighting = null } = {}) {
   const library = createModelLibrary(truckModels(truck), truck.textures, look);
   // Each model's parts joined where only their textures tell them apart (render/part-merge.js): a truck is some two
   // dozen parts, drawn again in the sun's shadow, and eight trucks in sight were most of a frame's draws. A body with
@@ -263,7 +266,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
 
   // The lamps (game/truck-lights.js): a glowing lens decal on the body, and for a headlight or beacon a
   // six-sided cone of light that fades along its length. Both add light to what is behind them.
-  const lamps = createLamps(truck, look, richLamps);
+  const lamps = createLamps(truck, look, richLamps, lightingScales(lighting));
   root.add(lamps.group);
   // A 4x4 Evolution truck's lens groups glow as 4x42.exe draws them (game/truck-lights.js `evoLampLights`).
   const evoGlow = createEvoLampGlow(truck, bodyGroup);
@@ -359,7 +362,10 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
       }
     },
     /** Each lamp's knock now (game/truck-lights.js `freshKnock`), by the truck's lights: where its beacons' light comes from. */
-    lampKnocks() { return lamps.knocks?.() ?? []; },
+    lampKnocks() {
+      const knocks = lamps.knocks?.() ?? [], sized = (v) => v.map((x) => x * scale);
+      return scale === 1 ? knocks : knocks.map((k) => ({ ...k, pos: sized(k.pos), pose: k.pose?.pivot ? { ...k.pose, pivot: sized(k.pose.pivot) } : k.pose }));
+    },
     /** Put every vertex back: the damage is repaired. */
     repair() {
       // Dents still waiting in a batch are undone with the rest.
@@ -586,7 +592,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
         braking: (pose.brakeRear ?? 0) > BRAKE_ON, reverse: pose.gear === 2,
         air: env.air ?? (env.night ? 1 : 0), daylight: env.daylight ?? (env.night ? 0.25 : 1),
       };
-      lamps.update(lampState, env.clockMs ?? 0, viewerLocal, camera?.position ?? null);
+      lamps.update(lampState, env.clockMs ?? 0, camera?.position ?? null);
       evoGlow?.update(lampState, env.clockMs ?? 0, viewerLocal);
       if ((!suspension && !evoSuspension) || !fine) return;
       const axleNow = [0, 1].map((k) => ({ z: tires[k * 2].hub[2], travel: pose.axles[k].travel, articulation: pose.axles[k].articulation }));
@@ -668,9 +674,8 @@ function interpolateHeli(a, b, t, worldFt) {
 
 /*
   The lamps, drawn as MTM2 has them (MONSTER_EXE_ANALYSIS.md 11b):
-  - the lens is a flat bitmap decal on the body at the lamp's place (the lamp's own bitmap, added to the view), turned
-    with the lamp's heading and pitch, upright, and mirrored for lamps on the body's right (x > 0); it fades out as the
-    lamp turns away from the camera. It rolls and tips with the truck instead of billboarding to the camera;
+  - the lens is a glow at the lamp's place, turned to each view that draws it (render/lamp-glow.js, as OpenMetalCrush; the
+    game lays the lamp's bitmap flat on the body);
   - a beam is an open cone of 24 sides, its fuzz texture repeated around and along it, brightest at the lamp and fading to
     nothing at the rim and toward its edges as seen, so it reads as light in the air rather than a solid cone.
 */
@@ -679,77 +684,31 @@ function lampDirection(heading, pitch, out) {
   return out.set(Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), Math.cos(heading) * Math.cos(pitch));
 }
 
-/** A place or a direction (`pivot` null) of the body turned with the part it is on (`pose.turn`, row-major), in place. */
-function turnWith({ turn: m }, v, pivot = null) {
-  const o = pivot ?? [0, 0, 0], x = v[0] - o[0], y = v[1] - o[1], z = v[2] - o[2];
-  for (let r = 0; r < 3; r++) v[r] = o[r] + m[r * 3] * x + m[r * 3 + 1] * y + m[r * 3 + 2] * z;
-  return v;
-}
-/** A lamp's place and aim (`dir`, changed too) as its part hangs; `pose` null leaves both. */
-function hungLamp(pose, at, dir) {
-  if (!pose?.turn) return at;
-  dir.fromArray(turnWith(pose, dir.toArray()));
-  return turnWith(pose, [...at], pose.pivot);
-}
-/** How far a lens decal stands off its panel along the lamp's aim, feet. */
-const LENS_LIFT_FT = 0.03;
-/** The body's up in body game axes, for lamps on parts that do not hang. */
-const LAMP_UP = Object.freeze([0, 1, 0]);
-let lensPlane = null;
-/** The unit quad every truck lens is drawn as: a flat decal on the body with its bitmap's first row at the top. */
-function lensPlaneGeometry() {
-  if (lensPlane) return lensPlane;
-  lensPlane = new THREE.PlaneGeometry(1, 1);
-  const uv = lensPlane.getAttribute("uv");
-  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  uv.needsUpdate = true;
-  return lensPlane;
-}
-const _lensAxes = {}, _lensRight = new THREE.Vector3(), _lensUp = new THREE.Vector3(), _lensNormal = new THREE.Vector3();
-const _lensMatrix = new THREE.Matrix4(), _lensScale = new THREE.Vector3();
-/**
- * Lay a lamp's lens as the game draws it (MONSTER_EXE_ANALYSIS.md 11b): a flat decal on its body at `at` (body game
- * axes, feet), facing along `dir`, turned with the part it sits on (`pose.turn`) and mirrored for lamps with x > 0.
- * `size` is its full side in feet. The mesh's own matrix is written, since a mirrored decal is a reflection.
- */
-function placeLens(lens, at, dir, pose, size, mirror) {
-  const up = pose?.turn ? turnWith(pose, [...LAMP_UP]) : LAMP_UP;
-  const axes = lampDecalAxes(dir.toArray(), up, mirror, _lensAxes) ?? { normal: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0] };
-  _lensRight.set(axes.right[0], axes.right[1], -axes.right[2]);
-  _lensUp.set(axes.up[0], axes.up[1], -axes.up[2]);
-  _lensNormal.set(axes.normal[0], axes.normal[1], -axes.normal[2]);
-  _lensMatrix.makeBasis(_lensRight, _lensUp, _lensNormal);
-  _lensMatrix.scale(_lensScale.set(size, size, 1));
-  _lensMatrix.setPosition(at[0] + _lensNormal.x * LENS_LIFT_FT, at[1] + _lensNormal.y * LENS_LIFT_FT, -at[2] + _lensNormal.z * LENS_LIFT_FT);
-  lens.matrixAutoUpdate = false;
-  lens.matrix.copy(_lensMatrix);
-  lens.matrixWorldNeedsUpdate = true;
-}
-/** A flat decal material for one lamp's lens, added to the picture and facing both sides (a mirrored decal is reflected). */
-function lensMesh(material) {
-  const lens = new THREE.Mesh(lensPlaneGeometry(), material);
-  lens.matrixAutoUpdate = false;
-  lens.renderOrder = 2;
-  lens.visible = false;
-  return lens;
-}
-/** The lens of a lamp on a part that came off, as it was when it last shone, at its place on the body; null when it was out. */
-function looseLensOf(item, colour) {
+/** The lens of a lamp on a part that came off, as bright as when it last shone, at its place on the body; null when it was out. */
+function looseLensOf(item) {
   if (!item?.lens || !(item.lit > 0)) return null;
-  const lens = new THREE.Mesh(item.lens.geometry, item.lens.material.clone());
-  // three.js's copy leaves the fog's switch behind (render/atmosphere.js `fogDims`).
-  if (item.lens.material.defines) lens.material.defines = { ...item.lens.material.defines };
-  colour(lens.material);
-  const light = item.light, knock = item.knock ?? freshKnock();
-  const at = item.at ?? [0, 1, 2].map((k) => light.pos[k] + knock.pos[k] + (item.shift?.[k] ?? 0));
-  const dir = new THREE.Vector3();
-  lampDirection(light.heading + knock.heading, light.pitch + knock.pitch, dir);
-  placeLens(lens, at, dir, null, item.lensSize, light.pos[0] > 0);
-  lens.renderOrder = item.lens.renderOrder;
+  const { light, knock } = item, dir = lampDirection(light.heading + knock.heading, light.pitch + knock.pitch, new THREE.Vector3());
+  const lens = lampLens(item.glass);
+  aimLens(lens, lampPlace(light, { pos: lampShift(item) }), dir.toArray(), item.lit);
   return lens;
 }
-
-const smoothstep = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** How far a lamp is from where the TRK has it, by its knock and its panel's dent, body axes. */
+const lampShift = ({ knock, shift }) => knock.pos.map((v, k) => v + shift[k]);
+/** A lamp's knock as game/truck-lights.js `lampPhase` takes it: with its panel's dent and the part it is on. */
+const lampKnock = (item) => ({ pos: lampShift(item), heading: item.knock.heading, pitch: item.knock.pitch, pose: item.pose ?? null });
+/**
+ * Each lamp's lens (render/lamp-glow.js) for a truck of either look: `glass` its make, null without a radius. `art` gives a
+ * lamp's own bitmap by its name. A beacon's is in its light's colour (`beaconLamps`).
+ */
+function lampGlasses(truck, rich, art) {
+  const beacons = new Map(beaconLamps(truck).map((b) => [b.lamp, b.colour]));
+  return (truck.lights ?? []).map((light, n) => {
+    const tone = beacons.get(n), beacon = tone ? Math.abs(light.spin ?? 0) > 1e-6 : null;
+    const glass = light.radius > 0
+      ? { radius: light.radius, map: dedicatedLampArt(light.source) ? art(light.source) : null, tint: tone ?? lampTone(light) ?? [1, 1, 1], mirror: light.pos[0] > 0, beacon, rich } : null;
+    return { glass, isBeacon: !!tone };
+  });
+}
 
 /** A dent carries a lamp with it when the lamp sits within this of the body, feet. */
 const LAMP_REACH_FT = 2;
@@ -772,27 +731,14 @@ export function lensTexture() {
   return lensPicture;
 }
 
-/** The colour a lamp's own art glows in, linear: the mean of its lit texels, for a lamp the port has no colour of its own for. */
-function artTone(image) {
-  if (!image?.rgba) return [1, 1, 1];
-  const toLinear = (byte) => (byte / 255) ** 2.2;
-  let r = 0, g = 0, b = 0, n = 0;
-  for (let i = 0; i < image.rgba.length; i += 4) {
-    if (Math.max(image.rgba[i], image.rgba[i + 1], image.rgba[i + 2]) < 60) continue;
-    r += toLinear(image.rgba[i]); g += toLinear(image.rgba[i + 1]); b += toLinear(image.rgba[i + 2]); n++;
-  }
-  const most = Math.max(r, g, b) || 1;
-  return n ? [r / most, g / most, b / most] : [1, 1, 1];
-}
-
 /*
   The lamps as the port draws them ("Truck lamps", docs/VISUALS.md; game/truck-lights.js has the rules): a lens that
-  glows in the lamp's own bitmap, as large as the TRK makes it, far brighter than white, so the lens flares it (a soft
-  round glow only for a lamp without a bitmap); a headlight's beam as light in the air
+  glows in the lamp's colour, as large as the TRK makes it, far brighter than white, so the lens flares it
+  (render/lamp-glow.js); a headlight's beam as light in the air
   (render/light-beam.js), seen by what the weather puts in the air; tail lamps that run dim and brake bright; and lamps
   that a dent carries with the panel they sit on.
 */
-function createRichLamps(truck) {
+function createRichLamps(truck, scales) {
   const group = new THREE.Group();
   group.name = "lamps";
   const bitmaps = new Map();
@@ -801,81 +747,60 @@ function createRichLamps(truck) {
     if (!bitmaps.has(name)) bitmaps.set(name, dataTexture(truck.lightTextures[name], "enhanced", false));
     return bitmaps.get(name);
   };
-  const items = (truck.lights ?? []).map((light) => {
-    const tone = lampTone(light) ?? artTone(truck.lightTextures?.[light.source]);
-    // The lens glows in the lamp's own picture and colours; the port's tone is for a lamp without one.
-    const own = bitmap(light.source);
-    const lensSize = light.radius * (own ? 2 : 2.6);
-    let lens = null, beam = null;
-    if (light.radius > 0) {
-      lens = lensMesh(fogDims(new THREE.MeshBasicMaterial({
-        map: own ?? lensTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-      })));
-      group.add(lens);
-    }
-    if (throwsBeam(light)) {
-      beam = new THREE.Mesh(shaftGeometry(light.coneLength, light.coneBase, light.coneRim), shaftMaterial(light.coneLength, light.coneBase, light.coneRim, tone));
+  const glasses = lampGlasses(truck, true, bitmap);
+  const items = (truck.lights ?? []).map((light, n) => {
+    const tone = lampTone(light) ?? [1, 1, 1], { glass, isBeacon } = glasses[n];
+    const lens = glass ? lampLens(glass) : null;
+    let beam = null;
+    if (lens) group.add(lens);
+    const air = light.type === 3 ? scales.roofBeam : scales.beam;
+    if (throwsBeam(light) && !isBeacon) {
+      // Opened wider than the cone, then as long as Options, Display, Lighting has it (game/lighting-settings.js).
+      const wide = light.coneBase + Math.max(light.coneRim - light.coneBase, 0) * TRUCK_SHAFT_WIDEN;
+      const b = stretchedBeam({ length: light.coneLength, base: light.coneBase, rim: wide }, air.length);
+      beam = new THREE.Mesh(shaftGeometry(b.length, b.base, b.rim), shaftMaterial(b.length, b.base, b.rim, tone, { truck: true }));
       beam.renderOrder = 1;
       beam.visible = false;
       beam.frustumCulled = false;
       group.add(beam);
     }
-    // Where the lamp is now, body axes: where the TRK has it, until a dent moves the panel it sits on.
-    return { light, lens, lensSize, beam, tone, lensTone: own ? [1, 1, 1] : tone, at: [...light.pos], knock: freshKnock() };
+    // `shift` is how far a dent has moved the panel it sits on, body axes.
+    return { light, glass, isBeacon, lens, beam, beamStrength: air.strength, shift: [0, 0, 0], knock: freshKnock() };
   });
-  const dir = new THREE.Vector3(), scene = new THREE.Vector3(), toward = new THREE.Vector3();
+  const scene = new THREE.Vector3();
   return {
     group,
     /** The body changed: `shiftAt(x, y, z)` says how far it has moved where a place on it was (the scene's local frame). */
     fit(shiftAt) {
       for (const item of items) {
         const [dx, dy, dz] = shiftAt(item.light.pos[0], item.light.pos[1], -item.light.pos[2]);
-        const k = item.knock.pos;
-        item.at = [item.light.pos[0] + dx + k[0], item.light.pos[1] + dy + k[1], item.light.pos[2] - dz + k[2]];
+        item.shift = [dx, dy, -dz];
       }
     },
     /** A damage call at zone point `point` (body axes): the lamps near it are knocked askew (game/truck-lights.js). */
     knock(point, direction, random) {
-      for (const item of items) {
-        const before = [...item.knock.pos];
-        if (!knockLamp(item.knock, item.light, point, direction, random)) continue;
-        for (let k = 0; k < 3; k++) item.at[k] += item.knock.pos[k] - before[k];
-      }
+      for (const item of items) knockLamp(item.knock, item.light, point, direction, random);
     },
     unknock() { for (const item of items) item.knock = freshKnock(); },
-    knocks() { return items.map((item) => item.knock); },
+    knocks() { return items.map(lampKnock); },
     /** Lamp `n` with the part it is on: `{ gone }`, `{ pivot, turn }` or null where it was built. */
     pose(n, pose) { if (items[n]) items[n].pose = pose; },
-    looseLens(n) { const item = items[n]; return looseLensOf(item, (m) => m.color.setRGB(...item.lensTone.map((c) => c * item.lit))); },
-    /** `viewer` is the camera in the body's game axes, `eyeWorld` in the scene's. */
-    update(state, clockMs, viewer, eyeWorld) {
-      const seconds = clockMs / 1000;
+    looseLens(n) { return looseLensOf(items[n]); },
+    /** `eyeWorld` is the camera in the scene, for the beams. */
+    update(state, clockMs, eyeWorld) {
       for (const item of items) {
-        const { light, lens, lensSize, beam, lensTone, knock, pose = null } = item;
-        if (pose?.gone) { if (lens) lens.visible = false; if (beam) beam.visible = false; continue; }
-        const level = blinkOn(light, clockMs) ? lampLevel(light, state) : 0;
-        item.lit = level > 0 ? lensGlow(light, level, state.daylight) : 0;
-        lampDirection(lampHeading(light, seconds) + knock.heading, light.pitch + knock.pitch, dir);
-        const at = hungLamp(pose, item.at, dir);
-        if (lens) {
-          toward.set(viewer[0] - at[0], viewer[1] - at[1], viewer[2] - at[2]);
-          const distance = toward.length() || 1;
-          toward.divideScalar(distance);
-          // Full when the lamp faces the eye, gone when it faces away.
-          const glow = item.lit * smoothstep(-0.15, 0.4, dir.dot(toward));
-          lens.visible = glow > 0.01 && !state.cockpit;
-          if (lens.visible) lens.material.color.setRGB(lensTone[0] * glow, lensTone[1] * glow, lensTone[2] * glow);
-          placeLens(lens, at, dir, pose, lensSize, light.pos[0] > 0);
-        }
-        if (beam) {
-          beam.visible = level > 0 && state.air > 0.01;
-          if (beam.visible) {
-            beam.position.set(at[0], at[1], -at[2]);
-            beam.quaternion.setFromUnitVectors(BEAM_AXIS, scene.set(dir.x, dir.y, -dir.z));
-            beam.material.uniforms.intensity.value = SHAFT_INTENSITY * level * state.air;
-            if (eyeWorld) aimShaft(beam, eyeWorld);
-          }
-        }
+        const { light, lens, beam } = item;
+        const phase = lampPhase(light, state, lampKnock(item), clockMs, true);
+        // (One gone with its part keeps how bright it last shone, for the part's own lens: `looseLensOf`.)
+        if (!item.pose?.gone) item.lit = phase ? lensStrength(light, phase.level, state, { rich: true, beacon: item.isBeacon }) : 0;
+        if (lens) aimLens(lens, phase?.at, phase?.aim, phase && !state.cockpit ? item.lit : 0);
+        if (!beam) continue;
+        beam.visible = !!phase && state.air > 0.01;
+        if (!beam.visible) continue;
+        beam.position.set(phase.at[0], phase.at[1], -phase.at[2]);
+        beam.quaternion.setFromUnitVectors(BEAM_AXIS, scene.set(phase.aim[0], phase.aim[1], -phase.aim[2]));
+        beam.material.uniforms.intensity.value = SHAFT_INTENSITY * phase.level * state.air * item.beamStrength;
+        if (eyeWorld) aimShaft(beam, eyeWorld);
       }
     },
   };
@@ -923,8 +848,8 @@ function createEvoLampGlow(truck, bodyGroup) {
   };
 }
 
-function createLamps(truck, look, rich = false) {
-  if (rich) return createRichLamps(truck);
+function createLamps(truck, look, rich = false, scales = lightingScales()) {
+  if (rich) return createRichLamps(truck, scales);
   const group = new THREE.Group();
   group.name = "lamps";
   const textures = new Map();
@@ -941,38 +866,35 @@ function createLamps(truck, look, rich = false) {
     }
     return textures.get(key);
   };
-  const items = (truck.lights ?? []).map((light) => {
-    let lens = null, beam = null;
-    const lensMap = texture(light.source);
-    const lensSize = light.radius * 2;
-    if (lensMap && light.radius > 0) {
-      // A lens's glow is light added to the view: with "Volumetric weather" fog dims it (render/atmosphere.js `classicFogDims`).
-      lens = lensMesh(classicFogDims(new THREE.MeshBasicMaterial({
-        map: lensMap, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
-      })));
-      group.add(lens);
-    }
+  const glasses = lampGlasses(truck, false, texture);
+  const items = (truck.lights ?? []).map((light, n) => {
+    const { glass, isBeacon } = glasses[n];
+    const lens = glass ? lampLens(glass) : null;
+    let beam = null;
+    if (lens) group.add(lens);
     // A headlight's red or blue cone in its colour (`coloredBeamChannel`); a roof lamp's as it is.
     const fuzz = light.coneLength > 0 ? texture(light.coneTexture, true, light.type === 0 ? coloredBeamChannel(light) : null) : null;
+    const air = light.type === 3 ? scales.roofBeam : scales.beam;
     if (fuzz) {
-      beam = new THREE.Mesh(beamGeometry(light.coneLength, light.coneBase, light.coneRim), beamMaterial(fuzz, light.coneLength));
+      const b = stretchedBeam({ length: light.coneLength, base: light.coneBase, rim: light.coneRim }, air.length);
+      beam = new THREE.Mesh(beamGeometry(b.length, b.base, b.rim), beamMaterial(fuzz, b.length));
       beam.position.set(light.pos[0], light.pos[1], -light.pos[2]);
       beam.renderOrder = 1;
       beam.visible = false;
       beam.frustumCulled = false;
       group.add(beam);
     }
-    return { light, lens, lensSize, beam, knock: freshKnock(), shift: [0, 0, 0] };
+    return { light, glass, isBeacon, lens, beam, beamStrength: air.strength, knock: freshKnock(), shift: [0, 0, 0] };
   });
   // The lamps on a destructible truck's parts, which bend far: they go with the panel they sit on.
   const onParts = new Set((truck.destructible ?? []).flatMap((part) => part.lights));
-  const dir = new THREE.Vector3(), scene = new THREE.Vector3(), toward = new THREE.Vector3();
+  const scene = new THREE.Vector3();
   return {
     group,
     /** A damage call at zone point `point` (body axes): the lamps near it are knocked askew (game/truck-lights.js). */
     knock(point, direction, random) { for (const item of items) knockLamp(item.knock, item.light, point, direction, random); },
     unknock() { for (const item of items) item.knock = freshKnock(); },
-    knocks() { return items.map((item) => item.knock); },
+    knocks() { return items.map(lampKnock); },
     /** The body changed: `shiftAt(x, y, z)` says how far it has moved where a place on it was (the scene's local frame). */
     fit(shiftAt) {
       for (const n of onParts) {
@@ -984,37 +906,20 @@ function createLamps(truck, look, rich = false) {
     },
     /** Lamp `n` with the part it is on: `{ gone }`, `{ pivot, turn }` or null where it was built. */
     pose(n, pose) { if (items[n]) items[n].pose = pose; },
-    looseLens(n) { const item = items[n]; return looseLensOf(item, (m) => { m.opacity = Math.min(1, item.lit); }); },
-    /** `viewer` is the camera in the body's game axes. */
-    update(state, clockMs, viewer) {
-      const seconds = clockMs / 1000;
+    looseLens(n) { return looseLensOf(items[n]); },
+    update(state, clockMs) {
       for (const item of items) {
-        const { light, lens, lensSize, beam, knock, shift, pose = null } = item;
-        if (pose?.gone) { if (lens) lens.visible = false; if (beam) beam.visible = false; continue; }
-        const level = blinkOn(light, clockMs) ? lightIntensity(light, state) : 0;
-        item.lit = level;
-        const heading = lampHeading(light, seconds) + knock.heading;
-        lampDirection(heading, light.pitch + knock.pitch, dir);
-        const p = hungLamp(pose, [0, 1, 2].map((k) => light.pos[k] + knock.pos[k] + shift[k]), dir);
-        if (lens) {
-          lens.visible = level > 0 && !state.cockpit;
-          if (lens.visible) {
-            toward.set(viewer[0] - p[0], viewer[1] - p[1], viewer[2] - p[2]);
-            const distance = toward.length() || 1;
-            toward.divideScalar(distance);
-            // Full when the lamp faces the camera, gone when it faces away.
-            lens.material.opacity = level * smoothstep(-0.2, 0.35, dir.dot(toward));
-          }
-          placeLens(lens, p, dir, pose, lensSize, light.pos[0] > 0);
-        }
-        if (beam) {
-          beam.visible = beamShows(light, level, state.night);
-          if (beam.visible) {
-            beam.position.set(p[0], p[1], -p[2]);
-            beam.material.uniforms.intensity.value = BEAM_INTENSITY * level;
-            beam.quaternion.setFromUnitVectors(BEAM_AXIS, scene.set(dir.x, dir.y, -dir.z));
-          }
-        }
+        const { light, lens, beam } = item;
+        const phase = lampPhase(light, state, lampKnock(item), clockMs, false);
+        // (One gone with its part keeps how bright it last shone, for the part's own lens: `looseLensOf`.)
+        if (!item.pose?.gone) item.lit = phase ? lensStrength(light, phase.level, state, { beacon: item.isBeacon }) : 0;
+        if (lens) aimLens(lens, phase?.at, phase?.aim, phase && !state.cockpit ? item.lit : 0);
+        if (!beam) continue;
+        beam.visible = !!phase && beamShows(light, phase.level, state.night);
+        if (!beam.visible) continue;
+        beam.position.set(phase.at[0], phase.at[1], -phase.at[2]);
+        beam.material.uniforms.intensity.value = BEAM_INTENSITY * phase.level * item.beamStrength;
+        beam.quaternion.setFromUnitVectors(BEAM_AXIS, scene.set(phase.aim[0], phase.aim[1], -phase.aim[2]));
       }
     },
   };

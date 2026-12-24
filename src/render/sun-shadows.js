@@ -278,6 +278,13 @@ export class SunShadows {
 
   get enabled() { return this._enabled; }
 
+  /**
+   * The cascades as they are, nearest first, for what is drawn in a scene of its own without the sun's lights (the puffs,
+   * render/particles.js): each its light and the depth texture its map is drawn with, which a shader compares. Empty where
+   * the maps have no such depths.
+   */
+  get cascades() { return this._cascades ??= (this._depths ?? []).map((depth, i) => ({ light: this._csm.lights[i], depth })); }
+
   /** Shows the cascade lights and lets them cast, or hides them all. */
   setEnabled(enabled) {
     this._enabled = enabled;
@@ -1077,5 +1084,6 @@ export function enableSunShadows({ renderer, scene, camera, world, sun, trucks =
   shadows.watchMotion(world, trucks);
   // Community Patch 4 beta 0.53's "outside light" under a roofed arena (Options, Advanced, CP4: `cp4ShadowShells`).
   if (shadowShells) shadows.setShadowShells(world.userData.shadowShells);
+  scene.userData.sunShadows = shadows;
   return shadows;
 }

@@ -38,6 +38,7 @@ import { lakeMeshes } from "../../render/lakes.js";
 import { waterLevelAt } from "../../game/lakes.js";
 import { toSceneMatrix, worldFtOf, wrapFt } from "../../shared/scene-frame.js";
 import { createWeatherScene } from "../../render/weather-scene.js";
+import { nightGlowShare } from "../../game/lighting-settings.js";
 import { terrainOfBuild } from "../../shared/build-terrain.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
 import { CONSOLE_KEYS, createConsole, distanceCommand } from "../console.js";
@@ -163,6 +164,7 @@ export default async function mount(container, context, params) {
     art: effectsArt, onSun: (_, shadow) => shadows?.follow(sun, shadow), onLightning: () => worldAudio.thunder(),
     volume: scenery.volume, groundSurface: scenery.groundSurface, groundTexture: scenery.groundTexture, lightRig: scenery.lightRig,
     groundDetail: scenery.groundDetail, dressGround: scenery.dressGround, gloss: scenery.gloss, water: scenery.water, richLamps: visualSettings(context.settings).lamps,
+    lens: scenery.lens, lighting: context.settings.lighting, nightGlow: nightGlowShare(context.settings.nightGlow),
   });
   // The water as the race draws it: the port's own surface or the game's frames, rising and falling with the weather.
   const waters = [];

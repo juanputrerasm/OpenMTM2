@@ -23,6 +23,14 @@ test("a tournament from its .TRN: each event tied to its track, a circuit with i
   assert.deepEqual(parseTrn(writeTrn(trnOf(t))), { ...TRI, warnings: [] });
 });
 
+test("a Rumble is an event of some minutes", () => {
+  const rumble = [...tracks, { file: "SUMMIT1.SIT", name: "The Heights", raceType: "summit", defaultLaps: 5 }];
+  const t = tournamentFromTrn({ name: "R", events: [{ file: "SUMMIT1.SIT", laps: 0 }, { file: "SUMMIT1.SIT", laps: 8 }] }, rumble);
+  assert.deepEqual(t.events.map((e) => [e.laps, e.problem]), [[5, null], [8, null]]);
+  assert.equal(startProblem(t, 5), null);
+  assert.equal(trnOf(t).events[1].laps, 8);
+});
+
 test("a track that is missing, or has no race on it, keeps the tournament from starting", () => {
   const missing = tournamentFromTrn({ ...TRI, events: [{ file: "DOME.SIT", laps: 0 }] }, tracks);
   assert.match(startProblem(missing, 4), /DOME\.SIT is not installed/);

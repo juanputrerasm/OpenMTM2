@@ -493,6 +493,15 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .bindings-groups > h3 { grid-column: 1 / -1; margin: 10px 0 2px; font-size: 13px; color: var(--muted, #aab); text-transform: uppercase; letter-spacing: 0.05em; }
 .bindings-groups > .muted { grid-column: 1 / -1; margin: 0; }
 .bindings-groups > .form-row { display: grid; grid-template-columns: minmax(150px, max-content) minmax(96px, 1fr); align-items: center; height: 36px; margin: 0; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 6px; }
+/* An action's keys, each with its own "×", and "+" for another: a row grows where they do not fit one line. */
+.bindings-groups > .form-row.binding-row { height: auto; min-height: 36px; }
+.binding-row > :last-child { justify-self: end; }
+.binding-slots { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 3px 6px; padding: 3px 0; min-width: 0; }
+.binding-slot { display: inline-flex; }
+.binding-slots button { height: 26px; padding: 0 7px; font-size: 12px; white-space: nowrap; }
+.binding-slot .pick { border-radius: 4px 0 0 4px; }
+.binding-slot .binding-remove { border-radius: 0 4px 4px 0; border-left: 0; padding: 0 5px; }
+.binding-slots .selected { outline: 2px solid var(--accent); }
 /* On the modern stage the controls that sit in the art's openings have no box of their own either. */
 .stage-modern :is(.stage-panel-name, .stage-panel-skill, .stage-panel-truck, .stage-panel-message, .stage-panel-sonic, .stage-panel-lengthLabel,
   .stage-panel-length, .stage-panel-opponents, .stage-panel-weather, .stage-panel-weatherLabel, .stage-panel-tracks, .stage-panel-list) { background: none; border: 0; }
@@ -594,6 +603,9 @@ input.race-off { background: #777; color: #222; }
 /* An Evo vehicle's transfer case (race.js driveHud), centred over the gear strip. */
 .race-drive-hud { position: absolute; z-index: 3; image-rendering: pixelated; pointer-events: none; }
 .race-drive-hud[hidden] { display: none; }
+/* The last zoom's figure for three seconds (ui/screens/race.js `showZoom`). */
+.race-zoom { position: absolute; z-index: 4; left: 12px; bottom: 10px; pointer-events: none; font: 15px/1.2 system-ui, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; }
+.race-zoom[hidden] { display: none; }
 
 /* The pause menu: every button the same width. */
 .race-pause > button { box-sizing: border-box; width: 220px; }

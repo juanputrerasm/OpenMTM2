@@ -16,9 +16,11 @@ import { DENT_STEPS, FRAME_SECONDS, RATES, classicTrucks, createPlayback, damage
 import { parseMtmReplay, writeMtmReplay } from "../../vendor/openphotex/mtm/replay.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
 import { COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, cameraDisplayName, modeForShortcut, blimpCamera, blimpCameraNoCourse, courseCentroid, createChaseCamera, fovBase, fovFor, groundHeightFn, nextMode, raceCamera, zoomToFov, distanceZoom } from "../../game/cameras.js";
-import { SPOT_INTENSITY, createWeatherScene } from "../../render/weather-scene.js";
+import { createWeatherScene } from "../../render/weather-scene.js";
 import { WEATHER_LOOK, isUnderwater, waterOffsetFt } from "../../game/weather.js";
-import { beaconLamps, beaconPools, beamAir, beamContrast, headlightPool, lampsAtStart, nearestBeaconPools, weatherLamps } from "../../game/truck-lights.js";
+import { POOL_STRENGTH, beaconLamps, beaconPools, beamAir, beamContrast, headlightPool, lampsAtStart, nearestBeaconPools, roofPool, weatherLamps } from "../../game/truck-lights.js";
+import { nightGlowShare } from "../../game/lighting-settings.js";
+import { nightScene } from "../../game/lighting.js";
 import { loadFont } from "../../render/bitmap-text.js";
 import { createCaption } from "../../render/caption.js";
 import { createNameTags } from "../../render/name-tags.js";
@@ -147,7 +149,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   const drawn = replay.vehicles.map((vehicle) => {
     const model = build.truckModels[vehicle.truck.toUpperCase()];
     if (!model) return null;
-    const object = createTruckObject(model, model.anchors, look, { richLamps: visualSettings(context.settings).lamps, scale: truckScale });
+    const object = createTruckObject(model, model.anchors, look, { richLamps: visualSettings(context.settings).lamps, scale: truckScale, lighting: context.settings.lighting });
     scene.add(object.object);
     const hubs = truckScale === 1 ? model.anchors : model.anchors.map((h) => h && h.map((v) => v * truckScale)), tire = scaleTire(model.tire, truckScale);
     return { ...object, model, hubs, tireRadius: tireRadiusFt(model.parts.tireRight ?? model.parts.tireLeft) * truckScale, wheels: wheelShare(tire), tread: treadShare(tire) };
@@ -248,13 +250,15 @@ export default async function mount(container, context, { replay, namesMode: sta
   // The start gantry's lamps, with "Truck lamps" (render/start-lamps.js): a replay is of the race, so the green is lit.
   const startLamps = visualSettings(context.settings).lamps ? createStartLamps({ world, scene, dark: !!WEATHER_LOOK[replay.weather ?? 0]?.headlights }) : null;
   if (startLamps) { startLamps.set(false); cleanups.push(() => startLamps.dispose()); }
-  // Each truck's pool, for its lamps' colour (the pools stand where the game puts them), and with "Truck lamps" its
+  // Each truck's pool, for its lamps' colour (the pools stand where the game puts them, a second pool from its roof lamps by them), and with "Truck lamps" its
   // beacons (game/truck-lights.js `headlightPool`, `beaconLamps`).
   const replayPools = drawn.map((d) => (d ? headlightPool(d.model.lights ?? []) : null));
+  const replayRoofPools = drawn.map((d) => (d ? roofPool(d.model.lights) : null));
   const replayBeacons = drawn.map((d) => (d && visualSettings(context.settings).lamps ? beaconLamps(d.model) : []));
   const weatherScene = createWeatherScene({
     scene, camera, world, sun, ambient: ambientLight, skyAverage: background, look, drawDistance, backdrops: !!context.settings.backdrops, art: effectsArt,
-    beacons: replayBeacons.some((b) => b.length),
+    beacons: replayBeacons.some((b) => b.length), roofLamps: replayRoofPools.some(Boolean), richLamps: visualSettings(context.settings).lamps,
+    lens: scenery.lens, lighting: context.settings.lighting, nightGlow: nightGlowShare(context.settings.nightGlow),
     onSun: (_, shadow) => shadows?.follow(sun, shadow), onLightning: () => { if (playing && rate > 0) worldAudio.thunder(); },
     volume: scenery.volume, groundSurface: scenery.groundSurface, groundTexture: scenery.groundTexture, lightRig: scenery.lightRig,
     groundDetail: scenery.groundDetail, dressGround: scenery.dressGround, gloss: scenery.gloss, water: scenery.water,
@@ -685,7 +689,9 @@ export default async function mount(container, context, { replay, namesMode: sta
     state.parts.forEach((parts, i) => {
       if (!drawn[i]?.setParts(parts)) return;
       const gone = drawn[i].lampsGone();
-      replayPools[i] = headlightPool((drawn[i].model.lights ?? []).filter((_, n) => !gone.includes(n)));
+      const left = (drawn[i].model.lights ?? []).filter((_, n) => !gone.includes(n));
+      replayPools[i] = headlightPool(left);
+      replayRoofPools[i] = roofPool(left);
       if (visualSettings(context.settings).lamps) replayBeacons[i] = beaconLamps(drawn[i].model).filter((b) => !gone.includes(b.lamp));
     });
     if (state.objects.length) moveObjects(world, state.objects.map((o) => ({ sitIndex: o.sitIndex, matrix: toSceneMatrix(o.matrix, o.pos) })));
@@ -717,16 +723,16 @@ export default async function mount(container, context, { replay, namesMode: sta
     scenery.underwater(under && eyeWater !== null ? (eyeWater - camera.position.y) / 0.5 : 0, {
       dt: playing ? dt * Math.abs(rate) : 0, levelFt: eyeWater, viewHeight: canvas.height,
     });
-    trackLights?.update(camera, !!WEATHER_LOOK[weatherScene.weather]?.headlights);
-    startLamps?.update(camera, { daylight: WEATHER_LOOK[weatherScene.weather]?.light ?? 1 });
+    trackLights?.update(camera, !!WEATHER_LOOK[weatherScene.weather]?.headlights, nightScene(weatherScene.weather));
+    startLamps?.update(camera, { daylight: WEATHER_LOOK[weatherScene.weather]?.light ?? 1, share: nightScene(weatherScene.weather) });
     // The beacons' light, by the film's clock as their lamps (game/truck-lights.js `beaconPools`).
     const beaconLights = nearestBeaconPools(state.trucks.flatMap((p, i) => (p && replayBeacons[i]?.length
       ? beaconPools(p, drawn[i].model.lights, replayBeacons[i], { lamps: lampsAtStart(weatherLamps(replay.weather ?? 0, headlights)), night: headlights }, drawn[i].lampKnocks(),
-        WEATHER_LOOK[replay.weather ?? 0]?.light ?? 1, clock * 1000, SPOT_INTENSITY)
+        WEATHER_LOOK[replay.weather ?? 0]?.light ?? 1, clock * 1000, POOL_STRENGTH)
       : [])), [camera.position.x, camera.position.y, -camera.position.z]);
     // A pool with no matrix stands where the game puts it, in the truck's lamps' colour; `undefined` for a truck whose
     // lamps throw no beam, which the game's pools light all the same.
-    weatherScene.update(dt, state.trucks.map((p, i) => (p ? { x: p.pos[0], y: p.pos[1], z: p.pos[2], heading: p.euler[2], lit: weatherLamps(replay.weather ?? 0, headlights), pool: replayPools[i] ?? undefined } : null)).filter(Boolean),
+    weatherScene.update(dt, state.trucks.map((p, i) => (p ? { x: p.pos[0], y: p.pos[1], z: p.pos[2], heading: p.euler[2], lit: weatherLamps(replay.weather ?? 0, headlights), pool: replayPools[i] ?? undefined, roof: replayRoofPools[i], roofLit: weatherLamps(replay.weather ?? 0, headlights), roofMatrix: p.matrix } : null)).filter(Boolean),
       { floorFt: eyeWater, viewHeight: canvas.height, beacons: beaconLights });
     const sky = skyOf(world);
     if (sky) { placeSky(sky, camera); sky.visible = weatherScene.skyShown; }

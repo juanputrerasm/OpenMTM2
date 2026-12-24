@@ -11,6 +11,62 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Automatic full screen** (Options, Display; `autoFullscreen`, off by default): entering a race puts a windowed page full
   screen, and leaving it returns to a window. A race started while the menus were already full screen stays full screen.
 
+### Controls and cameras, from OpenMetalCrush
+
+- **FOV zoom** (Shift with + and -, or Shift and the mouse wheel): a lens over every view, apart from the camera's distance,
+  kept between races. Recenter Camera resets both. A Mouse page switch turns the wheel's off (`mouseWheelFovZoom`), and
+  Camera Zoom In and Out are now called Camera Distance In and Out.
+- **Zoom readout:** the distance, camera or FOV zoom shows on the screen for three seconds as you change it.
+- **Several keys or buttons for an action:** Options, Keys adds, changes and removes them one at a time, and says which
+  action a key was taken from.
+- **The right stick's four directions** can be given to any camera action, or taken off, in place of the "Enable Right Stick
+  Camera Control" switch. Setups with it off keep the stick free.
+- **Ctrl can be a race key.** Only GOLD's Ctrl+T, B, W and Y and Z mode's Ctrl+L stay shortcuts. The browser keeps some of its own.
+- **Look Back** held in an outside view no longer loses the turn the mouse gave the camera.
+- **MTM2 Blimp** (Options, Advanced, MTM2; `mtm2Blimp`, on by default): off, no blimp flies over the track and none is heard.
+- **Key lists:** System, Replay, Free Camera and GOLD / Z-mode pages in Options, Keys show the keys that cannot be changed.
+- **3D cockpit:** the small dials light with the headlights, and the default cab's coincident parts no longer flicker
+  (`worker/cockpit-cab.js`). A `.CPT` may name its lit textures with `BACKLIT` (Community Patch 4 beta 0.55 hotfix 3).
+
+### Lamps and picture, from OpenMetalCrush
+
+- **Headlights light more of the road:** their light on the ground is wider, stronger, softer at the edge and reaches twice
+  as far. The rays in the air and the lamps' own glare are fainter. Track lights look as before.
+- **Roof lamps light the ground too,** beside the headlights, and not the inside of the truck's own 3D cab.
+- **Tail and reversing lamps light the road behind the truck,** brighter under the brakes (`rearPools`). Not in replays,
+  which keep no brakes.
+- **Lamp glows face you in every view,** the mirrors too, and tilt with the truck. The game's stock lamp flares are now a
+  soft round glow (`render/lamp-glow.js`).
+- **Beacons flash and light the scene together** (`lampPhase`): the light sweeps round with the flash, each lamp in its own
+  colour, up to eight at once, and any truck's beacon lamps count, not only Monster Patrol's.
+- **The Headlights key has a stop between** on a truck with roof lamps or beacons: all lamps, headlights alone, off.
+- **Lighting page** (Options, Display; `lighting`): headlight, roof light and beacon reach, rays and strength, with Reset to
+  Default and Apply Modern Preset.
+- **Reversing lamps on MTM1 trucks,** seven turning beacons on MTM1's Monster Patrol, and the free pack's Iron Verdict has
+  its roof lamps switched as roof lamps.
+- **Night is darker,** and yellow paint and signs glow less in the dark: **Night glow** sets how much (`nightGlow`).
+- **Dust and smoke in shadow** no longer catch the sun (Rich particles).
+- **RCAS sharpness** (Options, Display, Advanced; `sharpness`, 50%): sharpens what TAA softens.
+- **Ambient occlusion (GTAO)** (Options, Display, Advanced; `ambientOcclusion`, off by default): soft contact shadows under
+  trucks, bridges and rocks.
+- **Wet trucks dry in 15 seconds** once out of the rain, evenly, instead of over about a minute.
+
+### Community Patch 4 beta 0.55 hotfix 3
+
+- **Modern Ramps:** a ramp with Traxx's Modern Ramp values launches trucks by them (CP4_EXE_ANALYSIS.md 25.2).
+- **Rumbles in tournaments:** a season may hold Summit Rumbles, 1 to 20 minutes each, scored by place.
+- **Cockpit shadows** (Options, Advanced, CP4; `cockpitShadows`, on by default): the 3D cockpit's roof and pillars throw
+  the sun's shadow on the dash (`render/cockpit-shadows.js`).
+- **Online with beta 0.55:** the game announces and accepts its network version, 0x3406. Before, each side refused the other.
+
+### Fixes
+
+- **The helicopter has its two rotors:** the game's own, one over each end, in place of the port's single one.
+- **The race screen loads again:** an import from the wrong file kept every race from starting on `develop`.
+- **"This track cannot be loaded"** can be closed again.
+- **The chosen gear in its colour:** Reverse red, Neutral green, the rest white, on the gear strip, the 2D shifter and the 3D
+  cockpit's plate, from OpenMetalCrush.
+
 ### Destructible trucks
 
 - **Flags:** a `.TR2` truck may fly up to four flags that hang, stream out with the speed and swing with turns and jumps.

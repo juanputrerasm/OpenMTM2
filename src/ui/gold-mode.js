@@ -9,8 +9,7 @@
              (arrows move, Q and A up and down, End and Page Down yaw, Home and Page Up roll,
              F5 and F8 pitch, Shift faster)
     Z        Z mode, on and off at any time (slew mode or not): the technical overlay (zoom, level,
-             polygons), - and + (the Camera Up and Down keys) zoom the view (0.5x to 16x), Ctrl+L loads
-             a SIT by name, and X stops the computer trucks' autopilot and starts it again (a
+             polygons), Ctrl+L loads a SIT by name, and X stops the computer trucks' autopilot and starts it again (a
              single-player race). Camera Left and Right (Insert and End) swing the chase camera round
              the truck in Z mode as in any race.
     0        a screenshot (4 in slew mode), saved as a PNG download
@@ -18,32 +17,29 @@
 
   Browsers keep Ctrl+T, Ctrl+W and Ctrl+L, so Alt works in place of Ctrl for every key.
 
-  The Z-mode cameras option (Options, Advanced; not the game's) gives the zoom and Ctrl+L in any race, with no GOLD
-  and no slew mode, without the overlay. With it the zoom is the port's own in three more ways: held down, the Camera
-  Up and Down keys (- and + unless changed; with Shift) go on zooming smoothly after the game's first step; a gamepad's
-  D-pad left and right zoom out and in; and the zoom is kept for the next races (`settings.zModeZoom`).
+  The Z-mode cameras option (Options, Advanced; not the game's) gives Ctrl+L in any race, with no GOLD and no slew
+  mode, without the overlay. The game's Z mode zoom is the race's FOV zoom, in every race and with keys of its own
+  (ui/screens/race.js, game/z-zoom.js), so - and + go on tilting the camera in Z mode (OMC gold.rs).
 */
 import * as THREE from "three";
 import { createCollisionOverlay } from "../render/collision-overlay.js";
 import { createTextPanel } from "../render/bitmap-text.js";
 import { cheatTyped, typeKey } from "../game/cheats.js";
+import { goldClaimsChord } from "../game/input/bindings.js";
 import { nextWeather, weatherName } from "../game/weather.js";
 import { createStrings, msg } from "../game/strings.js";
 
 const AUTOPILOT_NAMES = [msg("off"), msg("auto throttle"), msg("full autopilot")];
-export { ZOOM_ONE, ZOOM_STEP, ZOOM_MIN, ZOOM_MAX, zoomFactor, heldZoom, keptZoom } from "../game/z-zoom.js";
-import { ZOOM_ONE, ZOOM_STEP, ZOOM_MIN, ZOOM_MAX, ZOOM_HOLD_S, zoomFactor, heldZoom, keptZoom, zoomKeyWay } from "../game/z-zoom.js";
-import { mergeBindings } from "../game/input/bindings.js";
 const OVERLAY_NAMES = { off: msg("off"), wireframe: msg("wireframe"), solid: msg("solid") };
 
 /**
- * @param {{ window: Window, sim: { call: Function }, scene: THREE.Scene, camera: THREE.PerspectiveCamera,
+ * @param {{ window: Window, sim: { call: Function }, scene: THREE.Scene, zoomText: () => string,
  *   renderer: THREE.WebGLRenderer, canvas: HTMLCanvasElement, view: HTMLElement, build: object,
  *   font: object|null, scale: number, flash: (text: string) => void, t: (tag: string) => string,
  *   track: { weatherMask: number }, setWeather: (weather: number) => Promise<void>, getWeather: () => number }} env
  */
 export function createGoldMode(env) {
-  const { window: win, sim, scene, camera, renderer, canvas, view, build, font, scale, flash } = env;
+  const { window: win, sim, scene, renderer, canvas, view, build, font, scale, flash } = env;
   // The codes typed (GOLD, FRAME, DANCE, TREX) are the game's and stay; what they say is translated.
   const t = env.t ?? createStrings();
   const onOff = (on) => (on ? t("on") : t("off"));
@@ -62,8 +58,7 @@ export function createGoldMode(env) {
     panel.element.hidden = true;
     view.append(panel.element);
   }
-  // `zoomValue`: the camera's zoom as the game keeps it (16.16, 0x10000 the view's own; MONSTER_EXE_ANALYSIS.md 11), `zoom` the factor it gives.
-  const state = { gold: false, fps: false, slew: false, autopilot: 0, zMode: false, zoom: 1, zoomValue: ZOOM_ONE, screenshot: false, dance: false };
+  const state = { gold: false, fps: false, slew: false, autopilot: 0, zMode: false, screenshot: false, dance: false };
   // DANCE: the mixer's output as a line across the view, over three guide lines (the middle and 64 lines either side of 480).
   const scope = win.document.createElement("canvas");
   scope.className = "gold-scope";
@@ -107,28 +102,13 @@ export function createGoldMode(env) {
     if (state.autopilot) { state.autopilot = 0; command("autopilot", 0); }
     if (state.slew) { state.slew = false; command("slew", false); }
   };
-  const setZoom = (value, { keep = true } = {}) => {
-    state.zoomValue = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, value));
-    state.zoom = zoomFactor(state.zoomValue);
-    camera.zoom = state.zoom;
-    camera.updateProjectionMatrix();
-    // The option's zoom is kept for the next races; Z mode's own is not.
-    if (keep && env.zCameras?.()) env.onZoom?.(state.zoomValue);
-  };
-  // The zoom kept from the last race, with the option.
-  if (env.zCameras?.() && keptZoom(env.savedZoom) !== null) setZoom(env.savedZoom, { keep: false });
-  /**
-   * The zoom held: -1 out, +1 in, 0 none, the key holding it and for how long. The pad's D-pad (`padZoom`) is read each
-   * frame. The zoom keys are the player's Camera Up and Down keys (`env.bindings`), not fixed ones.
-   */
-  let holdWay = 0, holdKey = null, heldFor = 0, padWay = 0, padFor = 0;
-  const bindings = env.bindings ?? mergeBindings(null);
 
   function onKeyDown(e) {
     down.add(e.code);
     shiftKey = !!e.shiftKey;
-    // A held zoom key's repeats are the hold's (`stepHold`), not more steps.
-    if (e.repeat) return holdWay !== 0 && holdKey === e.code;
+    // Slew mode's two pitch keys, F5 being the browser's reload.
+    if (state.slew && (e.code === "F5" || e.code === "F8")) e.preventDefault();
+    if (e.repeat) return false;
     if (!e.ctrlKey && !e.altKey) {
       typed = typeKey(typed, e.code);
       const code = cheatTyped(typed);
@@ -139,16 +119,7 @@ export function createGoldMode(env) {
       if (code === "TREX") { typed = ""; const said = env.trex?.(); if (said) flash(t(said)); }
     }
     const chord = e.ctrlKey || e.altKey;
-    if (zKeys()) {
-      // In Z mode the Camera Up and Down keys (- and + unless changed) zoom, as in the game. With only the Z-mode cameras
-      // option they zoom with Shift: alone they tilt the chase camera.
-      const zoomKey = !chord && (state.zMode || e.shiftKey);
-      // The game's steps: - widens by 0x1000, = narrows by 0x1000 (0x52cd90).
-      const shown = () => flash(t("Zoom <<1>>x", Math.round(state.zoom * 100) / 100));
-      const way = zoomKey ? zoomKeyWay(bindings, e.code) : 0;
-      if (way) { setZoom(state.zoomValue - way * ZOOM_STEP); holdWay = way; holdKey = e.code; heldFor = 0; shown(); return true; }
-      if (chord && e.code === "KeyL" && env.loadSit) { e.preventDefault(); env.loadSit(); return true; }
-    }
+    if (zKeys() && chord && e.code === "KeyL" && env.loadSit) { e.preventDefault(); env.loadSit(); return true; }
     // X in Z mode: every computer truck's autopilot off, or on again (0x585da0); X alone is Crash Damage.
     if (state.zMode && !chord && e.code === "KeyX") {
       e.preventDefault();
@@ -171,7 +142,7 @@ export function createGoldMode(env) {
     if (chord && e.code === "KeyY") {
       done(command("slew").then((on) => {
         state.slew = on;
-        // Z mode outlives slew mode, as in the game: its zoom and camera go on while driving.
+        // Z mode outlives slew mode, as in the game: its overlay goes on while driving.
         flash(t("Slew mode: <<1>>", onOff(on)));
       }));
       return true;
@@ -180,8 +151,6 @@ export function createGoldMode(env) {
     if (e.code === "KeyZ" && !chord) {
       state.zMode = !state.zMode;
       zPanel.element.hidden = !state.zMode;
-      // Leaving Z mode puts the view's own zoom back, unless the option keeps its keys.
-      if (!state.zMode && !env.zCameras?.()) setZoom(ZOOM_ONE);
       flash(t("Z mode: <<1>>", onOff(state.zMode)));
       return true;
     }
@@ -190,24 +159,6 @@ export function createGoldMode(env) {
   const onKeyUp = (e) => {
     down.delete(e.code);
     shiftKey = !!e.shiftKey;
-    if (holdKey === e.code || e.code.startsWith("Shift")) { holdWay = 0; holdKey = null; }
-  };
-  /** The hold's zoom, per frame: a key held past ZOOM_HOLD_S, or the D-pad, zooms on smoothly. */
-  const stepHold = (dt) => {
-    if (!(dt > 0)) return;
-    const shiftHeld = down.has("ShiftLeft") || down.has("ShiftRight");
-    if (holdWay && !(zKeys() && (state.zMode || shiftHeld))) { holdWay = 0; holdKey = null; }
-    let way = 0;
-    if (holdWay) { heldFor += dt; if (heldFor > ZOOM_HOLD_S) way = holdWay; }
-    if (padWay && zKeys()) {
-      // The D-pad's first touch is one of the game's steps, as a key's; held, it goes on as a key does.
-      if (padFor === 0) setZoom(state.zoomValue - padWay * ZOOM_STEP);
-      padFor += dt;
-      if (padFor > ZOOM_HOLD_S) way = padWay;
-    } else padFor = 0;
-    if (!way) return;
-    setZoom(heldZoom(state.zoomValue, way, dt));
-    flash(t("Zoom <<1>>x", Math.round(state.zoom * 100) / 100));
   };
   win.addEventListener("keydown", onKeyDown);
   win.addEventListener("keyup", onKeyUp);
@@ -224,7 +175,6 @@ export function createGoldMode(env) {
 
   /** Per frame, after the world is drawn. */
   function afterRender(dt, levelName) {
-    stepHold(dt);
     // The frame time smoothed, not the rate (game/fps.js): uneven frames read at their true rate.
     if (dt > 0) frameS += (dt - frameS) * 0.1;
     if (state.fps) fpsPanel.set([`fps : ${(1 / frameS).toFixed(1)}`]);
@@ -232,7 +182,7 @@ export function createGoldMode(env) {
     if (state.zMode) {
       // MTM1's Z mode adds a physics line under the overlay (0x44a1b0); `env.physicsLine` gives what the page knows of it.
       const physics = env.physicsLine?.();
-      zPanel.set([t("Zoom <<1>>x", Math.round(state.zoom * 100) / 100), t("Level <<1>>", levelName), t("Polygons <<1>>/<<2>>", renderer.info.render.triangles, totalTriangles), t("Models <<1>>", build.objects?.length ?? 0), ...(physics ? [physics] : [])]);
+      zPanel.set([env.zoomText(), t("Level <<1>>", levelName), t("Polygons <<1>>/<<2>>", renderer.info.render.triangles, totalTriangles), t("Models <<1>>", build.objects?.length ?? 0), ...(physics ? [physics] : [])]);
     }
     if (state.screenshot) {
       state.screenshot = false;
@@ -250,10 +200,8 @@ export function createGoldMode(env) {
 
   return {
     state, slewInput, afterRender,
-    /** Whether - and + are Z mode's zoom just now, and not the camera's tilt. */
-    get zooming() { return state.zMode; },
-    /** The gamepad's zoom this frame: -1 (D-pad left, out), +1 (right, in) or 0. */
-    padZoom(way) { padWay = Math.sign(way || 0); },
+    /** Whether this key with Ctrl is one of the shortcuts live just now; any other key stays the race's (OMC `claims_chord`). */
+    claimsChord: (code) => goldClaimsChord(code, { gold: state.gold, zKeys: zKeys() }),
     /** The sim polling needs the slew keys only while slewing. */
     get slewing() { return state.slew; },
     /** Whether GOLD mode takes this key itself (0, and 4 in slew mode, are its screenshot), so a number key picks no view. */

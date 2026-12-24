@@ -5,24 +5,29 @@
 
   The defaults are the layout the port has always had: RB / LB shift, D-pad down is the Emergency Brake, Y the
   helicopter, X the camera, A the dashboard, B the map, Start pauses, D-pad up is Drive Mode, D-pad left and right zoom, Back shows the drag beam lines,
-  and pressing the right stick recentres the camera.
+  the right stick turns and tilts the camera, and pressing it recentres it. Each way the right stick goes is an input of
+  its own, the virtual buttons 32 to 35, that any camera action can have (OMC input/pad_bindings.rs).
 */
 import { msg } from "../strings.js";
-import { ACTIONS } from "./bindings.js";
+import { ACTIONS, editBinding } from "./bindings.js";
 
 /** Standard-mapping button numbers. */
 export const PAD = Object.freeze({
   A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16,
+  RS_LEFT: 32, RS_RIGHT: 33, RS_UP: 34, RS_DOWN: 35,
 });
 
 /** A readable name for each standard-mapping button. */
 export const PAD_BUTTON_NAMES = Object.freeze([
-  "A", "B", "X", "Y", "LB", "RB", "LT", "RT", msg("Back"), msg("Start"), msg("Left stick"), msg("Right stick"),
+  "A", "B", "X", "Y", "LB", "RB", "LT", "RT", msg("Back"), msg("Start"), msg("Left stick click"), msg("Right stick click"),
   msg("D-pad up"), msg("D-pad down"), msg("D-pad left"), msg("D-pad right"), msg("Home"),
 ]);
 
-/** A button's name; buttons past the standard ones are numbered. */
-export const padButtonLabel = (i) => PAD_BUTTON_NAMES[i] ?? `${i + 1}`;
+const STICK_NAMES = Object.freeze({
+  [PAD.RS_LEFT]: msg("Right stick left"), [PAD.RS_RIGHT]: msg("Right stick right"), [PAD.RS_UP]: msg("Right stick up"), [PAD.RS_DOWN]: msg("Right stick down"),
+});
+/** A button's name; buttons past the standard ones are numbered, as the browser numbers them. */
+export const padButtonLabel = (i) => PAD_BUTTON_NAMES[i] ?? STICK_NAMES[i] ?? `${i + 1}`;
 
 /** The actions read by the driving input itself (game/input/gamepad.js), not as keys. */
 export const PAD_DRIVE_ACTIONS = Object.freeze(["shiftUp", "shiftDown", "handbrake", "zoomIn", "zoomOut"]);
@@ -32,7 +37,7 @@ export const PAD_DRIVE_ACTIONS = Object.freeze(["shiftUp", "shiftDown", "handbra
  * whatever keys the keyboard has for them (OMC input/pad_bindings.rs `PAD_CAMERA_ACTIONS`). The rear-view mirror's
  * switch is read there too. These are never pressed as keys.
  */
-export const PAD_CAMERA_ACTIONS = Object.freeze(["viewLeft", "viewRight", "cameraUp", "cameraDown", "viewForward", "viewBackward", "recenterCamera"]);
+export const PAD_CAMERA_ACTIONS = Object.freeze(["viewLeft", "viewRight", "cameraUp", "cameraDown", "viewForward", "viewBackward", "recenterCamera", "fovZoomIn", "fovZoomOut"]);
 const PAD_READ_BY_RACE = new Set([...PAD_CAMERA_ACTIONS, "toggleMirror"]);
 
 /**
@@ -48,7 +53,11 @@ export const DEFAULT_PAD_BINDINGS = Object.freeze({
   handbrake: Object.freeze([PAD.DOWN]),
   helicopter: Object.freeze([PAD.Y]),
   camera: Object.freeze([PAD.X]),
-  // Pressing the right stick recentres the camera.
+  // The right stick turns and tilts the camera; pressing it recentres it.
+  viewLeft: Object.freeze([PAD.RS_LEFT]),
+  viewRight: Object.freeze([PAD.RS_RIGHT]),
+  cameraUp: Object.freeze([PAD.RS_UP]),
+  cameraDown: Object.freeze([PAD.RS_DOWN]),
   recenterCamera: Object.freeze([PAD.RS]),
   dashboard: Object.freeze([PAD.A]),
   map: Object.freeze([PAD.B]),
@@ -59,15 +68,20 @@ export const DEFAULT_PAD_BINDINGS = Object.freeze({
   dragBeams: Object.freeze([PAD.BACK]),
 });
 
-/** A steering wheel can have many buttons; 32 to 35 are the right stick's directions in OpenMetalCrush's settings files. */
-const isButton = (b) => Number.isInteger(b) && b >= 0 && b < 128 && !(b >= 32 && b < 36);
+/** Whether an input is one of the right stick's four ways and not a button. */
+export const isRightStickDirection = (b) => b >= PAD.RS_LEFT && b <= PAD.RS_DOWN;
+const CAMERA_GROUP = new Set(ACTIONS.filter((a) => a.group === "camera").map((a) => a.id));
+/** Whether the right stick's ways can be given to `action`: the camera's actions, since the stick drives nothing. */
+export const supportsStickDirections = (action) => CAMERA_GROUP.has(action);
+/** Whether `action` can have input `b`. A steering wheel can have many buttons, up to 128. */
+export const isBindablePadInput = (action, b) => Number.isInteger(b) && b >= 0 && b < 128 && (!isRightStickDirection(b) || supportsStickDirections(action));
 
 /** The defaults with the player's changes on top. A saved empty list unbinds the action; unknown actions are ignored. */
 export function mergePadBindings(saved) {
   const merged = {};
   for (const { id } of PAD_ACTIONS) {
     const list = saved?.[id];
-    merged[id] = Array.isArray(list) && list.every(isButton) ? [...list] : [...(DEFAULT_PAD_BINDINGS[id] ?? [])];
+    merged[id] = Array.isArray(list) && list.every((b) => isBindablePadInput(id, b)) ? [...list] : [...(DEFAULT_PAD_BINDINGS[id] ?? [])];
   }
   return merged;
 }
@@ -82,8 +96,9 @@ export function padConflictFor(bindings, button, except) {
  * keeps only this button. Returns the changes to store (`settings.padBindings`).
  */
 export function bindPadButton(saved, action, button) {
-  const merged = mergePadBindings(saved);
   const next = { ...(saved ?? {}) };
+  if (!PAD_ACTIONS.some((a) => a.id === action) || !isBindablePadInput(action, button)) return next;
+  const merged = mergePadBindings(saved);
   for (const { id } of PAD_ACTIONS) {
     if (id !== action && merged[id].includes(button)) next[id] = merged[id].filter((b) => b !== button);
   }
@@ -91,8 +106,37 @@ export function bindPadButton(saved, action, button) {
   return next;
 }
 
+/**
+ * Adds a button to an action (`slot` null) or replaces one of its buttons, keeping its others (OMC `edit_pad_binding`).
+ * Returns the changes to store (`settings.padBindings`).
+ */
+export function editPadBinding(saved, action, slot, button) {
+  const next = { ...(saved ?? {}) };
+  if (!PAD_ACTIONS.some((a) => a.id === action) || !isBindablePadInput(action, button)) return next;
+  const before = mergePadBindings(saved), merged = mergePadBindings(saved);
+  editBinding(merged, action, slot, button);
+  for (const { id } of PAD_ACTIONS) if (merged[id].join() !== before[id].join()) next[id] = merged[id];
+  return next;
+}
+
+/** How far the right stick is pushed the way `input` (32 to 35) names, 0 to 1; 0 on a pad without the standard mapping. */
+export function rightStickDirection(pad, input) {
+  if (pad?.mapping !== "standard" || !isRightStickDirection(input)) return 0;
+  const v = pad.axes[input <= PAD.RS_RIGHT ? 2 : 3] ?? 0;
+  const way = input === PAD.RS_LEFT || input === PAD.RS_UP ? -v : v;
+  return Number.isFinite(way) ? Math.min(1, Math.max(0, way)) : 0;
+}
+/** How far the right stick is pushed to count as a button held. */
+const STICK_BUTTON_THRESHOLD = 0.65;
+/** Whether a pad's input is held: a button, or the right stick pushed that way. */
+const inputHeld = (pad, i) => (isRightStickDirection(i) ? rightStickDirection(pad, i) >= STICK_BUTTON_THRESHOLD : !!pad?.buttons[i]?.pressed);
+/** Every input's state by its number, the right stick's four ways among the buttons (OMC gamepad.rs `binding_buttons`). */
+export const bindingButtons = (pad) => Array.from({ length: Math.max(PAD.RS_DOWN + 1, pad.buttons.length) }, (_, i) => inputHeld(pad, i));
+
 /** Whether any of `buttons` is held on `pad`. */
-export const padHeld = (pad, buttons) => !!buttons?.some((i) => pad?.buttons[i]?.pressed);
+export const padHeld = (pad, buttons) => !!buttons?.some((i) => inputHeld(pad, i));
+/** The same of the real buttons alone, for the camera's turn and tilt, which take the stick by how far it is pushed. */
+export const padPressed = (pad, buttons) => !!buttons?.some((i) => !isRightStickDirection(i) && pad?.buttons[i]?.pressed);
 
 /**
  * The button presses that act as keys while driving: `{ button: action }` for every bound action but the driving
@@ -107,8 +151,21 @@ export function padKeyButtons(bindings) {
   return out;
 }
 
-/** The first button newly pressed between two samples of a pad's buttons (`pressed` arrays), or -1 (Options' capture). */
-export function newPress(before, now) {
-  for (let i = 0; i < now.length; i++) if (now[i] && !before[i] && isButton(i)) return i;
+/**
+ * The actions whose keys go down or up between two samples (`bindingButtons`), as [action, down] (OMC `pad_key_changes`):
+ * an action is held while any of its buttons is, so a second one neither presses it again nor lets it go.
+ */
+export function padKeyChanges(bindings, before, now) {
+  const states = new Map();
+  for (const [i, action] of padKeyButtons(bindings)) {
+    const state = states.get(action) ?? [false, false];
+    states.set(action, [state[0] || !!before[i], state[1] || !!now[i]]);
+  }
+  return [...states].filter(([, [was, is]]) => was !== is).map(([action, [, is]]) => [action, is]);
+}
+
+/** The first input newly pressed between two samples of a pad (`bindingButtons`) that `action` can have, or -1 (Options' capture). */
+export function newPress(before, now, action = null) {
+  for (let i = 0; i < now.length; i++) if (now[i] && !before[i] && isBindablePadInput(action, i)) return i;
   return -1;
 }

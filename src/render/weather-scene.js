@@ -24,15 +24,16 @@ import { setWaterfallWeather } from "./waterfalls.js";
 import { UNDERWATER_FOG_FT, WEATHER_LOOK } from "../game/weather.js";
 import { UNDERWATER, lightAtDepth } from "../game/water.js";
 import { BACKDROP_DARK } from "../game/atmosphere.js";
-import { BEACON, DEFAULT_POOL, placeBeaconPools, placeHeadlightPools } from "../game/truck-lights.js";
+import { BEACON, DEFAULT_POOL, POOL_PENUMBRA, POOL_STRENGTH, REAR_POOL, headlightReach, placeBeaconPools, placeHeadlightPools, placeRoofPools, showPools } from "../game/truck-lights.js";
+import { lightingScales } from "../game/lighting-settings.js";
+import { glowCut, modelGlow, nightScene } from "../game/lighting.js";
+import { beaconUps, litAsGround, setModelLampLight } from "./lamp-light.js";
 import { atmosphere, fadesToBackdrop } from "./atmosphere.js";
 import { joinSheets } from "../game/sheets.js";
 import { createBillboards } from "./billboards.js";
 import { ambientFog } from "../game/ambience.js";
 
 const SUN_BASE = 2.2, AMBIENT_BASE = 0.9;
-/** A headlight's pool: about the irradiance of a clear day's sun on the ground it meets. */
-export const SPOT_INTENSITY = 2.4;
 const BOX_FT = 90, RAIN_COUNT = 1800, SNOW_COUNT = 1600, SPOTS = 4;
 /*
   A flake's size. three.js sizes points as if every view were 90 degrees tall, so the same size
@@ -66,6 +67,10 @@ function sprite() {
  *   dressGround?: (material) => material (render/scenery.js: what the ground's own material was given),
  *   richLamps?: boolean ("Truck lamps": the headlights' pools follow each truck's lamp switch, game/truck-lights.js),
  *   beacons?: boolean (with "Truck lamps", a truck in the scene has beacons that light what is about it, game/truck-lights.js `beaconLamps`),
+ *   roofLamps?: boolean (with "Truck lamps", a truck in the scene has roof lamps besides its headlights, game/truck-lights.js `roofPool`),
+ *   rearLamps?: boolean (with "Truck lamps", the scene's trucks brake and reverse: a race, not a replay; game/truck-lights.js `rearPools`),
+ *   lighting?: object (Options, Display, Lighting's figures, game/lighting-settings.js), nightGlow?: number (its "Night glow", 1 the port's own),
+ *   lens?: object|null (render/lens.js, whose glow is less in the dark),
  *   water?: object|null (render/water-surface.js: under it the scene's fog is the water's) }} env
  */
 export function createWeatherScene(env) {
@@ -78,6 +83,8 @@ export function createWeatherScene(env) {
   const root = new THREE.Group();
   root.name = "weather";
   scene.add(root);
+  const scales = lightingScales(env.lighting);
+  setModelLampLight(modelGlow(env.nightGlow ?? 1));
   let current = 0, flash = 0, nextBolt = 0, time = 0, started = false, flashLevel = 0;
 
   // Terrain materials, unlit and lit, swapped for the dark weathers. The terrain's chunks and
@@ -86,10 +93,12 @@ export function createWeatherScene(env) {
   const skyDome = world.getObjectByName("sky") ?? null;
   const surfaces = [], lit = new Map();
   world.traverse((o) => {
+    // The ground takes the lamps' light in full, what stands on it less (render/lamp-light.js).
+    if (o.isMesh && (o.name === "terrain" || o.name === "groundBoxes" || o.parent?.name === "road")) for (const m of [].concat(o.material)) if (!m.isMeshBasicMaterial) litAsGround(m);
     if ((o.name === "terrain" || o.name === "groundBoxes") && o.material?.isMeshBasicMaterial) {
       const m = o.material;
       if (!lit.has(m)) {
-        const twin = new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors });
+        const twin = litAsGround(new THREE.MeshLambertMaterial({ map: m.map, vertexColors: m.vertexColors }));
         if (m.userData.groundBoxes) twin.userData.groundBoxes = true;
         const dressed = env.dressGround?.(twin) ?? groundSurface?.dress(twin) ?? twin;
         // With the track's backdrop drawn, the far ground fades into it as the unlit ground does (track-scene.js).
@@ -136,24 +145,29 @@ export function createWeatherScene(env) {
   root.add(rain.object, snow.object);
 
   // Headlights: a few spot lights, moved to the trucks nearest the camera. As JSTrackViewer lights them: no fall-off with
-  // distance (a 1/d pool is a glare at the bumper and nothing beyond), a soft edge, and a reach well past the drawn beam.
+  // distance (a 1/d pool is a glare at the bumper and nothing beyond), an edge soft all the way in, and a reach well past the drawn beam.
   // Shown and hidden all together, as any of them is lit or none (game/truck-lights.js `placeHeadlightPools`): every lit
   // shader sums each spot light shown, lit or put out, and is built anew for another number of them.
   const spots = Array.from({ length: SPOTS }, () => {
-    const light = new THREE.SpotLight(0xfff2d8, 0, DEFAULT_POOL.distance, DEFAULT_POOL.angle, 0.65, 0);
+    const light = new THREE.SpotLight(0xfff2d8, 0, DEFAULT_POOL.distance, DEFAULT_POOL.angle, POOL_PENUMBRA, 0);
     light.visible = false;
     root.add(light, light.target);
     return light;
   });
-  // A beacon truck's turning lamps (Monster Patrol's), with "Truck lamps": more spot lights, shown and hidden with the
-  // pools', so that a lit material still has two shaders only (`placeBeaconPools`).
-  const beaconSpots = env.beacons ? Array.from({ length: BEACON.slots }, () => {
+  // With "Truck lamps", more spot lights for a second pool from the roof lamps, a beacon truck's turning lamps (Monster
+  // Patrol's) and the tail and reversing lamps, each only where a truck in the scene has them. They are shown and hidden
+  // with the pools', so that a lit material still has two shaders only (`showPools`).
+  const moreSpots = (on, count) => (on && env.richLamps ? Array.from({ length: count }, () => {
     const light = new THREE.SpotLight(0xffffff, 0, BEACON.rangeFt, 1.35, 1, 0);
     light.visible = false;
     root.add(light, light.target);
     return light;
-  }) : [];
-  const allSpots = [...spots, ...beaconSpots];
+  }) : []);
+  const roofSpots = moreSpots(env.roofLamps, SPOTS), beaconSpots = moreSpots(env.beacons, BEACON.slots), rearSpots = moreSpots(env.rearLamps, REAR_POOL.slots);
+  const allSpots = [...spots, ...roofSpots, ...beaconSpots, ...rearSpots];
+  // The rear lamps have shown the lights: they stay shown until the weather changes, or every touch of the brakes would
+  // have each lit material change its shader.
+  let rearShown = false;
 
   // The track's own ambience (game/ambience.js, the .TXV's keys): its light tint on every light, its haze in Clear weather.
   const ambience = world.userData.ambience ?? null;
@@ -162,12 +176,16 @@ export function createWeatherScene(env) {
 
   const lightLevel = () => WEATHER_LOOK[current].light;
   function applyLight(extra = 0) {
-    const w = WEATHER_LOOK[current];
+    const w = WEATHER_LOOK[current], night = nightScene(current);
     flashLevel = extra;
     const k = Math.min(3, w.light + extra);
     if (lightRig) {
       const shadow = lightRig.apply(extra).shadow;
       if (tint) { sun.color.multiply(tint); lightRig.hemisphere.color.multiply(tint); lightRig.hemisphere.groundColor.multiply(tint); }
+      // Night's scenery is darker than its light (game/lighting.js `nightScene`): a tint on every light.
+      sun.color.multiplyScalar(night);
+      lightRig.hemisphere.color.multiplyScalar(night);
+      lightRig.hemisphere.groundColor.multiplyScalar(night);
       env.onSun?.(sun.intensity, shadow);
     } else {
       sun.intensity = SUN_BASE * k * w.sun;
@@ -175,10 +193,12 @@ export function createWeatherScene(env) {
       sun.color.copy(baseSun);
       ambient.color.copy(baseAmbient);
       if (tint) { sun.color.multiply(tint); ambient.color.multiply(tint); }
+      sun.color.multiplyScalar(night);
+      ambient.color.multiplyScalar(night);
       env.onSun?.(sun.intensity, 1);
     }
     for (const unlit of lit.keys()) {
-      unlit.color.setScalar(Math.min(1, k));
+      unlit.color.setScalar(Math.min(1, k) * night);
       if (tint) unlit.color.multiply(tint);
     }
   }
@@ -234,6 +254,7 @@ export function createWeatherScene(env) {
 
   function set(weather) {
     current = WEATHER_LOOK[weather] ? weather : 0;
+    rearShown = false;
     const w = WEATHER_LOOK[current];
     // Community Patch 4's fog volumes are drawn in the weathers their mask names (render/fog-volumes.js).
     setFogVolumeWeather(world, current);
@@ -250,6 +271,7 @@ export function createWeatherScene(env) {
     // (game/lighting.js `skyShade`, `sunGlint`).
     setSkyWeather(skyOf(world), current);
     setSunShine(current);
+    env.lens?.setGlow(1 - glowCut(current, env.nightGlow ?? 1));
     const lit = w.headlights || look === "enhanced";
     for (const s of surfaces) s.mesh.material = lit ? s.lit : s.unlit;
     rain.object.visible = !volume && w.precipitation === "rain";
@@ -293,11 +315,12 @@ export function createWeatherScene(env) {
 
   /**
    * Per frame. `trucks` are `{ x, y, z, heading, lit }` in game feet, heading in radians (the
-   * headlights shine along it; `lit` says they are on). `floorFt` the water's level now or null (rain
+   * headlights shine along it; `lit` says they are on), with "Truck lamps" and with `pool`, `matrix`, `roof`, `roofLit` and
+   * `cabin` too (game/truck-lights.js `placeHeadlightPools`, `placeRoofPools`). `floorFt` the water's level now or null (rain
    * and snow stop at it); `viewHeight` the picture's height in pixels. `lite` (a headset) asks
    * the parts that can for their lighter drawing.
    */
-  function update(dt, trucks = [], { floorFt = null, viewHeight = 900, lite = false, beacons = [] } = {}) {
+  function update(dt, trucks = [], { floorFt = null, viewHeight = 900, lite = false, beacons = [], rear = [] } = {}) {
     time += dt;
     const w = WEATHER_LOOK[current];
     // The lens came on or went off (render/lens.js): the veil's colour is encoded for where the picture goes now.
@@ -330,12 +353,23 @@ export function createWeatherScene(env) {
     env.gloss?.update({ weather: current });
     // The pools of light on the ground: all hidden while none is lit, and while any is, the spare ones put out
     // (game/truck-lights.js `placeHeadlightPools`).
-    placeHeadlightPools(spots, trucks, {
-      rich: !!env.richLamps, headlights: w.headlights, daylight: w.light, strength: SPOT_INTENSITY,
-      cameraX: camera.position.x, cameraZ: camera.position.z,
-    });
-    // The beacons' light (`beacons`, game/truck-lights.js `beaconPools`, nearest the camera first).
-    if (beaconSpots.length) placeBeaconPools(spots, beaconSpots, beacons);
+    const pools = {
+      rich: !!env.richLamps, headlights: w.headlights, daylight: w.light, strength: POOL_STRENGTH,
+      cameraX: camera.position.x, cameraZ: camera.position.z, scales,
+    };
+    placeHeadlightPools(spots, trucks, pools);
+    placeRoofPools(roofSpots, trucks, pools);
+    // The beacons' light and the rear lamps' (`beacons`, `rear`; game/truck-lights.js `beaconPools`, `rearPools`, nearest
+    // the camera first).
+    placeBeaconPools(beaconSpots, beacons, beaconUps);
+    for (const light of beaconSpots) light.intensity *= scales.beacon;
+    placeBeaconPools(rearSpots, rear);
+    // By full daylight the rear lamps' light is too little to see, and does not show the lights by itself.
+    rearShown ||= rearSpots.length > 0 && rear.length > 0 && headlightReach(w.light) > headlightReach(1);
+    showPools([allSpots], spots[0].visible || rearShown || (beaconSpots.length > 0 && beacons.length > 0 && scales.beacon > 0));
+    // Night's scenery is lit less by the lamps as by everything else (`applyLight`).
+    const night = nightScene(current);
+    if (night !== 1) for (const light of allSpots) light.intensity *= night;
   }
 
   return {

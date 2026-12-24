@@ -85,13 +85,13 @@ test("the race and the replay take the choice, and the lens draws as many sample
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const scenery = read("../src/render/scenery.js");
   assert.match(scenery, /mode !== "msaa"/);
-  assert.match(scenery, /createAntiAlias\(\{ renderer, mode \}\)/);
+  assert.match(scenery, /createAntiAlias\(\{ renderer, mode,/);
   assert.match(scenery, /renderFlat\(scene, view/);
   const lens = read("../src/render/lens.js");
   assert.match(lens, /uManual/);
   assert.match(lens, /aa\.samples\(w, h\)/);
   // TAA is handed the scene's picture raw, with what is over it, and cleans it as it reads it: no pass of its own.
-  assert.match(lens, /settle\(target, target\.depthTexture, camera, \{ raw: true, over: laid \}\)/);
+  assert.match(lens, /settle\(picture, target\.depthTexture, camera, \{ raw: true, over: laid \}\)/);
   assert.doesNotMatch(lens, /CLEAN/);
   for (const screen of ["../src/ui/screens/race.js", "../src/ui/screens/replay.js"]) {
     assert.match(read(screen), /scenery\.setSize\(canvas\.width, canvas\.height\)/);
@@ -111,10 +111,10 @@ test("TAA keeps its frame and the distance in one pass, and hands on the steady 
   assert.doesNotMatch(aa, /DEPTH_COPY|const COPY/);
   assert.match(aa, /return write\.textures\[0\];/);
   // The screen and the glow read the steady picture where TAA left it.
-  assert.match(aa, /grade\.uniforms\.tDiffuse\.value = steady \?\? flat\.texture;/);
+  assert.match(aa, /grade\.uniforms\.tDiffuse\.value = steady \?\? \(shaded \?\? flat\)\.texture;/);
   const lens = read("../src/render/lens.js");
-  assert.match(lens, /drawBloom\(steady \?\? target\.texture\);/);
-  assert.match(lens, /material\.uniforms\.tDiffuse\.value = steady \?\? target\.texture;/);
+  assert.match(lens, /drawBloom\(steady \?\? picture\.texture\);/);
+  assert.match(lens, /material\.uniforms\.tDiffuse\.value = steady \?\? picture\.texture;/);
   // The final pass adds the glow whether or not it cleaned the picture.
   assert.match(lens, /color \+= texture2D\( tBloom, vUv \)\.rgb;/);
 });
@@ -126,6 +126,7 @@ test("the screen's own picture has samples only where MSAA draws the scene strai
   assert.equal(screenSampled({ aa: "msaa", lensEffects: true }), false, "through the lens the scene has a picture of its own");
   for (const aa of ["off", "fxaa", "smaa", "taa"]) assert.equal(screenSampled({ aa }), false, aa);
   assert.equal(screenSampled({ aa: "nope" }), true, "an unknown choice is MSAA");
+  assert.equal(screenSampled({ aa: "msaa", ambientOcclusion: true }), false, "ambient occlusion reads the scene's picture");
   const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
   const host = read("../src/render/xr/xr-host.js");
   assert.match(host, /antialias: screenSampled\(context\.settings\)/);
@@ -134,7 +135,7 @@ test("the screen's own picture has samples only where MSAA draws the scene strai
   assert.match(host, /new THREE\.WebGLRenderer\(\{ canvas, context: gl \?\? null \}\)/);
   // A race that wants MSAA without the lens on a screen made without samples draws it into a picture that has them.
   const scenery = read("../src/render/scenery.js");
-  assert.match(scenery, /mode !== "msaa" \|\| \(!on\.lens && !screenSamples\(renderer\)\)/);
+  assert.match(scenery, /mode !== "msaa" \|\| \(!on\.lens && \(occlusion \|\| !screenSamples\(renderer\)\)\)/);
   const aa = read("../src/render/aa.js");
   assert.match(aa, /const samples = aaSamples\(mode, width, height\);/);
   assert.match(aa, /flat = halfFloat\(width, height, \{ depth: true, samples \}\);/);
@@ -149,4 +150,16 @@ test("Auto is MSAA straight onto the screen and FXAA through the lens; a choice 
   assert.equal(aaFor({ lensEffects: true }), "fxaa");
   assert.equal(aaFor({ aa: "auto", lensEffects: false }), "msaa");
   for (const aa of ["off", "msaa", "smaa", "taa"]) assert.equal(aaFor({ aa, lensEffects: true }), aa);
+});
+
+test("RCAS sharpens TAA's picture alone, half by default, and ambient occlusion makes nothing while off", async () => {
+  const { SHARPNESS, sharpnessShare } = await import("../src/game/aa.js");
+  const { DEFAULT_SETTINGS, migrateSettings } = await import("../src/app/settings.js");
+  assert.deepEqual([undefined, 0, 50, 100, 400, -5].map(sharpnessShare), [0.5, 0, 0.5, 1, 1, 0]);
+  assert.equal(DEFAULT_SETTINGS.sharpness, SHARPNESS.standard);
+  assert.equal(migrateSettings({ sharpness: 400 }).sharpness, 100);
+  assert.equal(DEFAULT_SETTINGS.ambientOcclusion, false);
+  const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.match(read("../src/render/aa.js"), /0\.1875/);
+  assert.match(read("../src/render/scenery.js"), /ambientOcclusion === true[^\n]*\? createAmbientOcclusion\(/);
 });

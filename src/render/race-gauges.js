@@ -9,18 +9,19 @@
   dial centres move with the screen (x by its width over 640, y by its height over 480), the dials'
   radii grow with the height, and the numbers are the font at a whole-number scale.
 */
+import { dimmedGearColour, gearColour } from "../game/cockpit3d.js";
 import { drawText, textWidth } from "./bitmap-text.js";
 
 export const mphFromFeetPerSecond = (speed) => Math.abs(speed) * 3600 / 5280;
 export const kphFromFeetPerSecond = (speed) => Math.abs(speed) * 0.3048 * 3.6;
-/** P, R, N, then the forward gears 1, 2, 3... (a 4x4 Evolution vehicle may have more than MTM2's three). */
 /** The gear strip's size, and its letters' spacing, against the dials' figures. */
 const GEAR_STRIP_SIZE = 0.8;
+/** P, R, N, then the forward gears 1, 2, 3... (a 4x4 Evolution vehicle may have more than MTM2's three). */
 export const gearLabel = (gear) => ["", "P", "R", "N"][gear] ?? (gear >= 4 ? String(gear - 3) : "");
 /** The speedometer's full scale and tick spacing in a unit. */
 export const SPEED_SCALE = Object.freeze({ mph: { max: 110, step: 10 }, kph: { max: 180, step: 20 } });
 
-const GREY = "#cfcfcf", GEAR_ON = "#f4a5a5";
+const GREY = "#cfcfcf", GEAR_OFF_PERCENT = 66;
 const DEG = Math.PI / 180;
 /** Dial centres, the exe's start angles and sweeps per unit, and the needle's reach, in 640 x 480 pixels. */
 export const SPEEDO = { x: 106, y: 391, start: 304.5 - 90, perMph: 2.65 };
@@ -186,7 +187,17 @@ export function createRaceGauges(font, { needle = null, units = "mph" } = {}) {
       const items = ["P", "R", "N", ...Array.from({ length: forward }, (_, i) => String(i + 1))];
       // 0.8 of the figures' size and 0.8 as far apart (user report, 2026-12-15).
       const { x, y } = layout.gear, pitch = layout.gear.pitch * GEAR_STRIP_SIZE;
-      items.forEach((item, i) => labelOn(ctx, item, x + (i - (items.length - 1) / 2) * pitch, y, item === gearLabel(gear) ? GEAR_ON : GREY, GEAR_STRIP_SIZE));
+      // Each gear in its own colour, the chosen one at full brightness and underlined (OpenMetalCrush's strip).
+      items.forEach((item, i) => {
+        const at = x + (i - (items.length - 1) / 2) * pitch, on = item === gearLabel(gear), size = layout.textScale * GEAR_STRIP_SIZE;
+        const colour = `rgb(${(on ? gearColour(i + 1) : dimmedGearColour(i + 1, GEAR_OFF_PERCENT)).join()})`;
+        labelOn(ctx, item, at, y, colour, GEAR_STRIP_SIZE);
+        if (!on) return;
+        const half = Math.max(4 * size, font ? textWidth(font, item, size) / 2 : 0), thick = Math.max(1, Math.round(1.5 * size));
+        const left = Math.round(at - half), top = Math.min(layout.height - 2 * thick, Math.round(y + 9 * size)), wide = Math.round(half * 2);
+        ctx.fillStyle = "#000"; ctx.fillRect(left + thick, top + thick, wide, thick);
+        ctx.fillStyle = colour; ctx.fillRect(left, top, wide, thick);
+      });
     },
   };
 }

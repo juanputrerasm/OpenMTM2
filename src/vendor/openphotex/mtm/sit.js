@@ -365,11 +365,30 @@ function parseBoxBlock(lines, blockStart, isRamp) {
     const ratesIdx = indexOfLinePrefix(lines, "p,q,r", blockStart, endIndex);
     if (ratesIdx >= 0 && ratesIdx + 1 < endIndex)
         box.rates = parseFloatTriplet(lines[ratesIdx + 1]);
+    // The engine peeks one character after p,q,r: 'M' is a modern ramp's block, '*' the next record.
+    if (isRamp && ratesIdx >= 0 && ratesIdx + 2 < endIndex && lines[ratesIdx + 2].startsWith("M")) {
+        box.modernRamp = parseSitModernRamp(ratesIdx + 3 < endIndex ? lines[ratesIdx + 3] : "");
+    }
     // Type 10 objects ("moving - use bvel" in Traxx's notes) travel along it: TPARK's train. Type 13 (Community Patch 3) too.
     const bvelIdx = indexOfLinePrefix(lines, "bvel", blockStart, endIndex);
     if (bvelIdx >= 0 && bvelIdx + 1 < lines.length)
         box.bvel = parseFloatTriplet(lines[bvelIdx + 1]);
     return box;
+}
+/** The modern ramp block's header line (Community Patch 4). */
+export const SIT_MODERN_RAMP_HEADER = "Mramp front,centre,rear";
+/** A modern ramp's value: its range and what a missing or unreadable one means. */
+export const SIT_MODERN_RAMP_MIN = 0;
+export const SIT_MODERN_RAMP_MAX = 300;
+export const SIT_MODERN_RAMP_DEFAULT = 100;
+/** The line after "Mramp front,centre,rear": "150" is [150, 100, 100], "999,-5,50" is [300, 0, 50]. */
+export function parseSitModernRamp(line) {
+    const fields = line.split(",");
+    const value = (i) => {
+        const m = /^[ \t]*([-+]?\d+)/.exec(fields[i] ?? "");
+        return m ? Math.min(SIT_MODERN_RAMP_MAX, Math.max(SIT_MODERN_RAMP_MIN, Number(m[1]))) : SIT_MODERN_RAMP_DEFAULT;
+    };
+    return [value(0), value(1), value(2)];
 }
 /*
   *** Top Crush *** - the cars a truck flattens by driving over them. Traxx writes these as their

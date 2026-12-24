@@ -4,7 +4,7 @@
   reads the files and render/cockpit3d.js draws the result.
 
   A layout here is the parsed `.CPT` (OpenPhotex `parseCpt`) after the engine's checks:
-  `{ cab, eye, fov, speedo, tach, wheel, shifter, gearLamps: [6], shiftLight, mirror }`, every key null where the file
+  `{ cab, eye, fov, speedo, tach, wheel, shifter, gearLamps: [6], shiftLight, backlit, mirror }`, every key null where the file
   has no valid line for it. Units are the game's: feet, degrees in the file, body axes x right, y up, z forward.
 */
 import { mtmTrkCockpit } from "../vendor/openphotex/truck/mtm-trk.js";
@@ -38,6 +38,22 @@ export function trkCockpitName(bytes) {
   return name && /\.CPT$/i.test(name) && /^[\x20-\x7e]+$/.test(name) ? name : null;
 }
 
+/**
+ * The textures a BACKLIT line has shine with the headlights (docs/CP4_EXE_ANALYSIS.md 6), upper case: up to 8 good names;
+ * an empty line is an empty list (nothing shines), and null is a line, or a file, without one.
+ */
+function checkBacklit(entries) {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    if (entries[i].key !== "BACKLIT") continue;
+    const values = entries[i].values.map((v) => String(v).trim()).filter(Boolean);
+    if (!values.length) return [];
+    if (values.length > 16) continue;
+    const names = values.filter((v) => v.length >= 5 && v.length <= 31 && /^[\x21-\x7e]+$/.test(v) && !/[\\/:]/.test(v) && /\.RAW$/i.test(v)).slice(0, 8);
+    if (names.length) return names.map((v) => v.toUpperCase());
+  }
+  return null;
+}
+
 /** A moving part from `parseCpt`'s `{ model, pivot, axis, values }` with `count` values, or null where a check fails. */
 function checkPart(part, count) {
   if (!part || !modelName(part.model) || part.values.length < count) return null;
@@ -68,7 +84,7 @@ export function checkLayout(cpt) {
     for (let i = cpt.entries.length - 1; i >= 0; i--) if (cpt.entries[i].key === key) return cpt.entries[i].values;
     return null;
   };
-  const out = { cab: null, eye: null, fov: null, speedo: null, tach: null, wheel: null, shifter: null, gearLamps: [null, null, null, null, null, null], shiftLight: null, mirror: null };
+  const out = { cab: null, eye: null, fov: null, speedo: null, tach: null, wheel: null, shifter: null, gearLamps: [null, null, null, null, null, null], shiftLight: null, backlit: null, mirror: null };
   if (modelName(cpt.cab)) out.cab = cpt.cab.toUpperCase();
   if (cpt.eye && cpt.eye.every((v) => within(v, 32))) out.eye = [...cpt.eye];
   const fov = Number(last("FOV")?.[0]);
@@ -86,6 +102,7 @@ export function checkLayout(cpt) {
     const rpm = light.rest[0];
     out.shiftLight = { model: light.model, quad: light.quad, rpm: within(rpm, 1e6) ? rpm : DEFAULT_SHIFT_RPM };
   }
+  out.backlit = checkBacklit(cpt.entries);
   const m = cpt.mirror;
   if (m && m.length >= 8 && m.slice(0, 3).every((v) => within(v, 64)) && m.slice(3, 6).every((v) => within(v, 1e6))
     && m[3] * m[3] + m[4] * m[4] + m[5] * m[5] > 1e-12 && m[6] > 0 && m[6] <= 64 && m[7] > 0 && m[7] <= 64) {
@@ -106,6 +123,7 @@ export function mergeLayout(base, custom, hasModel = () => true) {
   if (custom.cab && hasModel(custom.cab)) out.cab = custom.cab;
   if (custom.eye) out.eye = custom.eye;
   if (custom.fov !== null) out.fov = custom.fov;
+  if (custom.backlit) out.backlit = custom.backlit;
   for (const key of ["speedo", "tach", "wheel", "shifter", "shiftLight", "mirror"]) {
     if (custom[key] && (key === "mirror" || found(custom[key]))) out[key] = custom[key];
   }
@@ -254,17 +272,27 @@ export function stepCockpitLook(look, stick, dt) {
   return { yaw: look.yaw + dy * k, pitch: look.pitch + dp * k };
 }
 
+// ---- The gear's colour (OpenMetalCrush hud/gauges.rs `gear_color`) ---------------------------------------------
+
+/**
+ * The colour of a gear (1 Park, 2 Reverse, 3 Neutral, then the forward ones), 0..255: the gear strip's, the 2D
+ * shifter's and the 3D cockpit's. Reverse is red, Neutral green, the rest white.
+ */
+export const gearColour = (gear) => (gear === 2 ? [255, 40, 40] : gear === 3 ? [55, 255, 95] : [255, 255, 255]);
+/** The same at `percent` of its brightness. */
+export const dimmedGearColour = (gear, percent) => gearColour(gear).map((c) => Math.floor((c * percent + 50) / 100));
+
 // ---- Instruments lit with the headlights (OpenMetalCrush PR #6 by och-dx) --------------------------------------
 
-/** The cab's textures that are the speedometer's and tachometer's faces: lit by themselves while the lamps are on. */
+/** The speedometer's and tachometer's faces: lit by themselves while the lamps are on, where no layout says which are (BACKLIT). */
 export const LIT_GAUGE_TEXTURES = Object.freeze(["CPD_SPEEDO", "CPD_TACH"]);
 /** The lit faces' colour, 0..255 (OMC track_scene.rs `lit_cab`): the face's picture a little under full. */
 export const LIT_GAUGE_COLOUR = Object.freeze([190, 190, 190]);
-/** Whether a cab part with the texture `name` (a path or a file name, any case) is a gauge's face. */
-export function litGaugeTexture(name) {
+/** Whether the texture `name` (a path or a file name, any case) is lit: one of `backlit` (a layout's), or a gauge's face. */
+export function litGaugeTexture(name, backlit = null) {
   if (!name) return false;
-  const stem = String(name).split(/[\\/]/).pop().split(".")[0].toUpperCase();
-  return LIT_GAUGE_TEXTURES.includes(stem);
+  const stem = (file) => String(file).split(/[\\/]/).pop().split(".")[0].toUpperCase();
+  return (backlit ?? LIT_GAUGE_TEXTURES).some((lit) => stem(lit) === stem(name));
 }
 /**
  * A needle's colour with the lamps on, 0..255 (OMC track_scene.rs `lit_cockpit_needle`): the needle is lit by itself

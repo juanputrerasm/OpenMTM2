@@ -14,9 +14,11 @@
   frame through a scissor, so the flip keeps the faces' winding.
 */
 import * as THREE from "three";
+import { createCockpitShadows } from "./cockpit-shadows.js";
+import { addShaderHook } from "./shader-hooks.js";
 import { createModelLibrary, disposeObject } from "./track-scene.js";
 import {
-  COCKPIT_CENTRE_ROW, DEFAULT_EYE, LIT_GAUGE_COLOUR, gearLampLit, layoutVerticalFov, litGaugeTexture, litNeedleColour, mirrorCorners,
+  COCKPIT_CENTRE_ROW, DEFAULT_EYE, LIT_GAUGE_COLOUR, gearColour, gearIndex, gearLampLit, layoutVerticalFov, litGaugeTexture, litNeedleColour, mirrorCorners,
   mirrorFaces, mirrorVerticalFov, shiftLightLit, sceneTurn, shifterDegrees, speedoDegrees, tachDegrees, viewDirection, wheelDegrees,
 } from "../game/cockpit3d.js";
 
@@ -36,8 +38,10 @@ export function partQuaternion(axis, degrees, out = new THREE.Quaternion()) {
 
 function meshesOf(library, name) {
   const group = new THREE.Group();
-  for (const { geometry, material, renderOrder } of library.get(name) ?? []) {
+  for (const [part, { geometry, material, renderOrder }] of (library.get(name) ?? []).entries()) {
     const mesh = new THREE.Mesh(geometry, material);
+    // The model's own mesh, for the parts that are one each, in its order (render/track-scene.js `createModelLibrary`).
+    mesh.userData.part = part;
     if (renderOrder) mesh.renderOrder = renderOrder;
     group.add(mesh);
   }
@@ -75,15 +79,48 @@ function selfLitCopy(material, rgb = null) {
   for (const key of KEPT_ON_LIT) if (material[key] !== undefined) lit[key] = material[key];
   if (rgb) lit.color.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
   else lit.color.copy(material.color ?? scratchColour.set(0xffffff));
-  lit.userData = { ...material.userData };
+  lit.userData = { ...material.userData, shaderHooks: undefined };
   return lit;
 }
+
+/**
+ * Colours the chosen gear on the printed plate (OpenMetalCrush world.wgsl): `gear` holds it, 1 to 6. The picture, 512 a
+ * side, has the six dark letters and circles in rows of 73.8 from 35 down, 65 to 260 across, on a grey ground: what is
+ * darker than the ground is ink and takes the gear's colour, whatever the light. The rest of the plate stays.
+ */
+function colourSelector(material, gear, colour) {
+  return addShaderHook(material, "gear-selector", 5, (shader) => {
+    shader.uniforms.selectedGear = gear;
+    shader.uniforms.selectedGearColour = colour;
+    shader.fragmentShader = `uniform float selectedGear;\nuniform vec3 selectedGearColour;\n${shader.fragmentShader}`.replace("#include <opaque_fragment>", `#ifdef USE_MAP
+      {
+        vec2 plate = vMapUv * 512.0;
+        float rowTop = 35.0 + ( selectedGear - 1.0 ) * 73.8;
+        if ( plate.x >= 65.0 && plate.x < 260.0 && plate.y >= rowTop && plate.y < rowTop + 73.8 ) {
+          outgoingLight = mix( outgoingLight, selectedGearColour, clamp( ( 0.250 - sampledDiffuseColor.r ) / 0.235, 0.0, 1.0 ) );
+        }
+      }
+      #endif
+      #include <opaque_fragment>`);
+  });
+}
+
+/** A gear lamp of a cockpit without the printed plate (OMC `colored_gear_lamp`): each mesh once, flat in its gear's colour. */
+function flatGearLamp(group, meshCount, gear) {
+  for (const o of [...group.children]) {
+    if (o.userData.part >= meshCount) { group.remove(o); continue; }
+    o.material = new THREE.MeshBasicMaterial({ side: o.material.side, fog: o.material.fog, transparent: true, depthWrite: false });
+    o.material.color.setRGB(...gearColour(gear).map((c) => c / 255), THREE.SRGBColorSpace);
+  }
+  return group;
+}
+
 /** Gives each mesh of `group` its lamps-on material (`litOf` returns it, or null to keep the one it has). */
 function withLitMaterials(group, litOf) {
   const swaps = [];
   group.traverse((o) => {
     if (!o.isMesh) return;
-    const lit = litOf(o.material);
+    const lit = litOf(o.material, o.userData.part);
     if (lit) swaps.push({ mesh: o, dark: o.material, lit });
   });
   return swaps;
@@ -103,11 +140,14 @@ export function createCockpit3d(build, look) {
   const cab = meshesOf(library, layout.cab);
   root.add(cab);
   /*
-    With the headlights on the gauges are lit (OpenMetalCrush PR #6 by och-dx): the cab's speedometer and tachometer
-    faces and the two needles take self-lit copies of their materials; the wheel, the shifter and the rest of the cab
-    keep theirs, and with the lamps off all is as it was.
+    With the headlights on the gauges are lit (OpenMetalCrush PR #6 by och-dx): the textures the layout has shine
+    (BACKLIT; the speedometer's and tachometer's faces without it), the default cab's small dials (worker/cockpit-cab.js)
+    and the two needles take self-lit copies of their materials; the rest keeps its own, and with the lamps off all is as
+    it was.
   */
-  const litSwaps = withLitMaterials(cab, (m) => (litGaugeTexture(m.userData?.textureName) ? selfLitCopy(m, LIT_GAUGE_COLOUR) : null));
+  const cabMeshes = build.models[layout.cab]?.meshes ?? [];
+  const backlit = (m) => (litGaugeTexture(m.userData?.textureName, layout.backlit) ? selfLitCopy(m, LIT_GAUGE_COLOUR) : null);
+  const litSwaps = withLitMaterials(cab, (m, part) => (cabMeshes[part]?.auxiliaryGauge ? selfLitCopy(m, LIT_GAUGE_COLOUR) : backlit(m)));
   const pivots = {};
   for (const key of ["speedo", "tach", "wheel", "shifter"]) {
     const part = layout[key];
@@ -124,19 +164,31 @@ export function createCockpit3d(build, look) {
         const rgb = m.color?.getRGB(scratchColour, THREE.SRGBColorSpace);
         return selfLitCopy(m, rgb ? litNeedleColour([rgb.r, rgb.g, rgb.b].map((v) => Math.round(v * 255)), !!m.map) : null);
       }));
-    }
+    } else if (layout.backlit) litSwaps.push(...withLitMaterials(turn, backlit));
   }
   let instrumentsLit = false;
+  // The default cab's printed plate shows the gear itself; its lamps, rough copies of the letters, are then not drawn.
+  const selectedGear = { value: 1 }, selectedColour = { value: new THREE.Color(1, 1, 1) };
+  let hasPlate = false;
+  cab.traverse((o) => {
+    if (!o.isMesh || !cabMeshes[o.userData.part]?.gearSelector) return;
+    hasPlate = true;
+    colourSelector(o.material, selectedGear, selectedColour);
+    for (const swap of litSwaps) if (swap.mesh === o) colourSelector(swap.lit, selectedGear, selectedColour);
+  });
   // The lamps with a model; a quad lamp's colour is not known yet (CP4_EXE_ANALYSIS.md 6), so it is not drawn.
-  const lamps = layout.gearLamps.map((lamp) => {
-    if (!lamp?.model) return null;
-    const group = selfLit(meshesOf(library, lamp.model));
+  const lamps = layout.gearLamps.map((lamp, i) => {
+    if (!lamp?.model || hasPlate) return null;
+    const group = flatGearLamp(meshesOf(library, lamp.model), build.models[lamp.model]?.meshes?.length ?? 0, i + 1);
     root.add(group);
     return group;
   });
   const shiftLight = layout.shiftLight?.model ? selfLit(meshesOf(library, layout.shiftLight.model)) : null;
   if (shiftLight) root.add(shiftLight);
   root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+
+  // The sun's shadows inside the cab: the enhanced look alone draws any.
+  const shadows = look === "enhanced" ? createCockpitShadows(root, cab) : null;
 
   const eye = layout.eye ?? DEFAULT_EYE;
   const verticalFov = layoutVerticalFov(layout);
@@ -170,6 +222,8 @@ export function createCockpit3d(build, look) {
     verticalFov,
     layout,
     setVisible(visible) { root.visible = !!visible; },
+    /** The cab's own sun shadows, once a frame before the scene is drawn (render/cockpit-shadows.js `draw`). */
+    drawShadows(renderer, toSun, strength) { shadows?.draw(renderer, toSun, strength); },
     /**
      * Whether the cab stands between `origin` (the eye, scene feet) and the sun along `direction` (unit, scene): the
      * lens flare's cover, as the game's flare is hidden by what is drawn in front of the sun. One ray through the
@@ -207,6 +261,8 @@ export function createCockpit3d(build, look) {
       if (pivots.tach) partQuaternion(layout.tach.axis, tachDegrees(layout.tach, rpm), pivots.tach.quaternion);
       if (pivots.wheel) partQuaternion(layout.wheel.axis, wheelDegrees(layout.wheel, steer), pivots.wheel.quaternion);
       if (pivots.shifter) partQuaternion(layout.shifter.axis, shifterDegrees(layout.shifter, gear), pivots.shifter.quaternion);
+      selectedGear.value = gearIndex(gear) + 1;
+      selectedColour.value.setRGB(...gearColour(selectedGear.value).map((c) => c / 255), THREE.SRGBColorSpace);
       lamps.forEach((lamp, i) => { if (lamp) lamp.visible = gearLampLit(i, gear); });
       if (shiftLight) shiftLight.visible = shiftLightLit(layout.shiftLight, rpm);
     },
@@ -295,6 +351,7 @@ export function createCockpit3d(build, look) {
       disposeObject(root);
       for (const { lit } of litSwaps) lit.dispose();
       target?.dispose();
+      shadows?.dispose();
       blitGeometry.dispose();
       blitMaterial.dispose();
     },

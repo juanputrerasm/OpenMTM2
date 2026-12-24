@@ -781,7 +781,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       const model = name in models ? models[name] : await loadModel(name);
       boundsOf[name] = model?.bounds ?? null;
     }
-    ramps.push({ positionFt: box.positionFt, theta: box.theta, phi: box.phi, psi: box.psi, sizeFt: box.sizeFt, mass: box.mass, bounds: name ? boundsOf[name] : null });
+    ramps.push({ positionFt: box.positionFt, theta: box.theta, phi: box.phi, psi: box.psi, sizeFt: box.sizeFt, mass: box.mass, modernRamp: box.modernRamp, bounds: name ? boundsOf[name] : null });
   }
 
   progress("Loading terrain database");

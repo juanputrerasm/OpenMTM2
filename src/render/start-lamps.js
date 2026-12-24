@@ -119,8 +119,8 @@ export function createStartLamps({ world, scene, dark = false }) {
       lit = startLampsLit(counting);
       for (const bar of bars) bar.uniforms.uLampLit.value.set(bar.tone.r, bar.tone.g, bar.tone.b).multiplyScalar(lit[bar.kind]);
     },
-    /** Once a frame: `camera` the scene's, `daylight` how light the weather is (game/weather.js `light`). */
-    update(camera, { daylight = 1 } = {}) {
+    /** Once a frame: `camera` the scene's, `daylight` how light the weather is (game/weather.js `light`), `share` how bright the scenery is lit (game/lighting.js `nightScene`). */
+    update(camera, { daylight = 1, share = 1 } = {}) {
       let lightAt = null, lightAim = null, lightTone = null, best = Infinity;
       for (const bar of bars) {
         // The placement nearest the eye, in whichever copy of the world.
@@ -160,7 +160,7 @@ export function createStartLamps({ world, scene, dark = false }) {
         }
       }
       if (light) {
-        light.intensity = lightAt ? START_LAMPS.light : 0;
+        light.intensity = lightAt ? START_LAMPS.light * share : 0;
         if (lightAt) {
           light.position.copy(lightAt);
           light.target.position.copy(lightAim);

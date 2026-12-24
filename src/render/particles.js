@@ -39,8 +39,11 @@ const PUFF_NOISE_FT = 26;
   lens) its depth is its square's, at its near side: what stands in front of it hides it, and
   what stands in it does not.
   What is inside it is noise in space, carried with it as it drifts, and it is lit by its height
-  over the ground, alike for every puff: so a cloud of many puffs reads as one cloud.
+  over the ground, alike for every puff: so a cloud of many puffs reads as one cloud. Where the scene stands between it and
+  the sun it takes less of the sun's light (`puffSunlit`): in a building's or a cliff's shadow dust is lit by the sky alone.
 */
+const CASCADES = 4;
+const eachCascade = (line) => Array.from({ length: CASCADES }, (_, i) => line(i)).join("\n");
 const PUFF_VERTEX = /* glsl */ `
 // its middle (the scene's axes) and its radius, feet
 attribute vec4 iPlace;
@@ -54,7 +57,37 @@ attribute vec3 iGround;
 attribute vec3 iDrift;
 varying vec3 vRay, vTone, vGround, vDrift;
 varying vec4 vPlace, vLook, vVeil;
+// how much of the sun reaches it past the scene, the same over the whole puff
+flat varying float vSunlit;
+// the sun's shadow maps, nearest first (render/sun-shadows.js \`cascades\`): where each reads the scene's axes, and its strength (0 none), its bias and how far off the ground it reads
+uniform mat4 uCascadeAt[ ${CASCADES} ];
+uniform vec3 uCascadeLook[ ${CASCADES} ];
+${eachCascade((i) => `uniform sampler2DShadow uCascade${i};`)}
+uniform vec3 uSunWay;
 ${VEIL_GLSL}
+// How much of the sun reaches a point in the air: one weighed test in the finest map that covers it.
+float airSunlit( vec3 at ) {
+  vec3 on;
+  ${eachCascade((i) => `if ( uCascadeLook[ ${i} ].x > 0.0 ) {
+    on = ( uCascadeAt[ ${i} ] * vec4( at + uSunWay * uCascadeLook[ ${i} ].z, 1.0 ) ).xyz;
+    if ( all( greaterThan( on.xy, vec2( 0.01 ) ) ) && all( lessThan( on.xy, vec2( 0.99 ) ) ) && on.z <= 1.0 )
+      return mix( 1.0, textureLod( uCascade${i}, vec3( on.xy, on.z + uCascadeLook[ ${i} ].y ), 0.0 ), uCascadeLook[ ${i} ].x );
+  }`)}
+  return 1.0;
+}
+// Read at its middle and at four points half its radius out across the picture, so a puff on a shadow's edge is part lit.
+// Each point is kept a foot over the ground, whose own shadow is under it.
+float puffSunlit( vec3 middle, float radius ) {
+  vec3 right = vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) * radius * 0.5;
+  vec3 up = vec3( viewMatrix[ 0 ][ 1 ], viewMatrix[ 1 ][ 1 ], viewMatrix[ 2 ][ 1 ] ) * radius * 0.5;
+  vec3 out_[ 5 ] = vec3[ 5 ]( vec3( 0.0 ), right, - right, up, - up );
+  float lit = 0.0;
+  for ( int k = 0; k < 5; k ++ ) {
+    float over = iLook.w + dot( iGround, out_[ k ] );
+    lit += airSunlit( middle + out_[ k ] + iGround * max( 1.0 - over, 0.0 ) ) * ( k == 0 ? 2.0 : 1.0 );
+  }
+  return lit / 6.0;
+}
 void main() {
   vec3 middle = iPlace.xyz;
   float radius = iPlace.w;
@@ -84,6 +117,7 @@ void main() {
   vTone = iTone;
   vGround = iGround;
   vDrift = iDrift;
+  vSunlit = puffSunlit( middle, radius );
   vVeil = mtmFogVeil( ( viewMatrix * vec4( middle, 1.0 ) ).xyz );
   gl_Position = projectionMatrix * viewMatrix * vec4( corner, 1.0 );
 }`;
@@ -99,6 +133,7 @@ uniform float uTime;
 uniform vec3 uSunLight, uSkyLight, uGroundLight, uSunWay;
 varying vec3 vRay, vTone, vGround, vDrift;
 varying vec4 vPlace, vLook, vVeil;
+flat varying float vSunlit;
 // The noise inside a puff repeats every this many feet.
 const float NOISE_FT = ${PUFF_NOISE_FT.toFixed(1)};
 void main() {
@@ -152,7 +187,7 @@ void main() {
   float sunward = - sb + sqrt( max( sb * sb - ( dot( i, i ) - 1.0 ) / sa, 0.0 ) );
   float shade = exp( - 2.5 * vLook.y * sunward / radius );
   float phase = 0.8775 / pow( 1.1225 - 0.7 * dot( way, uSunWay ), 1.5 );
-  light += uSunLight * ( 0.3 + 0.7 * shade ) * ( 0.4 + 0.6 * phase );
+  light += uSunLight * vSunlit * ( 0.3 + 0.7 * shade ) * ( 0.4 + 0.6 * phase );
   gl_FragColor = vec4( vTone * light, min( alpha, 1.0 ) );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -265,9 +300,23 @@ export function createParticles({ scene, ground, random = Math.random, over = nu
   scene.add(root);
   const lights = { uSunLight: { value: new THREE.Color() }, uSkyLight: { value: new THREE.Color() }, uGroundLight: { value: new THREE.Color() }, uSunWay: { value: new THREE.Vector3(0, 1, 0) } };
 
+  // The sun's cascades, taken as they are from the scene's shadows (`readCascades`), none until it has them.
+  const cascadeAt = Array.from({ length: CASCADES }, () => new THREE.Matrix4()), cascadeLook = Array.from({ length: CASCADES }, () => new THREE.Vector3());
+  const cascadeUniforms = { uCascadeAt: { value: cascadeAt }, uCascadeLook: { value: cascadeLook }, ...Object.fromEntries(cascadeAt.map((_, i) => [`uCascade${i}`, { value: null }])) };
+  function readCascades() {
+    const shadows = scene.userData.sunShadows, cascades = shadows?.enabled ? shadows.cascades : [];
+    for (let i = 0; i < CASCADES; i++) {
+      const { light, depth } = cascades[i] ?? {};
+      // The map's own matrix, not a copy: it is worked out again as the map is drawn, after this and before the puffs.
+      if (light) cascadeAt[i] = light.shadow.matrix;
+      cascadeUniforms[`uCascade${i}`].value = depth ?? null;
+      cascadeLook[i].set(light?.shadow.intensity ?? 0, light?.shadow.bias ?? 0, light?.shadow.normalBias ?? 0);
+    }
+  }
+
   const puffBuffers = instanced(PUFF_POOL, CENTRED_QUAD, { iPlace: 4, iLook: 4, iTone: 3, iGround: 3, iDrift: 3 });
   const puffMesh = new THREE.Mesh(puffBuffers.geometry, new THREE.ShaderMaterial({
-    uniforms: { ...veilUniforms(), ...lights, ...(over?.uniforms ?? IN_SCENE()), uPuffNoise: { value: puffNoise() }, uTime: { value: 0 } },
+    uniforms: { ...veilUniforms(), ...lights, ...cascadeUniforms, ...(over?.uniforms ?? IN_SCENE()), uPuffNoise: { value: puffNoise() }, uTime: { value: 0 } },
     vertexShader: PUFF_VERTEX, fragmentShader: PUFF_FRAGMENT, transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
   }));
   const streakBuffers = instanced(STREAK_POOL, STREAK_QUAD, { iPlace: 4, iWay: 4, iTone: 4, iGlow: 1 });
@@ -373,6 +422,7 @@ export function createParticles({ scene, ground, random = Math.random, over = nu
         lights.uSunWay.value.copy(sun.position).normalize();
         lights.uSunLight.value.copy(sun.color).multiplyScalar(sun.intensity / Math.PI * (hemisphere ? sunOnDust(lights.uSunWay.value.y) : 1));
       } else lights.uSunLight.value.setScalar(0);
+      readCascades();
       streakMesh.material.uniforms.uViewHeight.value = viewHeight;
       // How fast the eye moves, from where it was a frame ago; none across a jump (a new view, a reset).
       const eyeVelocity = streakMesh.material.uniforms.uEyeVelocity.value;

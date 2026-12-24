@@ -12,7 +12,7 @@ import { SERIES_MAGIC, parseSeries, writeSeries } from "../vendor/openphotex/mtm
 import { seriesPlacePoints } from "../game/race-points.js";
 import { cpuNames } from "../game/race-setup.js";
 import {
-  MAX_TOURNAMENTS, currentEvent, dragEventPoints, gotoEvent, recordEvent, seriesOf, standings, startTournament, tournamentFromSeries, tournamentFromTrn, trnOf,
+  MAX_TOURNAMENTS, currentEvent, dragEventPoints, eventHasLength, gotoEvent, recordEvent, seriesOf, standings, startTournament, tournamentFromSeries, tournamentFromTrn, trnOf,
 } from "../game/events/tournament.js";
 import { finalOrder } from "../game/events/drag-event.js";
 import { startDragWeekend } from "./drag-weekend.js";
@@ -101,7 +101,7 @@ const trackOf = (t, event) => t.tracks.find((item) => item.file.toUpperCase() ==
   ?? t.tracks.find((item) => item.file.toUpperCase().replace(/\.SI[T23]$/, "") === event.file.toUpperCase().replace(/\.SI[T23]$/, ""));
 
 /**
- * Run the tournament's current event: a circuit or a rally on the race screen with the field's trucks, a drag strip as
+ * Run the tournament's current event: a circuit, a rally or a Rumble on the race screen with the field's trucks, a drag strip as
  * a drag weekend of the same drivers (ui/screens/drag-event.js), whose points come back when it is over.
  */
 export async function runEvent(context) {
@@ -125,7 +125,7 @@ export async function runEvent(context) {
   }
   const driver = currentDriver(await getProfiles(context));
   return context.router.go("race", {
-    track, mode: track.raceType, laps: event.raceType === "circuit" ? event.laps : 1, difficulty: t.difficulty, weather,
+    track, mode: track.raceType, laps: eventHasLength(event.raceType) ? event.laps : 1, difficulty: t.difficulty, weather,
     opponents: others.map((d) => d.truck), truck: me.truck, trucks: t.trucks, setup: { ...driver.garage }, tournament: true,
     aiSpeed: t.aiSpeed ?? null,
   }, { replace: true });
@@ -140,8 +140,9 @@ export async function takeRace(context, rows, points) {
   if (!t || t.seen === rows || !currentEvent(t.run)) return false;
   t.seen = rows;
   // A Community Patch 4 series on championship scoring scores by place (CP4_ENGINE_UPDATES.md 9.4); a truck that did
-  // not finish keeps its place.
-  const scored = t.run.scoring === 1 ? rows.map((r) => seriesPlacePoints(r.place, { scoring: 1 })) : points;
+  // not finish keeps its place. A Rumble scores by place whatever the scoring, never by its own points (25.3).
+  const rumble = currentEvent(t.run).raceType === "summit";
+  const scored = t.run.scoring === 1 || rumble ? rows.map((r) => seriesPlacePoints(r.place, { scoring: t.run.scoring === 1 ? 1 : 0 })) : points;
   recordEvent(t.run, t.run.drivers.map((_, i) => scored[i] ?? 0));
   await keep(context);
   return true;

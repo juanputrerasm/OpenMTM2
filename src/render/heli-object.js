@@ -8,8 +8,10 @@
   (render/weather-scene.js `warmPools`) include theirs: made when first needed, the first rescue
   stopped the picture to build the rotors' shaders. A truck past `count` has its own made then.
 
-  HELI.BIN has the airframe only, so the port adds the rotors: a main rotor over the cabin and a tail
-  rotor, turning fast, each with a faint disc for the blur.
+  MTM2's HELI.BIN has its own two rotors, a front and a rear one: a see-through square each whose picture
+  runs through ROTOR1 to ROTOR8 (MRGL_TEXTURECYCLE), drawn as the model has them. Only a helicopter with no
+  such part (the free pack's) gets rotors from the port: a main one over the cabin and a tail rotor,
+  turning fast, each with a faint disc for the blur.
 */
 import * as THREE from "three";
 import { keyframeWeights } from "../shared/keyframe-spline.js";
@@ -33,6 +35,11 @@ function rotor({ radius, chord, rate }, axis) {
   wrap.add(group);
   if (axis === "x") wrap.rotation.z = Math.PI / 2;
   return { wrap, spin: group, rate };
+}
+
+/** Whether a helicopter's model turns its own rotors: a part of it runs through a texture cycle. */
+export function hasOwnRotors(model) {
+  return !!model?.meshes?.some((m) => m.textureFrames?.length > 1);
 }
 
 /**
@@ -62,7 +69,7 @@ export function createHelicopters(build, look, scene, count = 0) {
     const rotors = [];
     if (heli) {
       root.add(heli.group);
-      for (const [spec, axis] of [[MAIN_ROTOR, "y"], [TAIL_ROTOR, "x"]]) {
+      for (const [spec, axis] of hasOwnRotors(build.heli) ? [] : [[MAIN_ROTOR, "y"], [TAIL_ROTOR, "x"]]) {
         const r = rotor(spec, axis);
         r.wrap.position.set(spec.pos[0], spec.pos[1], -spec.pos[2]);
         heli.group.add(r.wrap);

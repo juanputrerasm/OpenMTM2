@@ -1028,8 +1028,10 @@ truck's flight, and `0x54f570` draws the flyer for every truck with the timer ab
   down and at 0 plays `Teradcy1.wav` or `Teradcy2.wav` at random, gain 1.5, from the pterodactyl, then is set to 1
   to 5 seconds.
 - **Animation:** `TERYL.BIN` is an animated BIN (sig 0x20, four frames, all with the same vertex layout), so the
-  frames blend into each other as morph targets. `HELI.BIN` holds the airframe only (no rotor geometry, nothing
-  wider than 8 ft); the port adds a spinning main and tail rotor as an addition.
+  frames blend into each other as morph targets. `HELI.BIN` holds the airframe and its **two rotors**, one
+  over each end: flat squares 20 ft a side whose texture runs through `ROTOR1.RAW` to `ROTOR8.RAW`, 1/64 s a frame, at an
+  opacity of 64 in 255. Their normals are stored as 0, and they are seen from above and below. The port draws them as they
+  are; its own rotors are only for a helicopter model without any, as the free pack's.
 - **The key** (scan 0x640858, only outside a drag race and Summit Rumble): with `heliTimer` zero it is set to -15 and
   the counter goes up; otherwise it is set to 0. In the player's truck that timer is only counted while the hull rests on the
   ground with no wheel down (`updateStuck`), so in the original the key did nothing for a truck that could still
@@ -2400,9 +2402,10 @@ The View keys orbit the camera in Z mode and slew mode as they do in any chase v
 (the last 8 letters are compared). With GOLD on, R reverses the course, Ctrl+T cycles the
 player's autopilot (off, speed control only, full), Ctrl+B cycles the collision boxes (off,
 wireframe, solid), Ctrl+Y is slew mode (moving the truck the camera is on, which K and Shift+K choose), Z the technical overlay in slew mode, and 0 (4 in slew
-mode) saves a screenshot as a PNG download. Z mode stays on when slew mode is left, so its zoom
-(- and +), its orbit (Insert and Delete) and Ctrl+L (load a SIT by name) work while driving, as the trace above
-confirms. Ctrl+4 and Ctrl+5 pick BlimpCam and
+mode) saves a screenshot as a PNG download. Z mode stays on when slew mode is left, so
+its orbit (Insert and Delete) and Ctrl+L (load a SIT by name) work while driving, as the trace above
+confirms. The game's lens zoom needs no Z mode here: Shift with - and + or with the mouse wheel sets it in any view
+(`src/game/z-zoom.js`), so - and + alone keep tilting the camera. Ctrl+4 and Ctrl+5 pick BlimpCam and
 RaceCam at any time. Alt works in place of Ctrl, since browsers keep
 Ctrl+T and Ctrl+W. Z goes on and off with GOLD at any time and X in Z mode stops and restarts the computer
 trucks, as traced above. Not done: the DEMO, NOLOCK, CHUCK and 3DFX codes.
@@ -2808,5 +2811,6 @@ Frame times in the files at hand: `TERYL.BIN` 0.25 s (four frames, a flap a seco
 
 **In OpenMTM2:** `src/shared/keyframe-spline.js` (the weights), used by `render/track-scene.js` for placed models and
 `render/heli-object.js` for the pterodactyl; the frames are morph targets. The port had blended two frames linearly at
-a fixed half second a frame (an eighth for the pterodactyl). **Not traced:** where `MRGL_TEXTURECYCLE` faces take their
-frame from (the port steps them 15 times a second), and the in-record `MRGL_KEYFRAME` opcode, which no stock model uses.
+a fixed half second a frame (an eighth for the pterodactyl). A `MRGL_TEXTURECYCLE` face's record gives its seconds a frame
+(the helicopter's rotors 1/64); the port uses them, and 1/15 where there are none. **Not traced:** which clock the original
+counts them on, and the in-record `MRGL_KEYFRAME` opcode, which no stock model uses.

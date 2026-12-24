@@ -20,7 +20,7 @@ import {
 } from "../game/tire-effects.js";
 import { iceHullContacts, standOnFt } from "../game/ice.js";
 import { waterLevelAt } from "../game/lakes.js";
-import { sunOnDust } from "../game/lighting.js";
+import { nightScene, sunOnDust } from "../game/lighting.js";
 import {
   DUST, DUST_BY_TYPE, DUST_WEATHER, LANDING_AIR_S, LITE_SHARE, PUFF_KINDS, ROOSTER, RUT, SPRAY, STREAK_KINDS, TRACK_FADE_FT, TRACK_FADE_LITE_FT, TRACK_KINDS,
   BUBBLES, MIST, SPARKS, SPARK_LIGHT, SUBMERGED_FT, dustColour, footing, groundDust, landingThrows, mistSpacingFt, muddyWater, puddleRut, roosterDrops, roosterVelocity, roosterWading, sparkShower, sparkVelocity,
@@ -911,7 +911,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
           shower.flash *= Math.exp(-dt / SPARK_LIGHT.fadeS);
           if (shower.flash < 0.02) { shower.flash = 0; shower.near = Infinity; }
           sparkLight.position.set(shower.at[0], shower.at[1], -shower.at[2]);
-          sparkLight.intensity = SPARK_LIGHT.strength * shower.flash * (0.7 + 0.6 * random());
+          sparkLight.intensity = SPARK_LIGHT.strength * shower.flash * (0.7 + 0.6 * random()) * nightScene(weather);
         }
         if (camera) particles.update(dt, { camera, light: lights ?? {}, waterFt: lakes ? waterAt : waterLevel, frozen: weather === 5, viewHeight });
         return;

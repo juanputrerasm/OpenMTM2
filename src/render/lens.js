@@ -91,11 +91,12 @@ const FINAL = {
 };
 
 /**
- * @param {{ renderer: THREE.WebGLRenderer, aa?: object|null, over?: object|null }} env
+ * @param {{ renderer: THREE.WebGLRenderer, aa?: object|null, over?: object|null, occlusion?: object|null }} env
  *   `aa` is the optional anti-aliasing (render/aa.js), or null for MSAA, which this draws as it always did. `over` is
- *   what is drawn over the scene (render/over-scene.js), or null for nothing.
+ *   what is drawn over the scene (render/over-scene.js), or null for nothing. `occlusion` is the ambient occlusion
+ *   (render/ambient-occlusion.js), laid on the scene before the rest, or null.
  */
-export function createLens({ renderer, aa = null, over = null }) {
+export function createLens({ renderer, aa = null, over = null, occlusion = null }) {
   const size = renderer.getDrawingBufferSize(new THREE.Vector2());
   const samplesFor = (w, h) => (aa ? aa.samples(w, h) : aaSamples("msaa", w, h));
   // The scene's picture, and its depth for what is drawn over it.
@@ -221,13 +222,14 @@ export function createLens({ renderer, aa = null, over = null }) {
         endJitter();
       }
       clock.getDelta();
+      const picture = occlusion?.lay(target, camera) ?? target;
       bloom.highPassUniforms.tOver.value = laid;
       bloom.highPassUniforms.uOver.value = laid ? 1 : 0;
       bloom.highPassUniforms.uClean.value = taa ? 0 : 1;
       // TAA's steady picture, which the glow and the screen read where TAA left it. TAA cleans the raw scene as it reads it.
-      const steady = taa ? aa.settle(target, target.depthTexture, camera, { raw: true, over: laid }) : null;
-      drawBloom(steady ?? target.texture);
-      material.uniforms.tDiffuse.value = steady ?? target.texture;
+      const steady = taa ? aa.settle(picture, target.depthTexture, camera, { raw: true, over: laid }) : null;
+      drawBloom(steady ?? picture.texture);
+      material.uniforms.tDiffuse.value = steady ?? picture.texture;
       material.uniforms.tBloom.value = bloom.renderTargetsHorizontal[0].texture;
       material.uniforms.tOver.value = laid;
       material.uniforms.uOver.value = laid ? 1 : 0;
@@ -235,22 +237,24 @@ export function createLens({ renderer, aa = null, over = null }) {
       material.uniforms.uTone.value = tone ? 1 : 0;
       material.uniforms.uExposure.value = renderer.toneMappingExposure;
       material.uniforms.uUnder.value = under;
-      const spatial = aa?.post === "fxaa" || aa?.post === "smaa";
-      // FXAA and SMAA read an encoded picture, so the curve's result is encoded here. The screen encodes the rest.
+      const spatial = !!aa?.spatial;
+      // FXAA, SMAA and TAA's sharpening read an encoded picture, so the curve's result is encoded here. The screen encodes the rest.
       material.uniforms.uManual.value = spatial ? 1 : 0;
       quad.material = material;
       if (spatial) {
-        const picture = aa.encoded(target.width, target.height);
-        renderer.setRenderTarget(picture);
+        const encoded = aa.encoded(target.width, target.height);
+        renderer.setRenderTarget(encoded);
         quad.render(renderer);
         material.uniforms.uManual.value = 0;
         renderer.setRenderTarget(before);
-        aa.filter(picture);
+        aa.filter(encoded);
       } else {
         renderer.setRenderTarget(before);
         quad.render(renderer);
       }
     },
+    /** How much of the glow shows, 1 all: less in the dark (game/lighting.js `glowCut`). */
+    setGlow(share) { bloom.strength = GLOW_STRENGTH * share; },
     /** A frame drawn without the lens (a headset): colours are encoded for the screen by the materials again. */
     rest() { atmosphere.output(false); },
     /** The picture the scene is drawn into, for building its shaders ahead (render/scenery.js `compile`). */

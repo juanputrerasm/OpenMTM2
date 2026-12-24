@@ -11,17 +11,19 @@ import { offlineStatusText } from "../app/offline.js";
 import { loadStrings } from "../app/strings-store.js";
 import { locName, msg } from "../game/strings.js";
 import { chatSettings, setMuted, soloChatOn } from "../game/chat.js";
-import { ACTIONS, ACTION_GROUPS, DEFAULT_BINDINGS, codeLabel, conflictFor, mergeBindings } from "../game/input/bindings.js";
+import { ACTIONS, ACTION_GROUPS, codeLabel, conflictFor, editBinding, isFovAction, mergeBindings } from "../game/input/bindings.js";
+import { KEY_REFERENCE_PAGES, keyReference } from "../game/input/key-reference.js";
 import { PAD_PEDALS, choosePad, testRumble } from "../game/input/gamepad.js";
 import { WHEEL_CONTROLS, WheelCapture, mergeWheel, wheelReadings } from "../game/input/wheel.js";
-import { PAD_ACTIONS, bindPadButton, mergePadBindings, newPress, padButtonLabel } from "../game/input/pad-bindings.js";
+import { PAD_ACTIONS, bindingButtons, editPadBinding, mergePadBindings, newPress, padButtonLabel, padConflictFor, supportsStickDirections } from "../game/input/pad-bindings.js";
 import { TOUCH_MODES } from "../game/input/touch.js";
 import { HELI_RESPONSES } from "../game/heli-flight.js";
 
 /** The Rumble effects slider's steps (game/input/rumble.js RUMBLE_LEVELS). */
 const RUMBLE_LEVEL_NAMES = [msg("Hits"), msg("Hits + ground"), msg("All")];
 import { CAB_STYLES, VIEW_DISTANCES, VR_VIEWS, vrSettings } from "../game/vr/settings.js";
-import { AA_CHOICES, AA_HINT, aaSetting } from "../game/aa.js";
+import { AA_CHOICES, AA_HINT, SHARPNESS, aaSetting, sharpnessShare } from "../game/aa.js";
+import { DEFAULT_LIGHTING, LIGHTING_RANGES, MODERN_LIGHTING, NIGHT_GLOW, lightingSettings, nightGlowShare } from "../game/lighting-settings.js";
 import { GRAPHICS_HINT, GRAPHICS_PRESETS, RENDER_SCALES, applyGraphics, detectGraphics, graphicsChoice, graphicsLabel } from "../game/graphics.js";
 import { graphicsHardware } from "../app/graphics-hardware.js";
 import { VISUAL_OPTIONS } from "../game/visuals.js";
@@ -129,13 +131,46 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     syncedToggle(msg("Momentary Look Back (External Views)"), "momentaryExternalLookBack"),
     el("p", { class: "muted" }, t("Checked: Hold Look Back to look behind the truck in external views; release to look forward. Unchecked: The rear view stays active until you press Look Forward.")),
   ];
+  /**
+   * An action's keys or buttons as controls (OMC options.rs `binding_controls`): one each to change it, "×" to take it
+   * away, and "+" to add another. `active` is the one being pressed for (null the "+"), undefined for none.
+   */
+  const bindingRow = (action, labels, hint, active, capture, remove) => el("div", { class: "form-row binding-row", title: hint && t(hint) },
+    el("span", { class: "binding-label" }, t(action.label)),
+    el("span", { class: "binding-slots" },
+      ...labels.map((label, i) => el("span", { class: "binding-slot" },
+        el("button", { class: active === i ? "pick selected" : "pick", title: label, onclick: () => capture(i) }, active === i ? "..." : label),
+        el("button", { class: "binding-remove", title: t("Remove this binding"), "aria-label": `${t("Remove this binding")}: ${label}`, onclick: () => remove(i) }, "×"))),
+      labels.length ? null : el("span", { class: "opt-fixed" }, t("Unassigned")),
+      el("button", { class: active === null ? "binding-add selected" : "binding-add", title: t("Add another binding"), "aria-label": `${t("Add another binding")}: ${t(action.label)}`, onclick: () => capture(null) }, active === null ? "..." : "+")));
+  const BINDING_HINTS = {
+    recenterCamera: msg("Resets camera direction, distance and FOV zoom."),
+    zoomIn: msg("Moves the chase camera closer or farther; fixed-position views keep their existing lens zoom."),
+    zoomOut: msg("Moves the chase camera closer or farther; fixed-position views keep their existing lens zoom."),
+  };
+  const labelOf = (id) => t(ACTIONS.find((item) => item.id === id).label);
   const keyRows = el("div", { class: "bindings-groups" });
-  const showKeys = () => keyRows.replaceChildren(...groupedRows(ACTIONS, (action) => el("div", { class: "form-row" },
-    el("span", { class: "binding-label" }, context.t(action.label)),
-    el("button", {
-      class: listening === action.id ? "pick selected" : "pick",
-      onclick: () => { listening = action.id; note.textContent = t("Press a key for \"<<1>>\"...", t(action.label)); showKeys(); },
-    }, listening === action.id ? "..." : bindings[action.id].length ? bindings[action.id].map(codeLabel).join(" / ") : t("Unassigned"))), () => [
+  const showKeys = () => keyRows.replaceChildren(...groupedRows(ACTIONS, (action) => bindingRow(action, bindings[action.id].map(codeLabel),
+    isFovAction(action.id) ? msg("Changes the field of view without moving the camera. Assign a key or Shift + key; works without Z-mode.") : BINDING_HINTS[action.id],
+    listening?.action === action.id ? listening.slot : undefined,
+    (slot) => {
+      stopPadListen();
+      if (wheelListening) stopWheelListen(t("Cancelled."));
+      listening = { action: action.id, slot };
+      note.textContent = isFovAction(action.id) ? t("Press a key or Shift + key for \"<<1>>\"...", t(action.label)) : t("Press a key for \"<<1>>\"...", t(action.label));
+      showKeys();
+      // The key pressed is the new one, not a press of this button.
+      document.activeElement?.blur?.();
+    },
+    (slot) => {
+      listening = null;
+      const removed = bindings[action.id][slot];
+      bindings[action.id] = bindings[action.id].filter((_, i) => i !== slot);
+      settings.bindings = { ...bindings };
+      save();
+      note.textContent = t("Cleared: <<1>>.", codeLabel(removed));
+      showKeys();
+    }), () => [
     // The number keys' views are fixed keys, listed with the camera's (Options, Advanced, Cameras picks them).
     el("div", { class: "form-row", title: t("Fixed camera shortcuts: 1-0 or Numpad 1-0. They select the first ten views of the Short camera cycle when it is on, else the Camera system's views.") },
       el("span", { class: "binding-label" }, t("Direct Camera Selection")), el("span", { class: "opt-fixed" }, "1-0 / Numpad 1-0")),
@@ -145,16 +180,17 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   const onKey = (event) => {
     if (!listening) return;
     event.preventDefault();
-    const action = listening;
+    const { action, slot } = listening;
+    // Shift is the start of a chord for the lens zoom, whose keys may be Shift with a key.
+    if (isFovAction(action) && (event.code === "ShiftLeft" || event.code === "ShiftRight")) return;
     listening = null;
     if (event.code !== "Escape") {
-      const other = conflictFor(bindings, event.code, action);
-      if (other) bindings[other] = bindings[other].filter((code) => code !== event.code);
-      if (other && !bindings[other].length) bindings[other] = [...DEFAULT_BINDINGS[other]].filter((code) => code !== event.code);
-      bindings[action] = [event.code];
+      const code = isFovAction(action) && event.shiftKey ? `Shift+${event.code}` : event.code;
+      const other = conflictFor(bindings, code, action);
+      editBinding(bindings, action, slot, code);
       settings.bindings = { ...bindings };
       save();
-      note.textContent = `${t(ACTIONS.find((item) => item.id === action).label)}: ${codeLabel(event.code)}.`;
+      note.textContent = other ? t("Moved <<1>> from <<2>> to <<3>>.", codeLabel(code), labelOf(other), labelOf(action)) : `${labelOf(action)}: ${codeLabel(code)}.`;
     } else {
       note.textContent = t("Cancelled.");
       escapeAt = performance.now();
@@ -171,7 +207,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   let padListening = null, padFrame = 0;
   const padButtons = () => {
     const pad = choosePad(navigator.getGamepads ? [...navigator.getGamepads()] : []);
-    return pad ? pad.buttons.map((b) => !!b?.pressed) : [];
+    return pad ? bindingButtons(pad) : [];
   };
   const stopPadListen = () => {
     cancelAnimationFrame(padFrame);
@@ -180,36 +216,39 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   };
   const showPad = () => {
     const pb = mergePadBindings(settings.padBindings);
-    padRows.replaceChildren(...groupedRows(PAD_ACTIONS, (action) => el("div", { class: "form-row" },
-      el("span", { class: "binding-label" }, context.t(action.label)),
-      el("button", {
-        class: padListening === action.id ? "pick selected" : "pick",
-        onclick: () => listenPad(action),
-      }, padListening === action.id ? "..." : pb[action.id].length ? pb[action.id].map(padButtonLabel).map((n) => t(n)).join(" / ") : t("None"))), () => [
-      ...lookBackRows(),
-      // The right stick's turn and tilt (game/input/gamepad.js `padCameraWithRotation`, OpenMetalCrush PR #20 by och-dx).
-      toggle(msg("Enable Right Stick Camera Control"), "padCameraRotation", msg("Disables both axes of the right stick for camera rotation only. Camera buttons and zoom still work.")),
-    ], "driving"));
+    padRows.replaceChildren(...groupedRows(PAD_ACTIONS, (action) => bindingRow(action, pb[action.id].map((b) => t(padButtonLabel(b))),
+      isFovAction(action.id) ? msg("Changes the field of view without moving the camera. Assign a button or right-stick direction; works without Z-mode.") : BINDING_HINTS[action.id],
+      padListening?.action === action.id ? padListening.slot : undefined,
+      (slot) => listenPad(action, slot),
+      (slot) => {
+        stopPadListen();
+        settings.padBindings = { ...settings.padBindings, [action.id]: pb[action.id].filter((_, i) => i !== slot) };
+        save();
+        padNote.textContent = t("Cleared: <<1>>.", t(padButtonLabel(pb[action.id][slot])));
+        showPad();
+      }), lookBackRows, "driving"));
   };
-  const listenPad = (action) => {
+  const listenPad = (action, slot) => {
+    if (listening) { listening = null; note.textContent = t("Cancelled."); showKeys(); }
     if (wheelListening) stopWheelListen(t("Cancelled."));
     stopPadListen();
-    padListening = action.id;
+    const target = padListening = { action: action.id, slot };
     context.padCapture = true;
-    padNote.textContent = t("Press a gamepad button for \"<<1>>\"...", t(action.label));
+    padNote.textContent = supportsStickDirections(action.id) ? t("Press a button or move the right stick for \"<<1>>\"...", t(action.label)) : t("Press a gamepad button for \"<<1>>\"...", t(action.label));
     showPad();
     // A button held when the wait starts (A, pressing this very button) must be let go first.
     let before = padButtons();
     const until = performance.now() + PAD_WAIT_MS;
     const poll = () => {
-      if (padListening !== action.id) return;
+      if (padListening !== target) return;
       const now = padButtons();
-      const pressed = newPress(before, now);
+      const pressed = newPress(before, now, action.id);
       before = now;
       if (pressed >= 0) {
-        settings.padBindings = bindPadButton(settings.padBindings, action.id, pressed);
+        const other = padConflictFor(mergePadBindings(settings.padBindings), pressed, action.id);
+        settings.padBindings = editPadBinding(settings.padBindings, action.id, slot, pressed);
         save();
-        padNote.textContent = `${t(action.label)}: ${t(padButtonLabel(pressed))}.`;
+        padNote.textContent = other ? t("Moved <<1>> from <<2>> to <<3>>.", t(padButtonLabel(pressed)), labelOf(other), t(action.label)) : `${t(action.label)}: ${t(padButtonLabel(pressed))}.`;
         // The button is still down: the menus must not take this press as their own.
         setTimeout(stopPadListen, 300);
         padListening = null;
@@ -300,11 +339,29 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     const remembered = (context.optionsSubTab ??= {});
     const show = (i) => {
       remembered[tabName] = i;
+      if (tabName === "Keys") leaveCaptures();
       panes.forEach((pane, k) => { pane.hidden = k !== i; });
       buttons.forEach((b, k) => b.classList.toggle("selected", k === i));
     };
     show(Math.min(remembered[tabName] ?? 0, groups.length - 1));
     return [...lead, ...(groups.length > 1 ? [el("div", { class: "opt-subtabs" }, ...buttons)] : []), ...panes, ...footer];
+  };
+  /** Another page: no key or button is waited for out of sight, and the key lists show the keys as they are now. */
+  const leaveCaptures = () => {
+    if (listening) { listening = null; note.textContent = t("Cancelled."); showKeys(); }
+    if (wheelListening) stopWheelListen(t("Cancelled."));
+    else if (padListening) { stopPadListen(); padNote.textContent = t("Cancelled."); showPad(); }
+    showReference();
+  };
+  /** The read-only key lists (game/input/key-reference.js), one page each, drawn from the draft. */
+  const referencePages = new Map(KEY_REFERENCE_PAGES.map(({ id }) => [id, el("div", { class: "bindings-groups" })]));
+  const showReference = () => {
+    for (const [id, page] of referencePages) {
+      page.replaceChildren(...keyReference(id, settings, t).map((r) => (r.head !== undefined ? el("h3", {}, r.head)
+        : r.note !== undefined ? el("p", { class: "muted" }, r.note)
+          : r.flyControls ? flyControlsRow
+            : el("div", { class: "form-row binding-row", title: `${r.label}: ${r.keys}` }, el("span", { class: "binding-label" }, r.label), el("span", { class: "opt-fixed" }, r.keys)))));
+    }
   };
   // Which setting each switch shows, for the controls to follow a preset (`showDraft`).
   const toggleKeys = new Map();
@@ -323,25 +380,32 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   };
   /**
    * The Keys page's Mouse (OMC options.rs, OpenMetalCrush PR #20 by och-dx): the mouse's look and the wheel's zoom are
-   * switched apart (game/camera-look.js `cameraWheelDelta`), and the rows below them say which way the wheel zooms.
+   * switched apart, the wheel's two zooms too (game/camera-look.js `cameraWheelAction`), and the rows below them say
+   * which way each zooms.
    */
   const mouseRows = () => {
     const wheelWay = (zoomIn) => (settings.mouseWheelZoom === false ? t("Disabled") : (settings.mouseWheelZoomReverse === true) === zoomIn ? t("Wheel down") : t("Wheel up"));
+    const fovWay = (zoomIn) => (settings.mouseWheelFovZoom === false ? t("Disabled") : (settings.mouseWheelZoomReverse === true) === zoomIn ? t("Shift + Wheel down") : t("Shift + Wheel up"));
     const zoomIn = el("span", { class: "opt-fixed" }), zoomOut = el("span", { class: "opt-fixed" });
-    const wheel = toggle(msg("Enable Mouse Wheel Zoom"), "mouseWheelZoom", msg("Use the mouse wheel for Camera Zoom In and Camera Zoom Out."));
-    const reverse = toggle(msg("Reverse Mouse Wheel Zoom"), "mouseWheelZoomReverse");
+    const fovIn = el("span", { class: "opt-fixed" }), fovOut = el("span", { class: "opt-fixed" });
+    const wheel = toggle(msg("Enable Mouse Wheel Zoom"), "mouseWheelZoom", msg("Use the mouse wheel for normal camera zoom (distance in chase views)."));
+    const fov = toggle(msg("Enable Shift + Mouse Wheel FOV Zoom"), "mouseWheelFovZoom", msg("Hold Shift and scroll to change field of view without moving the camera. Works independently of normal wheel zoom and Z-mode. If disabled, the wheel works normally while Shift is held."));
+    const reverse = toggle(msg("Reverse Mouse Wheel Zoom"), "mouseWheelZoomReverse", msg("Reverse both distance zoom and Shift + wheel FOV zoom."));
     const show = () => {
-      reverse.querySelector("input").disabled = settings.mouseWheelZoom === false;
+      reverse.querySelector("input").disabled = settings.mouseWheelZoom === false && settings.mouseWheelFovZoom === false;
       zoomIn.textContent = wheelWay(true);
       zoomOut.textContent = wheelWay(false);
+      fovIn.textContent = fovWay(true);
+      fovOut.textContent = fovWay(false);
     };
-    for (const r of [wheel, reverse]) r.querySelector("input").addEventListener("change", show);
+    for (const r of [wheel, fov, reverse]) r.querySelector("input").addEventListener("change", show);
     show();
     return [
       el("h3", {}, t(ACTION_GROUPS.camera.label)),
       toggle(msg("Enable Mouse Camera Control"), "freeLook", msg("Mouse movement rotates the race camera; does not affect menu navigation or wheel zoom.")),
-      wheel, reverse,
-      row(msg("Camera Zoom In"), zoomIn), row(msg("Camera Zoom Out"), zoomOut),
+      wheel, fov, reverse,
+      row(msg("Camera Distance In"), zoomIn), row(msg("Camera Distance Out"), zoomOut),
+      row(msg("Camera FOV Zoom In"), fovIn), row(msg("Camera FOV Zoom Out"), fovOut),
     ];
   };
   // The Keyboard and Gamepad pages' rows, once the switches among them can be made.
@@ -391,6 +455,42 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     }), out), title);
   };
   const percent = (v) => `${Math.round(v * 100)}%`;
+  // Display's Lighting page (game/lighting-settings.js), each slider by its label for the presets to show (`showDraft`).
+  const lightingKeys = new Map();
+  const light = (label, key, step, title, format = (v) => `${v}%`) => {
+    lightingKeys.set(label, key);
+    const [min, max] = LIGHTING_RANGES[key];
+    return slider(label, { min, max, step, value: lightingSettings(settings.lighting)[key], format, title, set: (v) => { settings.lighting = { ...lightingSettings(settings.lighting), [key]: v }; save(); } });
+  };
+  const lightingPreset = (label, figures, title) => button(label, () => {
+    settings.lighting = { ...figures };
+    settings.nightGlow = NIGHT_GLOW.standard;
+    showDraft();
+    save();
+  }, null, title);
+  const lightingRows = () => [
+    el("h3", {}, t("Headlights")),
+    light(msg("Headlight length"), "headlightRange", 5, msg("Distance reached by headlight illumination on the road and scenery. 200% doubles the reach. Does not change the visible ray length.")),
+    light(msg("Headlight ray length"), "beamLength", 1, msg("Extra length of the visible headlight rays in the air. 0% is the original length; +50% is one and a half times that length. Does not change the distance lit on the ground."), (v) => (v === 100 ? "0%" : `+${v - 100}%`)),
+    light(msg("Headlight ray softness"), "beamSoftness", 5, msg("Reduces the visibility of harsh light rays in the air down to a faint glow at 100%. Does not dim the light falling on the road or the lens.")),
+    el("h3", {}, t("Roof lights")),
+    light(msg("Roof light length"), "roofLightRange", 5, msg("Distance reached by roof light illumination on the road and scenery. 100% is the original reach; 3000% is thirty times that reach. Does not change visible ray length or headlights.")),
+    light(msg("Roof light ray length"), "roofBeamLength", 1, msg("Length of the visible roof light rays in the air. 100% is the original length; 3000% is thirty times that length. Does not change the distance lit on the ground.")),
+    light(msg("Roof light intensity"), "roofBeamBrightness", 1, msg("Strength of the roof lights on surfaces and in the air, before ray softness. 0% is the original strength; 100% lights surfaces about 9.9 times as strongly, with rays three times a headlight's. Does not change lamp lenses.")),
+    light(msg("Roof light ray softness"), "roofBeamSoftness", 5, msg("0% retains the selected roof light intensity. 100% softens the visible rays to 20% of that brightness. Does not dim the road or lamp lenses.")),
+    el("h3", {}, t("Other lighting")),
+    light(msg("Roof beacon intensity"), "beaconIntensity", 5, msg("The light trucks' beacons throw, such as those on Monster Patrol's roof. 50% is half a headlight's strength, 0% disables projected light, 100% is full headlight strength. The visible flashing lights remain independent. Needs Truck lamps.")),
+    slider(msg("Night glow"), {
+      min: 0, max: NIGHT_GLOW.most, step: 5, value: Math.round(nightGlowShare(settings.nightGlow) * 100), format: (v) => `${v}%`, set: (v) => { settings.nightGlow = v; save(); },
+      title: msg("How strongly yellow paint, signs and other bright faces glow at Dusk, Night and Pitch Black in the truck lamps' light and in the screen's glow: 100% is the standard, 0% none, 150% as before it was softened. From the next race"),
+    }),
+    el("p", { class: "muted" }, t("Lighting changes take effect from the next race. Enable Truck lamps for vehicle-controlled lighting.")),
+    el("h3", {}, t("Lighting presets")),
+    el("p", { class: "muted" }, t("These buttons replace all the lighting values above. You can fine-tune the sliders afterward. Other graphics options remain unchanged.")),
+    el("div", { class: "opt-actions" },
+      lightingPreset(msg("Reset to Default"), DEFAULT_LIGHTING, msg("Restore the standard lighting values.")),
+      lightingPreset(msg("Apply Modern Preset"), MODERN_LIGHTING, msg("Apply softer headlight rays and long-range, brighter roof driving lights. Roof length and ray length 3000%, intensity 100%, ray softness 50%."))),
+  ];
   const wheelsDamageTitle = msg("Hard hits, bad landings and rolls wear the wheels and dent the body; a worn wheel or a violent crash knocks one off, a huge one a whole axle. The truck limps on until they come back on, or press X for the pit crew (two seconds standing still; it fixes the body too). The timing board's Wheels line shows what is left before a wheel comes off, and N shows every truck's. Needs Crash damage. Not in Combat (it has its own), a classic network game or under MTM1 physics. Online rooms race by the owner's setting. From the next race");
   /** Wheels damage's switch, which only Crash damage on allows (it follows that switch). */
   const wheelsDamageRow = () => {
@@ -883,6 +983,9 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     ];
   }
 
+  // On the Free Camera page, over the keys of the scheme picked.
+  const flyControlsRow = choose(msg("Fly-by controls"), "flyControls", FLY_SCHEMES.map((id) => FLY_SCHEME_NAMES[id]), [...FLY_SCHEMES]);
+  flyControlsRow.querySelector("select").addEventListener("change", (event) => { showReference(); event.target.focus(); });
   const sections = [
     [msg("Game"), [
       row(msg("Physics"), el("select", { "aria-label": t("Physics"), "data-opt": "Physics", onchange: (event) => { settings.physics = event.target.value; save(); } },
@@ -916,6 +1019,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         ...[fullscreenButton(t, "opt-fullscreen-button")].filter(Boolean)),
     ]],
     [msg("Display"), [
+      sub(msg("Standard")),
       row(msg("Smooth textures"), el("input", {
         type: "checkbox", class: "opt-switch", checked: settings.look === "enhanced", "aria-label": t("Smooth textures"), "data-opt": "Smooth textures",
         onchange: (event) => { settings.look = event.target.checked ? "enhanced" : "classic"; save(); },
@@ -973,11 +1077,19 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       scenerySwitches,
       sceneryNote,
       // What costs or saves video memory and picture, for a machine that needs it.
-      el("h3", {}, t("Advanced")),
+      sub(msg("Advanced")),
+      slider(msg("RCAS sharpness"), {
+        min: 0, max: SHARPNESS.most, step: SHARPNESS.step, value: Math.round(sharpnessShare(settings.sharpness) * 100), format: (v) => `${v}%`,
+        set: (v) => { settings.sharpness = v; save(); },
+        title: msg("Robust Contrast Adaptive Sharpening after TAA, which softens the picture (0% off, 50% default). With another anti-aliasing it does nothing. From the next race"),
+      }),
+      toggle(msg("Ambient occlusion (GTAO)"), "ambientOcclusion", msg("Ground-Truth Ambient Occlusion: soft contact shadows around trucks, bridges, rocks and terrain creases. Costs frame rate; not drawn in a headset. From the next race")),
       choose(msg("Texture size"), "textureSize", [msg("Full"), "1024", "512", "256"], [2048, 1024, 512, 256],
         msg("Largest size kept for HD textures and ground tiles. Half or Quarter uses less video memory. From the next race")),
       choose(msg("Picture size"), "renderScale", ["100%", "85%", "75%", "66%", "50%"], [...RENDER_SCALES],
         msg("How many of the screen's points a race is drawn at, stretched to fill it. Smaller is faster where the graphics chip is what holds the frame rate down; the HUD and the menus stay sharp. From the next race")),
+      sub(msg("Lighting")),
+      ...lightingRows(),
     ]],
     [msg("Headset"), [headset]],
     [msg("Sound"), [
@@ -1004,8 +1116,8 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         null, msg("The music of the mounted tracks and menus as one playlist, in your own order, played in the menus and in races"))),
     ]],
     [msg("Keys"), [sub(msg("Keyboard")), note, keyRows, el("div", { class: "opt-actions" }, button(msg("Reset keys"), () => {
-      Object.assign(bindings, mergeBindings({})); settings.bindings = {}; save(); note.textContent = t("Keys reset."); showKeys();
-    })), choose(msg("Fly-by controls"), "flyControls", FLY_SCHEMES.map((id) => FLY_SCHEME_NAMES[id]), [...FLY_SCHEMES]),
+      listening = null; Object.assign(bindings, mergeBindings({})); settings.bindings = {}; save(); note.textContent = t("Keys reset."); showKeys();
+    })),
       sub(msg("Gamepad")),
       el("h3", {}, t(ACTION_GROUPS.driving.label)),
       // The left stick as the pedals too makes a thumb that drifts while steering press them (game/input/gamepad.js).
@@ -1091,6 +1203,8 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       Object.assign(choose(msg("Touch controls"), "touchControls", [msg("Auto"), msg("On"), msg("Off")], [...TOUCH_MODES]), {
         title: t(msg("On-screen stick, pedals and buttons for racing on a phone or tablet. Auto shows them on a device with only a touchscreen, and hides them while a gamepad is connected or a key is pressed")),
       }),
+      // The keys that are not the player's to change, and theirs beside them (OMC options.rs `shortcut_reference`).
+      ...KEY_REFERENCE_PAGES.flatMap(({ id, name }) => [sub(name), referencePages.get(id)]),
     ]],
     [msg("Multiplayer"), multiplayerRows()],
     [msg("Extensions"), [
@@ -1113,6 +1227,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("MTM2 Water reflections"), "waterReflections", msg("MTM2's: the world mirrored in the game's water (\"Reflective water\" has its own). From the next race")),
       toggle(msg("MTM2 Truck reflections"), "truckReflections", msg("MTM2's: the clouds mirrored on the trucks' bodies, or the sky in Rain, Dusk and Night; none in fog or Pitch Black. From the next race")),
       toggle(msg("MTM2 classic dust"), "greyDust", msg("Wheels' dust and collisions' smoke in the game's own grey puff colour, as MTM2 draws them, in place of the port's earth-coloured dust and dark smoke. From the next race")),
+      toggle(msg("MTM2 Blimp"), "mtm2Blimp", msg("MTM2's blimp flying the course on Circuit and Rally tracks at High detail, with its engine's hum. Off, it is not there. From the next race")),
       toggle(msg("Commentary truck names"), "commentaryTruckNames", msg("The text commentary names the trucks, as the game's does, in place of their drivers. From the next race")),
       row(msg("MTM2 Caption bar"), el("input", { type: "checkbox", class: "opt-switch", checked: !!settings.captionBar, "aria-label": t("MTM2 Caption bar"), "data-opt": "MTM2 Caption bar",
         onchange: (event) => { settings.captionBar = event.target.checked; save(); showSoloChat(); } }),
@@ -1138,6 +1253,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Drag split screen"), "dragSplitScreen", msg("Community Patch 3's drag split screen: in a drag race against a truck, both lanes at once, side by side, in the same chase view")),
       sub(msg("CP4")),
       toggle(msg("3D cockpit"), "cockpit3d", msg("Community Patch 4's 3D cockpit in the cockpit view, where the install has its cockpit.pod: a modelled cab with moving needles, wheel and shifter, gear lamps and a rear-view mirror. A truck gets it if its TRK names a cockpit or its instrument cluster is powerbig or richford; the others keep the 2D cockpit. From the next race")),
+      toggle(msg("Cockpit shadows"), "cockpitShadows", msg("Community Patch 4's cockpit shadows: in the 3D cockpit the roof and pillars throw the sun's shadow on the dash, and the cab goes dark under a bridge. Enhanced look only")),
       choose(msg("CP4 collisions"), "cp4Collision", [msg("Triangles"), msg("Classic boxes")], ["triangles", "classic"],
         msg("Under the CommPatch4 physics: props meet the trucks by their own shapes, as Community Patch 4 does, or by the boxes round them, as Monster Truck Madness 2 does. From the next race")),
       toggle(msg("CP4 substeps offline"), "cp4SubstepsOffline", msg("Under the CommPatch4 physics: each 40 ms tick runs as four 10 ms steps offline too, as Community Patch 4 always does online. From the next race")),
@@ -1257,7 +1373,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       msg("The Camera key (V) cycles through all selected views. Number keys 1-0 select the first ten checked views in the same order.")),
       toggle(msg("Camera clearance"), "cameraClearance", msg("The chase camera keeps a few feet over the ground, easing back down after a crest. Off, it may touch the ground, as in the game")),
       toggle(msg("Follow the slope"), "cameraFollowSlope", msg("The chase camera keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Off, it stays level with the horizon, as in the game")),
-      toggle(msg("Z-mode cameras"), "zModeCameras", msg("Zoom with Shift and - or + (hold them to zoom on smoothly; a gamepad's D-pad left and right), orbit with Insert and Delete, and the Inertia view, in any race without GOLD mode. The zoom is kept for the next races")),
+      toggle(msg("Z-mode cameras"), "zModeCameras", msg("Enable the Inertia view and Z-mode track-loading shortcut in any race without GOLD. FOV zoom is independently configurable under Keys and works without this option.")),
       toggle(msg("Reverse camera tilt"), "cameraTiltSwap", msg("Keypad plus raises the chase camera and keypad minus lowers it; the game's keys do the opposite. A gamepad's right stick tilts it either way")),
       // The main mouse look switch is on the Keys page's Mouse (`freeLook`, "Enable Mouse Camera Control").
       toggle(msg("Click to look"), "freeLookDrag", msg("With Free look: the mouse looks round only while a button is held on the picture, so moving it off the screen does not turn the camera")),
@@ -1343,6 +1459,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   const tabs = sections.map(([name], i) => el("button", { class: "opt-tab", onclick: () => pick(i) }, t(name)));
   const pick = (i) => {
     context.optionsTab = i;
+    leaveCaptures();
     pages.forEach((page, k) => { page.hidden = k !== i; });
     tabs.forEach((tab, k) => tab.classList.toggle("selected", k === i));
   };
@@ -1366,6 +1483,8 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       "Frame rate limit": () => (settings.fpsLimit ? settings.fpsLimitValue ?? 60 : 0),
       "CP3 HD weather": () => settings.hdWeather !== false, "MTM2 Caption bar": () => !!settings.captionBar, "OpenMTM2 font in-game": () => !!settings.systemFont,
       "Map line thickness": () => mapLineScale(settings.mapLineWidth), "Map transparency": () => mapTransparency(settings.mapTransparency), "Name transparency": () => nameTransparency(settings.nameTransparency), "Dust": () => dustLevel(settings), "Sparks": () => sparkLevel(settings), "Evo grass": () => grassLevel(settings),
+      "RCAS sharpness": () => Math.round(sharpnessShare(settings.sharpness) * 100), "Night glow": () => Math.round(nightGlowShare(settings.nightGlow) * 100),
+      ...Object.fromEntries([...lightingKeys].map(([label, key]) => [label, () => lightingSettings(settings.lighting)[key]])),
     };
     // A slider's figure beside it, in its own words.
     const named = { "Dust": DUST_LEVEL_NAMES, "Sparks": SPARK_LEVEL_NAMES, "Evo grass": GRASS_LEVEL_NAMES };

@@ -175,6 +175,37 @@ const TAA = {
   glslVersion: THREE.GLSL3,
 };
 
+/*
+  TAA's picture sharpened: Robust Contrast Adaptive Sharpening (AMD FidelityFX FSR 1.0's RCAS, OpenMetalCrush's
+  rcas.wgsl), the last pass, over the encoded picture the eye sees. Each point is set against the four beside it, as
+  strongly as their contrast allows without going past black or white, and less where the difference looks like grain.
+*/
+const RCAS = {
+  uniforms: { tDiffuse: { value: null }, uSharpness: { value: 0 } },
+  vertexShader: QUAD_VERT,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uSharpness;
+    // The most a neighbour is taken off: a quarter less a sixteenth, FSR's own limit.
+    const float LIMIT = 0.1875;
+    vec3 at(ivec2 p) { return texelFetch(tDiffuse, clamp(p, ivec2(0), textureSize(tDiffuse, 0) - 1), 0).rgb; }
+    float luma(vec3 c) { return c.g * 0.5 + (c.r + c.b) * 0.25; }
+    void main() {
+      ivec2 p = ivec2(gl_FragCoord.xy);
+      vec3 e = at(p), b = at(p + ivec2(0, 1)), d = at(p - ivec2(1, 0)), f = at(p + ivec2(1, 0)), h = at(p - ivec2(0, 1));
+      float lb = luma(b), ld = luma(d), le = luma(e), lf = luma(f), lh = luma(h);
+      float most = max(max(lb, ld), max(le, max(lf, lh))), least = min(min(lb, ld), min(le, min(lf, lh)));
+      float grain = clamp(abs(0.25 * (lb + ld + lf + lh) - le) / max(most - least, 1e-4), 0.0, 1.0);
+      vec3 mn = min(min(b, d), min(f, h)), mx = max(max(b, d), max(f, h));
+      vec3 dark = min(mn, e) / max(4.0 * mx, vec3(1e-4));
+      vec3 light = (vec3(1.0) - max(mx, e)) / min(4.0 * mn - vec3(4.0), vec3(-1e-4));
+      vec3 lobes = max(-dark, light);
+      float lobe = max(-LIMIT, min(max(lobes.r, max(lobes.g, lobes.b)), 0.0)) * uSharpness * (1.0 - 0.5 * grain);
+      gl_FragColor = vec4(clamp((lobe * (b + d + f + h) + e) / (4.0 * lobe + 1.0), 0.0, 1.0), 1.0);
+    }
+  `,
+};
+
 const material = (shader) => new THREE.ShaderMaterial({
   uniforms: THREE.UniformsUtils.clone(shader.uniforms),
   vertexShader: shader.vertexShader,
@@ -209,10 +240,16 @@ const halfFloat = (w, h, { depth = false, samples = 0 } = {}) => {
  * caller makes this for MSAA only where the screen's own picture has no samples (game/aa.js
  * `screenSampled`): the scene is then drawn into a picture with MSAA's samples and put on the
  * screen with no pass between.
- * @param {{ renderer: THREE.WebGLRenderer, mode: string }} env
+ * `sharpness`, 0 to 1, is TAA's picture's ("RCAS sharpness"). `occlusion` is the ambient occlusion
+ * (render/ambient-occlusion.js) for `renderFlat` to lay on the scene, or null.
+ * @param {{ renderer: THREE.WebGLRenderer, mode: string, sharpness?: number, occlusion?: object|null }} env
  */
-export function createAntiAlias({ renderer, mode }) {
+export function createAntiAlias({ renderer, mode, sharpness = 0, occlusion = null }) {
   const post = aaPost(mode);
+  const rcas = post === "taa" && sharpness > 0 ? material(RCAS) : null;
+  if (rcas) rcas.uniforms.uSharpness.value = sharpness;
+  // The passes that read the finished picture, encoded, and put it on the screen: FXAA, SMAA and the sharpening.
+  const spatial = post === "fxaa" || post === "smaa" || !!rcas;
   const grade = material(GRADE);
   const quad = new FullScreenQuad(grade);
   const fxaa = post === "fxaa" ? material({ ...FXAAShader, uniforms: FXAAShader.uniforms }) : null;
@@ -252,6 +289,8 @@ export function createAntiAlias({ renderer, mode }) {
 
   return {
     post,
+    /** Whether the finished picture goes through `encoded` and `filter` to the screen. */
+    spatial,
     /** Samples a point of the scene picture: none, for every choice this module draws. */
     samples: (w, h) => aaSamples(mode, w, h),
     /** The picture changed size. Targets already made follow it, and TAA drops the frame it kept. */
@@ -350,7 +389,7 @@ export function createAntiAlias({ renderer, mode }) {
       haveHistory = true;
       return write.textures[0];
     },
-    /** The byte picture FXAA and SMAA read, `w` by `h`. */
+    /** The byte picture FXAA, SMAA and the sharpening read, `w` by `h`. */
     encoded(w, h) {
       this.setSize(w, h);
       if (!encoded) {
@@ -359,7 +398,7 @@ export function createAntiAlias({ renderer, mode }) {
       }
       return encoded;
     },
-    /** Draw `source` (an encoded picture) to the current target through FXAA or SMAA. */
+    /** Draw `source` (an encoded picture) to the current target through FXAA, SMAA or the sharpening. */
     filter(source) {
       if (post === "fxaa") {
         fxaa.uniforms.tDiffuse.value = source.texture;
@@ -371,6 +410,10 @@ export function createAntiAlias({ renderer, mode }) {
         const dest = renderer.getRenderTarget();
         pass.renderToScreen = dest === null;
         pass.render(renderer, dest, source);
+      } else if (rcas) {
+        rcas.uniforms.tDiffuse.value = source.texture;
+        quad.material = rcas;
+        quad.render(renderer);
       }
     },
     /**
@@ -397,14 +440,16 @@ export function createAntiAlias({ renderer, mode }) {
       try {
         renderer.setRenderTarget(flat);
         renderer.render(scene, camera);
+        // The occlusion goes under what is over the scene, which then reads the scene's depth from beside its picture.
+        const shaded = occlusion?.lay(flat, camera) ?? null;
+        if (shaded) renderer.setRenderTarget(shaded);
         if (over?.any()) {
-          if (over.weigh()) over.lay(over.draw(camera, scene.fog, flat.depthTexture, flat.width, flat.height));
+          if (over.weigh() || shaded) over.lay(over.draw(camera, scene.fog, flat.depthTexture, flat.width, flat.height));
           else over.plain(camera, scene.fog);
         }
         end();
-        const steady = this.settle(flat, flat.depthTexture, camera);
-        const spatial = post === "fxaa" || post === "smaa";
-        grade.uniforms.tDiffuse.value = steady ?? flat.texture;
+        const steady = this.settle(shaded ?? flat, flat.depthTexture, camera);
+        grade.uniforms.tDiffuse.value = steady ?? (shaded ?? flat).texture;
         grade.uniforms.uTone.value = tone ? 1 : 0;
         grade.uniforms.uExposure.value = renderer.toneMappingExposure;
         grade.uniforms.uManual.value = spatial ? 1 : 0;
@@ -431,6 +476,7 @@ export function createAntiAlias({ renderer, mode }) {
       grade.dispose();
       fxaa?.dispose();
       taa?.dispose();
+      rcas?.dispose();
       smaa?.dispose();
       quad.dispose();
     },

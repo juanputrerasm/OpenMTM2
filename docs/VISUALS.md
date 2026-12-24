@@ -1365,16 +1365,17 @@ on a face as large as a monster truck's tire read as a wet shine.)
 sit and when each is lit (the lamp switch, the brakes, the gear) are the TRK's and the game's
 (`MONSTER_EXE_ANALYSIS.md` 11b). How a lit lamp is drawn is the port's.
 
-**A lens** is the lamp's own bitmap (the TRK's source bitmap), in its own shape and colours and
-at the TRK's size, as the game draws it: a flat bitmap decal on the body at the lamp's place,
-aimed by its heading and pitch, upright, and mirrored for lamps on the body's right (`x > 0`)
-(`MONSTER_EXE_ANALYSIS.md` 11b). It rolls and tips with the truck and is foreshortened as the eye
-moves round it, rather than facing the camera as a sprite. A lamp without a bitmap is a small hot
-middle in a wide soft glow, in the lamp's colour (a headlight's warm white, a tail lamp's red, a
-reversing lamp's white). It glows several times
-brighter than the screen's white, so the lens makes it flare: a headlight 7 times, a tail lamp
-4.5, others 3, and by day 0.45 of that, since there is a bright picture round it. It fades in
-as the lamp turns to face the eye and is dimmed by the fog in front of it.
+**A lens** is one glow at the lamp's place (`src/render/lamp-glow.js`, in both looks), at the TRK's size,
+turned to whoever looks: the main view, a mirror and each eye of a headset work out their own, so a lamp
+can face the mirror and not the driver. (The game lays the bitmap flat on the body,
+`MONSTER_EXE_ANALYSIS.md` 11b.) A lamp with art of its own shows it, rolled with the truck, mirrored for
+lamps on the body's right (`x > 0`) and narrower as it turns away. The game's stock flares (HEADLITE,
+BRAKLITE, BRLITE) have no outline of a lamp, so those lamps, and any without art, are a small hot middle in
+a wide soft glow, in the lamp's colour (a headlight's warm white, a tail lamp's red, a reversing lamp's
+white). It stands a little toward the eye, clear of its panel, and is drawn smaller by as much. With "Truck
+lamps" it glows several times brighter than the screen's white, so the lens makes it flare: a headlight 3.5
+times, a tail lamp 2.25, others 3, and by day 0.45 of that, since there is a bright picture round it. It
+fades as the lamp turns from the eye, gone from behind, and is dimmed by the fog in front of it.
 
 **Tail lamps** work as a car's do now: with the lamps on they run dim and steady, at 0.22 of
 their brake light, and under the brakes they burn full at once, lamps on or off. The cab's
@@ -1388,7 +1389,9 @@ point of the picture the line of sight is followed through the beam and what the
 the air along it is summed, in ten steps, brightest on the axis and fading to the sides,
 strongest by the lamp, gone by the beam's end. So a beam has no edge and no surface, is
 brighter looked along than across, glows round the eye when the eye is in it, and casts no
-shadow. How much of it is seen goes by what is in the air to show it (`BEAM_AIR`):
+shadow. A truck lamp's beam is a soft one (`SHAFT_INTENSITY` 0.035, drawn in to its axis and opened
+half as wide again); a track light's keeps the plainer, stronger one (`TRACK_SHAFT_INTENSITY` 0.2).
+How much of it is seen goes by what is in the air to show it (`BEAM_AIR`):
 
 | Weather | Air |
 |---|---|
@@ -1409,8 +1412,9 @@ weather, by each truck's own switch, as strongly as the day leaves it to be seen
 dark, under a tenth of that in the sun (`headlightReach`).
 
 The light on the ground is the truck's own lamps' (`headlightPool`): from the middle of its
-headlights (its roof lamps when it has none), along their mean aim, pitch and all, in a cone
-that holds each lamp's own cone widened by how far apart the lamps stand, and reaching twice
+headlights (its roof lamps when it has none), along their mean aim, pitch and all, in a cone two
+and a half times as wide as each lamp's own widened by how far apart the lamps stand (0.85 rad at
+least, a third of pi at most), 7.2 strong, soft from its middle to its edge, and reaching four times
 the cones' length. A truck whose lamps throw no beam lights no ground. (It was once the same
 round pool for every truck, 6 ft ahead of it.)
 
@@ -1425,6 +1429,38 @@ everything else in the scene that is not yet drawn (the helicopter that lifts a 
 which stopped the picture for 50 ms the first time one came), so the Headlights key does not
 stop the picture to build them. Hidden one by one, as they once were, they made a shader for
 each count.
+
+**Roof lamps, beacons and rear lamps** light the ground too, each kind by spot lights of its own shown
+and hidden with those four (`showPools`). A truck with headlights and roof lamps throws a second pool
+from its roof at half strength (`placeRoofPools`), which does not come through into its own 3D cab
+(`CAB_BLOCKED`, `src/render/lamp-light.js`). Tail lamps throw red back and down 22 ft, brighter under
+the brakes, and reversing lamps white 45 ft (`rearPools`), for the four nearest the eye. In full
+daylight the rear lamps alone do not bring the lights into the scene: they would not be seen there.
+A replay has no rear lamps' light, since it keeps no brakes.
+
+**Beacons** are any truck's turning or blinking lamps of type 4, and Monster Patrol's other ones
+(`beaconLamps`). A beacon's flash and the light it throws come from one phase (`lampPhase`: its switch,
+blink, turn, dents and the part it hangs from) and one colour, its cone's art or its lens's. The flash is
+six times white in the dark, brightest as the reflector passes the eye and gone behind, and its hot spot moves up to
+a quarter of the lamp's radius over the dome. Its light sweeps round the truck's own level, high and low
+alike (`mtmSpotCos` in `src/render/lamp-light.js`). The eight nearest the eye are lit, each with a fixed
+share of the truck's, so one that blinks off does not brighten the rest.
+
+**The Headlights key** goes from off to all lamps and back. On a truck with roof lamps (type 3) or
+beacons it stops between at the headlights and tail lamps alone (`toggleLamps`, switch level 1).
+
+**Lamps the files lack.** An MTM1 truck gets reversing lamps inside its tail lamps, and MTM1's Monster
+Patrol a turning lamp in each of its seven roof domes (`mtm1PatrolBeacons`). The free pack's Iron
+Verdict lists its roof lamps as headlights, and they are taken as roof lamps (`freepackRoofLamps`).
+
+**In the dark.** At Night the sun's, the sky's and the lamps' light on the scene is 0.7 of the
+weather's own (`nightScene`). What stands on the ground takes two thirds of the lamps' light the ground
+does, and at Dusk, Night and Pitch Black the lens's glow is two thirds of itself, both times "Night
+glow" (`nightGlow`, 0 to 150%), so yellow paint and signs do not look lit from within.
+
+**Lighting options** (Options, Display, Lighting; `lighting`, `src/game/lighting-settings.js`): the reach of
+the headlights and the roof lamps on the ground, the length and softness of their rays, the roof
+lamps' strength and the beacons'. "Reset to Default" and "Apply Modern Preset" set them all.
 
 **Dents.** When a crash dents the body, each lamp within 2 ft of the body moves as the body
 moved at its nearest point, and its lens and beam with it; a repair puts it back.
@@ -1820,7 +1856,8 @@ with the puff as it drifts and boiling slowly upward, and read where the way thr
 thickest: lumps that thicken and thin it, and eat away at its thin rim as it ages. The noise is
 the world's, not each puff's, so where puffs overlap their lumps agree. A puff is lit by how high
 it is over the ground, from the ground's light at its foot to the sky's above, alike for every
-puff, and by the sun: what of it gets through the puff itself to there, and how much of that
+puff, and by the sun: what of it the scene lets through to the puff (the sun's own shadow maps, read at five
+points of the puff, so dust in a building's shadow is dull), what gets through the puff itself to there, and how much of that
 the dust throws toward the eye, the most looking toward the sun (dust throws light forward:
 Henyey and Greenstein's, g = 0.35). So a cloud of many puffs is lit as one cloud. Puffs are
 sorted, furthest first.
@@ -2119,6 +2156,15 @@ display, and the race draws there without them. While the lens draws, colours le
 materials as light, not yet encoded for the screen, and the fog's colours are given the same
 way (`src/render/atmosphere.js` `output`).
 
+## Ambient occlusion
+
+"Ambient occlusion (GTAO)" (Options, Display, Advanced; `ambientOcclusion`), off by default, shades the
+corners the sky's light does not reach: under trucks and bridges, at the foot of rocks and in the ground's
+creases. `src/render/ambient-occlusion.js` works it out from the scene's depth at half the picture's size,
+within 6 ft of each point, and lays it on the scene before the dust, the glow and TAA. It fades out from
+350 to 700 ft. Off, none of it is made. MSAA then draws into a picture of its own, since the plain screen's
+depth cannot be read. A headset does not draw it.
+
 ## Anti-aliasing
 
 `src/game/aa.js`, `src/render/aa.js`. MSAA is the default, and what the picture had before
@@ -2136,6 +2182,9 @@ fixed number of samples.
 FXAA is one sample and one pass over the encoded picture (three.js's FXAA 3.11). It is the
 cheapest of the passes, and softer on edges than SMAA. SMAA is one sample and three passes
 (three.js's SMAA 1x), and keeps edges sharper. Both run after the curve.
+
+TAA's picture is sharpened last (`RCAS` in `src/render/aa.js`: AMD's Robust Contrast Adaptive Sharpening,
+"RCAS sharpness", 50% by default, 0% leaves the pass out).
 
 TAA draws one sample a frame, shifted by less than half a pixel, and keeps nine tenths of
 the frame before where the new frame agrees with it. It runs on the light values, before the
@@ -2555,7 +2604,7 @@ the default. Off, FXAA, SMAA and TAA take its place when chosen and were not mea
   within the distance it shows. Nothing renders the scene twice. The lens's bright pass and its
   final pass read the finished picture; with TAA they read TAA's steady picture, and TAA cleans
   the scene's as it reads it.
-- **Lamps.** A flat decal a lens and a box a beam, each beam's points summed in ten steps where it
+- **Lamps.** A square a lens and a box a beam, each beam's points summed in ten steps where it
   covers the picture; a beam is drawn only where there is air to show it. The four lights of
   the pools on the ground are in every lit material's shader while any truck's lamps are lit,
   and in none while none is ("Lamps").

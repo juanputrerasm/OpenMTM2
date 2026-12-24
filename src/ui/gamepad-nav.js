@@ -18,7 +18,7 @@
 */
 import { mergeBindings } from "../game/input/bindings.js";
 import { choosePad } from "../game/input/gamepad.js";
-import { mergePadBindings, padKeyButtons } from "../game/input/pad-bindings.js";
+import { bindingButtons, mergePadBindings, padKeyChanges } from "../game/input/pad-bindings.js";
 import { openPadKeyboard } from "./pad-keyboard.js";
 import { menuSoundFor, playMenuSound } from "../audio/menu-sounds.js";
 
@@ -61,7 +61,7 @@ export function pickInDirection(from, rects, dir) {
 
 export function startGamepadNav(context, win = window) {
   const doc = win.document;
-  let prev = [];
+  let prev = [], prevInputs = [];
   const repeatAt = new Map();
   let frame = 0;
   /** The keys a race button holds down, let go when the race stops being driven (a pause) with the button still held. */
@@ -213,18 +213,20 @@ export function startGamepadNav(context, win = window) {
     frame = win.requestAnimationFrame(loop);
     const pads = win.navigator.getGamepads ? [...win.navigator.getGamepads()] : [];
     const pad = choosePad(pads);
-    if (!pad) { prev = []; return; }
+    if (!pad) { prev = []; prevInputs = []; return; }
     if (editing && (doc.activeElement !== editing.node || !editing.node.isConnected)) endEdit(false);
     const down = pad.buttons.map((b) => !!b?.pressed);
     const edge = (i) => down[i] && !prev[i];
+    // The right stick's ways count as buttons for the race's keys (game/input/pad-bindings.js), not for the menus.
+    const inputs = bindingButtons(pad), before = prevInputs;
+    prevInputs = inputs;
     if (context.padCapture) { prev = down; return; }
     if (driving()) {
-      for (const [i, action] of padKeyButtons(mergePadBindings(context.settings?.padBindings))) {
-        if (down[i] === !!prev[i]) continue;
+      for (const [action, on] of padKeyChanges(mergePadBindings(context.settings?.padBindings), before, inputs)) {
         const code = actionKey(action);
         if (!code) continue;
-        if (down[i]) heldKeys.add(code); else heldKeys.delete(code);
-        pressKey(code, down[i] ? "keydown" : "keyup");
+        if (on) heldKeys.add(code); else heldKeys.delete(code);
+        pressKey(code, on ? "keydown" : "keyup");
       }
     } else {
       for (const code of heldKeys) pressKey(code, "keyup");

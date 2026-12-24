@@ -270,8 +270,7 @@ export function viewTurnWay(mode, left, right, padTurn = 0) {
 export const COCKPIT_HEAD = Object.freeze({ back: false, yaw: 0, pitch: 0, keys: false });
 /**
  * The head in the cockpit for a frame (OMC camera_rig.rs `step_cockpit`, OpenMetalCrush PR #4 and #25 by och-dx). `keys`
- * are the camera actions held (`viewLeft`, `viewRight`, `cameraUp`, `cameraDown`, `viewForward`, `viewBackward`, and
- * `shift`, Z mode's zoom taking the tilt keys); `pad` the right stick (`turn` right, `tilt` up, -1..1). Look Forward or
+ * are the camera actions held (`viewLeft`, `viewRight`, `cameraUp`, `cameraDown`, `viewForward`, `viewBackward`); `pad` the right stick (`turn` right, `tilt` up, -1..1). Look Forward or
  * Look Back held centre the head; with `momentary` (Options, Keys, "Momentary Look Back (Cockpit)", on by default) the
  * head looks behind only while Look Back is held, and without it the look behind stays as the last press left it
  * (`selectDirection`) until Look Forward is pressed. Otherwise the Camera keys or the stick set the head's angle
@@ -280,13 +279,13 @@ export const COCKPIT_HEAD = Object.freeze({ back: false, yaw: 0, pitch: 0, keys:
 export function stepCockpitHead(head, keys, pad, dt, tiltSwap = false, momentary = true) {
   const back = momentary ? !!keys.viewBackward && !keys.viewForward : !!head?.back;
   if (keys.viewForward || keys.viewBackward) return { back, yaw: 0, pitch: 0, keys: true };
-  const held = !!(keys.viewLeft || keys.viewRight || (!keys.shift && (keys.cameraUp || keys.cameraDown)));
+  const held = !!(keys.viewLeft || keys.viewRight || keys.cameraUp || keys.cameraDown);
   const x = (keys.viewRight ? 1 : 0) - (keys.viewLeft ? 1 : 0);
   let y = (keys.cameraUp ? 1 : 0) - (keys.cameraDown ? 1 : 0);
   if (tiltSwap) y = -y;
   const stick = {
     x: keys.viewLeft || keys.viewRight ? x : Number(pad?.turn) || 0,
-    y: !keys.shift && (keys.cameraUp || keys.cameraDown) ? y : Number(pad?.tilt) || 0,
+    y: keys.cameraUp || keys.cameraDown ? y : Number(pad?.tilt) || 0,
   };
   // The keys turn the head at once, and let go it faces ahead at once, as View Backward does: no swing between (user
   // 2026-12-18; OMC camera_rig.rs `step_cockpit`). The pad's stick still eases it.
@@ -650,4 +649,14 @@ export function chaseMirrorRect(size, drag = false, figures = CHASE_MIRROR) {
   const w = Math.round((pct * size.x) / 100);
   const h = figures.aspect >= 1 ? Math.round((w * figures.aspect) / 100) : Math.round((pct * size.x) / 400);
   return { x: Math.round((size.x - w) / 2), top: Math.floor(size.y / 32), w, h };
+}
+
+/**
+ * The readout of view `mode`'s own zoom (OMC camera_look.rs `normal_zoom_text`): the words to translate and the figure, or
+ * null for the Hood, which has none. Above 1x is nearer. A chase view changes its distance, any other its lens.
+ */
+export function normalZoomText(mode, zoom) {
+  const view = cameraMode(mode);
+  if (!view || view.id === HOOD_MODE.id || !Number.isFinite(zoom) || zoom <= 0) return null;
+  return [view.dist > 0 ? msg("Distance zoom <<1>>x") : msg("Camera zoom <<1>>x"), (1 / zoom).toFixed(2)];
 }

@@ -13,8 +13,9 @@ import { podPathTitle } from "../vendor/openphotex/pod/paths.js";
 import { parseCpt } from "../vendor/openphotex/mtm/cpt.js";
 import { parseTruckManifest } from "../vendor/openphotex/truck/manifest.js";
 import { DEFAULT_CPT, checkLayout, layoutModels, resolveCockpit, trkCockpitName } from "../game/cockpit3d.js";
+import { isDefaultCab, prepareCab } from "./cockpit-cab.js";
 import { decodeModel } from "./models.js";
-import { artStem, loadAoMap, loadArtTexture, loadNormalMap } from "./art-texture.js";
+import { artStem, hdTextureLimit, loadAoMap, loadArtTexture, loadNormalMap } from "./art-texture.js";
 import { parseForeignTruckId } from "./foreign-truck-build.js";
 import { parseMtm1TruckId } from "./truck-build.js";
 import { trkTwin, truckFileName } from "../shared/truck-files.js";
@@ -38,7 +39,7 @@ export async function resolveTruckCockpit(vfs, trkName) {
     if (!models.has(key)) {
       models.set(key, vfs.read(`MODELS\\${key}`).then((bytes) => {
         if (!bytes) return null;
-        try { return decodeModel(bytes, key); } catch { return null; }
+        try { return decodeModel(bytes, key, 1, { lowBit: isDefaultCab(key) }); } catch { return null; }
       }));
     }
     return models.get(key);
@@ -94,5 +95,6 @@ export async function buildCockpit3d(vfs, trkName, paletteResolver) {
     if (normal) textures[`${artStem(name)}_N`] = normal;
     if (ao) textures[`${artStem(name)}_AO`] = ao;
   });
+  if (models[layout.cab]) models[layout.cab] = prepareCab(models[layout.cab], textures, hdTextureLimit()).model;
   return { layout, reason, models, textures };
 }

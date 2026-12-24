@@ -37,7 +37,32 @@ export function cameraWheelDelta(settings, deltaY) {
   return settings?.mouseWheelZoomReverse === true ? -d : d;
 }
 /**
- * The factor held zoom keys (Camera Zoom In and Camera Zoom Out, or the pad's buttons for them) take a view's zoom by
+ * What a wheel turn does in a race (OMC settings.rs `camera_wheel_action`): null for nothing, else `{ fov, delta }`. With
+ * "Enable Shift + Mouse Wheel FOV Zoom" (`mouseWheelFovZoom`, on by default) Shift sends the wheel to the lens zoom
+ * alone (z-zoom.js), whether the plain wheel zooms or not; off, the wheel does as usual with Shift held.
+ */
+export function cameraWheelAction(settings, deltaY, shift) {
+  const fov = !!shift && settings?.mouseWheelFovZoom !== false;
+  const delta = cameraWheelDelta(fov ? { ...settings, mouseWheelZoom: true } : settings, deltaY);
+  return delta === null ? null : { fov, delta };
+}
+/**
+ * A wheel event's turn in pixels, down positive: a browser gives Shift and the wheel as a sideways scroll, and some
+ * count lines instead of pixels.
+ */
+export const wheelPixels = (event) => (event.deltaY || (event.shiftKey ? event.deltaX : 0) || 0) * (event.deltaMode === 1 ? 100 / 3 : event.deltaMode === 2 ? 100 : 1);
+/** How long a zoom's readout stays, seconds, and the readout itself: every zoom shows it afresh, at the limits too. */
+export const ZOOM_READOUT_S = 3;
+export function createZoomReadout() {
+  let text = "", until = 0;
+  return {
+    show(words, now) { text = words; until = now + ZOOM_READOUT_S; },
+    /** What it shows at `now` (seconds), "" for nothing. */
+    visible: (now) => (now < until ? text : ""),
+  };
+}
+/**
+ * The factor held zoom keys (Camera Distance In and Out, or the pad's buttons for them) take a view's zoom by
  * over `dt` seconds (OMC camera_rig.rs `step_zoom`): twice as far out a second, or half as far in; 1 with none, or both.
  */
 export function keyZoomFactor(zoomIn, zoomOut, dt) {

@@ -8,6 +8,9 @@ import {
   mirrorCorners, mirrorFaces, sceneTurn, mirrorVerticalFov, projectionValue, resolveCockpit, shiftLightLit, shifterDegrees,
   speedoDegrees, stepCockpitLook, COCKPIT_CENTRE_ROW, tachDegrees, trkCockpitName, verticalFovFor, viewDirection, wheelDegrees,
 } from "../src/game/cockpit3d.js";
+import { litGaugeTexture } from "../src/game/cockpit3d.js";
+import { CAB_VERTEX_STEP, prepareCab } from "../src/worker/cockpit-cab.js";
+import { decodeModel } from "../src/worker/models.js";
 import { buildCockpit3d, resolveTruckCockpit } from "../src/worker/cockpit3d.js";
 
 // The shipped default layout (cockpit.pod DATA\_DEFAULT_CP.CPT, CP4_EXE_ANALYSIS.md 6), as numbers only.
@@ -218,4 +221,76 @@ test("headlights on: the speedometer's and tachometer's faces are lit, and the n
   assert.deepEqual(litNeedleColour([200, 200, 200], false), [200, 200, 200]);
   assert.deepEqual(litNeedleColour([12, 12, 12], false), [12, 12, 12], "a dark hub stays dark");
   assert.deepEqual(litNeedleColour([160, 10, 10], true), [160, 10, 10], "a textured face keeps its tint");
+});
+
+// Community Patch 4 beta 0.55 hotfix 3's key (docs/CP4_EXE_ANALYSIS.md 6, BACKLIT).
+test("BACKLIT: the textures lit with the headlights, up to eight good names, an empty line none, no line the gauges", () => {
+  const backlit = (...lines) => checkLayout(parseCpt(["VERSION = 1", ...lines].join("\n"))).backlit;
+  assert.equal(base.backlit, null);
+  assert.deepEqual(backlit("BACKLIT = CPD_SPEEDO.RAW, cpd_tach.raw"), ["CPD_SPEEDO.RAW", "CPD_TACH.RAW"]);
+  assert.deepEqual(backlit("BACKLIT = A.PNG, OK.RAW, ART\\B.RAW, A B.RAW, .RAW"), ["OK.RAW"]);
+  assert.equal(backlit("BACKLIT = A.PNG"), null, "no good name: as if it were not there");
+  assert.deepEqual(backlit("BACKLIT ="), []);
+  assert.equal(backlit(`BACKLIT = ${Array.from({ length: 10 }, (_, i) => `T${i}.RAW`).join()}`).length, 8);
+  assert.deepEqual(backlit("BACKLIT = A.RAW", "BACKLIT = B.RAW"), ["B.RAW"]);
+  assert.deepEqual(backlit("BACKLIT = A.RAW", "BACKLIT = B.PNG"), ["A.RAW"], "the last good line");
+  assert.equal(litGaugeTexture("ART\\cpd_speedo.png"), true);
+  assert.equal(litGaugeTexture("CPD_ATLAS.RAW"), false);
+  assert.equal(litGaugeTexture("CPD_ATLAS.PNG", ["CPD_ATLAS.RAW"]), true, "matched to the first dot");
+  assert.equal(litGaugeTexture("CPD_SPEEDO.RAW", ["CPD_ATLAS.RAW"]), false);
+  assert.equal(litGaugeTexture("CPD_SPEEDO.RAW", []), false);
+  // A custom layout's list replaces the default's; without one the default's stays.
+  const over = (line) => mergeLayout({ ...base, backlit: ["CPD_TACH.RAW"] }, checkLayout(parseCpt(`VERSION = 1\n${line}`))).backlit;
+  assert.deepEqual(over("BACKLIT = MINE.RAW"), ["MINE.RAW"]);
+  assert.deepEqual(over("BACKLIT ="), []);
+  assert.deepEqual(over("FOV = 90"), ["CPD_TACH.RAW"]);
+});
+
+// OMC track_scene.rs `default_atlas_only_lights_instruments_and_offsets_the_switch`.
+const cabMesh = (textureName, triangles) => ({
+  textureName, normals: new Float32Array(triangles.length * 9),
+  positions: new Float32Array(triangles.flatMap(([[x, y, z]]) => [x, y, z, x + 0.02, y, z, x, y + 0.02, z])),
+  uvs: new Float32Array(triangles.flatMap(([, [u, v]]) => [u, v, u + 0.02, v, u, v + 0.02])),
+});
+test("the default cab: its small dials are a mesh of their own to light, and the old switch decal is lifted", () => {
+  const dials = Array.from({ length: 7 }, (_, i) => [[1.5, 2.5, -2.5], [(i % 4) * 0.25 + 0.01, (i >> 2) * 0.25 + 0.01]]);
+  const atlas = cabMesh("CPD_ATLAS.RAW", [...dials,
+    [[-1.8, 2.2, 0.1], [0.01, 0.01]], // the same tile elsewhere in the cab
+    [[-2, 2.6, -2.949], [0.76, 0.26]], // the switch decal
+  ]);
+  const plate = cabMesh("CPD_PLATE.RAW", [[[-2, 2.6, -2.949], [0, 0]]]);
+  const model = { name: "_DEFAULT_CP.BIN", meshes: [atlas, plate] };
+  const textures = { "CPD_ATLAS.RAW": { width: 1024, height: 1024 } };
+  const { meshes } = prepareCab(model, textures).model;
+  assert.deepEqual(meshes.map((m) => [m.textureName, !!m.auxiliaryGauge, m.positions.length / 9]), [["CPD_ATLAS.RAW", false, 2], ["CPD_ATLAS.RAW", true, 7], ["CPD_PLATE.RAW", false, 1]]);
+  assert.ok(Math.abs(meshes[0].positions[11] - (-2.949 + 1 / 256)) < 1e-5);
+  assert.ok(Math.abs(meshes[2].positions[2] + 2.949) < 1e-5, "the metal under it stays");
+  assert.ok(Math.abs(atlas.positions[74] + 2.949) < 1e-5, "the model given is not changed");
+  // Another cockpit, or another picture in the atlas' place, is left as it is; a smaller Texture size is the same picture.
+  assert.equal(prepareCab({ ...model, name: "MINE.BIN" }, textures).model.meshes.length, 2);
+  assert.equal(prepareCab(model, { "CPD_ATLAS.RAW": { width: 512, height: 512 } }).model.meshes.length, 2);
+  assert.equal(prepareCab(model, { "CPD_ATLAS.RAW": { width: 512, height: 512 } }, 512).model.meshes.length, 3);
+});
+
+test("the default cab: a face lying on another in the same plane moves half a step", () => {
+  const at = (x, y, z) => [x * CAB_VERTEX_STEP, y * CAB_VERTEX_STEP, -z * CAB_VERTEX_STEP];
+  const face = (...corners) => ({ textureName: "CPD_GREY.RAW", normals: new Float32Array(9), uvs: new Float32Array(6), positions: new Float32Array(corners.flat()) });
+  const on = face(at(-457, 725, 753), at(-457, 744, 753), at(-457, 725, 763)), off = face(at(-450, 725, 753), at(-457, 744, 753), at(-457, 725, 763));
+  const { model } = prepareCab({ name: "_DEFAULT_CP.BIN", meshes: [on, off] }, {});
+  for (const v of [0, 3, 6]) assert.ok(Math.abs(model.meshes[0].positions[v] / CAB_VERTEX_STEP + 456.5) < 1e-3);
+  assert.equal(model.meshes[1], off);
+});
+
+test("the low bit of the vertices is kept only where it is asked for", () => {
+  const bin = (z) => writeBin({ vertices: [0, 0, z, 512, 0, z, 0, 512, z], groups: [{ opcode: MRGL.FACET, texture: "", faces: [{ vertexIndices: [0, 1, 2] }] }] }).bytes;
+  const made = [754, 755].map(bin);
+  const z = (options) => made.map((b) => decodeModel(b, "A.BIN", 1, options).meshes[0].positions[2]);
+  const [a, b] = z(), [c, d] = z({ lowBit: true });
+  assert.equal(a, b);
+  assert.ok(Math.abs((c - d) - CAB_VERTEX_STEP) < 1e-6);
+});
+
+test("the default cab's printed gear plate is marked, no other cab's nor another picture", () => {
+  const plate = (name, side) => prepareCab({ name, meshes: [cabMesh("CPD_SHIFT.RAW", [[[0, 0, 0], [0, 0]]])] }, { "CPD_SHIFT.RAW": { width: side, height: side } }).model.meshes[0].gearSelector ?? false;
+  assert.deepEqual([plate("_DEFAULT_CP.BIN", 512), plate("_DEFAULT_CP.BIN", 256), plate("MINE.BIN", 512)], [true, false, false]);
 });

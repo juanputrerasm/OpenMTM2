@@ -8,10 +8,17 @@
   plain data, so the host can store it. Pure, so it runs under Node.
 
   The file is OpenPhotex's `.TRN` (`parseTrn`, `writeTrn`). The game's limits: 16 events, 1 to 20
-  laps for a circuit, and 2, 4 or 8 trucks when an event is a drag race.
+  laps for a circuit (minutes for a Rumble), and 2, 4 or 8 trucks when an event is a drag race.
 */
 import { msg } from "../strings.js";
 
+/**
+ * What a tournament may race. A Summit Rumble since Community Patch 4 beta 0.55 hotfix 3 (CP4_EXE_ANALYSIS.md 25.3): its
+ * length in minutes goes where a circuit's laps do, and it scores by place, as a race.
+ */
+export const TOURNAMENT_TYPES = Object.freeze(["circuit", "rally", "drag", "summit"]);
+/** Whether an event of this type has a length: a circuit's laps, a Rumble's minutes. */
+export const eventHasLength = (raceType) => raceType === "circuit" || raceType === "summit";
 export const MAX_EVENTS = 16;
 export const MAX_LAPS = 20;
 export const MAX_TOURNAMENTS = 16;
@@ -39,9 +46,9 @@ const stemOf = (file) => String(file).toUpperCase().replace(/\.SI[T23]$/, "");
 export function tournamentFromTrn(trn, tracks, { source = null, stock = false } = {}) {
   const events = trn.events.slice(0, MAX_EVENTS).map((event) => {
     const track = tracks.find((t) => t.file.toUpperCase() === String(event.file).toUpperCase()) ?? tracks.find((t) => stemOf(t.file) === stemOf(event.file)) ?? null;
-    const laps = track?.raceType === "circuit" ? Math.max(1, Math.min(MAX_LAPS, event.laps || track.defaultLaps || 1)) : 0;
+    const laps = eventHasLength(track?.raceType) ? Math.max(1, Math.min(MAX_LAPS, event.laps || track.defaultLaps || 1)) : 0;
     const problem = !track ? `${event.file} is not installed` : track.freeRoamOnly || track.raceType === "freeroam" ? `${track.name} has no race on it`
-      : !["circuit", "rally", "drag"].includes(track.raceType) ? `${track.name} is not a circuit, a rally or a drag strip` : null;
+      : !TOURNAMENT_TYPES.includes(track.raceType) ? `${track.name} is not a circuit, a rally, a Rumble or a drag strip` : null;
     return { file: event.file, laps, name: track?.name ?? event.file, raceType: track?.raceType ?? null, problem };
   });
   return {
@@ -81,7 +88,7 @@ export function seriesOf(tournament) {
 export function trnOf(tournament) {
   return {
     name: tournament.name, descriptionFile: tournament.descriptionFile ?? "", hasDrag: tournament.events.some((e) => e.raceType === "drag"),
-    events: tournament.events.map((e) => ({ file: e.file, laps: e.raceType === "circuit" ? e.laps : 0 })),
+    events: tournament.events.map((e) => ({ file: e.file, laps: eventHasLength(e.raceType) ? e.laps : 0 })),
   };
 }
 

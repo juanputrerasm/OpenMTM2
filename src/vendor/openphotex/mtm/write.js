@@ -1,7 +1,7 @@
 import { MTM_WHEEL_KEYS } from "../truck/mtm-trk.js";
 import { MTM_ENGINE_SOUND_LABELS, MTM_MAX_FLAGS, MTM_MAX_PARTS, MTM_ZONE_RADII, } from "../truck/tr2.js";
 import { encodeWindows1252 } from "../text.js";
-import { SIT_FOG_HEADER, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, formatSitFogLine } from "./sit.js";
+import { SIT_FOG_HEADER, SIT_LIGHT_HEADER, SIT_LIGHT_HEADER_12, SIT_MODERN_RAMP_HEADER, formatSitFogLine } from "./sit.js";
 const CRLF = "\r\n";
 /*
   An MTM2 .SIT. Unless the caller gives them, ramps, cylinders and top-crush parts are written
@@ -28,8 +28,11 @@ export function writeMtm2Sit(sit) {
     }
     const ramps = sit.ramps ?? [];
     out.push("*** Ramps ***", String(ramps.length));
-    for (const ramp of ramps)
+    for (const ramp of ramps) {
         record(out, ramp);
+        if (ramp.modernRamp)
+            out.push(SIT_MODERN_RAMP_HEADER, ramp.modernRamp.map((v) => String(Math.trunc(v))).join(","));
+    }
     out.push("*** Boxes ***", String(sit.boxes.length));
     for (const box of sit.boxes) {
         record(out, box);
@@ -181,7 +184,7 @@ export function mtm2SitFromParsed(sit) {
         weatherMask: sit.weatherMask ?? undefined,
         yourTruck: truckOf(player),
         vehicles: sit.trucks.filter((t) => !t.playerSlot).map(truckOf),
-        ramps: sit.boxes.filter((b) => b.type === 99).map(placement),
+        ramps: sit.boxes.filter((b) => b.type === 99).map((b) => ({ ...placement(b), ...(b.modernRamp ? { modernRamp: b.modernRamp } : {}) })),
         boxes: sit.boxes.filter((b) => b.type !== 99 && b.type !== 98).map((b) => ({
             ...placement(b), type: b.type, flags: b.flags, priority: b.priority ?? 0,
             hitSound: b.hitSound ?? undefined, loopSound: b.loopSound ?? undefined,

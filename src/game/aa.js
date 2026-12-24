@@ -61,6 +61,14 @@ export const TAA_RESET_TURN = 0.2;
 export const TAA_DEPTH_FT = 0.5;
 export const TAA_DEPTH_SHARE = 0.02;
 
+/**
+ * "RCAS sharpness" (AMD's Robust Contrast Adaptive Sharpening, OpenMetalCrush's rcas.wgsl): how much of what TAA softens
+ * is sharpened back, percent, by steps of ten. Only TAA's picture is; 0 leaves the pass out.
+ */
+export const SHARPNESS = Object.freeze({ standard: 50, most: 100, step: 10 });
+/** The saved figure as a share, 0 to 1. */
+export const sharpnessShare = (saved) => Math.min(SHARPNESS.most, Math.max(0, Number.isFinite(saved) ? saved : SHARPNESS.standard)) / 100;
+
 /** Shown on the Options screen's Display page. */
 export const AA_HINT = msg("Auto uses MSAA, and FXAA where Lens effects is on, which is where MSAA costs most. Off draws each point once and is the fastest. MSAA is the hardware way: four samples a point, two when the picture is very large. FXAA, SMAA and TAA are passes over the picture. FXAA is the cheapest, SMAA keeps edges sharper, and TAA also steadies shimmer. A headset keeps its own sampling. Takes effect from the next race.");
 
@@ -87,14 +95,14 @@ export function aaSamples(id, width, height) {
 
 /**
  * Whether the screen's own picture (the canvas) is made with samples, for the settings as they are when the renderer is
- * made, which is once a session (render/xr/xr-host.js). Only MSAA without the lens draws the scene straight onto it;
+ * made, which is once a session (render/xr/xr-host.js). Only MSAA without the lens or ambient occlusion draws the scene straight onto it;
  * every other choice draws into pictures of its own and puts the result on the screen in one last pass, where samples
  * smooth nothing and the browser resolves them every frame all the same (1.5 to 2 ms a frame on an Intel HD 630 at
  * 1920 x 1080). A race that later wants MSAA without the lens on a screen made without samples draws it into a picture
  * of its own that has them (render/scenery.js).
  */
 export function screenSampled(settings = {}) {
-  return aaFor(settings) === "msaa" && settings.lensEffects !== true;
+  return aaFor(settings) === "msaa" && settings.lensEffects !== true && settings.ambientOcclusion !== true;
 }
 
 /** The van der Corput radical inverse: the fractional part of `index` written in base `base` and mirrored. */

@@ -20,7 +20,7 @@
   (render/light-beam.js), and the pools as the nearest POOL_LIGHTS spot lights.
 */
 import * as THREE from "three";
-import { BEAM_AXIS, BEAM_INTENSITY, SHAFT_INTENSITY, aimShaft, beamGeometry, beamMaterial, shaftGeometry, shaftMaterial } from "./light-beam.js";
+import { BEAM_AXIS, BEAM_INTENSITY, TRACK_SHAFT_INTENSITY, aimShaft, beamGeometry, beamMaterial, shaftGeometry, shaftMaterial } from "./light-beam.js";
 import { blockShift } from "../shared/object-chunks.js";
 import { classicFogDims } from "./atmosphere.js";
 
@@ -29,7 +29,7 @@ const POOL_LIGHTS = 8;
 export const BRIGHT_STEP_FT = 120 * 32;
 /** The glow and cone's brightness at `zViewFt` along the camera's forward (CP4_EXE_ANALYSIS.md 17.3). */
 export const lampBrightness = (zViewFt) => (Math.trunc((zViewFt * 256) / (BRIGHT_STEP_FT * 256)) === 0 ? 1 : 0.2);
-/** A headlight's pool strength in this scene (render/weather-scene.js SPOT_INTENSITY); `bright` scales it. */
+/** A track light's pool in the dark, a third of a headlight's (game/truck-lights.js `POOL_STRENGTH`); `bright` scales it. */
 const HEADLIGHT_POOL = 2.4;
 
 function glowTexture() {
@@ -79,7 +79,7 @@ export function createTrackLights(scene, lights, ground, { shafts = false, world
       cone = shafts
         ? new THREE.Mesh(shaftGeometry(l.coneLen, base, l.coneRim), shaftMaterial(l.coneLen, base, l.coneRim, l.color))
         : new THREE.Mesh(beamGeometry(l.coneLen, base, l.coneRim), beamMaterial(null, l.coneLen, l.color));
-      cone.userData.intensity = shafts ? SHAFT_INTENSITY : BEAM_INTENSITY * 1.5;
+      cone.userData.intensity = shafts ? TRACK_SHAFT_INTENSITY : BEAM_INTENSITY * 1.5;
       cone.material.uniforms.intensity.value = cone.userData.intensity;
       cone.position.set(l.head[0], l.head[1], -l.head[2]);
       cone.quaternion.setFromUnitVectors(BEAM_AXIS, az);
@@ -99,9 +99,9 @@ export function createTrackLights(scene, lights, ground, { shafts = false, world
   return {
     /**
      * Per frame: `night` is whether the weather lights the lamps (the pools, and every glow and cone); `camera` the
-     * scene camera. A light with allWx shows its glow and cone whatever the weather.
+     * scene camera; `share` how bright the scenery is lit (game/lighting.js `nightScene`), for the pools. A light with allWx shows its glow and cone whatever the weather.
      */
-    update(camera, night) {
+    update(camera, night, share = 1) {
       const anyAllWx = items.some((item) => item.allWx);
       root.visible = night || anyAllWx;
       if (!root.visible) return;
@@ -144,7 +144,7 @@ export function createTrackLights(scene, lights, ground, { shafts = false, world
         spot.angle = Math.min(Math.PI / 2.2, Math.max(0.05, Math.atan2(l.rad, drop)));
         spot.distance = Math.hypot(Math.max(2 * drop, l.rad), l.rad) * 1.2;
         spot.penumbra = 0.6;
-        spot.intensity = HEADLIGHT_POOL * l.bright;
+        spot.intensity = HEADLIGHT_POOL * l.bright * share;
       });
     },
     dispose() {

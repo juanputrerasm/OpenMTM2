@@ -17,7 +17,7 @@
   truck name's form (H) is used as the analysis guesses it.
 
   Packet profiles (docs/MULTIPLAYER.md "Packet profiles", CP4_EXE_ANALYSIS.md 9): each player's packets
-  are read in the layout its 0x03 version names (retail 0x0201, CP3 0x3400, CP4 0x3402); before its
+  are read in the layout its 0x03 version names (retail 0x0201, CP3 0x3400, CP4 0x3406); before its
   0x03 arrives, in the session's. This machine sends retail's, or the host's when it joins a CP3 or
   CP4 host. In a CP4 session the race start carries a raceId and the post-load barrier (0x28, 0x29)
   stands in for the sync barrier.

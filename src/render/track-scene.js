@@ -103,15 +103,15 @@ function modelTexture(image, look) {
   return texture;
 }
 
-/** MRGL_TEXTURECYCLE frames a second (the record's own timing words are not decoded; the helicopter's rotor reads right at this). */
-const TEXTURE_CYCLE_FPS = 15;
+/** An MRGL_TEXTURECYCLE frame's seconds where the record gives none. */
+const TEXTURE_CYCLE_FRAME_S = 1 / 15;
 const cycles = new Set();
 let cycleTimer = 0;
 function tickCycles() {
   cycleTimer = cycles.size ? requestAnimationFrame(tickCycles) : 0;
-  const step = Math.floor((performance.now() / 1000) * TEXTURE_CYCLE_FPS);
+  const now = performance.now() / 1000;
   for (const cycle of cycles) {
-    const frame = cycle.frames[step % cycle.frames.length];
+    const frame = cycle.frames[Math.floor(now / cycle.seconds) % cycle.frames.length];
     if (frame === cycle.shown) continue;
     cycle.shown = frame;
     cycle.texture.image = { data: frame.rgba, width: frame.width, height: frame.height };
@@ -120,13 +120,14 @@ function tickCycles() {
 }
 
 /**
- * A texture that runs through `frames` (`{ rgba, width, height }`, all one size), on its own clock, until it is disposed.
+ * A texture that runs through `frames` (`{ rgba, width, height }`, all one size), `seconds` each, on its own clock, until
+ * it is disposed.
  */
-export function cycleTexture(frames, look, repeat = false) {
+export function cycleTexture(frames, look, repeat = false, seconds = 0) {
   const texture = dataTexture(frames[0], look, repeat);
   const same = frames.filter((f) => f.width === frames[0].width && f.height === frames[0].height);
   if (same.length < 2 || typeof requestAnimationFrame !== "function") return texture;
-  const cycle = { texture, frames: same, shown: same[0] };
+  const cycle = { texture, frames: same, shown: same[0], seconds: seconds > 0 ? seconds : TEXTURE_CYCLE_FRAME_S };
   // Its picture changes: it cannot be a layer of a stack (render/part-merge.js).
   texture.userData.cycle = true;
   cycles.add(cycle);
@@ -533,7 +534,7 @@ function foliage(material, translucency) {
 }
 
 /*
-  A model part's material. A legacy face takes Lambert shading, a cutout for face types 0x11 and 0x33, a blend where the
+  A model part's material. A legacy face takes Lambert shading, a cutout for face types 0x11, 0x33 and 0x38, a blend where the
   record says so. A Community Patch 3 material (MRGL_MATERIAL) states its own: as JSTrackViewer maps it, LIT off draws
   unshaded, ALPHATEST cuts out (and with BLEND the texels left are then blended, as CP3 does), TWOSIDED draws both sides,
   TINT colours the texture, ADDITIVE adds, NOZWRITE leaves depth alone, and a lit material is Phong for its specular
@@ -562,13 +563,15 @@ function modelMaterial(mesh, map, normalMap, aoMap = null, look = "enhanced") {
     // Shiny only with CP3 art (a texture that has its normal map): the game's own trucks keep their chalk-like light.
     const shiny = !!mesh.shiny && look !== "classic" && !!normalMap;
     const Material = shiny ? THREE.MeshPhongMaterial : THREE.MeshLambertMaterial;
+    // A part drawn at an opacity (the helicopter's rotors) blends by it; its keyed texels, at none, are left out by that alone.
+    const faint = (mesh.opacity ?? 1) < 1;
     const material = new Material({
       // Occlusion darkens the ambient light only, never the sun (AUTHORING_HD_ART.md 5b), which is how three.js applies it.
       map, normalMap, aoMap, color: map ? 0xffffff : new THREE.Color((mesh.color ?? 0x808080) & 0xffffff),
       // A 4x4 Evolution model's sheets are seen from both faces (worker/evo-models.js).
-      transparent: mesh.blended, alphaTest: mesh.cutout ? 0.5 : 0, side: mesh.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+      transparent: mesh.blended || faint, opacity: mesh.opacity ?? 1, alphaTest: mesh.cutout && !faint ? 0.5 : 0, side: mesh.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
       // A blended part (an Evolution truck's glass and lenses) leaves the depth to what is solid, as glass does.
-      depthWrite: !mesh.blended,
+      depthWrite: !mesh.blended && !faint,
       // The classic look keeps the faceted shading; the enhanced one uses the model's smooth normals.
       flatShading: look === "classic",
       ...(shiny ? { specular: new THREE.Color(CP3_SHINE, CP3_SHINE, CP3_SHINE), shininess: CP3_SHINE_POWER } : {}),
@@ -693,8 +696,8 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
           new THREE.BufferAttribute(frame.meshes[meshIndex].normals, 3));
       }
       const frames = (mesh.textureFrames ?? []).map((n) => modelTextures[n]).filter(Boolean);
-      const cycleKey = frames.length > 1 ? `cycle:${mesh.textureFrames.join(",")}` : null;
-      if (cycleKey && !textures.has(cycleKey)) textures.set(cycleKey, cycleTexture(frames, look, true));
+      const cycleKey = frames.length > 1 ? `cycle:${mesh.textureFrames.join(",")}:${mesh.textureFrameSeconds ?? 0}` : null;
+      if (cycleKey && !textures.has(cycleKey)) textures.set(cycleKey, cycleTexture(frames, look, true, mesh.textureFrameSeconds));
       const map = cycleKey ? textures.get(cycleKey) : mesh.textureName ? textureFor(mesh.textureName) : null;
       const material = liftOverlay(modelMaterial(mesh, map, normalFor(mesh), normalFor(mesh, "_AO"), look), layers[meshIndex]);
       // A cut-out's edge is spread over the samples of an antialiased picture instead of being a stair of whole pixels.

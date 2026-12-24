@@ -6,7 +6,10 @@
   lives in OPFS instead, through the workers.
 */
 
-import { AA_CHOICES } from "../game/aa.js";
+import { AA_CHOICES, sharpnessShare } from "../game/aa.js";
+import { PAD } from "../game/input/pad-bindings.js";
+import { ZOOM_ONE, keptZoom } from "../game/z-zoom.js";
+import { DEFAULT_LIGHTING, lightingSettings, nightGlowShare } from "../game/lighting-settings.js";
 import { GRAPHICS_FLAGS, GRAPHICS_PRESETS } from "../game/graphics.js";
 import { VISUAL_OPTIONS } from "../game/visuals.js";
 import { extensionSettingDefaults, migrateExtensionSettings } from "../game/extensions/loader.js";
@@ -134,7 +137,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   padRumbleStrength: 70,      // MONSTER.INI forceFeedbackStrength, 0 to 100 (the game's default 70)
   padRumbleLevel: 3,          // the Rumble effects: 1 hits only, 2 hits and ground, 3 hits, ground and engine (game/input/rumble.js)
   padPedals: "triggers",      // a gamepad's throttle and brake: "triggers", "stick" (the left stick's y) or "both" (game/input/gamepad.js)
-  padCameraRotation: true,    // the right stick turns and tilts the camera (game/input/gamepad.js `padCameraWithRotation`); the pad's camera buttons either way
+  padAxisBindings: true,      // the right stick's ways are in `padBindings` (32 to 35); a save without it is brought over (`migrateSettings`)
   touchControls: "auto",      // the race's touch overlay: "auto" (touch-only devices), "on" or "off" (game/input/touch.js)
   bindings: Object.freeze({}), // key code overrides by action, see game/input/bindings.js
   aiBehaviour: "omtm2",       // how the computer trucks drive: "omtm2" (the port's), "physics" (by the race's physics), "mtm2", "mtm1" or "evo" (Advanced, Computer trucks)
@@ -167,6 +170,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   mtm1NoOverlap: true,        // with Terrain overlap on: MTM1 tracks still meet edge to edge, as MTM1 draws them (`tileOverlapOf`)
   vsync: true,                // draw with the display's refresh; off draws as fast as the browser allows
   aa: "auto",                 // anti-aliasing (game/aa.js): auto, off, msaa, fxaa, smaa or taa. The next race takes it up
+  sharpness: 50,              // with TAA: how much its softness is sharpened back, percent, 0 to 100 (game/aa.js SHARPNESS)
+  ambientOcclusion: false,    // the shade in corners the open sky does not reach (render/ambient-occlusion.js). The next race takes it up
   fpsLimit: false,            // hold the frame rate to `fpsLimitValue`
   fpsLimitValue: 60,
   opponentFps: 30,            // the frame rate the computer trucks drive as if the game ran at (the 1998 game's is about 30)
@@ -185,7 +190,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   cprSkill: "rookie",         // CART Precision Racing's Skill Level under its physics (game/cpr-driver.js `cprAids`): rookie, intermediate, professional
   freeLook: true,             // the mouse looks round the cameras (game/camera-look.js; Options, Keys, Mouse, "Enable Mouse Camera Control")
   mouseWheelZoom: true,       // the mouse wheel zooms the camera, apart from the mouse's look (game/camera-look.js `cameraWheelDelta`)
-  mouseWheelZoomReverse: false, // ... the other way round: wheel down zooms in
+  mouseWheelFovZoom: true,    // Shift and the wheel zoom the lens (game/camera-look.js `cameraWheelAction`)
+  mouseWheelZoomReverse: false, // both the other way round: wheel down zooms in
   momentaryCockpitLookBack: true, // Look Back looks behind from the cockpit only while held; off, a press keeps it until Look Forward (game/cameras.js `raceDirection`)
   momentaryExternalLookBack: true, // ... and in the other views
   freeLookInvert: false,      // the mouse's look turned the other way
@@ -196,6 +202,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   chaseMirror: false,         // Community Patch 3's mirror in the external views (on in CP3; off here unless chosen)
   chaseMirrorSize: "original", // the chase mirror's size: "original" (CP3's 25 % of the width) or "small" (game/cameras.js CHASE_MIRROR_SMALL)
   cockpit3d: true,            // Community Patch 4's 3D cockpit where the install has it (cockpit.pod; ini cockpit3d), else the 2D one
+  cockpitShadows: true,       // Community Patch 4 beta 0.55 hotfix 3's cockpit shadows (ini cockpitShadows, on there too): the 3D cab throws the sun's shadow on itself (render/cockpit-shadows.js)
   mirrorOn: false,            // the cockpit's rear-view mirror, its own key (Toggle Rearview Mirror); kept as CP4 keeps monster.ini mirrorOn
   cockpitLook: false,         // Community Patch 4's "Smooth Cockpit Look" ([Control] cockpitLook); no longer read: the head's look is always on (OpenMetalCrush PR #4)
   cp4Collision: "triangles",  // the CommPatch4 physics' collisions ([Game] collisionMode): "triangles" (1, props by their shapes) or "classic" (0, boxes)
@@ -225,7 +232,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   aiSfxReduce: false,         // ... 6 to 10 times less often
   cameraTilt: Object.freeze({}), // the Camera up and down keys' tilt of each chase view, kept for the next races
   cameraTurn: Object.freeze({}), // the View Left and Right keys' turn of each chase view round the truck (radians), kept for the next races
-  zModeZoom: 0x10000,         // the Z-mode cameras option's zoom, kept for the next races (ui/gold-mode.js)
+  zModeZoom: 0x10000,         // the lens zoom under its old name, still written for older versions
+  cameraFovZoom: 0x10000,     // the FOV zoom of every view, kept for the next races (game/z-zoom.js; 0x10000 is 1x)
   cameraZoom: Object.freeze({}), // the mouse wheel's zoom on each external view, kept for the next games (game/camera-look.js)
   autoStage: true,            // drag races: the player's truck stages itself (off: stage it by hand, or press the Auto Stage key)
   dustEffects: true,          // MONSTER.INI smokeEffectFlag: dust puffs behind the wheels on soft ground
@@ -236,6 +244,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   truckReflections: false,    // MONSTER.INI truckReflectionFlag: CLOUDENV over the trucks' bodies (render/truck-reflection.js)
   sparks: true,               // sparks from hull contacts (not in the game); false is the slider's None
   dustAmount: 1,              // the Dust slider, both pictures: 0 None, 1 Few (the default), 2 Normal, 3 Many (game/tire-effects.js)
+  mtm2Blimp: true,            // MTM2's blimp over the course, and its hum (game/blimp.js); off, neither
   greyDust: false,            // MTM2's own grey for wheels' dust and collisions' smoke
   sparkAmount: 2,             // the Sparks slider, both pictures: 0 None, 1 Few, 2 Normal, 3 Many (game/tire-effects.js)
   sonicTrucks: false,         // Professional only: the computer trucks drive as on a Sonic track, whatever the SIT's fly-by line says
@@ -281,6 +290,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   glossyPaint: false,         // trucks mirror the sky and glint in the sun (render/gloss.js)
   lensEffects: false,         // bright lights glow, on the flat screen (render/lens.js)
   truckLamps: false,          // lamps that glow in their own colour, beams as light in the air, tail lamps that brake bright (render/truck-object.js, light-beam.js)
+  lighting: DEFAULT_LIGHTING, // Options, Display, Lighting: how far, long and bright the trucks' lamps shine (game/lighting-settings.js)
+  nightGlow: 100,             // how much bright paint and lights glow in the dark weathers, percent, 0 to 150 (game/lighting.js modelGlow, glowCut)
   richParticles: false,       // dust, spray, snow and sparks that are lit and fogged, and tracks pressed into the ground (render/particles.js, tire-tracks.js)
   replayEffects: false,       // dust, tracks, sparks and sun shadows in replays, read off the recorded film (game/replay-effects.js)
   vr: Object.freeze({}),      // the headset's preferences, see game/vr/settings.js (docs/VR.md)
@@ -404,6 +415,20 @@ export function migrateSettings(stored) {
   if (!(stored.version >= 16)) stored.cp4Waterfalls = true;
   // Version 17 draws the in-game text in OpenMTM2's own font (Russo One) over any installed game's bitmap fonts.
   if (!(stored.version >= 17)) stored.systemFont = true;
+  // The right stick's ways became inputs of their own, in place of the "Enable Right Stick Camera Control" switch: an
+  // action with buttons of its own keeps them and takes its way too, and with the switch off the ways stay unbound.
+  if (stored.padAxisBindings !== true) {
+    const on = stored.padCameraRotation !== false;
+    const pad = { ...(stored.padBindings ?? {}) };
+    for (const [id, way] of [["viewLeft", PAD.RS_LEFT], ["viewRight", PAD.RS_RIGHT], ["cameraUp", PAD.RS_UP], ["cameraDown", PAD.RS_DOWN]]) {
+      if (Array.isArray(pad[id])) { if (on && !pad[id].includes(way)) pad[id] = [...pad[id], way]; } else if (!on) pad[id] = [];
+    }
+    stored.padBindings = pad;
+    stored.padAxisBindings = true;
+  }
+  delete stored.padCameraRotation;
+  // The lens zoom works without the Z-mode cameras option now: only a zoom that option showed is kept.
+  if (!("cameraFovZoom" in stored)) stored.cameraFovZoom = (stored.zModeCameras === true ? keptZoom(stored.zModeZoom) : null) ?? ZOOM_ONE;
   stored.version = SETTINGS_VERSION;
   delete stored.showHiddenTrucks;
   // "MTM1 no terrain overlap" became "Terrain overlap", for every track.
@@ -417,6 +442,10 @@ export function migrateSettings(stored) {
   delete stored.copyFilms;
   // A value that is not one of the choices draws the default.
   if (!AA_CHOICES.some((mode) => mode.id === stored.aa)) delete stored.aa;
+  // The lighting's figures whole and in their ranges, whatever an older save or another app's file left out.
+  if ("lighting" in stored) stored.lighting = lightingSettings(stored.lighting);
+  if ("nightGlow" in stored) stored.nightGlow = Math.round(nightGlowShare(stored.nightGlow) * 100);
+  if ("sharpness" in stored) stored.sharpness = Math.round(sharpnessShare(stored.sharpness) * 100);
   // Community Patch 4's strength sliders are 0 to 300 %, as the engine clamps them on reading.
   for (const key of ["cp4TerrainNormalStrength", "cp4WaterNormalStrength", "cp4NormalMapStrength"]) {
     if (!(key in stored)) continue;

@@ -6,7 +6,7 @@
 */
 import { el } from "../dom.js";
 import { frame } from "../frame.js";
-import { DRAG_FIELDS, MAX_EVENTS, MAX_LAPS, MAX_TOURNAMENTS, currentEvent, standings, startProblem } from "../../game/events/tournament.js";
+import { DRAG_FIELDS, MAX_EVENTS, MAX_LAPS, MAX_TOURNAMENTS, TOURNAMENT_TYPES, currentEvent, eventHasLength, standings, startProblem } from "../../game/events/tournament.js";
 import {
   abandonTournament, beginTournament, enterHall, listTournaments, restoreTournament, runEvent, saveOwnTournaments, tournamentFromText, tournamentText,
 } from "../../app/tournament.js";
@@ -17,7 +17,7 @@ import { showAlert, showConfirm } from "../dialogs.js";
 import { AI_SPEED, aiSpeedPercent } from "../../game/ai-speed.js";
 import { listedTruck } from "../../shared/truck-files.js";
 
-const eligible = (track) => !track.freeRoamOnly && !track.noTournament && ["circuit", "rally", "drag"].includes(track.raceType);
+const eligible = (track) => !track.freeRoamOnly && !track.noTournament && TOURNAMENT_TYPES.includes(track.raceType);
 
 export default async function mount(container, context) {
   const { t } = context;
@@ -30,7 +30,7 @@ export default async function mount(container, context) {
   const button = (label, onclick, cls = null) => el("button", { class: cls, "data-menu-sound": "STARTOFF", onclick }, label);
   const head = el("h2", {}), body = el("div", { class: "tournament-body" }), actions = el("div", { class: "screen-actions" });
   panel.append(head, body, actions);
-  const eventLine = (e) => `${e.name}: ${t(raceTypeName(e.raceType ?? "unsupported"))}${e.raceType === "circuit" ? `, ${e.laps === 1 ? t("<<1>> lap", e.laps) : t("<<1>> laps", e.laps)}` : ""}${e.problem ? ` (${t(e.problem)})` : ""}`;
+  const eventLine = (e) => `${e.name}: ${t(raceTypeName(e.raceType ?? "unsupported"))}${e.raceType === "circuit" ? `, ${e.laps === 1 ? t("<<1>> lap", e.laps) : t("<<1>> laps", e.laps)}` : e.raceType === "summit" ? `, ${t("<<1>> min", e.laps)}` : ""}${e.problem ? ` (${t(e.problem)})` : ""}`;
 
   await restoreTournament(context, { tracks, trucks });
   let tournaments = await listTournaments(context, tracks);
@@ -87,7 +87,7 @@ export default async function mount(container, context) {
       if (!track) return;
       if (draft.events.length >= MAX_EVENTS) { await showAlert(t, t("The maximum number of events has already been added to this tournament.")); return; }
       draft.events.push({ file: track.file, name: track.name, raceType: track.raceType, problem: null,
-        laps: track.raceType === "circuit" ? Math.max(1, Math.min(MAX_LAPS, Math.trunc(Number(laps.value)) || track.defaultLaps)) : 0 });
+        laps: eventHasLength(track.raceType) ? Math.max(1, Math.min(MAX_LAPS, Math.trunc(Number(laps.value)) || track.defaultLaps)) : 0 });
       draw();
     };
     const move = (by) => {
@@ -104,7 +104,7 @@ export default async function mount(container, context) {
       el("div", { class: "form-row" }, el("label", {}, `${t("Description")} `, description)),
       el("div", { class: "opponent-lists" },
         el("label", {}, t("Available tracks"), available),
-        el("div", { class: "opponent-moves" }, el("label", {}, `${t("Laps")} `, laps), button(t("Add >"), add), button(t("< Remove"), () => { if (list.selectedIndex >= 0) { draft.events.splice(list.selectedIndex, 1); draw(); } }),
+        el("div", { class: "opponent-moves" }, el("label", { title: t("A Rumble's length in minutes") }, `${t("Laps")} `, laps), button(t("Add >"), add), button(t("< Remove"), () => { if (list.selectedIndex >= 0) { draft.events.splice(list.selectedIndex, 1); draw(); } }),
           button(t("Up"), () => move(-1)), button(t("Down"), () => move(1))),
         el("label", {}, t("Events"), list)));
     draw();

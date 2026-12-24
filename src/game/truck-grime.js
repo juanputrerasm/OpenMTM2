@@ -7,7 +7,7 @@
   the truck runs: mud and wet dirt thickly, dry dirt, sand, grass and gravel as a dust film, snow packed white. The
   wheels take it first and fullest; the body takes less, low down, below the top of the tires and splashed above it.
   Rain wets the whole truck and slowly rinses off what the tires no longer add; deep water washes the wheels clean at
-  once and the body more slowly; out of the rain a truck dries in about a minute. A race starts with a clean truck, wet
+  once and the body more slowly; out of the rain a truck dries fully in 15 seconds. A race starts with a clean truck, wet
   when it starts in the rain.
 
   A grime is `{ wheels, body, tone, wet }`: how much of the wheels and of the body is covered (0 clean to 1 caked), the
@@ -27,9 +27,9 @@ const TYPE_SNOW = 9;
 
 /** The speed at which a tire throws its ground's muck at the full rate, ft/s (about 30 mph); twice as much at most. */
 export const FULL_RATE_FT_S = 44;
-/** How long rain takes to wet a dry truck through, and a wet truck takes to dry out of it, seconds. */
+/** How long rain takes to wet a dry truck through, and a fully wet truck takes to dry outside rain and water, seconds. */
 export const WET_IN_S = 6;
-export const DRY_OUT_S = 60;
+export const DRY_OUT_S = 15;
 /** How long rain takes to rinse off most of the cover a truck no longer adds to, seconds (`e` times less). */
 export const RAIN_RINSE_S = 45;
 /** How long deep water takes to wash most of the muck off the wheels and off the body, seconds. */
@@ -127,8 +127,12 @@ export function step(g, input, dt) {
     body *= k;
   } else if (!input.inWater) {
     const floor = input.weather === SNOW ? SNOW_WET : 0;
-    if (wet > floor) wet = floor + (wet - floor) * Math.exp(-dt / DRY_OUT_S * 3);
-    else if (input.weather === SNOW) wet += (floor - wet) * (1 - Math.exp(-dt / WET_IN_S));
+    if (wet > floor) {
+      // A straight fade: a fully wet truck is at its weather's floor after `DRY_OUT_S`. (The last hair of it goes at
+      // once, which takes up the rounding of a wetness kept in single precision.)
+      wet = Math.max(wet - dt / DRY_OUT_S, floor);
+      if (wet - floor <= 1e-4) wet = floor;
+    } else if (input.weather === SNOW) wet += (floor - wet) * (1 - Math.exp(-dt / WET_IN_S));
   }
   return { wheels: f32(clamp01(wheels)), body: f32(clamp01(body)), tone: tone === g.tone ? [...tone] : tone, wet: f32(clamp01(wet)) };
 }

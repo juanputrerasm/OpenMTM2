@@ -1,8 +1,9 @@
 /*
   A truck's lamps (MONSTER_EXE_ANALYSIS.md 11b, 0x579f10 and 0x57a080). The TRK lists each lamp: its
   type, where it sits on the body, its lens bitmap and, for a headlight, the cone of light it throws.
-  Whether a lamp is lit depends on its type, on the truck's lamp switch (`lamps`: 0 off, 2 on; the
-  game sets 2 in a dusk or night race and the Headlights key, L, toggles it for the player's truck),
+  Whether a lamp is lit depends on its type, on the truck's lamp switch (`lamps`: 0 off, 2 on, 1 the headlights
+  without the roof lamps; the game sets 2 in a dusk or night race and the Headlights key, L, turns it for the player's
+  truck),
   on the brakes, on the gear and on whether the viewer sits in the truck's own cockpit.
 */
 
@@ -17,8 +18,17 @@ export const lampsAtStart = (weatherHeadlights) => (weatherHeadlights ? 2 : 0);
  */
 export const weatherLamps = (weather, headlights) => !!headlights || (weather >= 2 && weather <= 5);
 
-/** The Headlights key: the switch goes from off to on and from on to off. */
-export const toggleLamps = (lamps) => (lamps ? 0 : 2);
+/**
+ * The Headlights key: the switch goes from off to on and from on to off. A truck with roof lamps or beacons (`hasAux`)
+ * has a stop between: off, all its lamps (2), the headlights alone (1), off.
+ */
+export const toggleLamps = (lamps, hasAux = false) => (!lamps ? 2 : lamps === 2 && hasAux ? 1 : 0);
+
+/** Whether the headlights are lit: at either level of the switch, which both light the tail lamps and the dials too. */
+export const mainLampsOn = (lamps) => lamps === 1 || lamps === 2;
+
+/** Whether a truck has roof lamps (type 3), which the switch's middle stop puts out. */
+export const hasRoofLamps = (lights = []) => lights.some((l) => l.type === 3);
 
 /** Rear brake pressure above this lights a brake lamp (`0x617e80`). */
 export const BRAKE_ON = 0.01;
@@ -32,6 +42,7 @@ export const BRAKE_ON = 0.01;
 export function lightIntensity(light, { lamps, braking, reverse, cockpit, night }) {
   switch (light.type) {
     case 0:
+      return mainLampsOn(lamps) ? 1 : 0;
     case 3:
       return lamps === 2 ? 1 : 0;
     case 1:
@@ -102,31 +113,50 @@ export function lensFacesViewer(light, viewer) {
   return dx * Math.sin(light.heading) + dz * Math.cos(light.heading) > 0;
 }
 
+/*
+  A lit lamp now (OpenMetalCrush's `lamp_phase`): how brightly, where it is and which way it points. Its lens and the light
+  it throws both take it from here, so they blink, turn, bend and hang together.
+*/
+/** `v` turned by a part's rotation `turn` (row-major) about `pivot`, body axes. */
+function turned(turn, v, pivot = [0, 0, 0]) {
+  const d = v.map((x, k) => x - pivot[k]);
+  return pivot.map((o, r) => o + turn[r * 3] * d[0] + turn[r * 3 + 1] * d[1] + turn[r * 3 + 2] * d[2]);
+}
+/** Where a lamp is with its `knock` (`pose` the part it is on, as it hangs: `{ pivot, turn }`), body axes. */
+export const lampPlace = (light, knock) => {
+  const at = light.pos.map((v, k) => v + knock.pos[k]);
+  return knock.pose?.turn ? turned(knock.pose.turn, at, knock.pose.pivot) : at;
+};
+/** A direction of the lamp's, turned with the part it is on. */
+export const lampAim = (way, knock) => (knock.pose?.turn ? turned(knock.pose.turn, way) : way);
+
 /**
- * A lamp's lens as the game draws it (MONSTER_EXE_ANALYSIS.md 11b): a flat bitmap decal on the body. Its face is along
- * the lamp's aim `dir`, its right is the viewer's right seen from in front of the lamp (`aim x up` in body game axes),
- * and its up is square to both in the lamp's vertical plane. A lamp on the body's right (`x > 0`) is mirrored: `mirror`
- * negates the right axis. All in body game axes (x right, y up, z forward). Writes into `out` and returns it; null for
- * a zero or vertical aim (no heading).
- * @param {number[]} dir lamp aim in body game axes
- * @param {number[]} up body (or its hanging part) up in game axes
- * @param {boolean} mirror
- * @param {{ normal?: number[], right?: number[], up?: number[] }} out
+ * A lamp's `{ level, at, aim }` at `clockMs`, body axes; null while it is out or gone with its part (`knock.pose.gone`).
+ * `rich`: "Truck lamps", by `lampLevel`; else by `lightIntensity`.
  */
-export function lampDecalAxes(dir, up, mirror = false, out = {}) {
-  const len = Math.hypot(dir[0], dir[1], dir[2]);
-  if (!(len > 1e-9)) return null;
-  const n = [dir[0] / len || 0, dir[1] / len || 0, dir[2] / len || 0];
-  let r = [n[1] * up[2] - n[2] * up[1], n[2] * up[0] - n[0] * up[2], n[0] * up[1] - n[1] * up[0]];
-  const rl = Math.hypot(r[0], r[1], r[2]);
-  if (!(rl > 1e-9)) return null;
-  r = [r[0] / rl || 0, r[1] / rl || 0, r[2] / rl || 0];
-  const u = [r[1] * n[2] - r[2] * n[1] || 0, r[2] * n[0] - r[0] * n[2] || 0, r[0] * n[1] - r[1] * n[0] || 0];
-  if (mirror) r = [-r[0] || 0, -r[1] || 0, -r[2] || 0];
-  out.normal = n;
-  out.right = r;
-  out.up = u;
-  return out;
+export function lampPhase(light, state, knock, clockMs, rich) {
+  if (knock?.pose?.gone || !blinkOn(light, clockMs)) return null;
+  const level = rich ? lampLevel(light, state) : lightIntensity(light, state);
+  if (!(level > 0)) return null;
+  const k = knock ?? freshKnock();
+  return { level, at: lampPlace(light, k), aim: lampAim(lampWay(lampHeading(light, clockMs / 1000) + k.heading, light.pitch + k.pitch), k) };
+}
+
+/** The half-angle a turning beacon's light spreads round, rad, its flash's and the light it throws alike. */
+export const BEACON_HALF_ANGLE = 1.35;
+/** A lit beacon's lens against the screen's white, in the dark. */
+export const BEACON_EMISSION = 6;
+
+/** The names of the game's stock lamp flares, which have no outline of a lamp: a lens of these is a soft glow. */
+const STOCK_FLARES = ["HEADLITE.RAW", "BRAKLITE.RAW", "BRLITE.RAW"];
+/** Whether a lamp's bitmap (`source`) is art of its own, to be drawn as its lens. */
+export const dedicatedLampArt = (source) => !!source && !STOCK_FLARES.includes(String(source).toUpperCase());
+
+/** How bright a lamp's lens is lit at `level`: a beacon's (`beacon`), with "Truck lamps" (`rich`) `lensGlow`, else `level`. */
+export function lensStrength(light, level, state, { rich = false, beacon = false } = {}) {
+  if (!beacon) return rich ? lensGlow(light, level, state.daylight) : level;
+  const daylight = rich ? state.daylight : state.night ? 0 : 1;
+  return BEACON_EMISSION * level * (1 - 0.55 * Math.min(1, Math.max(0, daylight)));
 }
 
 /*
@@ -229,10 +259,10 @@ export function lampLevel(light, state) {
  * How brightly a lit lamp's lens glows against the screen's white, for a lamp at `level` (0 to
  * 1) in a weather as light as `daylight` (game/weather.js `light`, 1 a clear day): a lamp is
  * several times white, so that the lens flares it (render/lens.js), and is seen less by day,
- * when there is a bright picture round it. A headlight is far brighter than a tail lamp.
+ * when there is a bright picture round it. A headlight is brighter than a tail lamp.
  */
 export function lensGlow(light, level, daylight = 1) {
-  const full = light.type === 0 || light.type === 3 ? 7 : light.type === 1 ? 4.5 : 3;
+  const full = light.type === 0 || light.type === 3 ? 3.5 : light.type === 1 ? 2.25 : 3;
   return level * full * (1 - 0.55 * Math.min(1, Math.max(0, daylight)));
 }
 
@@ -264,7 +294,12 @@ export function beamContrast(daylight) {
 export const headlightReach = (daylight = 1) => Math.min(1, Math.max(0.06, 1.2 - 1.15 * daylight));
 
 /** How far past its drawn cone a lamp's light still reaches the ground, as a share of the cone's length. */
-export const POOL_REACH = 2;
+export const POOL_REACH = 4;
+
+/** A headlight pool's strength in the dark (three.js's spot light units, which OpenMetalCrush's pools share). */
+export const POOL_STRENGTH = 7.2;
+/** A pool fades from its middle all the way to its edge. */
+export const POOL_PENUMBRA = 1;
 
 /** The pools' warm white, linear (sRGB 0xfff2d8). */
 export const POOL_COLOUR = Object.freeze([1, 0.887923, 0.686685]);
@@ -272,14 +307,22 @@ export const POOL_COLOUR = Object.freeze([1, 0.887923, 0.686685]);
 /**
  * The light a truck's own lamps throw on the ground ("Truck lamps"), as its TRK defines them: from its headlights (type 0),
  * or its roof lamps (type 3) when it has none, every one of them that throws a beam. `pos` is their middle and `dir`
- * their mean aim, body game axes; `angle` the half-angle of a cone that holds all their cones (each cone's own, widened
- * by how far apart the lamps stand); `reach` how far it lights, feet; `colour` its light, linear: `POOL_COLOUR`, or with
+ * their mean aim, body game axes; `angle` the pool's half-angle: 2.5 times a cone that holds all their cones (each cone's
+ * own, widened by how far apart the lamps stand), `DEFAULT_POOL`'s at least and a third of pi at most; `reach` how far it lights, feet; `colour` its light, linear: `POOL_COLOUR`, or with
  * coloured headlights (`headlightBeamTone`) the mean of the lamps' tones, `POOL_COLOUR` for a lamp of the usual white.
- * Null for a truck whose lamps throw no beam.
+ * `roofOnly` says they are its roof lamps. Null for a truck whose lamps throw no beam.
  */
-export function headlightPool(lights = []) {
-  const beams = lights.filter(throwsBeam);
-  const lamps = beams.some((l) => l.type === 0) ? beams.filter((l) => l.type === 0) : beams;
+export const headlightPool = (lights = []) => lampPool(lights, 0) ?? lampPool(lights, 3);
+
+/** A second pool, from the roof lamps of a truck that has headlights too (`headlightPool`); null for any other. */
+export const roofPool = (lights = []) => (lampPool(lights, 0) ? lampPool(lights, 3) : null);
+
+/** Whether a truck's own pool (`headlightPool`) is lit with its switch at `lamps`: a roof lamps' one only at 2. */
+export const poolLit = (lamps, pool) => mainLampsOn(lamps) && !(lamps === 1 && pool?.roofOnly);
+
+/** The pool of a truck's beam lamps of one `type`, or null when it has none. */
+function lampPool(lights, type) {
+  const lamps = lights.filter((l) => l.type === type && throwsBeam(l));
   if (!lamps.length) return null;
   const pos = [0, 1, 2].map((k) => lamps.reduce((sum, l) => sum + l.pos[k], 0) / lamps.length);
   const dir = [0, 0, 0];
@@ -293,7 +336,7 @@ export function headlightPool(lights = []) {
   const angle = Math.max(...lamps.map((l) => Math.atan2(Math.max(l.coneRim, l.coneBase) + spread, l.coneLength)));
   const tones = lamps.map(headlightBeamTone);
   const colour = tones.some(Boolean) ? [0, 1, 2].map((k) => tones.reduce((sum, t) => sum + (t ?? POOL_COLOUR)[k], 0) / lamps.length) : [...POOL_COLOUR];
-  return { pos, dir, angle: Math.min(angle, Math.PI / 3), reach: coneLength * POOL_REACH, colour };
+  return { pos, dir, angle: Math.min(Math.max(angle * 2.5, DEFAULT_POOL.angle), Math.PI / 3), reach: coneLength * POOL_REACH, colour, roofOnly: type === 3 };
 }
 
 /**
@@ -314,13 +357,16 @@ export function headlightPool(lights = []) {
  * leaves it to be seen (`headlightReach`), and its pool is its own lamps' (`pool`, `headlightPool`, placed by the truck's
  * rotation `matrix`): a truck whose lamps throw no beam lights no ground. `strength` is a pool's strength in the dark.
  * `cameraX` and `cameraZ` are the scene camera's (the world's z is mirrored, so a truck's game z
- * is `-cameraZ`). The nearest trucks take the slots.
+ * is `-cameraZ`). The nearest trucks take the slots. `scales` is what the Lighting options make of them
+ * (game/lighting-settings.js `lightingScales`): a headlight pool's reach, a roof lamps' pool's reach and strength.
+ * A pool of the roof lamps is not to light the cab of the truck it is on (`cabin`, the one whose 3D cockpit is drawn):
+ * its light is marked so (`CAB_BLOCKED`, render/lamp-light.js).
  * @param {Array<{ intensity: number, visible: boolean, position: { set: Function }, target: { position: { set: Function } } }>} slots
  * @param {Array<{ x: number, y: number, z: number, heading: number, lit: boolean, pool?: object, matrix?: number[] }>} trucks
  *   game feet, heading in radians, `matrix` the body's rotation (row-major, body to world, game axes)
  * @param {{ rich: boolean, headlights: boolean, daylight: number, strength: number, cameraX: number, cameraZ: number }} env
  */
-export function placeHeadlightPools(slots, trucks, { rich, headlights, daylight, strength, cameraX, cameraZ }) {
+export function placeHeadlightPools(slots, trucks, { rich, headlights, daylight, strength, cameraX, cameraZ, scales = null }) {
   const on = rich ? trucks.some((t) => t.lit) : headlights;
   for (const light of slots) light.visible = on;
   const reach = rich ? strength * headlightReach(daylight) : strength;
@@ -338,6 +384,9 @@ export function placeHeadlightPools(slots, trucks, { rich, headlights, daylight,
     // The truck's own lamps' colour, its pool placed or the game's (`headlightPool`).
     const colour = near.pool?.colour ?? POOL_COLOUR;
     light.color?.setRGB(colour[0], colour[1], colour[2]);
+    const roof = !!near.pool?.roofOnly, further = (roof ? scales?.roofRange : scales?.range) ?? 1;
+    if (roof) light.intensity *= scales?.roofSurface ?? 1;
+    if (light.decay !== undefined) light.decay = roof && near.cabin ? CAB_BLOCKED : 0;
     if (rich && near.pool && near.matrix) {
       // The truck's own lamps: from their middle, along their aim, as wide and as far as their cones.
       const m = near.matrix, { pos, dir } = near.pool;
@@ -347,29 +396,59 @@ export function placeHeadlightPools(slots, trucks, { rich, headlights, daylight,
       light.position.set(x, y, -z);
       light.target.position.set(x + way[0] * far, y + way[1] * far, -(z + way[2] * far));
       light.angle = near.pool.angle;
-      light.distance = far;
+      light.distance = far * further;
       return;
     }
     const fx = Math.sin(near.heading), fz = Math.cos(near.heading);
     light.position.set(near.x + fx * 6, near.y + 3, -(near.z + fz * 6));
     light.target.position.set(near.x + fx * 90, near.y - 2, -(near.z + fz * 90));
-    if (light.angle !== undefined) { light.angle = DEFAULT_POOL.angle; light.distance = DEFAULT_POOL.distance; }
+    if (light.angle !== undefined) { light.angle = DEFAULT_POOL.angle; light.distance = DEFAULT_POOL.distance * further; }
   });
 }
 
+/**
+ * The fall-off of a light that must not come through the roof into the cab it stands on: a pool falls off with nothing,
+ * and this little is as good as nothing, but tells the cab's own materials to leave it out (render/lamp-light.js).
+ */
+export const CAB_BLOCKED = 1e-4;
+
+/** A roof lamps' pool beside the same truck's headlights, against one of theirs. */
+export const ROOF_POOL_SHARE = 0.5;
+
+/**
+ * Aim the scene's roof lamp spot lights (`slots`), with "Truck lamps": each truck with all its lamps on (`roofLit`) and
+ * headlights besides its roof lamps throws a second pool from these (`roof`, `roofPool`), as `placeHeadlightPools` places
+ * the first, at `ROOF_POOL_SHARE` of its strength, by its `matrix` (or `roofMatrix`, for a truck whose first pool stands
+ * where the game puts it: a replay's). `env` is that call's; whether the lights are shown is `showPools`'s.
+ */
+export function placeRoofPools(slots, trucks, env) {
+  if (!slots.length) return;
+  const lit = env.rich ? trucks.filter((t) => t.roofLit && t.roof).map((t) => ({ ...t, lit: true, pool: t.roof, matrix: t.matrix ?? t.roofMatrix })) : [];
+  placeHeadlightPools(slots, lit, env);
+  for (const light of slots) light.intensity *= ROOF_POOL_SHARE;
+}
+
+/**
+ * Show or hide every light the trucks' lamps throw on the ground (`groups` of them), all of them while any has light to
+ * give, so a lit material's shader is built for two states only. Say so after they are all placed; `on` whether any has.
+ */
+export function showPools(groups, on) {
+  for (const slots of groups) for (const light of slots) light.visible = on;
+}
+
 /** The pool of the game's own lamps, the same for every truck: its half-angle (rad) and reach (feet). */
-export const DEFAULT_POOL = Object.freeze({ angle: 0.55, distance: 300 });
+export const DEFAULT_POOL = Object.freeze({ angle: 0.85, distance: 600 });
 
 /** Whether a lamp is one that throws light ahead of the truck: a headlight or a roof lamp, with a cone. */
 export const throwsBeam = (light) => (light.type === 0 || light.type === 3) && light.coneLength > 0;
 
 /*
-  Monster Patrol's beacons (OpenMetalCrush PR #25, "Custom Patch"), with "Truck lamps": the truck's own turning and
-  blinking lamps, as its TRK places, switches, times and turns them, light what is about it in their own colours, by the
-  phases the game gives them; a lamp that is off throws nothing. Their lenses and beams are drawn as before.
+  Beacons (OpenMetalCrush PR #25 and #43, "Custom Patch"), with "Truck lamps": any truck's turning or blinking lamps of
+  type 4, and Monster Patrol's others, as the TRK places, switches, times and turns them, light what is about them in their
+  own colours, by the phases the game gives them; a lamp that is off throws nothing.
 */
 /** A beacon's light against a headlight pool's, the reach of its light (feet), and how many the scene lights at once. */
-export const BEACON = Object.freeze({ share: 0.5, rangeFt: 95, slots: 4 });
+export const BEACON = Object.freeze({ share: 0.5, rangeFt: 95, slots: 8 });
 
 /**
  * The colour of the bright part of a lamp's art (`rgba`, sRGB bytes), linear, its strongest channel 1; null for art with
@@ -397,22 +476,22 @@ function colourFromName(name) {
 }
 
 /**
- * A truck's beacons (`truck`: `{ name, lights, lightTextures }`, worker/truck-build.js): only Monster Patrol's, its
- * lamps that turn or blink, tail and reversing lamps aside, each `{ lamp, colour }` with the index of its light and its
+ * A truck's beacons (`truck`: `{ name, lights, lightTextures }`, worker/truck-build.js): its lamps of type 4 that turn or
+ * blink, and Monster Patrol's of any type but the headlights, roof, tail and reversing lamps, each `{ lamp, colour }` with the index of its light and its
  * colour, linear. A lamp with a cone takes its cone art's colour (Monster Patrol's white and blue lenses are both
  * HEADLITE, its cones BLUEFUZZ, REDFUZZ or LITEFUZZ), by its name, then by its picture; failing that, its lens's picture,
  * then its lens's name. A lamp with no colour to tell is left out.
  */
 export function beaconLamps(truck) {
   const name = String(truck?.name ?? "").replace(/[^0-9a-z]/gi, "").toLowerCase();
-  if (!name.includes("monsterpatrol")) return [];
+  const patrol = name.includes("monsterpatrol");
   const art = (name) => {
     const image = name ? truck.lightTextures?.[name] : null;
     return image?.rgba ? beaconColour(image.rgba) : null;
   };
   const out = [];
   (truck.lights ?? []).forEach((l, lamp) => {
-    if (l.type === 1 || l.type === 5 || !(Math.abs(l.spin ?? 0) > 1e-6 || (l.msOn > 0 && l.msOff > 0))) return;
+    if ((!patrol && l.type !== 4) || [0, 1, 3, 5].includes(l.type) || !(Math.abs(l.spin ?? 0) > 1e-6 || (l.msOn > 0 && l.msOff > 0))) return;
     const colour = (l.coneLength > 0 ? colourFromName(l.coneTexture) ?? art(l.coneTexture) : null) ?? art(l.source) ?? colourFromName(l.source);
     if (colour) out.push({ lamp, colour });
   });
@@ -423,65 +502,77 @@ export function beaconLamps(truck) {
 const lampWay = (heading, pitch) => [Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), Math.cos(heading) * Math.cos(pitch)];
 
 /**
- * The light a truck's beacons (`beaconLamps`) throw this frame, as the headlights' pools do (render/weather-scene.js):
- * each lit one (`lampLevel` with `state` as the lamps take it, never from the cockpit, and `blinkOn` at `clockMs`) from a
- * foot and a fifth over its lens, a turning one along its aim (tipped down at least 0.35 rad) in a 1.35 rad cone, a still
- * one straight down in a 2.35 rad one; `strength` (a pool's in the dark) times `BEACON.share`, as strongly as the day
- * (`daylight`) leaves it to be seen, shared among those lit. Those of one colour and aim are one light, placed by their
- * shares. `pose` is the truck's `{ pos, matrix }` (game feet, row-major body to world), `knocks` the lamps' knocks
- * (`freshKnock`, by light). Each `{ position, target, angle, penumbra, distance, intensity, colour }`, scene axes.
+ * The light a truck's beacons (`beaconLamps`) throw this frame, one each, as the headlights' pools do
+ * (render/weather-scene.js): each lit one (`lampPhase`, never from the cockpit) from its lens, `BEACON.share` of `strength`
+ * (a pool's in the dark) shared among all the truck has, so one that blinks off leaves the rest as they were, as strongly
+ * as the day (`daylight`) leaves it to be seen. A turning one sweeps round the truck's own level (`up`, the way up of that
+ * level; render/lamp-light.js), high and low alike; a still one shines all about it. `pose` is the truck's
+ * `{ pos, matrix }` (game feet, row-major body to world), `knocks` the lamps' knocks by light. Each
+ * `{ position, target, up, angle, penumbra, distance, intensity, colour }`, scene axes, `up` null for a still one.
  */
 export function beaconPools(pose, lights, beacons, state, knocks, daylight, clockMs, strength) {
   const m = pose.matrix;
   const turn = (v) => [0, 1, 2].map((r) => m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2]);
-  const seen = { ...state, cockpit: false };
-  const active = [];
+  const seen = { ...state, cockpit: false }, out = [];
   for (const b of beacons) {
     const lamp = lights[b.lamp];
-    if (!lamp) continue;
-    const level = lampLevel(lamp, seen);
-    if (level > 0 && blinkOn(lamp, clockMs)) active.push({ b, lamp, level });
+    const phase = lamp ? lampPhase(lamp, seen, knocks?.[b.lamp], clockMs, true) : null;
+    if (!phase) continue;
+    const spinning = Math.abs(lamp.spin ?? 0) > 1e-6, round = Math.hypot(phase.aim[0], phase.aim[2]);
+    if (spinning && round <= 1e-9) continue;
+    const at = turn(phase.at), dir = turn(spinning ? [phase.aim[0] / round, 0, phase.aim[2] / round] : [0, -1, 0]), up = turn([0, 1, 0]);
+    const pos = [0, 1, 2].map((j) => pose.pos[j] + at[j]), target = [0, 1, 2].map((j) => pos[j] + dir[j] * 10);
+    out.push({
+      position: [pos[0], pos[1], -pos[2]], target: [target[0], target[1], -target[2]], up: spinning ? [up[0], up[1], -up[2]] : null,
+      angle: spinning ? BEACON_HALF_ANGLE : Math.PI, penumbra: spinning ? 1 : 0.01, distance: BEACON.rangeFt,
+      intensity: (strength * BEACON.share * phase.level * headlightReach(daylight)) / beacons.length, colour: b.colour,
+    });
   }
-  const count = Math.max(1, active.length);
-  const groups = [];
-  for (const { b, lamp, level } of active) {
-    const knock = knocks?.[b.lamp] ?? freshKnock();
-    const local = [0, 1, 2].map((j) => lamp.pos[j] + knock.pos[j]);
-    local[1] += 1.2;
-    const at = turn(local);
-    const spinning = Math.abs(lamp.spin ?? 0) > 1e-6;
-    const dir = turn(spinning ? lampWay(lampHeading(lamp, clockMs / 1000) + knock.heading, Math.min(lamp.pitch + knock.pitch, -0.35)) : [0, -1, 0]);
-    const pos = [0, 1, 2].map((j) => pose.pos[j] + at[j]);
-    const target = [0, 1, 2].map((j) => pos[j] + dir[j] * 10);
-    const light = {
-      position: [pos[0], pos[1], -pos[2]], target: [target[0], target[1], -target[2]],
-      angle: spinning ? 1.35 : 2.35, penumbra: spinning ? 1 : 0.6, distance: BEACON.rangeFt,
-      intensity: (strength * BEACON.share * level * headlightReach(daylight)) / count, colour: b.colour,
-    };
-    // A beacon of the colour and aim of one already lit joins it: Monster Patrol has seven turning lamps and three beams.
-    const same = groups.find((g) => g.angle === light.angle && g.colour.every((c, k) => c === light.colour[k])
-      && [0, 1, 2].reduce((sum, i) => sum + ((g.target[i] - g.position[i]) - (light.target[i] - light.position[i])) ** 2, 0) < 1);
-    if (!same) { groups.push(light); continue; }
-    const total = same.intensity + light.intensity, share = light.intensity / total;
-    for (let i = 0; i < 3; i++) {
-      same.position[i] += (light.position[i] - same.position[i]) * share;
-      same.target[i] += (light.target[i] - same.target[i]) * share;
-    }
-    same.intensity = total;
-  }
-  return groups;
+  return out;
 }
 
+/*
+  The road behind a truck in its rear lamps' light, with "Truck lamps" (OpenMetalCrush's `rear_pools`): each tail and
+  reversing lamp that is lit throws its colour back and down from where it is, brighter under the brakes, whoever's
+  cockpit the eye is in. A race's only: a replay keeps no brakes.
+*/
+/** The rear lamps' light by their type (its reach in feet and its strength), dimmed by `share`; how many at once. */
+export const REAR_POOL = Object.freeze({ share: 0.7, pitch: -0.55, slots: 4, tail: Object.freeze([22, 1.2]), reverse: Object.freeze([45, 1.5]) });
+
 /**
- * Aim the scene's beacon spot lights (`slots`) as `beacons` (`nearestBeaconPools`) has them, the spare ones put out. They
- * are shown and hidden with the headlights' pools (`poolSlots`, after `placeHeadlightPools`), all of them while either
- * has light to give, so a lit material's shader is still built for two states only.
+ * The light a truck's rear lamps throw this frame, each as `beaconPools` gives a beacon's: `state` as the lamps take it,
+ * `knocks` the lamps' knocks by light, `gone` the lamps that went with their parts.
  */
-export function placeBeaconPools(poolSlots, slots, beacons) {
-  const on = !!poolSlots[0]?.visible || beacons.length > 0;
-  for (const light of poolSlots) light.visible = on;
+export function rearPools(pose, lights, state, knocks, daylight, clockMs, gone = []) {
+  const m = pose.matrix;
+  const turn = (v) => [0, 1, 2].map((r) => m[r * 3] * v[0] + m[r * 3 + 1] * v[1] + m[r * 3 + 2] * v[2]);
+  const seen = { ...state, cockpit: false }, out = [];
+  lights.forEach((lamp, i) => {
+    if ((lamp.type !== 1 && lamp.type !== 5) || gone.includes(i) || !blinkOn(lamp, clockMs)) return;
+    const level = lampLevel(lamp, seen);
+    if (!(level > 0)) return;
+    const knock = knocks?.[i] ?? freshKnock();
+    const at = turn(lampPlace(lamp, knock)), dir = turn(lampAim(lampWay(Math.PI + knock.heading, REAR_POOL.pitch + knock.pitch), knock));
+    const pos = [0, 1, 2].map((j) => pose.pos[j] + at[j]), target = [0, 1, 2].map((j) => pos[j] + dir[j] * 10);
+    const [distance, strength] = lamp.type === 5 ? REAR_POOL.reverse : REAR_POOL.tail;
+    out.push({
+      position: [pos[0], pos[1], -pos[2]], target: [target[0], target[1], -target[2]], angle: 1.35, penumbra: 1, distance,
+      intensity: strength * level * REAR_POOL.share * headlightReach(daylight), colour: lampTone(lamp) ?? [1, 1, 1],
+    });
+  });
+  return out;
+}
+
+/** The fall-off that says a light is turning beacon `i`: as good as none, as `CAB_BLOCKED`, and read by render/lamp-light.js. */
+export const beaconMark = (i) => 1e-3 + i * 1e-4;
+
+/**
+ * Aim the scene's beacon or rear lamp spot lights (`slots`) as `beacons` (`nearestBeaconPools`) has them, the spare ones
+ * put out. A turning beacon's level goes to `ups`, one a slot (render/lamp-light.js `beaconUps`). Whether they are shown
+ * is `showPools`'s, with the headlights' pools.
+ */
+export function placeBeaconPools(slots, beacons, ups = null) {
   slots.forEach((light, i) => {
-    light.visible = on;
     const b = beacons[i];
     if (!b) { light.intensity = 0; return; }
     light.position.set(b.position[0], b.position[1], b.position[2]);
@@ -490,14 +581,17 @@ export function placeBeaconPools(poolSlots, slots, beacons) {
     light.penumbra = b.penumbra;
     light.distance = b.distance;
     light.intensity = b.intensity;
+    const sweeps = !!(b.up && ups?.[i]);
+    light.decay = sweeps ? beaconMark(i) : 0;
+    if (sweeps) ups[i].set(b.up[0], b.up[1], b.up[2]);
     light.color?.setRGB(b.colour[0], b.colour[1], b.colour[2]);
   });
 }
 
-/** The beacons' lights (`beaconPools`) nearest the camera (`camera`, game feet), `BEACON.slots` at most. */
-export function nearestBeaconPools(lights, camera) {
+/** The lights (`beaconPools`, `rearPools`) nearest the camera (`camera`, game feet), `most` of them. */
+export function nearestBeaconPools(lights, camera, most = BEACON.slots) {
   const distance = (p) => Math.hypot(p.position[0] - camera[0], p.position[2] + camera[2]);
-  return [...lights].sort((a, b) => distance(a) - distance(b)).slice(0, BEACON.slots);
+  return [...lights].sort((a, b) => distance(a) - distance(b)).slice(0, most);
 }
 
 /*
@@ -510,8 +604,8 @@ export function nearestBeaconPools(lights, camera) {
 /**
  * `red` and `green` are the lit lamps' own colours, linear. A bar holds as many lamps as fit at `pitchFt` apart, each
  * `radiusFt` across its glass. A lit lamp's face is `face` times white at its middle and its glow `glow` (a tail lamp's
- * is 4.5, render/truck-object.js), both less by day as `lensGlow`. In the dark a light of the lit bar's colour, `light`
- * strong (a headlight's pool is 2.4), is thrown forward and down from the bar, out to `reachFt`.
+ * is 2.25, `lensGlow`), both less by day as `lensGlow`. In the dark a light of the lit bar's colour, `light`
+ * strong (a headlight's pool is `POOL_STRENGTH`), is thrown forward and down from the bar, out to `reachFt`.
  */
 export const START_LAMPS = Object.freeze({
   red: Object.freeze([1, 0.045, 0.02]), green: Object.freeze([0.1, 1, 0.32]), pitchFt: 2.2, radiusFt: 0.72, face: 3, glow: 5, light: 2.2, reachFt: 70,
@@ -568,8 +662,8 @@ export function evoLampLights(lights = []) {
 }
 
 /**
- * A lamp's level, 0 to 1, by `0x44cc50`. With the lamp switch as MTM2's (`lamps`, 0 or 2): a headlight (types 0
- * and 3) at 2, type 2 at 1 or more, a reversing lamp (5) in reverse, a lamp of another type at 2. A brake lamp (1) off
+ * A lamp's level, 0 to 1, by `0x44cc50`. With the lamp switch as MTM2's (`lamps`, 0 to 2): a headlight (type 0) at 1 or
+ * 2, a roof lamp (3) at 2, type 2 at 1 or more, a reversing lamp (5) in reverse, a lamp of another type at 2. A brake lamp (1) off
  * the middle runs at half and is full under the brakes; on the middle it shines only under the brakes. None from the
  * truck's own cockpit.
  */
@@ -577,7 +671,7 @@ export function evoLampLevel(light, { lamps, braking, reverse, cockpit, night })
   if (light.type < 0) return night ? 1 : 0;
   if (cockpit) return 0;
   switch (light.type) {
-    case 0:
+    case 0: return mainLampsOn(lamps) ? 1 : 0;
     case 3: return lamps === 2 ? 1 : 0;
     case 1: return braking ? 1 : light.pos[0] !== 0 ? 0.5 : 0;
     case 2: return lamps >= 1 ? 1 : 0;

@@ -18,6 +18,7 @@
   the front panel it names (`ART\PBIG<h>.RAW` with its `.ACT`), for the screen heights 480, 400
   and 200.
 */
+import { gearColour } from "../game/cockpit3d.js";
 import { decodeActPalette } from "../vendor/openphotex/texture/act.js";
 import { decodeIndexedImage } from "../vendor/openphotex/texture/raw.js";
 import { parseCockpitLayout } from "../vendor/openphotex/mtm/cockpit.js";
@@ -155,6 +156,44 @@ export function shadeIndices(raw, row) {
   return out;
 }
 
+/** How red a pixel of a shifter frame is, 0 for one that is dark or cut out. */
+const redSignal = (px, at) => (px[at + 3] < 128 || px[at] < 65 ? 0 : Math.max(0, px[at] - Math.max(px[at + 1], px[at + 2])));
+
+/**
+ * The 2D shifter's frames with the chosen gear in its colour (OpenMetalCrush hud_art.rs `recolor_shifter`): the art
+ * lights every gear red. The lit letter is what is red in one frame alone, found by comparing the six of `source` (as
+ * the files have them); `frames` are the same as drawn, darkened by the weather. Without all six, or with frames of
+ * different sizes, they come back as they are: where the letters are is never guessed.
+ */
+export function recolourShifter(frames, source) {
+  const first = source[SHIFTER_KEYS[0]];
+  const alike = (image) => image && image.width === first.width && image.height === first.height && image.rgba.length === first.rgba.length;
+  if (!first || !SHIFTER_KEYS.every((key) => alike(source[key]) && alike(frames[key]))) return frames;
+  const pixels = first.rgba.length / 4, owner = new Int8Array(pixels).fill(-1), strength = new Uint8Array(pixels), peaks = [0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < pixels; i++) {
+    const signals = SHIFTER_KEYS.map((key) => redSignal(source[key].rgba, i * 4));
+    const best = Math.max(...signals), g = signals.lastIndexOf(best);
+    const alone = best - Math.max(...signals.filter((_, j) => j !== g));
+    if (best < 45 || alone < 32) continue;
+    owner[i] = g;
+    strength[i] = alone;
+    peaks[g] = Math.max(peaks[g], alone);
+  }
+  return Object.fromEntries(SHIFTER_KEYS.map((key, g) => {
+    const rgba = frames[key].rgba.slice(), colour = gearColour(g + 1);
+    for (let i = 0; i < pixels; i++) {
+      if (owner[i] !== g) continue;
+      const at = i * 4;
+      if (strength[i] * 100 >= peaks[g] * 60) { rgba.set(colour, at); continue; }
+      // The letter's weak fringe goes back to the background, where the other frames agree on what that is.
+      const others = SHIFTER_KEYS.filter((_, j) => j !== g).map((k) => frames[k].rgba.subarray(at, at + 4));
+      const base = others.find((a) => others.filter((b) => a.every((v, c) => v === b[c])).length >= 3);
+      rgba.set(base ?? colour.map((v) => Math.floor((v * source[key].rgba[at] + 127) / 255)), at);
+    }
+    return [key, { ...frames[key], rgba }];
+  }));
+}
+
 /**
  * `{ layout, panels, wheel, shifter, shiftLight, mirror, finder }`, or null without the install's cockpit nor finder.
  * Without a 2D cockpit (`DATA\POWERBIG.480`; the free pack ships only Fila's 3D one, user 2026-12-15) the finder's
@@ -211,11 +250,17 @@ export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
   const put = (target, key, promise) => jobs.push(promise.then((image) => { target[key] = image; }));
   ["front", "left", "right", "back"].forEach((name, n) => layout.backgrounds[n] && put(out.panels, name, sprite(stemOf(layout.backgrounds[n]), 640, 480, true)));
   for (const key of WHEEL_KEYS) put(out.wheel, key, sprite(`${layout.steeringWheelBase.toUpperCase()}${key}`, wheelW, wheelH, true));
-  for (const key of SHIFTER_KEYS) put(out.shifter, key, sprite(`${layout.shifter.toUpperCase()}${key}`, shiftW, shiftH, true));
+  const plainShifter = {};
+  for (const key of SHIFTER_KEYS) {
+    const stem = `${layout.shifter.toUpperCase()}${key}`;
+    put(out.shifter, key, sprite(stem, shiftW, shiftH, true));
+    put(plainShifter, key, sprite(stem, shiftW, shiftH));
+  }
   put(out, "shiftLight", sprite(stemOf(layout.shiftLight), lightW, lightH));
   if (mirW) put(out, "mirror", sprite(stemOf(layout.mirrors[0].bitmap), mirW, mirH));
   jobs.push(finder(out.finder));
   await Promise.all(jobs);
+  out.shifter = recolourShifter(out.shifter, plainShifter);
   return out;
 }
 

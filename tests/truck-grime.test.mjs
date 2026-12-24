@@ -56,8 +56,10 @@ test("deep water washes the wheels at once and wets the truck", () => {
 
 test("a wet truck dries out of the rain and stays damp in the snow", () => {
   assert.equal(start(RAIN).wet, 1);
-  const dry = run(start(RAIN), on(CEMENT, 0, 30), 60);
-  assert.ok(dry.wet < 0.06, JSON.stringify(dry));
+  // Evenly, in fifteen seconds (OpenMetalCrush truck_grime.rs).
+  const half = run(start(RAIN), on(CEMENT, 0, 30), 7.5), dry = run(start(RAIN), on(CEMENT, 0, 30), 15.1);
+  assert.ok(Math.abs(half.wet - 0.5) < 0.01, JSON.stringify(half));
+  assert.equal(dry.wet, 0);
   const snow = run(start(0), on(CEMENT, SNOW, 30), 30);
   assert.ok(Math.abs(snow.wet - SNOW_WET) < 0.01, JSON.stringify(snow));
 });
@@ -74,7 +76,7 @@ test("the race steps each truck's grime from its tires and draws it, clean in re
   const race = read("../src/ui/screens/race.js");
   // From the next race: the setting read once, as the trucks are made.
   assert.match(race, /const grimeOn = context\.settings\.truckGrime !== false;/);
-  assert.match(race, /createTruckObject\(model, model\.anchors, look, \{ richLamps, grime: grimeOn, scale: truckScale \}\)/);
+  assert.match(race, /createTruckObject\(model, model\.anchors, look, \{ richLamps, grime: grimeOn, scale: truckScale, lighting: context\.settings\.lighting \}\)/);
   assert.match(race, /tireKinds\(sound\.tires\.map\(\(t\) => \[t\.onGround, t\.surface\]\)\)/);
   // Replays draw clean trucks.
   assert.doesNotMatch(read("../src/ui/screens/replay.js"), /grime/);
