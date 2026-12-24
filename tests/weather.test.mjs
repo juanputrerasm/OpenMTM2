@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { WEATHER_LOOK, WEATHER_NAMES, allowedWeathers, nextWeather, pickWeather, resolveWeather, weatherSkyStem } from "../src/game/weather.js";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("weather: a track's mask allows weather n with bit n", () => {
   assert.deepEqual(allowedWeathers(65535), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].slice(0, 16).filter((i) => i < WEATHER_NAMES.length));
@@ -31,4 +34,14 @@ test("weather: fog from the code, and a look for every weather", () => {
   assert.deepEqual([6, 7, 8].map((w) => WEATHER_LOOK[w].headlights), [true, true, true]);
   assert.equal(weatherSkyStem(4, "SKY1"), "CCLOUDS");
   assert.equal(weatherSkyStem(0, "SKY1"), "SKY1");
+});
+
+test("weather: the game's sprites stop at the ground, the cover and the water, like the fields", () => {
+  const weather = read("../src/render/weather-scene.js");
+  assert.match(weather, /const floorAt = env\.groundTexture\?\.floorAt \?\? null;/);
+  assert.match(weather, /if \(floorAt && py < floorAt\(px, -pz, floorFt\)\) continue;/);
+  assert.match(weather, /fall\(rain, RAIN_COUNT, dt, 70, 12, true, floorFt\)/);
+  assert.match(weather, /fall\(snow, SNOW_COUNT, dt, 9, 2, false, floorFt\)/);
+  assert.match(read("../src/render/ground-textures.js"), /floorAt: \(x, z, floorFt = null\) => fallFloorAt\(heights, tops, x, z, floorFt, side, coverSide\)/);
+  for (const screen of ["race", "replay", "fly-by"]) assert.match(read(`../src/ui/screens/${screen}.js`), /groundTexture: scenery\.groundTexture/, screen);
 });

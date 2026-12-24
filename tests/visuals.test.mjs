@@ -41,20 +41,21 @@ test("the track is built with what the switches ask for: the puddle map only whe
   assert.equal(trackVisuals(all, { weather: 5, weatherMask: 0xffff }).snow, true);
   assert.equal(trackVisuals(all, { weather: 0, weatherMask: 0xffff }).snow, false, "a track that allows Snow, raced in the clear");
   assert.equal(trackVisuals({ ...all, snowCover: false }, { weather: 5, weatherMask: 0xffff }).snow, false);
-  // With everything off nothing extra is built, and the track comes as it always did.
+  // With everything off, a race where it may rain or snow still builds the coarse cover map the game's
+  // sprites stop at, and no 1024 ground map; a track that cannot rain or snow builds nothing extra.
   const off = Object.fromEntries(VISUAL_OPTIONS.map((option) => [option.key, false]));
-  assert.deepEqual(trackVisuals(off, { weather: 4, weatherMask: 0xffff }), { smoothing: false, groundMap: false, puddles: false, snow: false, cover: false });
-  assert.deepEqual(trackVisuals(off, { weather: 5, weatherMask: 0xffff }), { smoothing: false, groundMap: false, puddles: false, snow: false, cover: false });
+  for (const weather of [4, 5]) assert.deepEqual(trackVisuals(off, { weather, weatherMask: 0xffff }), { smoothing: false, groundMap: false, puddles: false, snow: false, cover: true });
+  assert.deepEqual(trackVisuals(off, { weather: 0, weatherMask: 1 }), { smoothing: false, groundMap: false, puddles: false, snow: false, cover: false });
   // The ground map serves the water, the weather and the puddles: any one of them asks for it.
-  assert.equal(trackVisuals({ ...off, enhancedWater: true }, {}).groundMap, true);
-  assert.equal(trackVisuals({ ...off, volumetricWeather: true }, {}).groundMap, true);
-  assert.equal(trackVisuals({ ...off, rainPuddles: true }, { weather: 4 }).groundMap, true);
-  assert.equal(trackVisuals({ ...off, snowCover: true }, { weather: 5 }).groundMap, false);
-  // Snow cover alone, without the smoothed ground, still gets the snow's depth.
-  assert.deepEqual(trackVisuals({ ...off, snowCover: true }, { weather: 5 }), { smoothing: false, groundMap: false, puddles: false, snow: true, cover: true });
-  // What stands over the ground is mapped where rain or snow may fall, for whichever of the three draws them.
+  assert.equal(trackVisuals({ ...off, enhancedWater: true }, { weather: 0, weatherMask: 1 }).groundMap, true);
+  assert.equal(trackVisuals({ ...off, volumetricWeather: true }, { weather: 0, weatherMask: 1 }).groundMap, true);
+  assert.equal(trackVisuals({ ...off, rainPuddles: true }, { weather: 4, weatherMask: 1 }).groundMap, true);
+  assert.equal(trackVisuals({ ...off, snowCover: true }, { weather: 5, weatherMask: 1 }).groundMap, false);
+  // Snow cover alone, without the smoothed ground, still gets the snow's depth and the cover map.
+  assert.deepEqual(trackVisuals({ ...off, snowCover: true }, { weather: 5, weatherMask: 1 }), { smoothing: false, groundMap: false, puddles: false, snow: true, cover: true });
+  // What stands over the ground is mapped wherever rain or snow may fall, whatever the other switches draw.
   assert.equal(trackVisuals(all, { weather: 4, weatherMask: 0 }).cover, true, "a replay recorded in Rain");
   assert.equal(trackVisuals(all, { weather: 0, weatherMask: 0x20 }).cover, true, "a track that allows Snow");
-  for (const key of ["volumetricWeather", "rainPuddles", "snowCover"]) assert.equal(trackVisuals({ ...off, [key]: true }, { weather: 4 }).cover, true, key);
-  assert.equal(trackVisuals({ ...off, terrainSmoothing: true, enhancedWater: true }, { weather: 4 }).cover, false);
+  for (const key of ["volumetricWeather", "rainPuddles", "snowCover"]) assert.equal(trackVisuals({ ...off, [key]: true }, { weather: 4, weatherMask: 1 }).cover, true, key);
+  assert.equal(trackVisuals({ ...off, terrainSmoothing: true, enhancedWater: true }, { weather: 0, weatherMask: 1 }).cover, false);
 });

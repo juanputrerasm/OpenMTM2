@@ -6,8 +6,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  COURSE_PUDDLES, COVER_CLEAR_FT, COVER_MIN_WIDTH_FT, NO_COVER_FT, PUDDLE_RANGE_FT, PUDDLE_WATERLINE,
-  basinDepthFt, buildCoverMap, buildGroundMap, buildPuddleMap, buildShelterMap, drivenMap, holdAt, potholeFt, puddleDepthAt, shelterAt, unevennessFt,
+  COVER_CLEAR_FT, COVER_MIN_WIDTH_FT, COVER_SIDE, COURSE_PUDDLES, NO_COVER_FT, PUDDLE_RANGE_FT, PUDDLE_WATERLINE,
+  basinDepthFt, buildCoverMap, buildGroundMap, buildPuddleMap, buildShelterMap, drivenMap, fallFloorAt, holdAt, potholeFt, puddleDepthAt, shelterAt, unevennessFt,
 } from "../src/game/ground-maps.js";
 
 // The real map's size: the unevenness that seeds the puddles is finer than a coarser map could show.
@@ -218,41 +218,68 @@ test("a stadium's edge drains away", () => {
   for (let i = 0; i < 256; i++) assert.equal(puddles[i], 0);
 });
 
-test("the cover map holds the highest thing over each sample, and never misses one between samples", () => {
-  // A sloping triangle from (100, 30) to (300, 30) to (100, 230), 40 ft up at its first corner and 70 at the others; the scene's z is the game's mirrored.
-  const shape = { positions: new Float32Array([100, 40, -30, 300, 70, -30, 100, 70, -230]) };
-  const cover = buildCoverMap([shape], SIDE);
-  assert.equal(cover[at(150, 80)], 70, "a triangle's highest point");
-  assert.equal(cover[at(1000, 1000)], NO_COVER_FT);
-  // The sample whose square the corner only clips is under it too.
-  assert.equal(cover[at(97, 27)], 70);
-  // Placed by a matrix (moved 1000 ft along x), and under two things, the higher.
-  const moved = { ...shape, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1000, 0, 0, 1] };
-  const roof = { positions: new Float32Array([1100, 90, -60, 1200, 90, -60, 1100, 90, -160]) };
-  const both = buildCoverMap([moved, roof], SIDE);
-  assert.equal(both[at(1150, 80)], 90);
-  assert.equal(both[at(1250, 50)], 70);
-  // A triangle on edge as seen from above covers nothing.
-  assert.ok(buildCoverMap([{ positions: new Float32Array([0, 0, -10, 0, 50, -10, 0, 50, -200]) }], SIDE).every((v) => v === NO_COVER_FT));
-  // Too narrow a thing shelters nothing (worker/track-build.js leaves it out): a pole, a sign, a gantry's bar.
-  assert.ok(COVER_MIN_WIDTH_FT > 8 && COVER_MIN_WIDTH_FT < 20);
+test("the coarse cover map takes ground-box cells and large model boxes, one sample per terrain cell", () => {
+  assert.equal(COVER_SIDE, 256);
+  assert.equal(COVER_MIN_WIDTH_FT, 32, "only a terrain cell wide or more shelters");
+  const side = COVER_SIDE, cells = side * side, ground = () => 20;
+  const ra0 = new Uint8Array(cells), ra1 = new Uint8Array(cells);
+  // A ground-box cell at col 60, row 62 (x 1920..1952, z 1984..2016), top 60 ft.
+  const boxCell = 62 * side + 60;
+  ra0[boxCell] = 5; ra1[boxCell] = 30;
+  // A large model 80 x 64 ft, 70 ft tall, centred at (2300, 3000), scene z mirrored.
+  const large = { min: [-40, 0, -32], max: [40, 70, 32], matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2300, 0, -3000, 1] };
+  // A 20 ft wide pole/sign and a low model do not cover.
+  const narrow = { min: [-10, 0, -50], max: [10, 80, 50], matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3000, 0, -3000, 1] };
+  const low = { min: [-40, 0, -40], max: [40, 3, 40], matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3600, 20, -3000, 1] };
+  const cover = buildCoverMap({ ra0, ra1, groundAt: ground, boxes: [large, narrow, low], side });
+  const cellAt = (col, row) => cover[row * side + col];
+  assert.equal(cellAt(60, 62), 60, "a ground box's top");
+  // The model's centre cell and its edge cells covered; just outside it open.
+  assert.equal(cellAt(Math.floor(2300 / 32), Math.floor(3000 / 32)), 70);
+  assert.equal(cellAt(72, 93), 70, "inside the rotated test cell");
+  assert.equal(cellAt(Math.floor(3000 / 32), Math.floor(3000 / 32)), NO_COVER_FT, "narrow model skipped");
+  assert.equal(cellAt(Math.floor(3600 / 32), Math.floor(3000 / 32)), NO_COVER_FT, "a low model in the ground is no roof");
+  // A rotated footprint follows the box, not its world axis-aligned bounds.
+  const turned = { min: [-20, 0, -100], max: [20, 60, 100], matrix: [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 2800, 0, -3400, 1] };
+  const turnedCover = buildCoverMap({ groundAt: ground, boxes: [turned], side });
+  const turnedCell = (col, row) => turnedCover[row * side + col];
+  assert.equal(turnedCell(Math.floor(2800 / 32), Math.floor(3400 / 32)), 60, "inside the turned footprint");
+  assert.equal(turnedCell(Math.floor(2800 / 32), Math.floor(3600 / 32)), NO_COVER_FT, "off the turned long axis");
 });
 
 test("ground lies under cover where something stands clear over it, with a soft edge; null where nothing does", () => {
+  const side = COVER_SIDE;
   const ground = (x) => (x < 2000 ? 20 : 100);
-  // A deck at 60 ft: 40 ft over the ground to the west, buried in the hill to the east.
-  const deck = { positions: new Float32Array([1600, 60, -1600, 2400, 60, -1600, 2400, 60, -2400, 1600, 60, -2400]), indices: [0, 1, 2, 0, 2, 3] };
-  const shelter = buildShelterMap(buildCoverMap([deck], SIDE), ground, SIDE);
-  assert.equal(shelterAt(shelter, 1800, 2000, SIDE), 1);
-  assert.equal(shelterAt(shelter, 2200, 2000, SIDE), 0, "a thing in the ground is no roof");
-  assert.equal(shelterAt(shelter, 1000, 1000, SIDE), 0);
-  // At the deck's edge, part: rain and snow blow in a little under it.
-  const edge = shelterAt(shelter, 1600, 2000, SIDE);
-  assert.ok(edge > 0.2 && edge < 0.8, `edge ${edge}`);
-  // Something under the clearance stands on the ground: no shelter anywhere, and no map.
-  const low = { ...deck, positions: deck.positions.map((v, i) => (i % 3 === 1 ? 20 + COVER_CLEAR_FT - 1 : v)) };
-  assert.equal(buildShelterMap(buildCoverMap([low], SIDE), ground, SIDE), null);
+  // A large 800 x 800 ft deck at 60 ft: 40 ft over the ground west, buried in the hill east.
+  const deck = { min: [-400, 0, -400], max: [400, 0, 400], matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2000, 60, -2000, 1] };
+  const shelter = buildShelterMap(buildCoverMap({ groundAt: ground, boxes: [deck], side }), ground, side);
+  assert.equal(shelterAt(shelter, 1800, 2000, side), 1);
+  assert.equal(shelterAt(shelter, 2200, 2000, side), 0, "a thing in the ground is no roof");
+  assert.equal(shelterAt(shelter, 1000, 1000, side), 0);
+  const edge = shelterAt(shelter, 1600, 2000, side);
+  assert.ok(edge > 0.05 && edge < 0.95, `edge ${edge}`);
+  const low = { ...deck, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2000, 20 + COVER_CLEAR_FT - 1, -2000, 1] };
+  assert.equal(buildShelterMap(buildCoverMap({ groundAt: ground, boxes: [low], side }), ground, side), null);
   assert.equal(shelterAt(null, 0, 0), 0);
+});
+
+test("a falling drop stops at the highest of the ground, the cover over it and the water", () => {
+  // A four-sample map over ground at 20 ft, with roofs at 60 and 50 ft on the north two rows and none on the south.
+  const side = 4, step = 8192 / side, ground = new Float32Array(side * side).fill(20);
+  const top = new Float32Array(side * side).fill(NO_COVER_FT);
+  for (let i = 0; i < side; i++) { top[i] = 60; top[side + i] = 50; }
+  const floor = (x, z, floorFt = null) => fallFloorAt(ground, top, x, z, floorFt, side);
+  // Open ground reads the ground, under the roof the roof, and between two roofs it blends linearly.
+  assert.ok(Math.abs(floor(0.5 * step, 2.5 * step) - 20) < 1e-9);
+  assert.ok(Math.abs(floor(0.5 * step, 0.5 * step) - 60) < 1e-9);
+  assert.ok(Math.abs(floor(0.5 * step, 1.0 * step) - 55) < 1e-9);
+  assert.ok(Math.abs(floor(0.5 * step, 2.0 * step) - 20) < 1e-9, "the edge of the cover falls to the ground");
+  // The water's level is a floor too, when it is higher than either.
+  assert.equal(floor(0.5 * step, 2.5 * step, 35), 35);
+  assert.equal(floor(0.5 * step, 0.5 * step, 35), 60);
+  // The map repeats across the world, and without a cover map the ground stands alone.
+  assert.equal(floor(0.5 * step + 8192, 0.5 * step - 8192), 60);
+  assert.equal(fallFloorAt(ground, null, 0.5 * step, 0.5 * step, null, side), 20);
 });
 
 test("how deep a puddle is where a wheel stands is read off the puddle map as the ground's shader reads it", () => {

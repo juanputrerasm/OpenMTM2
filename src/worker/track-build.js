@@ -31,7 +31,7 @@ import { cp4FineShade, cp4GroundLight } from "../game/cp4-fine-shade.js";
 import { TILE_STACK_BUDGET, buildFineTerrainMesh, buildTerrainAtlas, buildTerrainMesh, buildTileStacks, decodeTerrainTextures, slotsInUse } from "./terrain-mesh.js";
 import { buildReliefMesh } from "./relief-mesh.js";
 import { buildReliefData, createRelief } from "../game/terrain-relief.js";
-import { COVER_MIN_WIDTH_FT, GROUND_MAP_SIDE, buildCoverMap, buildGroundMap, buildPuddleMap, buildShelterMap } from "../game/ground-maps.js";
+import { COVER_MIN_WIDTH_FT, COVER_SIDE, GROUND_MAP_SIDE, buildCoverMap, buildGroundMap, buildPuddleMap, buildShelterMap } from "../game/ground-maps.js";
 import { createSnowCover } from "../game/snow-cover.js";
 import { collisionSoupOfModel, decodeModel, keyframedCollisionSoup } from "./models.js";
 import { parseSrf, srfTypeCode, srfTypeOf } from "../vendor/openphotex/mtm/srf.js";
@@ -804,22 +804,24 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   let drawnGround = fineTerrain
     ? { heightAt: (x, z) => mtm2Sim.terrainHeightAt(fineTerrain, x, z), simAt: (x, z) => mtm2Sim.terrainHeightAt(fineTerrain, x, z), offsetAt: () => 0 }
     : createRelief({ heights: level.heights ?? level.heightsFt });
-  // What stands over the ground and keeps the rain and the snow off it (game/ground-maps.js): the ground boxes, and
-  // every placed model that stays where it is and is wide enough to be a roof. Camera-facing pictures are not.
+  // What stands over the ground and keeps the rain and the snow off it (game/ground-maps.js): a coarse
+  // map, one sample per 32 ft terrain cell, from the ground boxes' own cell tops and the bounding boxes
+  // of large static models. No triangle scan; only large models, at least a terrain cell wide.
   let cover = null, sampledGround = null;
   if (visuals.cover) {
-    const shapes = groundBoxes ? [{ positions: groundBoxes.positions, indices: groundBoxes.indices }] : [];
+    const boxes = [];
     for (const object of objects) {
       const bounds = models[object.model]?.bounds;
       if (object.billboard || object.type === 10 || object.type === BOX_MOVING || !bounds) continue;
       if (Math.min(bounds.max[0] - bounds.min[0], bounds.max[2] - bounds.min[2]) < COVER_MIN_WIDTH_FT) continue;
-      for (const part of models[object.model].meshes ?? []) shapes.push({ positions: part.positions, matrix: object.matrix });
+      boxes.push({ min: bounds.min, max: bounds.max, matrix: object.matrix });
     }
-    if (shapes.length) {
-      const top = buildCoverMap(shapes, GROUND_MAP_SIDE);
-      const shelter = buildShelterMap(top, drawnGround.heightAt, GROUND_MAP_SIDE);
-      if (shelter) cover = { side: GROUND_MAP_SIDE, top, shelter };
-    }
+    const top = buildCoverMap({
+      ra0: level.groundBoxes.ra0, ra1: level.groundBoxes.ra1, stepFt: level.groundBoxes.stepFt ?? 2, baseFt: level.groundBoxes.baseFt ?? 0,
+      groundAt: drawnGround.heightAt, boxes, side: COVER_SIDE,
+    });
+    const shelter = buildShelterMap(top, drawnGround.heightAt, COVER_SIDE);
+    if (shelter) cover = { side: COVER_SIDE, top, shelter };
   }
   progress("Loading courses");
   // Every course a truck may be put on: the primary one, and Professional's (MONSTER_EXE_ANALYSIS.md 9).
