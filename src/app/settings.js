@@ -106,6 +106,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   skin: "auto",               // "auto" (classic on retail and beta builds, modern on a community patch), "classic" or "modern"
   developer: false,           // list tracks and trucks with the developer views on the Start screen
   skipStartScreen: false,     // open Driver Check-in at launch instead of the Start screen (Options, Game; off by default)
+  autoFullscreen: false,      // enter full screen when a race starts and leave it after, unless already full screen in the menus (Options, Display; off by default)
   sound: Object.freeze({ master: 1, effects: 1, music: 0.8, muted: false, centreCommentary: true }),
   commentary: true,           // MONSTER.INI commentaryFlag: the announcer's voice (game/commentary.js)
   textCommentary: false,      // MONSTER.INI textCommentaryFlag: the announcer's lines shown as text

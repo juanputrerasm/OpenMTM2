@@ -306,6 +306,18 @@ test("Skip start screen is off by default, kept when saved, and old saves leave 
   assert.match(main, /skipStartScreen \? "drivers" : "start"/);
 });
 
+test("Automatic full screen is off by default, kept when saved, and old saves leave it off", async () => {
+  const { DEFAULT_SETTINGS, migrateSettings } = await import("../src/app/settings.js");
+  assert.equal(DEFAULT_SETTINGS.autoFullscreen, false);
+  assert.equal(migrateSettings({ version: 13 }).autoFullscreen, false);
+  assert.equal(migrateSettings({ autoFullscreen: true }).autoFullscreen, true);
+  assert.equal(migrateSettings(JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, autoFullscreen: true }))).autoFullscreen, true);
+  // The option sits on Options, Display under V-sync.
+  const options = (await import("node:fs")).readFileSync(new URL("../src/ui/options-panel.js", import.meta.url), "utf8");
+  assert.match(options, /toggle\(msg\("V-sync"\), "vsync"[^\n]*\n\s*toggle\(msg\("Automatic full screen"\), "autoFullscreen"/);
+  assert.doesNotMatch(options.slice(options.indexOf('sections = ['), options.indexOf('[msg("Display")')), /Automatic full screen/);
+});
+
 test("Few dust is the default from version 14: a Normal saved before it was the old default, a later one is a choice", async () => {
   const { DEFAULT_SETTINGS, migrateSettings } = await import("../src/app/settings.js");
   assert.equal(DEFAULT_SETTINGS.dustAmount, 1);

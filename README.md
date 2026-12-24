@@ -206,7 +206,9 @@ for those; the free trial installs with the pad alone. VR controllers follow the
 ### Phones and fullscreen
 
 On a desktop or Android browser, the Start screen and the foot of Options, Game have a **Fullscreen** button. Browsers allow it only from a click or tap,
-not from a gamepad. OpenMTM2 can also be installed: Android's **Install app**, or on an iPhone **Share, Add to Home
+not from a gamepad. Options, Display's **Automatic full screen** (off by default) enters full screen when a race starts and
+returns to a window after it; a race started while the menus were already full screen stays full screen.
+OpenMTM2 can also be installed: Android's **Install app**, or on an iPhone **Share, Add to Home
 Screen** (from Safari, or Chrome on iOS 16.4 and later). Installed, it opens with no browser bars, in landscape on
 Android. An iPhone puts only videos fullscreen in its browser tabs, so the Home Screen is the way there; its copy keeps
 its own storage, so the game files are installed once more inside it. A phone shows a tip about this once.
