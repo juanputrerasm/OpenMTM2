@@ -1356,7 +1356,8 @@ The camera heading follows the truck's yaw plus the offset by 4 per second of th
 difference. The camera sits at the truck's position (x, y, z) minus `sin(h) cos(p) d`, plus
 `sin(p) d`, minus `cos(h) cos(p) d`, `d` the distance. To keep it over the ground the pitch is
 raised in 0x200 steps (at most 0x3fff) until the camera at full distance is above the terrain,
-then `d` is the largest of 32 equal steps that stays above it. The View keys turn the heading
+then `d` is the largest of 32 equal steps that stays above it (the first step under it ends the walk; the port starts
+a low car's line 5 ft up, `CAMERA_LINE_FT`). The View keys turn the heading
 offset and pitch, and two more keys change the zoom in steps of 0x1000 (0x1000 to 0x20000);
 in the camera control panel (`0x50d970`, polled while its buttons are held, in a chase view only:
 mode not 0) the heading offset and the pitch each move by a quarter of the frame time a frame

@@ -371,6 +371,13 @@ export const CAMERA_CLEAR_FT = 6, CAMERA_SETTLE_PER_S = 2;
  * truck, where a camera has no heading left to keep.
  */
 export const CAMERA_CLEAR_MAX_PITCH = 0x3000;
+/**
+ * How high over the ground the line from the truck to a chase camera starts, feet, at the least (the port's own). The
+ * game walks that line out from the truck's origin and stops where it meets the ground, which suits its own trucks,
+ * whose origins ride 6 to 7 ft up. A low car's rides inches up (the hubs of a rally car made for 4x4 Evolution are over
+ * its origin), so any rise met the line at once and left the camera inside the car. Those start from here instead.
+ */
+export const CAMERA_LINE_FT = 5;
 
 /**
  * "Follow the slope" (the port's own, a Wreckfest-like chase camera; OpenMetalCrush's rule): how fast the camera takes
@@ -524,19 +531,23 @@ export function createChaseCamera() {
       // A ground box counts once the line has been out of every box: a truck standing on a bridge's deck is within the
       // camera's margin of it (an Evolution truck's middle is about a foot over its deck), and the line leaving the deck
       // is not one running into a wall.
-      let t = dist, clearOfBoxes = !(solid && solid(pos[0], pos[1], pos[2]));
+      // A low truck's line starts `CAMERA_LINE_FT` over the ground, and comes down to the camera's own place at its far end.
+      const lift = Math.max(0, height(pos[0], pos[2]) + CAMERA_LINE_FT - pos[1]);
+      const along = (s) => { const c = at(s, tilt); if (lift > 0 && dist > 0) c[1] += lift * (1 - s / dist); return c; };
+      const from = along(0);
+      let t = dist, clearOfBoxes = !(solid && solid(from[0], from[1], from[2]));
       for (let i = 1; i <= 32; i++) {
-        const c = at((dist * i) / 32, tilt);
+        const c = along((dist * i) / 32);
         if (c[1] < height(c[0], c[2])) { t = (dist * (i - 1)) / 32; break; }
         if (!solid) continue;
         if (!solid(c[0], c[1], c[2])) clearOfBoxes = true;
         else if (clearOfBoxes) { t = (dist * (i - 1)) / 32; break; }
       }
       if (blocked && t > 0) {
-        const f = blocked(pos, at(t, tilt));
+        const f = blocked(from, along(t));
         if (f !== null) t = Math.max(0, f * t - VIEW_MARGIN_FT);
       }
-      let position = at(t, tilt);
+      let position = along(t);
       // CP4 beta 0.54 hotfix 4 (21.4): over a surface model and tipped past the vertical, the view swings into the
       // truck's own frame, so it follows round a loop; then (21.3) the line from just over the truck is kept clear.
       if (surfaces && matrix) {

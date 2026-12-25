@@ -10,6 +10,9 @@ as it stood when it was written, and the plan's open items list is the one kept 
   reported on an Intel Arc 140T). The likely cause: 0.8.2's dust read the sun's shadow maps in its vertex shader. It now
   reads them where each point is drawn, one test a point (`render/particles.js` `airSunlit`). Awaiting the players' test.
 - **Rich particles' dust shows without sun shadows too:** WebGL refused to draw it where a shadow map was missing.
+- **Chase cameras no longer drop inside low cars** (rally cars made for 4x4 Evolution, Tiny trucks): the line from the
+  truck to the camera starts at least 5 ft over the ground (`game/cameras.js` `CAMERA_LINE_FT`, the port's own). The
+  game's trucks are placed as before.
 - **Error reports name the race again:** the track, truck and positions were lost to "v.toFixed is not a function".
 - **"Error creating WebGL context"** now says what to do: close the browser completely and open it again.
 - **Skip start screen** (Options, Game; `skipStartScreen`, off by default): at launch, open Driver Check-in instead of the

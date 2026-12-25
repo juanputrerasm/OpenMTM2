@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { CAMERA_MODES, blimpCamera, courseCentroid, createChaseCamera, distanceZoom, fovFor, nextMode, raceCamera, zoomToFov } from "../src/game/cameras.js";
+import { CAMERA_CLEAR_FT, CAMERA_MODES, cameraMode, blimpCamera, courseCentroid, createChaseCamera, distanceZoom, fovFor, nextMode, raceCamera, zoomToFov } from "../src/game/cameras.js";
 
 const flat = () => 0;
 const near = (a, b, e = 1e-6) => assert.ok(Math.abs(a - b) < e, `${a} vs ${b}`);
@@ -42,6 +42,24 @@ test("the camera is tilted up, then pulled in, to stay over a hill behind the tr
   const hill = (x, z) => (z < -10 ? 40 : 0);
   const { position } = createChaseCamera().update(1, [0, 10, 0], 0, hill, 0.016);
   assert.ok(position[1] >= hill(position[0], position[2]) || Math.abs(position[2]) < 1);
+});
+
+test("a low car keeps its chase camera over rough ground", () => {
+  // A foot of bumps, and a car whose origin rides from half a foot over the ground to half a foot under it.
+  const rough = (x, z) => Math.sin(x * 0.9) * 0.5 + Math.sin(z * 0.7) * 0.5;
+  for (const mode of [1, 2, 5, 6, 7, 8, 9, 11, 12, 14, 19]) {
+    const far = cameraMode(mode).dist / 256;
+    for (let i = 0; i < 200; i++) for (const over of [0.5, 0, -0.5]) {
+      const x = i * 1.7, z = i * 2.3, pos = [x, rough(x, z) + over, z];
+      const { position } = createChaseCamera().update(mode, pos, 0, rough, 0.016, { clearFt: CAMERA_CLEAR_FT });
+      const d = Math.hypot(...position.map((v, k) => v - pos[k]));
+      assert.ok(d > far * 0.9, `view ${mode} at ${x}: ${d} ft from the car`);
+    }
+  }
+  // The game's own trucks ride over the line's start: on a hill they are placed as they were.
+  const hill = (x, z) => (z < -10 ? 40 : 0);
+  const { position } = createChaseCamera().update(1, [0, 6.8, 0], 0, hill, 0.016);
+  assert.ok(position[2] >= -10 && position[1] > 6.8);
 });
 
 test("zoom narrows the Big views' field of view and keeps Far at the base", () => {
