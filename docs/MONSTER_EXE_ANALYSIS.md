@@ -2485,8 +2485,9 @@ situation" writer (0x553230) appends the whole SIT of the live race, which the l
 - the ramps, boxes, top-crush cars, course, stadium and backdrop as the level holds them now.
 
 The port saves and loads this file (pause menu, Save race; Options, Game, Load race). It writes its own catalogue's
-place of the track among the Monster Truck Madness 2 tracks as the race's index, and on loading it finds the track by
-the SIT's level line, which names the track, before the index. It keeps each checkpoint time of the lap being run only,
+place of the track among the Monster Truck Madness 2 tracks as the race's index, and on loading it finds the track,
+of any game, by the SIT's own track name and level; the index only tells tracks of one name apart, and is 0 for another
+game's track. A track that is not installed is refused. It keeps each checkpoint time of the lap being run only,
 and puts the level's objects back where they stand in the level's own SIT.
 
 **`MTM2 High Scores`** (the name is string 134, in the game folder; HighScor.cpp). The file is the Hall of Fame

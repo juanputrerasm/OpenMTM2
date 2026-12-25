@@ -13,6 +13,10 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Chase cameras no longer drop inside low cars** (rally cars made for 4x4 Evolution, Tiny trucks): the line from the
   truck to the camera starts at least 5 ft over the ground (`game/cameras.js` `CAMERA_LINE_FT`, the port's own). The
   game's trucks are placed as before.
+- **Load race starts the track it was saved on.** Races on MTM1, CART Precision Racing and 4x4 Evolution tracks all loaded
+  as Farm Road 29. Files saved before this load rightly too, and one whose track is not installed says so
+  (`game/saved-race.js` `savedTrack`). A save made on a track whose file name two
+  games share now holds the right one's data.
 - **Error reports name the race again:** the track, truck and positions were lost to "v.toFixed is not a function".
 - **"Error creating WebGL context"** now says what to do: close the browser completely and open it again.
 - **Skip start screen** (Options, Game; `skipStartScreen`, off by default): at launch, open Driver Check-in instead of the

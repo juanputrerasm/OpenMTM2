@@ -70,3 +70,27 @@ test("a file that is not a saved game, or names a track not installed, is refuse
   const bytes = savedGameBytes({ track: tracks[3], tracks, laps: 3, weather: 0, saved, entrants: [{ file: "BIGFOOT.TRK", player: true }, { file: "GRAVEDIG.TRK" }, { file: "SNAKEBIT.TRK" }], sitText: levelSit });
   assert.throws(() => readSavedGame(bytes, { tracks: tracks.slice(0, 3), trucks }), /track is not installed/);
 });
+
+test("another game's track loads as itself, and one not installed never as another", () => {
+  const sitOf = (lvlName, trackName) => levelSit.replace("TPARK.LVL", lvlName).replace("Farm Road 29", trackName);
+  const entrants = [{ file: "BIGFOOT.TRK", player: true }, { file: "GRAVEDIG.TRK" }, { file: "SNAKEBIT.TRK" }];
+  const others = [
+    { path: "WORLD\\CIRC1.SIT", file: "CIRC1.SIT", name: "Arizona", game: "MTM1", level: "DEMO.LVL" },
+    { path: "WORLD\\CALI.SIT", file: "CALI.SIT", name: "California Speedway", game: "CPR", scope: "CPR", level: "CALI.LVL" },
+    { path: "WORLD\\CASTLE.SIT", file: "CASTLE.SIT", name: "Castle Rock", game: "EVO2", scope: "EVO2", level: "CASTLE.LVL" },
+    // Two races on one level, and a second track of a stock one's name.
+    { path: "WORLD\\CITY1.SIT", file: "CITY1.SIT", name: "City: North", game: "MTM2", level: "CITY.LVL" },
+    { path: "WORLD\\CITY2.SIT", file: "CITY2.SIT", name: "City: South", game: "MTM2", level: "CITY.LVL" },
+    { path: "WORLD\\TPARK.SI2", file: "TPARK.SI2", name: "Farm Road 29", game: "MTM2", level: "TPARK.LVL" },
+  ];
+  // Farm Road 29 first, as in the game's own list: what every one of these was once started as.
+  const all = [tracks[3], ...tracks.slice(0, 3), ...others];
+  for (const track of [tracks[3], ...others]) {
+    const bytes = savedGameBytes({ track, tracks: all, laps: 3, weather: 0, saved, entrants, sitText: sitOf(track.level, track.name) });
+    assert.equal(readSavedGame(bytes, { tracks: all, trucks }).track, track, track.file);
+    if (track.level === "TPARK.LVL") continue;
+    assert.throws(() => readSavedGame(bytes, { tracks: all.filter((t) => t !== track && t.level !== track.level), trucks }), /track is not installed/, track.file);
+  }
+  const south = savedGameBytes({ track: others[4], tracks: all, laps: 3, weather: 0, saved, entrants, sitText: sitOf("CITY.LVL", "City: East") });
+  assert.throws(() => readSavedGame(south, { tracks: all, trucks }), /track is not installed/, "a race on a level two others share");
+});

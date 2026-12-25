@@ -66,6 +66,31 @@ export function savedGameBytes({ track, tracks, laps, weather, entrants, setup =
 }
 
 /**
+ * The track of `tracks` a saved game was saved on, or null. The SIT it holds says which, for every game's tracks: by the
+ * track's name and level, else the name, else the level where one track alone has it. Of several alike, Monster Truck
+ * Madness 2's go first, then the one of the SIT's race type and track length, then the one at the game's own index.
+ * That index counts Monster Truck Madness 2's tracks only (0 for any other), so by itself it settles nothing but a SIT
+ * that names neither: another track is never started in place of one that is not installed.
+ */
+function savedTrack(game, sit, tracks) {
+  const own = (t) => (t.game ?? "MTM2") === "MTM2";
+  // A `.SI3` track is named by CP4's `@si3` line.
+  const si3 = game.si3 && tracks.find((t) => own(t) && bare(t.file) === bare(game.si3));
+  if (si3) return si3;
+  const indexed = tracks.filter((t) => own(t) && bare(t.file) !== "WAR.SIT" && t.formatVersion !== 6)[game.raceIndex] ?? null;
+  const name = String(sit.trackName ?? "").trim().toUpperCase(), level = bare(sit.lvlName);
+  if (!name && !level) return indexed;
+  const byName = name ? tracks.filter((t) => String(t.name ?? "").trim().toUpperCase() === name) : [];
+  const byLevel = level ? tracks.filter((t) => bare(t.level) === level) : [];
+  let alike = byName.filter((t) => byLevel.includes(t));
+  if (!alike.length) alike = byName.length ? byName : byLevel.length === 1 ? byLevel : [];
+  const narrow = (test) => { const some = alike.filter(test); if (some.length) alike = some; };
+  narrow(own);
+  narrow((t) => t.typeCode === sit.trackTypeCode && (t.trackLength ?? null) === (sit.trackLength ?? null));
+  return alike.includes(indexed) ? indexed : alike[0] ?? null;
+}
+
+/**
  * A saved game read for the port: `{ track, truck, opponents, laps, weather, setup, saved, damage }`, where `saved` is
  * the simulation's `restoreRace` value and `damage[i]` each truck's crash code, in the race's order (the player first,
  * then each opponent once, as the race's entrants are made). Throws with a message the player can read when the file
@@ -74,14 +99,7 @@ export function savedGameBytes({ track, tracks, laps, weather, entrants, setup =
 export function readSavedGame(bytes, { tracks, trucks }) {
   const game = parseMtm2SavedGame(bytes);
   const sit = parseMtmSit(game.sit);
-  // The SIT's level line and track name settle the track; the game's index is only a fallback (catalogs differ).
-  const own = tracks.filter((t) => (t.game ?? "MTM2") === "MTM2");
-  // A `.SI3` track is named by CP4's `@si3` line.
-  const named = (game.si3 && own.find((t) => t.file?.toUpperCase() === game.si3.toUpperCase()))
-    ?? (sit.trackName && own.find((t) => t.name?.toUpperCase() === sit.trackName.toUpperCase() && t.level?.toUpperCase() === sit.lvlName?.toUpperCase()))
-    ?? (sit.trackName && own.find((t) => t.name?.toUpperCase() === sit.trackName.toUpperCase()))
-    ?? own.find((t) => sit.lvlName && t.level?.toUpperCase() === sit.lvlName.toUpperCase())
-    ?? own.filter((t) => bare(t.file) !== "WAR.SIT" && t.formatVersion !== 6)[game.raceIndex];
+  const named = savedTrack(game, sit, tracks);
   if (!named) throw new Error(msg("The saved race's track is not installed."));
   const fileOf = (name) => listedTruck(trucks, bare(name))?.file;
   const player = fileOf(game.playerTruck);

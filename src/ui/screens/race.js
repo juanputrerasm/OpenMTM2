@@ -1277,7 +1277,7 @@ async function mountRace(container, context, params, owned = []) {
   const saveRace = async () => {
     try {
       const [saved, sitText, catalog] = await Promise.all([
-        sim.call("command", { name: "savedRace" }), context.assets.call("trackSit", { path: track.path }), context.assets.call("catalog"),
+        sim.call("command", { name: "savedRace" }), context.assets.call("trackSit", { path: track.path, scope: track.scope }), context.assets.call("catalog"),
       ]);
       if (!saved || !sitText) throw new Error(t("This race cannot be saved."));
       const { savedGameBytes } = await import("../../game/saved-race.js");
