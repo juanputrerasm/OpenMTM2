@@ -4,7 +4,7 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
-## Unreleased
+## v0.8.2, update of 2026-12-25
 
 - **Races no longer stop with "WebGL context lost" as the first dust is thrown** (Rich particles, so Low, High and Max;
   reported on an Intel Arc 140T). The likely cause: 0.8.2's dust read the sun's shadow maps in its vertex shader. It now
@@ -13,6 +13,11 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Chase cameras no longer drop inside low cars** (rally cars made for 4x4 Evolution, Tiny trucks): the line from the
   truck to the camera starts at least 5 ft over the ground (`game/cameras.js` `CAMERA_LINE_FT`, the port's own). The
   game's trucks are placed as before.
+- **Hill Following** (Options, Advanced, Cameras; from OpenMetalCrush PR #47, by och-dx) replaces the "Follow the slope"
+  switch: Off, Classic (what the switch did) or Advanced, which reads the road 42 to 128 ft ahead so the camera eases over
+  a crest before the truck does, knows bridge decks, and works out where a jump lands. **Advanced is the default** and the
+  OpenMTM2 preset's; the classic presets stay Off. Settings with the switch off stay Off, and the rest move to Advanced
+  (`game/cameras.js` `hillPreview`, `game/camera-decks.js`).
 - **Load race starts the track it was saved on.** Races on MTM1, CART Precision Racing and 4x4 Evolution tracks all loaded
   as Farm Road 29. Files saved before this load rightly too, and one whose track is not installed says so
   (`game/saved-race.js` `savedTrack`). A save made on a track whose file name two

@@ -113,6 +113,7 @@ import { createOpenMap } from "../../render/open-map.js";
 import { mapCourse } from "../../game/course-map-gates.js";
 import { countedFrameMs, limitIntervalMs } from "../../render/frame-limit.js";
 import { createBoxSolid, createCoverTest, groundBoxGrids } from "../../game/ground-boxes.js";
+import { createCameraDecks } from "../../game/camera-decks.js";
 import { createSummitSounds } from "../../game/summit-sounds.js";
 import { coveredAt } from "../../game/ground-maps.js";
 import { createCockpit, finderAngle } from "../../render/cockpit.js";
@@ -1053,6 +1054,12 @@ async function mountRace(container, context, params, owned = []) {
     terrainHeight: (x, z) => ground(x, z), wrapDelta: (d) => d - worldFt * Math.round(d / worldFt), worldFt,
   });
   const surfaceSight = surfaceModels ? (from, to) => surfaceModels.segmentHit(from, to) : null;
+  // The bridges Hill Following's Advanced reads (game/camera-decks.js), made the first time a view asks.
+  let cameraDecks = null;
+  const deckAt = (x, z, ceiling) => (cameraDecks ??= createCameraDecks({
+    sim: build.sim, grids: groundBoxGrids(build.sim, build.worldCells ?? 256), mesh: surfaceModels ?? viewMesh, worldFt,
+    meshed: (b, i) => surfaceBoxes.includes(i) || ((physics === "cp4" || cp4TrackTriangles) && !!build.sim.collisionSoups?.[b.modelName]),
+  }))(x, z, ceiling);
   const vrCockpit = await context.assets.call("cockpitPanel").catch(() => null);
   if (disposed) return { unmount };
   if (spectator) say(t(SPECTATOR_CAPTION), 8);
@@ -1907,8 +1914,9 @@ async function mountRace(container, context, params, owned = []) {
     }
     viewRefY = splitPose.pos[1];
     const v = splitChase.update(viewMode, splitPose.pos, splitPose.euler[2], viewGround, dt, {
+      speedFt: latest?.poses[other]?.current.speed ?? 0,
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: surfaceSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope, truckScale,
+      surfaces: surfaceSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     splitCamera.position.set(v.position[0], v.position[1], -v.position[2]);
     splitCamera.lookAt(v.target[0], v.target[1], -v.target[2]);
@@ -2402,7 +2410,7 @@ async function mountRace(container, context, params, owned = []) {
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0,
       look: { yaw: lookYaw, pitch: mouseLook.pitch }, scale: mouseLook.zoom(mode), solid: boxSolid, blocked: viewSight,
       inertiaLens: !!context.settings.inertiaLens, surfaces: surfaceSight, matrix: p.matrix,
-      followSlope: !!context.settings.cameraFollowSlope, truckScale,
+      followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     // Game feet to the scene: z is mirrored.
     camera.position.set(view.position[0], view.position[1], -view.position[2]);

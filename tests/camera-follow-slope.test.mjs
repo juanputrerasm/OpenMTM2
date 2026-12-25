@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SLOPE_MOST, createChaseCamera, keepTurn, keptTurn, startView, truckSlope } from "../src/game/cameras.js";
-import { DEFAULT_SETTINGS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2 } from "../src/app/settings.js";
+import { DEFAULT_SETTINGS, HILL_FOLLOWING, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2, hillFollowing, migrateSettings, setHillFollowing } from "../src/app/settings.js";
 
 const deep = () => -1000;
 const rad = (deg) => (deg * Math.PI) / 180;
@@ -49,11 +49,20 @@ test("the slope is eased in, not taken at once", () => {
   assert.ok(next[1] < level[1] && next[1] > settled[1], "one frame moves it a little way only");
 });
 
-test("Follow the slope: on by default and in the OpenMTM2 preset, off in the MTM1 and MTM2 classic presets", () => {
-  assert.equal(DEFAULT_SETTINGS.cameraFollowSlope, true);
-  assert.equal(applyMtm1Classic({ cameraFollowSlope: true }).cameraFollowSlope, false);
-  assert.equal(applyMtm2Classic({ cameraFollowSlope: true }).cameraFollowSlope, false);
-  assert.equal(applyOpenMtm2({ cameraFollowSlope: false }).cameraFollowSlope, true);
+test("Hill Following: Advanced by default and in the OpenMTM2 preset, off in the classic presets; an old Off stays off", () => {
+  assert.equal(hillFollowing(DEFAULT_SETTINGS), "advanced");
+  assert.equal(hillFollowing(applyMtm1Classic({ cameraFollowSlope: true, advancedFollowHill: true })), "off");
+  assert.equal(hillFollowing(applyMtm2Classic({ cameraFollowSlope: true, advancedFollowHill: true })), "off");
+  assert.equal(hillFollowing(applyOpenMtm2({ cameraFollowSlope: true })), "advanced");
+  const kept = (stored) => hillFollowing(migrateSettings(stored));
+  assert.equal(kept({}), "advanced");
+  assert.equal(kept({ version: 13, cameraFollowSlope: true }), "advanced");
+  assert.equal(kept({ version: 13, cameraFollowSlope: false }), "off");
+  for (const choice of HILL_FOLLOWING) {
+    const s = setHillFollowing({ version: 13 }, choice);
+    assert.ok(!(s.cameraFollowSlope && s.advancedFollowHill));
+    assert.equal(kept(JSON.parse(JSON.stringify(s))), choice);
+  }
 });
 
 test("each chase view's turn round the truck is kept for the next races", () => {

@@ -6,7 +6,7 @@ import { buildKind, defaultSkin } from "../install/exe-version.js";
 import { el } from "./dom.js";
 import { showAlert, showConfirm } from "./dialogs.js";
 import { fullscreenButton } from "./display-mode.js";
-import { AI_BEHAVIOURS, CP4_NORMAL_STRENGTH, EVO_FOREST_MODEL_FT, LANGUAGES, RACE_LENGTH_MAX, RACE_LENGTH_MIN, PHYSICS_MODELS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2, clearSettings, languageOf, optionsFile, evoForestModelFt, physicsModel, readOptionsFile, saveSettings } from "../app/settings.js";
+import { AI_BEHAVIOURS, CP4_NORMAL_STRENGTH, EVO_FOREST_MODEL_FT, HILL_FOLLOWING, LANGUAGES, RACE_LENGTH_MAX, RACE_LENGTH_MIN, PHYSICS_MODELS, applyMtm1Classic, applyMtm2Classic, applyOpenMtm2, clearSettings, languageOf, optionsFile, evoForestModelFt, hillFollowing, physicsModel, readOptionsFile, saveSettings, setHillFollowing } from "../app/settings.js";
 import { offlineStatusText } from "../app/offline.js";
 import { loadStrings } from "../app/strings-store.js";
 import { locName, msg } from "../game/strings.js";
@@ -1374,7 +1374,9 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         button(msg("Views..."), () => editShortViews())),
       msg("The Camera key (V) cycles through all selected views. Number keys 1-0 select the first ten checked views in the same order.")),
       toggle(msg("Camera clearance"), "cameraClearance", msg("The chase camera keeps a few feet over the ground, easing back down after a crest. Off, it may touch the ground, as in the game")),
-      toggle(msg("Follow the slope"), "cameraFollowSlope", msg("The chase camera keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Off, it stays level with the horizon, as in the game")),
+      row(msg("Hill Following"), el("select", { "aria-label": t("Hill Following"), "data-opt": "Hill Following", onchange: (event) => { setHillFollowing(settings, event.target.value); save(); } },
+        ...[msg("Off"), msg("Classic"), msg("Advanced")].map((name, i) => el("option", { value: HILL_FOLLOWING[i], selected: HILL_FOLLOWING[i] === hillFollowing(settings) }, t(name)))),
+      msg("How the chase camera takes hills. Off, it stays level with the horizon, as in the game. Classic keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Advanced reads the road ahead, so the camera eases over a crest before the truck does and you see what is behind it sooner")),
       toggle(msg("Z-mode cameras"), "zModeCameras", msg("Enable the Inertia view and Z-mode track-loading shortcut in any race without GOLD. FOV zoom is independently configurable under Keys and works without this option.")),
       toggle(msg("Reverse camera tilt"), "cameraTiltSwap", msg("Keypad plus raises the chase camera and keypad minus lowers it; the game's keys do the opposite. A gamepad's right stick tilts it either way")),
       // The main mouse look switch is on the Keys page's Mouse (`freeLook`, "Enable Mouse Camera Control").
@@ -1483,7 +1485,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       "Enhanced graphics": () => graphicsChoice(settings.graphics), "Terrain overlap": () => settings.terrainOverlap !== false,
       "Crash damage": () => settings.crashDamage !== false, "Wheels damage": () => !!settings.looseWheels && settings.crashDamage !== false,
       "Frame rate limit": () => (settings.fpsLimit ? settings.fpsLimitValue ?? 60 : 0),
-      "CP3 HD weather": () => settings.hdWeather !== false, "MTM2 Caption bar": () => !!settings.captionBar, "OpenMTM2 font in-game": () => !!settings.systemFont,
+      "Hill Following": () => hillFollowing(settings), "CP3 HD weather": () => settings.hdWeather !== false, "MTM2 Caption bar": () => !!settings.captionBar, "OpenMTM2 font in-game": () => !!settings.systemFont,
       "Map line thickness": () => mapLineScale(settings.mapLineWidth), "Map transparency": () => mapTransparency(settings.mapTransparency), "Name transparency": () => nameTransparency(settings.nameTransparency), "Dust": () => dustLevel(settings), "Sparks": () => sparkLevel(settings), "Evo grass": () => grassLevel(settings),
       "RCAS sharpness": () => Math.round(sharpnessShare(settings.sharpness) * 100), "Night glow": () => Math.round(nightGlowShare(settings.nightGlow) * 100),
       ...Object.fromEntries([...lightingKeys].map(([label, key]) => [label, () => lightingSettings(settings.lighting)[key]])),

@@ -402,6 +402,67 @@ export function truckSlope(matrix, yaw, facing) {
   return Math.abs(slope) < SLOPE_DEAD ? 0 : Math.max(-SLOPE_MOST, Math.min(SLOPE_MOST, slope));
 }
 
+/** The views Hill Following's Advanced looks ahead in: those from behind the truck. The front, side and sky views keep theirs. */
+const PREVIEW_VIEWS = new Set([1, 2, 8, 10, 11, 12, 14, 15, 17, 18, 19]);
+
+/**
+ * Hill Following's Advanced (OpenMetalCrush PR #47, och-dx; the port's own): what the road ahead of the truck asks of the
+ * camera, `[grade, framing]`, radians: the slope it follows, and how far the point it looks at is raised or lowered. The
+ * road is read 42 to 128 ft ahead by speed, across a few feet so a rut does not count, and its change of grade
+ * apart, so the camera rises as a crest comes. Well over the ground it is where the truck will land, from how it moves.
+ * `height(x, z)` is the drawn ground and `deck(x, z, ceiling)` the highest bridge deck under `ceiling`, or null
+ * (game/camera-decks.js); `prev` the truck's place a frame ago.
+ */
+export function hillPreview(pos, prev, facing, speedFt, dt, height, deck = null) {
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const dx = Math.sin(facing), dz = Math.cos(facing);
+  const road = (x, z, ceiling) => {
+    const ground = height(x, z), y = deck?.(x, z, ceiling) ?? null;
+    return y !== null && y > ground ? { y, over: true } : { y: ground, over: false };
+  };
+  const sample = (d, ceiling) => {
+    const x = pos[0] + dx * d, z = pos[2] + dz * d, centre = road(x, z, ceiling);
+    const side = (offset) => {
+      const s = road(x + dz * offset, z - dx * offset, ceiling);
+      // A side probe can hang off a deck while the centre is still on it.
+      return (centre.over || s.over) && Math.abs(centre.y - s.y) > 4 ? centre.y : s.y;
+    };
+    return (2 * centre.y + side(3) + side(-3)) * 0.25;
+  };
+  const reach = Math.min(128, 42 + Math.abs(speedFt) * 0.75), half = reach / 2;
+  const here = sample(0, pos[1]);
+  // The road's own level is walked forward: a crossing overhead cannot pull a low road up, and a rising approach can
+  // reach a deck higher than the truck.
+  const advance = (start, level) => {
+    const steps = Math.ceil(half / 8);
+    for (let i = 1; i < steps; i++) {
+      const d = start + (half * i) / steps;
+      level = road(pos[0] + dx * d, pos[2] + dz * d, level + 5).y;
+    }
+    return sample(start + half, level + 5);
+  };
+  const mid = advance(0, here), end = advance(half, mid);
+  if (![here, mid, end].every(Number.isFinite)) return [0, 0];
+  const near = Math.atan2(mid - here, half), far = Math.atan2(end - mid, half);
+  let grade = 0.56 * near + 0.44 * far - 0.38 * clamp(near - far - 0.07, 0, 0.85);
+  const air = smooth((pos[1] - here - 9) / 10);
+  if (prev && air > 0 && dt > 0.0001 && dt < 0.2) {
+    const [vx, vy, vz] = pos.map((v, k) => (v - prev[k]) / dt), v = Math.hypot(vx, vz);
+    if (v > 5 && v < 300 && Math.abs(vy) < 180 && vx * dx + vz * dz > v * 0.5) {
+      for (let i = 1; i <= 20; i++) {
+        const s = i * 0.1, before = s - 0.1;
+        const y = road(pos[0] + vx * s, pos[2] + vz * s, pos[1] + vy * before - 16.1 * before * before).y;
+        if (pos[1] + vy * s - 16.1 * s * s > y + 5 && i < 20) continue;
+        if (Number.isFinite(y)) grade += air * (Math.atan2(y + 5 - pos[1], v * s) - grade);
+        break;
+      }
+    }
+  }
+  grade = clamp(grade, -0.85, SLOPE_MOST);
+  grade *= smooth((Math.abs(grade) - 0.025) / 0.065);
+  return [grade, clamp(grade * 0.32, -0.055, 0.14)];
+}
+
 /** The shortest signed turn from `from` to `to`, radians. */
 const turnBetween = (from, to) => {
   // Heading accumulates across laps. Reduce the signed difference before shifting it into [-π, π).
@@ -419,9 +480,11 @@ const turnBetween = (from, to) => {
 export function createChaseCamera() {
   // `slope`: "Follow the slope", the truck's slope as the camera has taken it up so far, radians.
   let heading = null, lastMode = -1, settle = 0, inertia = null, lifted = null, lastPitch = null, evoShare = null, slope = null;
+  // Hill Following's Advanced: the eased `[grade, framing]` and where the truck was a frame ago (`hillPreview`).
+  let preview = null, previousPos = null;
   const loopView = createLoopView();
   return {
-    reset() { heading = null; lastMode = -1; inertia = null; lifted = null; lastPitch = null; evoShare = null; slope = null; loopView.reset(); },
+    reset() { heading = null; lastMode = -1; inertia = null; lifted = null; lastPitch = null; evoShare = null; slope = null; preview = null; previousPos = null; loopView.reset(); },
     /**
      * `turn` (radians) swings the camera round the truck and `scale` stretches its distance: the replay's rotate and zoom,
      * and Z mode's orbit. `speedFt` is the truck's speed, which the Inertia view's distance follows; that view's result
@@ -440,15 +503,17 @@ export function createChaseCamera() {
      * of sight (CP4_EXE_ANALYSIS.md 21.3, 21.4).
      * `followSlope` ("Follow the slope", the port's own; needs `matrix`): the camera keeps its angle to the truck up and
      * down hills (`truckSlope`), eased in; off, it pitches from the horizon as the game does.
+     * `advancedHill` (Hill Following's Advanced) reads the road ahead instead (`hillPreview`), over `roadHeight(x, z)`
+     * (else `height`) and the bridges of `deck(x, z, ceiling)`, fading out as the view turns from the way it drives.
      */
-    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null, followSlope = false, truckScale = 1 } = {}) {
+    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null, followSlope = false, advancedHill = false, roadHeight = height, deck = null, truckScale = 1 } = {}) {
       // A truck at another size (Tiny trucks) is seen from that share of the distance, aimed at that share of the height.
       scale *= truckScale;
       const m = cameraMode(mode);
       if (!m?.dist) throw new RangeError(`camera mode ${mode} is not a chase view`);
       // Choosing a view arms a two second timer (0x52b780); nothing else is blended: the distance, pitch
       // and zoom change at once and only the heading, which follows the truck's, takes time.
-      if (mode !== lastMode) { lastMode = mode; settle = 2; lifted = null; slope = null; }
+      if (mode !== lastMode) { lastMode = mode; settle = 2; lifted = null; slope = null; preview = null; previousPos = null; }
       const wanted = yaw + ANGLE(m.offset) + turn;
       if (heading === null) heading = wanted;
       else if (m.id === 5 || m.id === 9) {
@@ -465,6 +530,7 @@ export function createChaseCamera() {
         // The others follow the truck's heading by 4 per second of the remaining difference, always (Evo's own rates).
         heading += turnBetween(heading, wanted) * Math.min(1, (m.followRate ?? 4) * dt);
       }
+      const origin = pos;
       if (m.aimFt) pos = [pos[0], pos[1] + m.aimFt * truckScale, pos[2]];
       // A view that looks ahead of the truck (MTM1's Goodyear Blimp) stands over that point instead.
       if (m.aheadFt) pos = [pos[0] + Math.sin(yaw) * m.aheadFt * truckScale, pos[1], pos[2] + Math.cos(yaw) * m.aheadFt * truckScale];
@@ -494,11 +560,26 @@ export function createChaseCamera() {
       const facing = heading + (look?.yaw ?? 0);
       // "Follow the slope": the camera keeps its angle to the truck, not to the horizon. Uphill it drops (below the
       // horizon as far as the slope), downhill it rises; eased, so bumps and landings do not shake it.
-      if (followSlope && matrix) {
-        const want = truckSlope(matrix, yaw, facing);
-        slope = slope === null ? want : slope + (want - slope) * Math.min(1, SLOPE_FOLLOW_PER_S * dt);
-      } else slope = null;
-      const taken = slope ?? 0;
+      const looksAhead = advancedHill && PREVIEW_VIEWS.has(mode);
+      let taken = 0, framing = 0;
+      if (looksAhead) {
+        const blend = smooth((Math.cos(facing - yaw) - 0.25) / 0.65);
+        const want = hillPreview(origin, previousPos, facing, speedFt, dt, roadHeight, deck);
+        previousPos = [...origin];
+        const old = preview ?? want;
+        const k = 1 - Math.exp((-Math.max(0, dt) * (want[0] < old[0] ? 7 : 4.5)) / 0.75);
+        preview = old.map((v, i) => v + (want[i] - v) * k);
+        taken = preview[0] * blend;
+        framing = preview[1] * blend;
+        slope = null;
+      } else {
+        preview = null; previousPos = null;
+        if (followSlope && matrix) {
+          const want = truckSlope(matrix, yaw, facing);
+          slope = slope === null ? want : slope + (want - slope) * Math.min(1, SLOPE_FOLLOW_PER_S * dt);
+          taken = slope;
+        } else slope = null;
+      }
       const pitch = Math.max(ANGLE(CAMERA_PITCH_MIN) - Math.max(0, taken), Math.min(ANGLE(CAMERA_PITCH_MAX), playerPitch - taken));
       const at = (t, p) => [pos[0] - Math.sin(facing) * Math.cos(p) * t, pos[1] + Math.sin(p) * t, pos[2] - Math.cos(facing) * Math.cos(p) * t];
       // Tilt up in 0x200 steps (at most 0x3fff) until the camera at full distance is over the ground, or `clear` feet
@@ -556,7 +637,10 @@ export function createChaseCamera() {
         if (swing.share > 0) position = position.map((v, k) => v + (swing.position[k] - v) * swing.share);
         position = clearSight(surfaces, pos, position);
       } else if (!surfaces) loopView.reset();
-      return zoom === null ? { position, target: [...pos] } : { position, target: [...pos], zoom };
+      const target = [...pos];
+      // By the camera's own distance, so the truck stays near the middle when something has pulled the camera in.
+      if (framing) target[1] += Math.hypot(position[0] - pos[0], position[2] - pos[2]) * Math.tan(framing);
+      return zoom === null ? { position, target } : { position, target, zoom };
     },
   };
 }

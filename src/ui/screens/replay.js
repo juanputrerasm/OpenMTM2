@@ -62,6 +62,7 @@ import { createWorldAudio } from "../../audio/world-audio.js";
 import { createReplaySound } from "../../game/replay-sound.js";
 import { createReplayGates } from "../../game/replay-gates.js";
 import { createBoxSolid, createCoverTest, groundBoxGrids } from "../../game/ground-boxes.js";
+import { createCameraDecks } from "../../game/camera-decks.js";
 import { screenSampled } from "../../game/aa.js";
 import { msg } from "../../game/strings.js";
 import { listedTruck, truckStem } from "../../shared/truck-files.js";
@@ -251,6 +252,12 @@ export default async function mount(container, context, { replay, namesMode: sta
     terrainHeight: (x, z) => ground(x, z), wrapDelta: (d) => d - worldFt * Math.round(d / worldFt), worldFt,
   });
   const surfaceSight = surfaceModels ? (from, to) => surfaceModels.segmentHit(from, to) : null;
+  // The bridges Hill Following's Advanced reads (game/camera-decks.js), made the first time a view asks.
+  let cameraDecks = null;
+  const deckAt = (x, z, ceiling) => (cameraDecks ??= createCameraDecks({
+    sim: build.sim, grids: groundBoxGrids(build.sim, build.worldCells ?? 256), mesh: surfaceModels ?? viewMesh, worldFt,
+    meshed: (b, i) => !!replay.surfaceBoxes?.includes(i) || (!!build.sim.cp4Track && !!build.sim.collisionSoups?.[b.modelName]),
+  }))(x, z, ceiling);
   const trackLights = createTrackLights(scene, build.trackLights, ground, { shafts: visualSettings(context.settings).lamps, worldFt });
   if (trackLights) cleanups.push(() => trackLights.dispose());
   // The start gantry's lamps, with "Truck lamps" (render/start-lamps.js): a replay is of the race, so the green is lit.
@@ -564,9 +571,9 @@ export default async function mount(container, context, { replay, namesMode: sta
     const placed = clearStandingView(viewSight, pose.pos, stood && { ...stood, position: stood.position.map((v, k) => v + off[k]), target: stood.target.map((v, k) => v + off[k]) }, distanceZoom);
     const special = placed && { ...placed, target: turnedTarget(placed.position, placed.target, mouseLook.yaw, mouseLook.pitch), zoom: placed.zoom * mouseLook.zoom(viewMode) };
     const result = special ?? chase.update(viewMode, pose.pos, yaw, viewGround, dt, {
-      turn, scale: zoom * mouseLook.zoom(viewMode), look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch },
+      speedFt: pose.speed ?? 0, turn, scale: zoom * mouseLook.zoom(viewMode), look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch },
       clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: surfaceSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope, truckScale,
+      surfaces: surfaceSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     if (special) {
       const fov = zoomToFov(special.zoom, fovBase(context.settings));

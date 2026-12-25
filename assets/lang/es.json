@@ -1788,12 +1788,12 @@
   "text": "La cámara de persecución se mantiene unos pies sobre el suelo y baja suavemente después de una cima. Desactivado, puede tocar el suelo, como en el juego"
  },
  {
-  "tag": "Follow the slope",
-  "text": "Seguir la pendiente"
+  "tag": "Hill Following",
+  "text": "Seguimiento de pendientes"
  },
  {
-  "tag": "The chase camera keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Off, it stays level with the horizon, as in the game",
-  "text": "La cámara de persecución mantiene su ángulo respecto al camión en subidas y bajadas, así ves la parte trasera del camión, no su techo ni su parachoques. Desactivado, se mantiene nivelada con el horizonte, como en el juego"
+  "tag": "How the chase camera takes hills. Off, it stays level with the horizon, as in the game. Classic keeps its angle to the truck up and down hills, so you see the back of the truck, not its roof or its bumper. Advanced reads the road ahead, so the camera eases over a crest before the truck does and you see what is behind it sooner",
+  "text": "Cómo sigue las pendientes la cámara de persecución. Desactivado, se mantiene nivelada con el horizonte, como en el juego. Clásico mantiene su ángulo respecto al camión en subidas y bajadas, así ves la parte trasera del camión, no su techo ni su parachoques. Avanzado lee el camino que viene, así la cámara pasa la cima antes que el camión y ves antes lo que hay detrás"
  },
  {
   "tag": "Z-mode cameras",

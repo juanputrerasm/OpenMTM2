@@ -181,7 +181,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   shortViewCycle: false,      // the Camera key steps through `shortViews` only
   shortViews: Object.freeze([0, 1, 2]), // the short cycle's views (game/cameras.js `shortViews`): the cockpit, Chase Near and Chase Far
   cameraClearance: true,      // the chase camera keeps a few feet over the ground, where the game lets it touch it (game/cameras.js)
-  cameraFollowSlope: true,    // the chase camera keeps its angle to the truck up and down hills, where the game's stays level (game/cameras.js `truckSlope`)
+  // Hill Following (`hillFollowing`), one of them at most: the chase camera keeps its angle to the truck up and down hills
+  // (Classic; game/cameras.js `truckSlope`), or reads the road ahead (Advanced; `hillPreview`). With neither it stays level, as the game's.
+  cameraFollowSlope: false,
+  advancedFollowHill: true,
   dragRoster: Object.freeze([]), // the Drag weekend's computer drivers by place, [{ name, truck }], "" for the default (app/drag-weekend.js)
   dragRosterSize: 8,          // the Drag weekend's field, 2 to 16
   aiNames: Object.freeze([]), // the computer drivers' own names, by place; an empty one is the game's (game/race-setup.js `cpuNames`)
@@ -352,6 +355,15 @@ export function loadSettings() {
   }
 }
 
+/** Hill Following's choices (Options, Advanced, Cameras), OpenMetalCrush's `HillFollowing`. */
+export const HILL_FOLLOWING = Object.freeze(["off", "classic", "advanced"]);
+export const hillFollowing = (settings) => (settings?.advancedFollowHill ? "advanced" : settings?.cameraFollowSlope ? "classic" : "off");
+export function setHillFollowing(settings, choice) {
+  settings.cameraFollowSlope = choice === "classic";
+  settings.advancedFollowHill = choice === "advanced";
+  return settings;
+}
+
 /** A race length's range: laps, or a Summit Rumble's minutes (the Races screen's box). */
 export const RACE_LENGTH_MIN = 1, RACE_LENGTH_MAX = 99;
 
@@ -397,6 +409,10 @@ export function migrateSettings(stored) {
   if (!(stored.version >= 9)) { delete stored.waterReflections; delete stored.truckReflections; delete stored.mtm1EarthSky; }
   // Version 10 keeps the chase camera clear of the ground by default; the "off" saved before it was the old default.
   if (!(stored.version >= 10)) delete stored.cameraClearance;
+  // "Follow the slope" turned off before Hill Following had an Advanced stays off; left on, it takes the new default.
+  if (stored.advancedFollowHill === undefined && stored.cameraFollowSlope === false) stored.advancedFollowHill = false;
+  // One of the two at most (`hillFollowing`): Advanced goes first.
+  if (stored.advancedFollowHill !== false) stored.cameraFollowSlope = false;
   // Version 11 moved optional mode settings into the extension namespace. Keep values saved by 0.5.3.
   if (!(stored.version >= 11)) stored.extensions = migrateExtensionSettings(stored);
   // Version 12 drives each vehicle on its own game's physics by default; the "mtm2" saved before it was the old default.
@@ -510,7 +526,7 @@ export function applyMtm1Classic(settings) {
   Object.assign(settings, {
     mtm1EarthSky: true, terrainOverlap: false, mtm1TrucksApart: true, originalBackdrops: true, mtm1Particles: true, mtm1Sounds: true,
     backdrops: true, dustAmount: 0, dustEffects: false, sparkAmount: 0, sparks: false, truckGrime: false,
-    physics: "mtm1", graphics: "off", look: "enhanced", hdWeather: false, cameraClearance: true, cameraFollowSlope: false,
+    physics: "mtm1", graphics: "off", look: "enhanced", hdWeather: false, cameraClearance: true, cameraFollowSlope: false, advancedFollowHill: false,
     cameraSystem: "mtm1", aiBehaviour: "mtm1", shiftInAuto: false, mapCheckpoint: false, mapTransparency: 0, captionBar: true,
     mapStyle: "classic", nameTransparency: 0, systemFont: false,
   });
@@ -536,7 +552,7 @@ export function applyMtm2Classic(settings) {
   Object.assign(settings, NO_MTM1, {
     physics: "mtm2", heliResponse: "classic", originalBackdrops: true, greyDust: true, hdWeather: false, reflections: false, waterSplash: false, truckGrime: false,
     dustAmount: 1, dustEffects: true, sparkAmount: 0, sparks: false,
-    waterReflections: true, truckReflections: true, backdrops: true, graphics: "off", cameraClearance: true, cameraFollowSlope: false,
+    waterReflections: true, truckReflections: true, backdrops: true, graphics: "off", cameraClearance: true, cameraFollowSlope: false, advancedFollowHill: false,
     cameraSystem: "mtm2", aiBehaviour: "mtm2", shiftInAuto: false, mapCheckpoint: false, commentaryTruckNames: true, ...NO_CP4_RULES,
     mapTransparency: 0, captionBar: true, mapStyle: "classic", nameTransparency: 0, systemFont: false,
   });
@@ -553,7 +569,7 @@ export function applyOpenMtm2(settings) {
     heliResponse: "fast", mtm1TrucksApart: true, originalBackdrops: false, greyDust: false, waterReflections: false, truckReflections: false, backdrops: true,
     tireTracks: true, waterSplash: true, truckGrime: true, dustAmount: 1, dustEffects: true, sparkAmount: 2, sparks: true,
     ...GRAPHICS_FLAGS.max, glossyPaint: true, graphics: "max", look: "enhanced",
-    terrainDetail: true, hdWeather: true, reflections: true, cameraClearance: true, cameraFollowSlope: true, groundBoxGrain: false,
+    terrainDetail: true, hdWeather: true, reflections: true, cameraClearance: true, cameraFollowSlope: false, advancedFollowHill: true, groundBoxGrain: false,
     cameraSystem: "omtm2", aiBehaviour: "omtm2", shiftInAuto: true, mapCheckpoint: true, commentaryTruckNames: false,
     mapTransparency: 0.5, captionBar: false, soloChat: true, mapStyle: "openmtm2", nameTransparency: 0.5, systemFont: true,
   });

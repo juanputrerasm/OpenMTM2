@@ -84,7 +84,7 @@ export function cameraCommand(settings, args, { defaults, t = createStrings() } 
       return flag("reverse", "freeLookInvert", (on) => t("Reverse free look <<1>>.", said(on)));
     case "reset": case "default": case "defaults": {
       const d = defaults ?? {};
-      for (const key of ["cameraSystem", "shortViewCycle", "cameraClearance", "cameraFollowSlope", "chaseFov", "cameraTiltSwap", "inertiaLens", "freeLook", "freeLookInvert", "freeLookHold", "freeLookDrag"]) s[key] = d[key];
+      for (const key of ["cameraSystem", "shortViewCycle", "cameraClearance", "cameraFollowSlope", "advancedFollowHill", "chaseFov", "cameraTiltSwap", "inertiaLens", "freeLook", "freeLookInvert", "freeLookHold", "freeLookDrag"]) s[key] = d[key];
       s.shortViews = [...(d.shortViews ?? [])];
       s.cameraTilt = {};
       s.cameraZoom = {};
