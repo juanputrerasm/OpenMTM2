@@ -52,7 +52,7 @@ import { createFlyController } from "../fly-controller.js";
 import { flyStartPose } from "../../game/fly-camera.js";
 import { LOOK_PITCH_MAX, cameraWheelAction, createCameraLook, createZoomReadout, keyZoomFactor, lookOptions, looksWith, turnedTarget, wheelPixels } from "../../game/camera-look.js";
 import { WorkerClient } from "../../shared/worker-client.js";
-import { addDebugInfo, feet, onReport, reportError } from "../../shared/error-report.js";
+import { addDebugInfo, feet, graphicsRefused, onReport, reportError } from "../../shared/error-report.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "../../app/profile-store.js";
 import { addEntry } from "../../game/hall-of-fame.js";
 import { createKeyboardInput } from "../../game/input/keyboard.js";
@@ -254,7 +254,7 @@ export default async function mount(container, context, params) {
     console.error(error);
     for (const stop of owned) { try { stop(); } catch { /* already gone */ } }
     container.replaceChildren();
-    await loadReport(container, context, params.track, { heading: msg("This track could not be loaded"), lines: [String(error?.message ?? error)], fatal: true,
+    await loadReport(container, context, params.track, { heading: msg("This track could not be loaded"), lines: [String(error?.message ?? error), ...(graphicsRefused(error) ? [t(graphicsRefused(error))] : [])], fatal: true,
       leave: owned.leave ?? (() => context.router.go("race-select", {}, { replace: true })) });
     return {};
   }
@@ -1367,10 +1367,10 @@ async function mountRace(container, context, params, owned = []) {
     set by eye.
   */
   const onOff = (on) => (on ? t("On") : t("Off"));
-  const feet = (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)} ft`;
+  const signedFeet = (v) => `${v > 0 ? "+" : ""}${v.toFixed(2)} ft`;
   const toggle = (label, key) => ({ label: t(label), value: () => onOff(vr.prefs[key]), change: () => vr.set(key, !vr.prefs[key]) });
   const seatRow = (label, axis) => ({
-    label: t(label), value: () => feet(vr.seatOffset[axis]),
+    label: t(label), value: () => signedFeet(vr.seatOffset[axis]),
     change: (d) => vr.moveSeat([0, 0, 0].map((_, i) => (i === axis ? d * SEAT_STEP_FT : 0))),
   });
   const viewIds = VR_VIEWS.map((v) => v.id), distanceIds = VIEW_DISTANCES.map((v) => v.id), cabIds = CAB_STYLES.map((v) => v.id);

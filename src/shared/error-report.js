@@ -98,6 +98,12 @@ export function resetReports() {
   waiting.length = 0;
 }
 
+/** three.js's words where the browser refuses a WebGL context. */
+const NO_CONTEXT = /Error creating WebGL context/i;
+const noGraphicsHint = msg("Browsers refuse 3D graphics to a page for a while after the graphics card has stopped. Close the browser completely, all its windows, and open it again. If that does not help, turn on hardware acceleration in the browser's settings and update the graphics driver.");
+/** What to tell the player where `error` is the browser refusing 3D graphics (a message tag), or null. */
+export const graphicsRefused = (error) => (NO_CONTEXT.test(String(error?.message ?? error ?? "")) ? noGraphicsHint : null);
+
 /**
  * A plain explanation of the error and what the player can do: `{ title, hint }`, both message tags (translated where
  * shown). The browser's own wording stays in the report.
@@ -106,7 +112,11 @@ export function explainError(error) {
   const text = `${error.name ?? ""} ${error.message ?? ""}`;
   if (error.kind === "contextLost" || /context lost|CONTEXT_LOST/i.test(text)) return {
     title: msg("The graphics card stopped drawing the game."),
-    hint: msg("The browser took the graphics away from the page (the driver restarted, or it ran out of video memory). Go back to the menu and start the race again; if it happens again, lower Texture size (Options, Display) and Graphics."),
+    hint: msg("The browser took the graphics away from the page (the driver restarted, or it ran out of video memory). Go back to the menu and start the race again; if it happens again, lower Texture size (Options, Display) and Graphics. If races or truck pictures no longer open, close the browser completely and open it again."),
+  };
+  if (NO_CONTEXT.test(text)) return {
+    title: msg("The browser will not start 3D graphics."),
+    hint: noGraphicsHint,
   };
   if (error.kind === "stalled") return {
     title: msg("The simulation stopped answering."),

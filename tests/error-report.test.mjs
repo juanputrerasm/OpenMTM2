@@ -76,6 +76,7 @@ test("whatever is thrown becomes an Error; the key is the message and the first 
 
 test("the plain explanation follows the kind of failure", () => {
   assert.equal(explainError({ kind: "contextLost", message: "" }).title, "The graphics card stopped drawing the game.");
+  assert.equal(explainError(new Error("Error creating WebGL context.")).title, "The browser will not start 3D graphics.");
   assert.equal(explainError({ kind: "stalled", message: "" }).title, "The simulation stopped answering.");
   assert.equal(explainError(new RangeError("Array buffer allocation failed")).title, "The game ran out of memory.");
   assert.equal(explainError(new TypeError("Failed to fetch dynamically imported module: x.js")).title, "Part of the game could not be loaded.");

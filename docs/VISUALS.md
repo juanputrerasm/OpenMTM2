@@ -1856,8 +1856,8 @@ with the puff as it drifts and boiling slowly upward, and read where the way thr
 thickest: lumps that thicken and thin it, and eat away at its thin rim as it ages. The noise is
 the world's, not each puff's, so where puffs overlap their lumps agree. A puff is lit by how high
 it is over the ground, from the ground's light at its foot to the sky's above, alike for every
-puff, and by the sun: what of it the scene lets through to the puff (the sun's own shadow maps, read at five
-points of the puff, so dust in a building's shadow is dull), what gets through the puff itself to there, and how much of that
+puff, and by the sun: what of it the scene lets through to the puff (the sun's own shadow maps, read once
+a point of the picture from half way out of the puff's middle, so dust in a building's shadow is dull), what gets through the puff itself to there, and how much of that
 the dust throws toward the eye, the most looking toward the sun (dust throws light forward:
 Henyey and Greenstein's, g = 0.35). So a cloud of many puffs is lit as one cloud. Puffs are
 sorted, furthest first.

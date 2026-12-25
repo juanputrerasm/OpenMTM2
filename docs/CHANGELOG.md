@@ -6,6 +6,12 @@ as it stood when it was written, and the plan's open items list is the one kept 
 
 ## Unreleased
 
+- **Races no longer stop with "WebGL context lost" as the first dust is thrown** (Rich particles, so Low, High and Max;
+  reported on an Intel Arc 140T). The likely cause: 0.8.2's dust read the sun's shadow maps in its vertex shader. It now
+  reads them where each point is drawn, one test a point (`render/particles.js` `airSunlit`). Awaiting the players' test.
+- **Rich particles' dust shows without sun shadows too:** WebGL refused to draw it where a shadow map was missing.
+- **Error reports name the race again:** the track, truck and positions were lost to "v.toFixed is not a function".
+- **"Error creating WebGL context"** now says what to do: close the browser completely and open it again.
 - **Skip start screen** (Options, Game; `skipStartScreen`, off by default): at launch, open Driver Check-in instead of the
   Start screen. An invite link still opens its room.
 - **Automatic full screen** (Options, Display; `autoFullscreen`, off by default): entering a race puts a windowed page full

@@ -40,7 +40,9 @@ const PUFF_NOISE_FT = 26;
   what stands in it does not.
   What is inside it is noise in space, carried with it as it drifts, and it is lit by its height
   over the ground, alike for every puff: so a cloud of many puffs reads as one cloud. Where the scene stands between it and
-  the sun it takes less of the sun's light (`puffSunlit`): in a building's or a cliff's shadow dust is lit by the sky alone.
+  the sun it takes less of the sun's light (`airSunlit`): in a building's or a cliff's shadow dust is lit by the sky alone.
+  The shadow maps are read where the puff's points are drawn, never in its vertex shader: 0.8.2 read them there, and
+  graphics cards (an Intel Arc 140T through Direct3D 11) were reported to stop as the first dust was thrown.
 */
 const CASCADES = 4;
 const eachCascade = (line) => Array.from({ length: CASCADES }, (_, i) => line(i)).join("\n");
@@ -57,37 +59,14 @@ attribute vec3 iGround;
 attribute vec3 iDrift;
 varying vec3 vRay, vTone, vGround, vDrift;
 varying vec4 vPlace, vLook, vVeil;
-// how much of the sun reaches it past the scene, the same over the whole puff
-flat varying float vSunlit;
-// the sun's shadow maps, nearest first (render/sun-shadows.js \`cascades\`): where each reads the scene's axes, and its strength (0 none), its bias and how far off the ground it reads
+// where the sun's shadow map is read for it, and which map (render/sun-shadows.js \`cascades\`, nearest first; -1 none)
+varying vec3 vSunAt;
+flat varying int vCascade;
+// where each map reads the scene's axes, and its strength (0 none), its bias and how far off the ground it reads
 uniform mat4 uCascadeAt[ ${CASCADES} ];
 uniform vec3 uCascadeLook[ ${CASCADES} ];
-${eachCascade((i) => `uniform sampler2DShadow uCascade${i};`)}
 uniform vec3 uSunWay;
 ${VEIL_GLSL}
-// How much of the sun reaches a point in the air: one weighed test in the finest map that covers it.
-float airSunlit( vec3 at ) {
-  vec3 on;
-  ${eachCascade((i) => `if ( uCascadeLook[ ${i} ].x > 0.0 ) {
-    on = ( uCascadeAt[ ${i} ] * vec4( at + uSunWay * uCascadeLook[ ${i} ].z, 1.0 ) ).xyz;
-    if ( all( greaterThan( on.xy, vec2( 0.01 ) ) ) && all( lessThan( on.xy, vec2( 0.99 ) ) ) && on.z <= 1.0 )
-      return mix( 1.0, textureLod( uCascade${i}, vec3( on.xy, on.z + uCascadeLook[ ${i} ].y ), 0.0 ), uCascadeLook[ ${i} ].x );
-  }`)}
-  return 1.0;
-}
-// Read at its middle and at four points half its radius out across the picture, so a puff on a shadow's edge is part lit.
-// Each point is kept a foot over the ground, whose own shadow is under it.
-float puffSunlit( vec3 middle, float radius ) {
-  vec3 right = vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) * radius * 0.5;
-  vec3 up = vec3( viewMatrix[ 0 ][ 1 ], viewMatrix[ 1 ][ 1 ], viewMatrix[ 2 ][ 1 ] ) * radius * 0.5;
-  vec3 out_[ 5 ] = vec3[ 5 ]( vec3( 0.0 ), right, - right, up, - up );
-  float lit = 0.0;
-  for ( int k = 0; k < 5; k ++ ) {
-    float over = iLook.w + dot( iGround, out_[ k ] );
-    lit += airSunlit( middle + out_[ k ] + iGround * max( 1.0 - over, 0.0 ) ) * ( k == 0 ? 2.0 : 1.0 );
-  }
-  return lit / 6.0;
-}
 void main() {
   vec3 middle = iPlace.xyz;
   float radius = iPlace.w;
@@ -117,7 +96,23 @@ void main() {
   vTone = iTone;
   vGround = iGround;
   vDrift = iDrift;
-  vSunlit = puffSunlit( middle, radius );
+  // The sun, read from half its radius either side of its middle across the picture, so a puff on a shadow's edge is part
+  // lit; each corner a foot over the ground at the least, whose own shadow is under it. The finest map its middle is in.
+  vec3 across = ( vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) * position.x
+    + vec3( viewMatrix[ 0 ][ 1 ], viewMatrix[ 1 ][ 1 ], viewMatrix[ 2 ][ 1 ] ) * position.y ) * radius;
+  vec3 low = middle + iGround * max( 1.0 - iLook.w, 0.0 );
+  vec3 lit = middle + across + iGround * max( 1.0 - iLook.w - dot( iGround, across ), 0.0 );
+  vSunAt = vec3( 0.0 );
+  vCascade = - 1;
+  for ( int i = 0; i < ${CASCADES}; i ++ ) {
+    if ( vCascade >= 0 || uCascadeLook[ i ].x <= 0.0 ) continue;
+    vec3 off = uSunWay * uCascadeLook[ i ].z;
+    vec3 on = ( uCascadeAt[ i ] * vec4( low + off, 1.0 ) ).xyz;
+    if ( all( greaterThan( on.xy, vec2( 0.01 ) ) ) && all( lessThan( on.xy, vec2( 0.99 ) ) ) && on.z <= 1.0 ) {
+      vCascade = i;
+      vSunAt = ( uCascadeAt[ i ] * vec4( lit + off, 1.0 ) ).xyz + vec3( 0.0, 0.0, uCascadeLook[ i ].y );
+    }
+  }
   vVeil = mtmFogVeil( ( viewMatrix * vec4( middle, 1.0 ) ).xyz );
   gl_Position = projectionMatrix * viewMatrix * vec4( corner, 1.0 );
 }`;
@@ -133,7 +128,16 @@ uniform float uTime;
 uniform vec3 uSunLight, uSkyLight, uGroundLight, uSunWay;
 varying vec3 vRay, vTone, vGround, vDrift;
 varying vec4 vPlace, vLook, vVeil;
-flat varying float vSunlit;
+varying vec3 vSunAt;
+flat varying int vCascade;
+uniform vec3 uCascadeLook[ ${CASCADES} ];
+${eachCascade((i) => `uniform sampler2DShadow uCascade${i};`)}
+// How much of the sun reaches it past the scene: one weighed test (the maps have no mipmaps).
+float airSunlit() {
+  float lit = 1.0;
+  ${eachCascade((i) => `if ( vCascade == ${i} ) lit = mix( 1.0, textureLod( uCascade${i}, vSunAt, 0.0 ), uCascadeLook[ ${i} ].x );`)}
+  return lit;
+}
 // The noise inside a puff repeats every this many feet.
 const float NOISE_FT = ${PUFF_NOISE_FT.toFixed(1)};
 void main() {
@@ -187,7 +191,7 @@ void main() {
   float sunward = - sb + sqrt( max( sb * sb - ( dot( i, i ) - 1.0 ) / sa, 0.0 ) );
   float shade = exp( - 2.5 * vLook.y * sunward / radius );
   float phase = 0.8775 / pow( 1.1225 - 0.7 * dot( way, uSunWay ), 1.5 );
-  light += uSunLight * vSunlit * ( 0.3 + 0.7 * shade ) * ( 0.4 + 0.6 * phase );
+  light += uSunLight * airSunlit() * ( 0.3 + 0.7 * shade ) * ( 0.4 + 0.6 * phase );
   gl_FragColor = vec4( vTone * light, min( alpha, 1.0 ) );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -284,6 +288,14 @@ const CENTRED_QUAD = [-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0];
 const STREAK_QUAD = [-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0];
 const between = ([from, to], t) => from + (to - from) * t;
 
+/**
+ * What stands for a sun shadow map there is none of. three.js's own stand-in is never uploaded, and WebGL refuses to draw
+ * with a comparing sampler that has no depth texture: with no sun shadows there was no dust at all.
+ */
+const NO_CASCADE = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+NO_CASCADE.compareFunction = THREE.LessEqualCompare;
+NO_CASCADE.needsUpdate = true;
+
 /** What a puff reads of the scene where it is drawn straight into it: nothing. */
 const IN_SCENE = () => ({ uSceneDepth: { value: null }, uSceneSize: { value: new THREE.Vector2(1, 1) }, uSceneSoft: { value: 0 } });
 
@@ -302,14 +314,14 @@ export function createParticles({ scene, ground, random = Math.random, over = nu
 
   // The sun's cascades, taken as they are from the scene's shadows (`readCascades`), none until it has them.
   const cascadeAt = Array.from({ length: CASCADES }, () => new THREE.Matrix4()), cascadeLook = Array.from({ length: CASCADES }, () => new THREE.Vector3());
-  const cascadeUniforms = { uCascadeAt: { value: cascadeAt }, uCascadeLook: { value: cascadeLook }, ...Object.fromEntries(cascadeAt.map((_, i) => [`uCascade${i}`, { value: null }])) };
+  const cascadeUniforms = { uCascadeAt: { value: cascadeAt }, uCascadeLook: { value: cascadeLook }, ...Object.fromEntries(cascadeAt.map((_, i) => [`uCascade${i}`, { value: NO_CASCADE }])) };
   function readCascades() {
     const shadows = scene.userData.sunShadows, cascades = shadows?.enabled ? shadows.cascades : [];
     for (let i = 0; i < CASCADES; i++) {
       const { light, depth } = cascades[i] ?? {};
       // The map's own matrix, not a copy: it is worked out again as the map is drawn, after this and before the puffs.
       if (light) cascadeAt[i] = light.shadow.matrix;
-      cascadeUniforms[`uCascade${i}`].value = depth ?? null;
+      cascadeUniforms[`uCascade${i}`].value = depth ?? NO_CASCADE;
       cascadeLook[i].set(light?.shadow.intensity ?? 0, light?.shadow.bias ?? 0, light?.shadow.normalBias ?? 0);
     }
   }
