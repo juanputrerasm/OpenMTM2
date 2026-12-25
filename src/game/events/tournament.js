@@ -11,6 +11,7 @@
   laps for a circuit (minutes for a Rumble), and 2, 4 or 8 trucks when an event is a drag race.
 */
 import { msg } from "../strings.js";
+import { trackByKey } from "../../shared/track-files.js";
 
 /**
  * What a tournament may race. A Summit Rumble since Community Patch 4 beta 0.55 hotfix 3 (CP4_EXE_ANALYSIS.md 25.3): its
@@ -45,7 +46,7 @@ const stemOf = (file) => String(file).toUpperCase().replace(/\.SI[T23]$/, "");
  */
 export function tournamentFromTrn(trn, tracks, { source = null, stock = false } = {}) {
   const events = trn.events.slice(0, MAX_EVENTS).map((event) => {
-    const track = tracks.find((t) => t.file.toUpperCase() === String(event.file).toUpperCase()) ?? tracks.find((t) => stemOf(t.file) === stemOf(event.file)) ?? null;
+    const track = trackByKey(tracks, event.file) ?? tracks.find((t) => stemOf(t.file) === stemOf(event.file)) ?? null;
     const laps = eventHasLength(track?.raceType) ? Math.max(1, Math.min(MAX_LAPS, event.laps || track.defaultLaps || 1)) : 0;
     const problem = !track ? `${event.file} is not installed` : track.freeRoamOnly || track.raceType === "freeroam" ? `${track.name} has no race on it`
       : !TOURNAMENT_TYPES.includes(track.raceType) ? `${track.name} is not a circuit, a rally, a Rumble or a drag strip` : null;

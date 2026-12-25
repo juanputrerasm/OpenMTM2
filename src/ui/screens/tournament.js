@@ -16,6 +16,7 @@ import { msg } from "../../game/strings.js";
 import { showAlert, showConfirm } from "../dialogs.js";
 import { AI_SPEED, aiSpeedPercent } from "../../game/ai-speed.js";
 import { listedTruck } from "../../shared/truck-files.js";
+import { trackByKey, trackKey } from "../../shared/track-files.js";
 
 const eligible = (track) => !track.freeRoamOnly && !track.noTournament && TOURNAMENT_TYPES.includes(track.raceType);
 
@@ -74,7 +75,7 @@ export default async function mount(container, context) {
     const name = el("input", { type: "text", value: draft.name, maxlength: 60, "aria-label": t("Tournament name") });
     const description = el("textarea", { rows: 3, "aria-label": t("Description") }, draft.description);
     const list = el("select", { size: 8, "aria-label": t("Events") });
-    const available = el("select", { size: 8, "aria-label": t("Available tracks") }, ...tracks.filter(eligible).map((track) => el("option", { value: track.file }, `${track.name} (${t(raceTypeName(track.raceType))})`)));
+    const available = el("select", { size: 8, "aria-label": t("Available tracks") }, ...tracks.filter(eligible).map((track) => el("option", { value: trackKey(track) }, `${track.name} (${t(raceTypeName(track.raceType))})`)));
     const laps = el("input", { type: "number", min: 1, max: MAX_LAPS, value: 3, class: "race-length", "aria-label": t("Laps") });
     for (const field of [name, description, laps]) field.addEventListener("keydown", (event) => event.stopPropagation());
     const draw = () => {
@@ -83,10 +84,10 @@ export default async function mount(container, context) {
       list.selectedIndex = Math.min(at, draft.events.length - 1);
     };
     const add = async () => {
-      const track = tracks.find((item) => item.file === available.value);
+      const track = trackByKey(tracks, available.value);
       if (!track) return;
       if (draft.events.length >= MAX_EVENTS) { await showAlert(t, t("The maximum number of events has already been added to this tournament.")); return; }
-      draft.events.push({ file: track.file, name: track.name, raceType: track.raceType, problem: null,
+      draft.events.push({ file: trackKey(track), name: track.name, raceType: track.raceType, problem: null,
         laps: eventHasLength(track.raceType) ? Math.max(1, Math.min(MAX_LAPS, Math.trunc(Number(laps.value)) || track.defaultLaps)) : 0 });
       draw();
     };

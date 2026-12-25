@@ -5,6 +5,7 @@
   from the Monster Truck Madness trucks other than the player's. The player's truck drives itself with them. Pure, so
   it runs under Node.
 */
+import { trackKey } from "../shared/track-files.js";
 
 /** The track types a demo races on. */
 export const DEMO_RACE_TYPES = Object.freeze(["circuit", "rally"]);
@@ -19,12 +20,12 @@ function sample(list, count, random) {
 /**
  * The demo's race: `{ track, truck, opponents }` (files for the trucks), or null when the install has no track or
  * truck for one. `tracks` and `trucks` are the catalog's; `settings` the player's (`defaultOpponents`,
- * `opponentTrucks`); `playerTruck` the driver's last truck; `avoid` a track file not to pick again when there is
+ * `opponentTrucks`); `playerTruck` the driver's last truck; `avoid` a track (its `trackKey`) not to pick again when there is
  * another (the demo just shown).
  */
 export function pickDemoRace({ tracks, trucks, settings = {}, playerTruck = null, avoid = null, random = Math.random }) {
   const races = tracks.filter((t) => DEMO_RACE_TYPES.includes(t.raceType) && !t.hidden && !t.freeRoamOnly);
-  const fresh = races.length > 1 ? races.filter((t) => t.file !== avoid) : races;
+  const fresh = races.length > 1 ? races.filter((t) => trackKey(t) !== avoid) : races;
   const shown = trucks.filter((t) => !t.hidden);
   const player = shown.find((t) => t.file === playerTruck) ?? shown[0];
   if (!fresh.length || !player) return null;

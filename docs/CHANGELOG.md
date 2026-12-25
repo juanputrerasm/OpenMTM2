@@ -17,6 +17,11 @@ as it stood when it was written, and the plan's open items list is the one kept 
   as Farm Road 29. Files saved before this load rightly too, and one whose track is not installed says so
   (`game/saved-race.js` `savedTrack`). A save made on a track whose file name two
   games share now holds the right one's data.
+- **Tracks of two games with one file name are told apart** (4x4 Evolution 2's Castle Rock and Monster Truck Madness 1's
+  Highlands Rally are both `CASTLE.SIT`): GO, fly-by, tournaments, the last track, its laps, the Hall of Fame, ghosts and
+  the replay after a race all take the one picked, not the first of that name. The later one is kept as
+  `EVO2:CASTLE.SIT`; every other track keeps its plain name, so nothing saved is lost (`shared/track-files.js`). Online,
+  the title sent with the file says which. A saved `.RPL` names the file alone, so it still opens the first.
 - **Error reports name the race again:** the track, truck and positions were lost to "v.toFixed is not a function".
 - **"Error creating WebGL context"** now says what to do: close the browser completely and open it again.
 - **Skip start screen** (Options, Game; `skipStartScreen`, off by default): at launch, open Driver Check-in instead of the

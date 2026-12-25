@@ -12,6 +12,7 @@
 */
 import { cleanGarage, cleanName, newDriver } from "./profile.js";
 import { addEntry } from "./hall-of-fame.js";
+import { trackByKey, trackKey } from "../shared/track-files.js";
 import { listedTruck, truckStem } from "../shared/truck-files.js";
 import { newMtmDriver } from "../vendor/openphotex/mtm/player-pro.js";
 
@@ -79,7 +80,7 @@ export function mergeHighScores(hall, boards, catalog) {
     for (const e of board.entries) {
       const mode = e.summit ? "summit" : track.raceType === "rally" ? "rally" : track.raceType === "summit" ? "summit" : "circuit";
       const entry = {
-        name: cleanName(e.driver) || "?", truck: findTruck(catalog.trucks ?? [], e.truck)?.file ?? e.truck, track: track.file, trackName: track.name,
+        name: cleanName(e.driver) || "?", truck: findTruck(catalog.trucks ?? [], e.truck)?.file ?? e.truck, track: trackKey(track), trackName: track.name,
         mode, difficulty: Math.max(0, Math.min(2, e.skill)), laps: mode === "summit" ? Math.round(e.time / 60) : 0,
         points: e.points, time: e.time, fastestLap: 0, date: isoDate(e.date),
       };
@@ -96,7 +97,7 @@ export function highScoresFromHall(hall, catalog) {
   const truckName = (file) => findTruck(catalog.trucks ?? [], file)?.name ?? file;
   for (const e of hall.entries ?? []) {
     if (e.mode === "tournament") continue;
-    const name = findTrack(catalog.tracks ?? [], e.track)?.name ?? e.trackName ?? e.track;
+    const name = (trackByKey(catalog.tracks ?? [], e.track) ?? findTrack(catalog.tracks ?? [], e.track))?.name ?? e.trackName ?? e.track;
     if (!boards.has(name)) boards.set(name, []);
     boards.get(name).push({
       date: gameDate(e.date), driver: e.name, truck: truckName(e.truck), time: e.time, points: e.points,

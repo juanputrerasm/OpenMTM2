@@ -6,13 +6,13 @@ import { formatRaceTime, ordinal } from "../../game/race-setup.js";
 import { classicTime, frame, placeCell } from "../frame.js";
 import { msg } from "../../game/strings.js";
 import { listedTruck, truckStem } from "../../shared/truck-files.js";
+import { trackByKey, trackKey } from "../../shared/track-files.js";
 
 const DIFFICULTIES = [msg("Rookie"), msg("Intermediate"), msg("Professional")];
 
 /** The board and row the Hall opens on: a race's new place when given, else the last track's first row. */
 export function hallOpening(tracks, focusTrack, lastTrack, focusSelected = 0) {
-  const track = tracks.find((item) => item.file === focusTrack)
-    ?? tracks.find((item) => item.file === lastTrack) ?? tracks[0];
+  const track = trackByKey(tracks, focusTrack) ?? trackByKey(tracks, lastTrack) ?? tracks[0];
   return { track, selected: Math.max(0, Math.trunc(Number(focusSelected)) || 0) };
 }
 
@@ -26,7 +26,7 @@ export default async function mount(container, context, { track: focusTrack, sel
   const tracks = [...catalog.tracks, ...tournamentBoards(hall).map(({ key, name }) => ({ file: key, name: `${name} (${t("tournament")})`, raceType: TOURNAMENT_MODE }))];
   let { track, selected } = hallOpening(tracks, focusTrack, context.settings.lastTrack, focusSelected);
   const picker = el("select", { "aria-label": t("Tracks"), class: "hall-track" },
-    ...tracks.map((item) => el("option", { value: item.file, selected: item === track }, item.name)));
+    ...tracks.map((item) => el("option", { value: trackKey(item), selected: item === track }, item.name)));
   const table = el("table", { class: "results hall-results" });
   const info = el("div", {}), stats = el("div", {});
   const slot = createPreviewSlot(context, { width: 388, height: 292, mode: "crown" });
@@ -49,7 +49,7 @@ export default async function mount(container, context, { track: focusTrack, sel
   };
 
   const show = (classic = false) => {
-    const rows = track ? topFor(hall, track.file, track.raceType) : [];
+    const rows = track ? topFor(hall, trackKey(track), track.raceType) : [];
     selected = Math.min(selected, Math.max(0, rows.length - 1));
     showSelected(rows);
     const head = classic ? [] : [el("thead", {}, el("tr", {}, ...[msg("Place"), msg("Player"), msg("Truck"), msg("Skill Level"), msg("Points"), msg("Time")].map((label) => el("th", {}, t(label)))))];
@@ -72,7 +72,7 @@ export default async function mount(container, context, { track: focusTrack, sel
     if (row && ui.classic) ui.regions.table.scrollTop = Math.max(0, row.offsetTop + row.offsetHeight - ui.regions.table.clientHeight);
   };
   picker.addEventListener("change", () => {
-    track = tracks.find((item) => item.file === picker.value) ?? track;
+    track = trackByKey(tracks, picker.value) ?? track;
     selected = 0;
     show(ui.art);
     revealSelected();

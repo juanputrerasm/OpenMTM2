@@ -21,6 +21,7 @@ import { FOREIGN_TRUCK_GAMES, foreignTruckId } from "./foreign-truck-build.js";
 import { mtm1TruckId } from "./truck-build.js";
 import { isTr2File, trkTwin } from "../shared/truck-files.js";
 import { drivableTvLevel } from "./tv-track-build.js";
+import { keyTracks } from "../shared/track-files.js";
 
 /**
  * CART Precision Racing's track types by the SIT's code (its own enum: 4 Road, 5 Speedway, 6 Short oval, 7 Street).
@@ -354,6 +355,7 @@ export async function buildCatalog(vfs) {
   // The other games' lists are made at once, and kept in this order.
   const [cpr, evo, tv] = await Promise.all([cprTracks(vfs, problems), evoTracks(vfs, problems), tvLevels(vfs, problems)]);
   tracks.push(...cpr, ...evo, ...tv);
+  keyTracks(tracks);
   const trucks = [];
   // A CPR `.TRK` is a track's road layer and an Evo one another manifest: neither is an MTM truck. An archive whose
   // game is not known ("") may be an add-on truck's: its manifest says below whether it is one.

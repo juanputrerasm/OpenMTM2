@@ -10,6 +10,7 @@ import { entrantsShortfall, extensionById, opponentsFor, soloExtension } from ".
 import { createStrings, msg } from "../game/strings.js";
 import { pickDemoRace } from "../game/demo-pick.js";
 import { showAlert, showConfirm } from "../ui/dialogs.js";
+import { trackByKey } from "../shared/track-files.js";
 
 /**
  * Remember what the Races screen chose.
@@ -64,7 +65,7 @@ export async function goRace(context) {
   const config = context.raceConfig;
   if (!config) return context.router.go("race-select", { mode: "circuit" }, { replace: true });
   const catalog = await context.assets.call("catalog");
-  const track = catalog.tracks.find((t) => t.file === config.track);
+  const track = trackByKey(catalog.tracks, config.track);
   // Fly-by (the Races screen's Mode list): the track with no truck on it, not a race.
   if (config.gameMode === "flyby") {
     if (!track) return context.router.go("race-select", { mode: config.mode }, { replace: true });

@@ -6,6 +6,7 @@
 import { CPU_NAME_MAX, cpuNames } from "../game/race-setup.js";
 import { PERSONALITIES, closeQualifying, createDragEvent, currentPairing, recordPass, stageDepth } from "../game/events/drag-event.js";
 import { currentDriver, getProfiles } from "./profile-store.js";
+import { trackKey } from "../shared/track-files.js";
 
 /** The lanes. */
 export const LEFT = 0, RIGHT = 1;
@@ -39,7 +40,7 @@ export function startDragWeekend(context, { track, trucks, playerTruck, playerNa
       player: false, personality: kinds[Math.floor(random() * kinds.length)],
     });
   }
-  context.dragWeekend = { event: createDragEvent({ strip: { file: track.file, name: track.name }, field }), track, trucks, difficulty, weather, aiSpeed, laps, seen: null };
+  context.dragWeekend = { event: createDragEvent({ strip: { file: trackKey(track), name: track.name }, field }), track, trucks, difficulty, weather, aiSpeed, laps, seen: null };
   return context.dragWeekend;
 }
 

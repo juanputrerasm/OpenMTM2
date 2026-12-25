@@ -154,6 +154,7 @@ import { withHostRules } from "../../game/host-rules.js";
 import { listedTruck, truckStem } from "../../shared/truck-files.js";
 import { createLooseParts } from "../../render/loose-parts.js";
 import { createCrushedCarScene } from "../../render/crushed-cars.js";
+import { trackByKey, trackKey } from "../../shared/track-files.js";
 
 /** The race HUD text is a light grey with a one-pixel black shadow (the game's own look). */
 const DRIVE_MODES = ["2WD", "4WD High", "4WD Low"];
@@ -809,10 +810,10 @@ async function mountRace(container, context, params, owned = []) {
     see-through copy of the player's truck that meets nothing. The ghost is kept with the player's data by track.
   */
   // A key the player's data takes (worker/user-data.js: `[a-z0-9-]` only), or the ghost is never kept.
-  const ghostKey = ghostKeyOf(track.file);
+  const ghostKey = ghostKeyOf(trackKey(track));
   const timeAttack = gameMode === TIME_ATTACK_EXTENSION.id && !net ? createTimeAttack({
     ghost: ghostFromText(await context.assets.call("userData", { key: ghostKey }).catch(() => null)),
-    names: { track: track.file, trackName: track.name ?? track.file, truck: playerTruck, truckName: truckName(playerTruck), driver: entrants[0]?.name ?? "" },
+    names: { track: trackKey(track), trackName: track.name ?? track.file, truck: playerTruck, truckName: truckName(playerTruck), driver: entrants[0]?.name ?? "" },
   }) : null;
   const ghostTruck = timeAttack ? createTruckObject(build.truckModels[playerTruck], build.truckModels[playerTruck].anchors, look) : null;
   if (ghostTruck) {
@@ -868,7 +869,7 @@ async function mountRace(container, context, params, owned = []) {
       const best = Math.min(...laps);
       getHall(context).then((hall) => {
         if (addEntry(hall, {
-          name: entrants[0]?.name ?? "", truck: playerTruck ?? "", track: track.file, trackName: track.name, mode: "timeattack", difficulty, laps: 1,
+          name: entrants[0]?.name ?? "", truck: playerTruck ?? "", track: trackKey(track), trackName: track.name, mode: "timeattack", difficulty, laps: 1,
           points: 0, time: best, fastestLap: best, date: new Date().toISOString().slice(0, 10),
         })) saveHall(context);
       }).catch(() => {});
@@ -1334,7 +1335,7 @@ async function mountRace(container, context, params, owned = []) {
   let replaying = null;
   async function showInstantReplay() {
     if (replaying) return;
-    const replay = Object.assign(recorder.build({ lastSeconds: INSTANT_REPLAY_S }), { extension: extensionDress, truckScale, surfaceBoxes });
+    const replay = Object.assign(recorder.build({ lastSeconds: INSTANT_REPLAY_S }), { extension: extensionDress, truckScale, surfaceBoxes, track: trackKey(track) });
     const overlay = el("div", { class: "race-replay-overlay" });
     view.append(overlay);
     const close = () => {
@@ -2559,7 +2560,7 @@ async function mountRace(container, context, params, owned = []) {
     const race = await sim.call("finish").finally(offFinish);
     board.stepTo(LOADING_BAR.finishSteps);
     if (disposed) return;
-    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress, truckScale, surfaceBoxes });
+    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress, truckScale, surfaceBoxes, track: trackKey(track) });
     if (net) {
       // The results barrier: every machine's own times for its players (0x18); the instant replay is off (14.4).
       context.lastReplay = entrants.filter((e) => !e.computer).length > 1 ? null : context.lastReplay;
@@ -2820,7 +2821,7 @@ async function mountRace(container, context, params, owned = []) {
             if (demo) {
               // The RaceCam moves on to the next truck every few seconds; when the race is over the demo starts again.
               cameraTarget = Math.floor(r.time / DEMO_CAMERA_S) % r.race.trucks.length;
-              if (end.done && !leaveDemo.done) { leaveDemo.done = true; import("../../app/flow.js").then(({ goDemo }) => goDemo(context, { avoid: track.file, replace: true })); }
+              if (end.done && !leaveDemo.done) { leaveDemo.done = true; import("../../app/flow.js").then(({ goDemo }) => goDemo(context, { avoid: trackKey(track), replace: true })); }
             } else {
               if (!watching) cameraTarget = cameraAfterEnd(cameraTarget, end, endTarget);
               endTarget = end.target;
@@ -3293,7 +3294,7 @@ async function mountRace(container, context, params, owned = []) {
     physicsLine: () => zPhysicsLine(latest?.poses[0]?.sound, physics),
     // Ctrl+L (Z mode): another track by its SIT's name, with the same trucks and settings.
     loadSit: async () => {
-      const name = await showPrompt(t, t("Load a track by its .SIT name:"), track.file);
+      const name = await showPrompt(t, t("Load a track by its .SIT name:"), trackKey(track));
       if (!name) return;
       const said = await loadTrackByName(name);
       if (said) flash(said, performance.now());
@@ -3305,8 +3306,8 @@ async function mountRace(container, context, params, owned = []) {
   async function loadTrackByName(name) {
     const wanted = name.trim().toUpperCase().replace(/\.SI[T23]$/, "");
     const catalog = await context.assets.call("catalog").catch(() => ({ tracks: [] }));
-    const stem = (item) => item.file.toUpperCase().replace(/\.SI[T23]$/, "");
-    const next = catalog.tracks.find((item) => item.file.toUpperCase() === name.trim().toUpperCase()) ?? catalog.tracks.find((item) => stem(item) === wanted) ?? catalog.tracks.find((item) => item.name.toUpperCase() === wanted)
+    const stem = (item) => trackKey(item).toUpperCase().replace(/\.SI[T23]$/, "");
+    const next = trackByKey(catalog.tracks, name.trim()) ?? catalog.tracks.find((item) => stem(item) === wanted) ?? catalog.tracks.find((item) => item.name.toUpperCase() === wanted)
       ?? catalog.tracks.find((item) => item.name.toUpperCase().includes(wanted));
     if (!next) return t("No track named <<1>>.", wanted);
     context.router.go("race", { ...params, track: next, mode: next.raceType, laps: next.defaultLaps, freeRoam: !!params.freeRoam || !!next.freeRoamOnly }, { replace: true });
@@ -3490,8 +3491,8 @@ async function mountRace(container, context, params, owned = []) {
       },
       map: {
         usage: "map <sit>", help: msg("changes the track, by its SIT's name or its title"),
-        complete: async () => ((await context.assets.call("catalog").catch(() => ({ tracks: [] }))).tracks.map((item) => item.file.replace(/\.SI[T23]$/i, "").toLowerCase())),
-        run: async (args, rest) => (rest ? (await loadTrackByName(rest)) ?? t("Loading <<1>>.", rest) : usage("map <sit>", track.file)),
+        complete: async () => ((await context.assets.call("catalog").catch(() => ({ tracks: [] }))).tracks.map((item) => trackKey(item).replace(/\.SI[T23]$/i, "").toLowerCase())),
+        run: async (args, rest) => (rest ? (await loadTrackByName(rest)) ?? t("Loading <<1>>.", rest) : usage("map <sit>", trackKey(track))),
       },
       weather: {
         usage: "weather <n|name>", help: t("changes the weather: <<1>>", weatherNames.map((n, i) => `${i} ${n}`).join(", ")), complete: () => weatherNames,

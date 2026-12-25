@@ -11,6 +11,7 @@ import { RACE_TYPE_NAMES, raceLengthLabel } from "../menu-data.js";
 import { WEATHER_NAMES, allowedWeathers } from "../weather.js";
 import { createMenu, cycle } from "./menu.js";
 import { listedTruck } from "../../shared/truck-files.js";
+import { trackByKey } from "../../shared/track-files.js";
 
 /** The races the port runs. */
 export const LOBBY_RACE_TYPES = Object.freeze(["circuit", "rally", "summit"]);
@@ -47,7 +48,7 @@ export function opponentFiles(trucks, playerTruck, stored, count) {
 export function createLobby({ tracks, trucks, choices = {}, onStart, onLeave, translate = (text) => text }) {
   const raceable = tracks.filter((t) => LOBBY_RACE_TYPES.includes(t.raceType));
   if (!raceable.length || !trucks.length) return null;
-  let track = raceable.find((t) => t.file === choices.track) ?? raceable[0];
+  let track = trackByKey(raceable, choices.track) ?? raceable[0];
   let truck = listedTruck(trucks, choices.truck) ?? trucks[0];
   let laps = track.defaultLaps;
   const most = Math.min(MAX_OPPONENTS, trucks.length - 1);

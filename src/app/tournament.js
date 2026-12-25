@@ -19,6 +19,7 @@ import { startDragWeekend } from "./drag-weekend.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "./profile-store.js";
 import { driverTruck } from "../game/profile.js";
 import { TOURNAMENT_MODE, addEntry, tournamentKey } from "../game/hall-of-fame.js";
+import { trackByKey } from "../shared/track-files.js";
 
 const load = (context, key) => context.assets.call("userData", { key }).catch(() => null);
 const store = (context, key, value) => context.assets.call("saveUserData", { key, value }).catch(() => {});
@@ -97,7 +98,7 @@ export async function abandonTournament(context) {
   await keep(context);
 }
 
-const trackOf = (t, event) => t.tracks.find((item) => item.file.toUpperCase() === event.file.toUpperCase())
+const trackOf = (t, event) => trackByKey(t.tracks, event.file)
   ?? t.tracks.find((item) => item.file.toUpperCase().replace(/\.SI[T23]$/, "") === event.file.toUpperCase().replace(/\.SI[T23]$/, ""));
 
 /**

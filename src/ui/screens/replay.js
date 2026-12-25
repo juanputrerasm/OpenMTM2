@@ -12,6 +12,7 @@ import { terrainOfBuild } from "../../shared/build-terrain.js";
 import * as THREE from "three";
 import { el } from "../dom.js";
 import { mergeBindings } from "../../game/input/bindings.js";
+import { trackByKey } from "../../shared/track-files.js";
 import { DENT_STEPS, FRAME_SECONDS, RATES, classicTrucks, createPlayback, damageZones, replayTrack, ringReplay } from "../../game/replay.js";
 import { parseMtmReplay, writeMtmReplay } from "../../vendor/openphotex/mtm/replay.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
@@ -84,8 +85,8 @@ export default async function mount(container, context, { replay, namesMode: sta
   view.append(loading);
 
   const catalog = await context.assets.call("catalog").catch(() => ({ tracks: [], trucks: [] }));
-  // The track by its WORLD\ path, or by its file (a Terminal Velocity, Fury3 or Hellbender level is under LEVELS\).
-  const trackInfo = replayTrack(catalog.tracks, replay.level);
+  // The race's own track (race.js); a .RPL file names the track's file alone: by its WORLD\ path, or by its file (a Terminal Velocity, Fury3 or Hellbender level is under LEVELS\).
+  const trackInfo = trackByKey(catalog.tracks, replay.track) ?? replayTrack(catalog.tracks, replay.level);
   const path = trackInfo.path;
   const truckFiles = replay.vehicles.map((v) => v.truck.toUpperCase());
   // Auto picks again for this machine. A stored preset writes its own switches (game/graphics.js).

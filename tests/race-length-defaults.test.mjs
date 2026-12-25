@@ -35,7 +35,7 @@ test("while on, each race type takes its own number, kept within 1 to 99", () =>
 
 test("the Races screen and the demo race start with it; an extension's own length still wins", () => {
   const races = readFileSync(new URL("../src/ui/screens/race-select.js", import.meta.url), "utf8");
-  assert.match(races, /extensionLength\(settings, extensionById\(mode\)\) \?\? raceLength\(settings, item\.raceType, item\.defaultLaps, item\.file\)/);
+  assert.match(races, /extensionLength\(settings, extensionById\(mode\)\) \?\? raceLength\(settings, item\.raceType, item\.defaultLaps, trackKey\(item\)\)/);
   const flow = readFileSync(new URL("../src/app/flow.js", import.meta.url), "utf8");
   assert.match(flow, /laps: raceLength\(context\.settings, pick\.track\.raceType, pick\.track\.defaultLaps\)/);
 });

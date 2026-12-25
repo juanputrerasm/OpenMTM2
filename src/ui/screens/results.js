@@ -15,6 +15,7 @@ import { classicTime, placeCell, frame, uiImageUrl } from "../frame.js";
 import { takeRace } from "../../app/tournament.js";
 import { isExtensionMode } from "../../game/extensions/loader.js";
 import { msg } from "../../game/strings.js";
+import { trackKey } from "../../shared/track-files.js";
 
 const DIFFICULTIES = [msg("Rookie"), msg("Intermediate"), msg("Professional")];
 
@@ -87,13 +88,13 @@ export default async function mount(container, context, { track, laps, difficult
   if (me && !counted && !left && !extension && (summit || (me.finished && !me.dq && me.raceTime > 0))) {
     const hall = await getHall(context);
     const rank = addEntry(hall, {
-      name: driver.name, truck: truck ?? "", track: track.file, trackName: track.name, mode, difficulty, laps,
+      name: driver.name, truck: truck ?? "", track: trackKey(track), trackName: track.name, mode, difficulty, laps,
       points: pointsOf.get(me) ?? 0, time: summit ? laps * 60 : me.raceTime, fastestLap: me.best ?? 0,
       date: new Date().toISOString().slice(0, 10),
     });
     if (rank) {
       saveHall(context);
-      context.lastResults.hall = { track: track.file, selected: rank - 1 };
+      context.lastResults.hall = { track: trackKey(track), selected: rank - 1 };
       hallNote = context.lastResults.hallNote = context.t("Hall of Fame: <<1>> on <<2>>.", context.t(ordinal(rank)), track.name);
     }
   }

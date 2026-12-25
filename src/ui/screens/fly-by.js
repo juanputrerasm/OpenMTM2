@@ -45,6 +45,7 @@ import { CONSOLE_KEYS, createConsole, distanceCommand } from "../console.js";
 import { el } from "../dom.js";
 import { msg } from "../../game/strings.js";
 import { GRASS_RADII, grassLevel } from "../../render/evo-grass.js";
+import { trackByKey, trackKey } from "../../shared/track-files.js";
 
 const TERRAIN_CELL_FT = 32;
 
@@ -295,13 +296,13 @@ export default async function mount(container, context, params) {
     },
     map: {
       usage: "map <sit>", help: msg("changes the track, by its SIT's name or its title"),
-      complete: async () => ((await context.assets.call("catalog").catch(() => ({ tracks: [] }))).tracks.map((item) => item.file.replace(/\.SI[T23]$/i, "").toLowerCase())),
+      complete: async () => ((await context.assets.call("catalog").catch(() => ({ tracks: [] }))).tracks.map((item) => trackKey(item).replace(/\.SI[T23]$/i, "").toLowerCase())),
       run: async (args, rest) => {
-        if (!rest) return usage("map <sit>", track.file);
+        if (!rest) return usage("map <sit>", trackKey(track));
         const wanted = rest.trim().toUpperCase().replace(/\.SI[T23]$/, "");
         const catalog = await context.assets.call("catalog").catch(() => ({ tracks: [] }));
-        const stem = (item) => item.file.toUpperCase().replace(/\.SI[T23]$/, "");
-        const next = catalog.tracks.find((item) => item.file.toUpperCase() === rest.trim().toUpperCase()) ?? catalog.tracks.find((item) => stem(item) === wanted) ?? catalog.tracks.find((item) => item.name.toUpperCase() === wanted)
+        const stem = (item) => trackKey(item).toUpperCase().replace(/\.SI[T23]$/, "");
+        const next = trackByKey(catalog.tracks, rest.trim()) ?? catalog.tracks.find((item) => stem(item) === wanted) ?? catalog.tracks.find((item) => item.name.toUpperCase() === wanted)
           ?? catalog.tracks.find((item) => item.name.toUpperCase().includes(wanted));
         if (!next) return t("No track named <<1>>.", wanted);
         again({ track: next, weather: undefined });

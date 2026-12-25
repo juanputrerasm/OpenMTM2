@@ -26,6 +26,7 @@ import { createStrings, msg } from "../game/strings.js";
 import { showAlert } from "../ui/dialogs.js";
 import { chatSettings, isMuted } from "../game/chat.js";
 import { listedTruck } from "../shared/truck-files.js";
+import { trackByKey, trackByTitle } from "../shared/track-files.js";
 
 /** The chat pane keeps this many lines (the game's in-race buffer holds 20). */
 export const LOG_LINES = 60;
@@ -272,8 +273,9 @@ export async function applyRaceConfig(context) {
   const net = context.net, config = context.raceConfig;
   if (!net || !config || !net.session.isHost()) return;
   const game = net.session.state().game;
-  const track = net.catalog.tracks.find((t) => t.file === config.track);
-  if (track && game.track?.sit?.toUpperCase() !== track.file.toUpperCase()) await net.session.setTrack({ sit: track.file, name: track.name });
+  const track = trackByKey(net.catalog.tracks, config.track);
+  // The others are sent the file and the title: of two tracks of one file, the title says which.
+  if (track && trackByTitle(net.catalog.tracks, game.track?.sit, game.track?.name) !== track) await net.session.setTrack({ sit: track.file, name: track.name });
   const laps = Math.max(1, Math.trunc(Number(config.laps) || track?.defaultLaps || 3));
   if (laps !== game.laps) net.session.setLaps(laps);
   const weather = config.weather === "random" ? -1 : Number(config.weather ?? 0);
@@ -345,7 +347,7 @@ export function netGo(context) {
   // Community Patch 4 2.0.52.4's Original Physics (packet 0x2a): the host's "CP4 collisions: Classic boxes", sent just
   // before the start (and to late joiners) by a session that speaks its layouts.
   s.setOriginalPhysics?.(context.settings.cp4Collision === "classic");
-  const track = net.catalog.tracks.find((t) => t.file.toUpperCase() === st.game.track.sit.toUpperCase());
+  const track = trackByTitle(net.catalog.tracks, st.game.track.sit, st.game.track.name);
   s.start({
     resolveWeather: () => resolveWeather("random", track?.weatherMask), computers: net.kind === "rooms" ? pickComputers(context, st.game.computers ?? 0) : [],
     // The owner's Wheels damage for the whole room (game/extensions/loader.js `looseWheelsFor`); a classic session has no such rule.
@@ -359,7 +361,7 @@ export function netGo(context) {
 /** The race the host started: the race screen with the network's entrants and seating. */
 async function startNetRace(context, net, e) {
   const catalog = net.catalog;
-  const track = catalog.tracks.find((t) => t.file.toUpperCase() === String(e.sit).toUpperCase());
+  const track = trackByTitle(catalog.tracks, e.sit, e.track?.name);
   if (!track) {
     const t = context.t ?? createStrings();
     await showAlert(t, t("You do not have this track: <<1>>.", e.track?.name ?? e.sit));

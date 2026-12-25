@@ -21,6 +21,7 @@ import { playMenuSound } from "../../audio/menu-sounds.js";
 import { buttonArt, setButtonArt, cornerButtons, evoTrackPictureUrl, frame, trackPictureUrl, uiImageUrl } from "../frame.js";
 import { captionedMenu } from "../combo.js";
 import { msg } from "../../game/strings.js";
+import { trackByKey, trackKey } from "../../shared/track-files.js";
 
 const SUPPORTED = new Set(["circuit", "rally", "summit", "drag", "freeroam"]);
 
@@ -87,7 +88,7 @@ export default async function mount(container, context) {
   const tracks = catalog.tracks.filter((item) => settings.showHiddenTracks || !item.hidden);
   const trucks = catalog.trucks.filter((item) => !item.hidden);
   const driver = currentDriver(await getProfiles(context));
-  let track = tracks.find((item) => item.file === settings.lastTrack) ?? tracks[0];
+  let track = trackByKey(tracks, settings.lastTrack) ?? tracks[0];
   if (!track) {
     container.append(el("section", { class: "screen" }, el("p", { class: "error" }, t("The install has no tracks."))));
     return;
@@ -110,7 +111,7 @@ export default async function mount(container, context) {
   // A track with no checkpoints has no race on it: it is driven in Free Roam.
   if (track.freeRoamOnly && gameMode === "default") gameMode = "freeroam";
   // Extension settings take precedence over the track's saved laps or minutes.
-  const lengthFor = (mode, item) => extensionLength(settings, extensionById(mode)) ?? raceLength(settings, item.raceType, item.defaultLaps, item.file);
+  const lengthFor = (mode, item) => extensionLength(settings, extensionById(mode)) ?? raceLength(settings, item.raceType, item.defaultLaps, trackKey(item));
   const lengthLabelFor = (type, mode) => t(extensionLengthLabel(type, mode));
 
   const validOpponentFiles = new Set(trucks.filter((item) => item.file !== driver.lastTruck).map((item) => item.file));
@@ -294,7 +295,7 @@ export default async function mount(container, context) {
     const value = Math.max(1, Math.min(99, Math.trunc(Number(laps.value)) || lengthFor(gameMode, track)));
     laps.value = String(value);
     const chosen = {
-      mode: track.raceType, track: track.file, laps: value, difficulty: settings.difficulty, gameMode,
+      mode: track.raceType, track: trackKey(track), laps: value, difficulty: settings.difficulty, gameMode,
       opponents: [...opponentsNow()], weather: weather.value === "random" ? "random" : Number(weather.value),
       freeRoam: isFreeRoam(),
       spectator: spectator && !isFreeRoam() && !isFlyBy() && !soloExtension(extensionById(gameMode)),
@@ -306,7 +307,7 @@ export default async function mount(container, context) {
     });
     const extension = extensionById(gameMode);
     // A locked track and weather are not the player's choices: the previous choices stay remembered.
-    if (!extension?.trackLocked) settings.lastTrack = track.file;
+    if (!extension?.trackLocked) settings.lastTrack = trackKey(track);
     if (extension?.weather === null || extension?.weather === undefined) settings.weather = chosen.weather;
     // Free Roam used to be a separate box; the mode holds it now.
     delete settings.freeRoam;
@@ -472,7 +473,7 @@ export default async function mount(container, context) {
   // Browsing tracks also calls remember(). Only an explicit edit overrides the defaults.
   laps.addEventListener("change", () => {
     if (gameMode === "default" && !laps.disabled && laps.value && laps.validity.valid) {
-      settings.trackLengths = { ...settings.trackLengths, [track.file]: laps.valueAsNumber };
+      settings.trackLengths = { ...settings.trackLengths, [trackKey(track)]: laps.valueAsNumber };
     }
     remember();
   });

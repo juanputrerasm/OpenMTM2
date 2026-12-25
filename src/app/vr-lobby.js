@@ -8,6 +8,7 @@ import { currentDriver, getProfiles, saveProfiles } from "./profile-store.js";
 import { saveSettings } from "./settings.js";
 import { createLobby } from "../game/vr/lobby.js";
 import { createMenu } from "../game/vr/menu.js";
+import { trackKey } from "../shared/track-files.js";
 
 /**
  * The board for the game as it is now installed and set up, or null when there is nothing to
@@ -28,11 +29,11 @@ export async function lobbyMenu(context) {
     translate: context.t,
     onStart({ track, truck, laps, opponents, weather }) {
       // Stored as the Races and Driver Check-in screens store them.
-      Object.assign(settings, { lastTrack: track.file, weather, opponentTrucks: [...opponents], opponents: opponents.length });
+      Object.assign(settings, { lastTrack: trackKey(track), weather, opponentTrucks: [...opponents], opponents: opponents.length });
       saveSettings(settings);
       driver.lastTruck = truck.file;
       saveProfiles(context);
-      setRaceConfig(context, { mode: track.raceType, track: track.file, laps, difficulty: settings.difficulty, opponents: [...opponents], weather });
+      setRaceConfig(context, { mode: track.raceType, track: trackKey(track), laps, difficulty: settings.difficulty, opponents: [...opponents], weather });
       raceFromBoard(context);
     },
     onLeave: () => context.xr.exit(),
