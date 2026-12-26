@@ -22,6 +22,7 @@ import { CPX_MODE, cpxTimeoutS } from "../game/cpx-rules.js";
 import { createPenalties, lostOnPenalties, parallelOrder, pointTouches, wallGrid, wallPieces } from "../game/cpx-walls.js";
 import { createLooseCap } from "../game/loose-cap.js";
 import { createTruckParts } from "../game/truck-parts.js";
+import { startMutators } from "./imported-mutators.js";
 import { createExtensionSession, createMutatorSession, extensionSessionGround, extensionSimRules } from "../game/extensions/session-loader.js";
 import { createEvoPathRunner } from "../game/evo-paths.js";
 import { applyCprAids, cprAids, cprCarFigures, cprCourse, createCprDriver, createWidthLookup, spinCorrection } from "../game/cpr-driver.js";
@@ -507,7 +508,11 @@ function nearestStraight(course, pos, heading) {
   return best;
 }
 
-export function createSession(init) {
+/**
+ * `imported` is the imported mutators' runtime (imported-mutators.js `startMutators`), or null: the wheel hooks and
+ * physics numbers of the extensions the player has on.
+ */
+export function createSession(init, imported = null) {
   // The world: `worldCells` a side (256, or a track format version 6 world's N: docs/EXTENSIONS.md), 32 ft each. Every
   // wrap, cell lookup and grid in the session takes its size from here (the specification's 8.1).
   const worldCells = init.worldCells === 512 ? 512 : 256, worldFt = S.worldFtOf(worldCells);
@@ -537,8 +542,10 @@ export function createSession(init) {
   /** Optional rules loaded over the race's countdown and clock. */
   const extensionPayload = init.extension && init.race ? init.extension : null;
   // An extension may change the model's handling (Freestyle's Trick physics, OpenPhotex `Mtm2Rules`).
-  const baseRules = extensionSimRules(extensionPayload, evoModel ? E.evoRules(init.rules) : cprModel ? Cp.CPR_RULES
+  const modeRules = extensionSimRules(extensionPayload, evoModel ? E.evoRules(init.rules) : cprModel ? Cp.CPR_RULES
     : cp4Model ? C4.cp4Rules(init.cp4Collision) : S.simRules(init.rules));
+  // An imported mutator's numbers over them (game/extensions/format.js `RULE_RANGES`).
+  const baseRules = imported && Object.keys(imported.rules).length ? { ...modeRules, ...imported.rules } : modeRules;
   // A track made for CP4 under the OpenMTM2 physics (ui/screens/race.js `cp4TrackTriangles`): MTM2's step, with CP4's
   // triangle collision for its placed models (its [Collision] defaults) and its reading of a tire's surface where the
   // tire touches (`surfaceAtPoint`; MTM2 reads it from 100 ft over the hub, past the .SRF faces under the tire, so a
@@ -1316,6 +1323,8 @@ export function createSession(init) {
     // The helicopter for a truck, set down on course segment `segment` (as for a missed checkpoint).
     liftTo: (t, segment) => liftToSegment(t, segment),
   });
+  // The imported mutators' wheel hooks. The MTM models' step calls them; 4x4 Evolution's and CPR's cars have none.
+  if (imported) trucks.forEach((t, i) => { t.ctx.wheelHook = imported.hookFor(t, () => (t.remote ? null : i === 0 && !t.autopilot ? "player" : "computers")); });
   // Loose Wheels (Options, Game; game/extensions/loose-wheels.js): a mutator beside any mode, at its own few hooks.
   const mutator = createMutatorSession(init.looseWheels ?? null, { step: STEP, trucks, race, now: () => time, parts, looseCap });
   // An extension may give a truck a ground of its own (Combat's, which hides a lost wheel's ground: the wheel never touches).
@@ -2665,6 +2674,7 @@ export function createSession(init) {
   /** Step one fixed step with the held keys (the player's truck). */
   function step(input) {
     const { joystick = null, helicopter = false, slew = null, modeAction = null, ...held } = input ?? {};
+    player.handbrake = false;
     // An extension's own key (Combat's repair, on the Crash Damage key) and its menu's choices (leaving to watch): kept
     // until a step takes it, as a tick may run none (the first after a pause).
     if (modeAction) pendingAction = modeAction;
@@ -2799,8 +2809,10 @@ export function createSession(init) {
         if (rules055.lowSpeedNeutral && !t.cprCar && !t.state.evo) lowSpeedNeutral(t.state.controls, t.params.autoShift, t.state.bvel[2], S.GEAR);
         // An Evolution truck's handbrake: under its own physics the game's (rear brakes locked, rear grip a tenth);
         // under MTM physics the rear brakes locked.
+        const handbrake = !!keys.handbrake || !!joystick?.handbrake;
+        // For the imported mutators; the MTM trucks have none of their own.
+        t.handbrake = handbrake;
         if (t.evoVehicle) {
-          const handbrake = !!keys.handbrake || !!joystick?.handbrake;
           if (t.state.evo) t.state.evo.handbrake = handbrake;
           else if (handbrake) t.state.controls.brakeRear = 1;
         }
@@ -3322,7 +3334,7 @@ export function createSession(init) {
     const boxes = [...dirty].filter((box) => !box.extensionOwned).map(boxPose);
     keepBoxes();
     dirty.clear();
-    const messages = scriptMessages.splice(0);
+    const messages = [...scriptMessages.splice(0), ...(imported?.takeMessages() ?? [])];
     const poses = trucks.map((t, i) => {
       if (cp4Net && t.remote) {
         // Drawn at the playback time, not where the pin and the lead put the physics.
@@ -3348,7 +3360,8 @@ export function createSession(init) {
       gold: { reversed: !!apCtx.reversed, apLevel: player.apLevel, slew: gold.slew, weather },
       // The console's `helipath`: `{ drop }` (1) or `{ path }` (2), the route's corners, for the page to draw; else null.
       heliPreview: heliPreview(),
-      // The track script's Message() lines since the last reply (4x4 Evolution 2).
+      // The track script's Message() lines since the last reply (4x4 Evolution 2), and what became of an imported
+      // mutator (a message and its arguments, for the page's `t`).
       messages: messages.length ? messages : null,
       // Multiplayer: the state of each truck this machine owns (the player's, and the computer trucks' on the host).
       net: init.net ? (sendStates ? trucks.flatMap((t, i) => (t.remote ? [] : [netState(i)])) : []) : null,
@@ -3377,8 +3390,9 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
   let session = null;
   let origin = null;
   const handlers = {
-    init(payload) {
-      session = createSession(payload);
+    async init({ mutators = [], ...payload }) {
+      session = null;
+      session = createSession(payload, mutators.length ? await startMutators(mutators) : null);
       origin = null;
       return session.snapshot();
     },

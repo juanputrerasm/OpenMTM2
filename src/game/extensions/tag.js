@@ -37,7 +37,7 @@ export const TAG_EXTENSION = Object.freeze({
       key: "rules", label: msg("Rules"), type: "select", default: "openmtm2",
       options: Object.freeze([
         Object.freeze({ value: "openmtm2", label: msg("OpenMTM2: touch to tag, points for keeping a distance") }),
-        Object.freeze({ value: "mtm64", label: msg("Monster Truck Madness 64: pass It within 25 ft, points for staying close") }),
+        Object.freeze({ value: "mtm64", label: msg("Monster Truck Madness 64: pass It within 25 ft, points for staying close, 5-minute rounds") }),
       ]),
     }),
     Object.freeze({ key: "minutes", legacyKey: "tagMinutes", label: msg("Round length (OpenMTM2 rules)"), type: "number", min: 1, max: 99, default: DEFAULT_TAG_MINUTES, suffix: msg("minutes") }),

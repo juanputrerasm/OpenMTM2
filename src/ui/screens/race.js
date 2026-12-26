@@ -54,6 +54,7 @@ import { LOOK_PITCH_MAX, cameraWheelAction, createCameraLook, createZoomReadout,
 import { WorkerClient } from "../../shared/worker-client.js";
 import { addDebugInfo, feet, graphicsRefused, onReport, reportError } from "../../shared/error-report.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "../../app/profile-store.js";
+import { raceMutators } from "../../app/extensions.js";
 import { addEntry } from "../../game/hall-of-fame.js";
 import { createKeyboardInput } from "../../game/input/keyboard.js";
 import { actionHeld, mergeBindings, raceKeyCombination, shiftFovUses } from "../../game/input/bindings.js";
@@ -364,11 +365,11 @@ async function mountRace(container, context, params, owned = []) {
   // The in-game font (Options, Advanced, OMTM2: OpenMTM2 font in-game), before this race loads any.
   useSystemFont(!!context.settings.systemFont);
   /** The lines at the top left: what this race is, with the physics and computer drivers it runs (`physicsId` once known). */
-  const showRaceInfo = (physicsId) => {
+  const showRaceInfo = (physicsId, mutators = []) => {
     const physicsNow = physicsId ?? resolvePhysics(physicsModel(params.physics ?? raceRules.physics).id, playerTruck, track.game ?? null);
     board.setInfo(raceInfoLines({
       track: track.name, trackType: t(raceTypeName(track.raceType)), truck: truckName(playerTruck),
-      mode: extension ? t(extension.name) : params.freeRoam ? t("Free Roam") : t("Default"),
+      mode: [extension ? t(extension.name) : params.freeRoam ? t("Free Roam") : t("Default"), ...mutators.map((m) => m.name)].join(" + "),
       physics: t(physicsModel(physicsNow).label), ai: t(AI_BEHAVIOUR_NAMES[resolveAiBehaviour(raceRules.aiBehaviour, physicsNow)]),
       cameras: t(cameraSystem(context.settings.cameraSystem).name),
     }, t));
@@ -483,11 +484,11 @@ async function mountRace(container, context, params, owned = []) {
   const pauseMenu = el("div", { class: "race-pause", hidden: true });
   // The Names key (game/names.js): what the course map and the labels over the trucks say. A party mode starts with the
   // drivers' names on, so who is It, on which team, racing or blocking, can be told at once.
-  // An extension's race starts with the drivers' names over the trucks, unless its "names" setting is off.
+  // So does every extension's race; the Names key changes it from there.
   // Otherwise the race starts with the mode the Names key last left (settings.names).
   const savedNames = Number.isInteger(context.settings.names) && context.settings.names >= 0 && context.settings.names <= 3 ? context.settings.names : 0;
   // A mode may say so in its manifest (`names: false`: Time Attack, the player alone).
-  let namesMode = extension && (settingsForExtension(raceRules, extension).names ?? extension.names) !== false ? NAMES_DRIVERS : savedNames;
+  let namesMode = extension && extension.names !== false ? NAMES_DRIVERS : savedNames;
   const enterVr = vrButton(context, "race-vr");
   const view = el("section", { class: "race-view" }, canvas, ...(cockpit ? [cockpit.dashboard, cockpit.mirror, cockpit.finder] : []), hud.element, flyHud.element, driveHud.element, ...engineHuds.map((p) => p.element), dragTree.element, fpsCounter.element, rumbleReadout.element, gauges.element, caption.element, enterVr.element, pauseMenu, loading);
   container.append(view);
@@ -837,7 +838,7 @@ async function mountRace(container, context, params, owned = []) {
       flash(event.lap.best ? t("New best lap: <<1>>", formatRaceTime(event.lap.time)) : t("Lap: <<1>>", formatRaceTime(event.lap.time)), performance.now(), 3);
       if (event.lap.best) {
         const text = ghostText(timeAttack.ghost);
-        if (text) context.assets.call("saveUserData", { key: ghostKey, value: text }).catch(() => {});
+        if (text && !mutators.length) context.assets.call("saveUserData", { key: ghostKey, value: text }).catch(() => {});
       }
     }
     const pose = timeAttack.ghostPose(rt.lapTime ?? 0);
@@ -866,7 +867,8 @@ async function mountRace(container, context, params, owned = []) {
     bankTimeAttack = () => {
       const laps = timeAttack.laps;
       bankTimeAttack = null;
-      if (!laps.length) return;
+      // A lap driven with a mutator on is no record.
+      if (!laps.length || mutators.length) return;
       const best = Math.min(...laps);
       getHall(context).then((hall) => {
         if (addEntry(hall, {
@@ -928,7 +930,11 @@ async function mountRace(container, context, params, owned = []) {
     cleanups.push(() => { shadows?.dispose?.(); flare?.dispose(); });
   }
 
+  // The imported mutators the player has on (docs/EXTENSIONS.md, "Imported extensions"): single races only for now.
+  const mutators = net || demo || params.tournament || eventPass ? [] : await raceMutators(context, physics);
+  if (mutators.length) showRaceInfo(physics, mutators);
   const init = {
+    mutators,
     ...simGroundOfBuild(build),
     startOnNearestSegment: !!build.sim.startOnNearestSegment,
     opponentFps: raceRules.opponentFps ?? 30,
@@ -2621,7 +2627,7 @@ async function mountRace(container, context, params, owned = []) {
       if (video && !disposed) await (await import("../video-player.js")).playVideo(context, video);
       if (disposed) return;
     }
-    context.router.go("results", { track, laps: gameMode ? laps : race.laps ?? laps, difficulty, rows, mode: gameMode ?? track.raceType, truck: playerTruck, tournament: !!params.tournament }, { replace: true });
+    context.router.go("results", { track, laps: gameMode ? laps : race.laps ?? laps, difficulty, rows, mode: gameMode ?? track.raceType, truck: playerTruck, tournament: !!params.tournament, mutators: mutators.map((m) => m.name) }, { replace: true });
   };
 
   /** A CP4 host cancelled the race (0x0e 9): no results, no waiting for anybody, back to the lobby. */
@@ -2812,7 +2818,8 @@ async function mountRace(container, context, params, owned = []) {
             touchLean(lean, f.dir);
           }
           // A 4x4 Evolution 2 track script's Message() (worker/sim-worker.js), in the caption.
-          for (const text of r.messages ?? []) flash(text, now, 4);
+          // Or an imported mutator that failed: a message and its arguments.
+          for (const text of r.messages ?? []) flash(Array.isArray(text) ? t(...text) : text, now, 4);
           if (r.boxes?.length) {
             for (const b of r.boxes) movedPositions.set(b.sitIndex, b.pos);
           }

@@ -39,6 +39,8 @@ browser and reads the player's own install. `docs/PLAN.md` holds the current sta
   `index.js`: the index loads the whole library, three times over (the page and both workers).
 - `src/vendor/openphotex/` is generated. Never edit it: change OpenPhotex
   (`~/dev/OpenPhotex`), then `npm run build && npm run vendor -- <this repo>/src/vendor/openphotex`.
+- `src/vendor/omc-script/` is generated from OpenMetalCrush's `crates/omc-script`. Never edit it: change the crate,
+  then run its `tools/vendor-script-wasm.sh`.
 - `src/net/vendor/mtmnet/` is generated from the OpenMTM2 Server project's `protocol/`. Never edit
   it: change the server project, then run its `tools/vendor.mjs` into this repo.
 - File formats belong in OpenPhotex, never here. So does the simulation

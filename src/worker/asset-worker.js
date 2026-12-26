@@ -12,6 +12,8 @@ import { readFile } from "../shared/opfs.js";
 import { parseVideoLists } from "../game/videos.js";
 import { addGameFolder, addPods, describeMounts, mountAll, reloadPodIni, removeAddons, removePod, setMountOrder } from "./addon-store.js";
 import { buildCatalog } from "./catalog.js";
+import { exportExtension, extensionCode, inspectExtensionFiles, installedExtensions } from "./extension-store.js";
+import { manifestWithDefaults } from "../game/extensions/format.js";
 import { buildJukeboxList } from "./jukebox-list.js";
 import { buildSky, buildTrackRender, transferablesOf } from "./track-build.js";
 import { lenientKlp } from "../game/sound-model.js";
@@ -64,6 +66,8 @@ let vfs = null;
 let catalog = null;
 /** The jukebox's music, with the catalogue it was read from: read again once the catalogue is (the mounts changed). */
 let jukebox = { catalog: null, list: null };
+/** The extensions the mounts hold, with the file system they were read from (worker/extension-store.js). */
+let extensions = { vfs: null, list: null };
 /** Track checksums by archive key (trackChecksum); forgotten when the mounts change. */
 const trackChecksums = new Map();
 
@@ -84,6 +88,13 @@ function mounted() {
     return mountAll(manifest, free);
   });
   return settle(vfs, (p) => { if (vfs === p) vfs = null; });
+}
+
+/** The mounts, and the records of the extensions in them, read once for each set of mounts. */
+async function mountedExtensions() {
+  const fs = await mounted();
+  if (extensions.vfs !== fs) extensions = { vfs: fs, list: installedExtensions(fs.allMounts) };
+  return { mounts: fs.allMounts, records: await settle(extensions.list, (p) => { if (extensions.list === p) extensions = { vfs: null, list: null }; }) };
 }
 
 /** The file system as a track of `scope` sees it (worker/vfs.js). */
@@ -224,6 +235,29 @@ const handlers = {
   async podList() {
     const [mounts, missing] = await Promise.all([mounted().then(describeMounts), readManifest().then(missingInstallArchives).catch(() => [])]);
     return [...mounts, ...missing.map((name) => ({ key: `missing:${name}`, name, source: "Base MTM2 install", missing: true }))];
+  },
+
+  /** The imported extensions (docs/EXTENSIONS.md, "Imported extensions"), in mount order, unusable ones with their `problem`. */
+  async extensions() {
+    return (await mountedExtensions()).records;
+  },
+
+  /** The code of the extension `id`, or null when it has none. */
+  async extensionCode({ id }) {
+    const { mounts, records } = await mountedExtensions();
+    return extensionCode(mounts, records, id);
+  },
+
+  /** The extension `id` alone in a POD, `{ name, bytes }`; `settings` given, they become its defaults. */
+  async exportExtension({ id, settings = null }) {
+    const { mounts, records } = await mountedExtensions();
+    const pod = await exportExtension(mounts, records, id, settings && ((source, manifest) => manifestWithDefaults(source, manifest.settings, settings)));
+    return withTransfer(pod, [pod.bytes.buffer]);
+  },
+
+  /** What the archives picked for an import hold, before any is added. */
+  async inspectExtensions({ files }) {
+    return inspectExtensionFiles(files);
   },
 
   /** `mtm1Apart`: also the MTM1 trucks that MTM2's shadow, as `MTM1:<file>` (Options, Advanced, "Keep MTM1 trucks apart"). */

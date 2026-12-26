@@ -132,7 +132,6 @@ export const COMBAT_EXTENSION = Object.freeze({
     // Only with credits on: Options greys it out otherwise (`enabledBy`).
     Object.freeze({ key: "cpuRepairs", label: msg("Computer trucks repair themselves"), type: "boolean", default: true, enabledBy: "credits" }),
     // Read by the race screen for any extension: off starts the race with the Names key's tags off (N still shows them).
-    Object.freeze({ key: "names", label: msg("Names over the trucks"), type: "boolean", default: true }),
     Object.freeze({
       key: "aggression", label: msg("Computer trucks' aggression"), type: "select", default: "normal",
       options: Object.freeze([

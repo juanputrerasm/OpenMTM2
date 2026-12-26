@@ -4591,8 +4591,8 @@
   "text": "OpenMTM2: toca para pasarla, puntos por mantener la distancia"
  },
  {
-  "tag": "Monster Truck Madness 64: pass It within 25 ft, points for staying close",
-  "text": "Monster Truck Madness 64: pásala a menos de 25 pies, puntos por quedarte cerca"
+  "tag": "Monster Truck Madness 64: pass It within 25 ft, points for staying close, 5-minute rounds",
+  "text": "Monster Truck Madness 64: pásala a menos de 25 pies, puntos por quedarte cerca, rondas de 5 minutos"
  },
  {
   "tag": "Round length (OpenMTM2 rules)",
@@ -8473,5 +8473,205 @@
  {
   "tag": "Enter full screen when a race starts, and return to a window after it, unless it was already full screen before the race. Off, full screen is only switched by hand. From the next race",
   "text": "Entra en pantalla completa al iniciar una carrera y vuelve a una ventana al terminarla, salvo que ya estuviera en pantalla completa antes de la carrera. Desactivado, la pantalla completa solo se cambia a mano. Desde la próxima carrera"
+ },
+ {
+  "tag": "Its EXT.JSON is not right: <<1>>.",
+  "text": "Su EXT.JSON tiene un error: <<1>>."
+ },
+ {
+  "tag": "Its EXT.JSON cannot be read.",
+  "text": "No se puede leer su EXT.JSON."
+ },
+ {
+  "tag": "Its id, <<1>>, belongs to a built-in extension.",
+  "text": "Su id, <<1>>, es el de una extensión incluida en el juego."
+ },
+ {
+  "tag": "It is made for a newer version of the game.",
+  "text": "Está hecha para una versión más nueva del juego."
+ },
+ {
+  "tag": "Another copy, in <<1>>, is used instead.",
+  "text": "Se usa en su lugar otra copia, la de <<1>>."
+ },
+ {
+  "tag": "Its author did not make it for this game.",
+  "text": "Su autor no la hizo para este juego."
+ },
+ {
+  "tag": "It needs version <<1>> of the game or later.",
+  "text": "Necesita la versión <<1>> del juego o una posterior."
+ },
+ {
+  "tag": "It works up to version <<1>> of the game.",
+  "text": "Funciona hasta la versión <<1>> del juego."
+ },
+ {
+  "tag": "This version of the game cannot play racing modes from PODs yet.",
+  "text": "Esta versión del juego aún no puede jugar modos de carrera que vengan en un POD."
+ },
+ {
+  "tag": "It has no code.",
+  "text": "No tiene código."
+ },
+ {
+  "tag": "Add extensions from POD files, or ZIP files that hold them",
+  "text": "Añade extensiones desde archivos POD, o desde archivos ZIP que los contengan"
+ },
+ {
+  "tag": "Import...",
+  "text": "Importar..."
+ },
+ {
+  "tag": "Cannot be used",
+  "text": "No se puede usar"
+ },
+ {
+  "tag": "Mutators",
+  "text": "Mutadores"
+ },
+ {
+  "tag": "Version",
+  "text": "Versión"
+ },
+ {
+  "tag": "OpenMTM2 Project",
+  "text": "OpenMTM2 Project"
+ },
+ {
+  "tag": "Source",
+  "text": "Origen"
+ },
+ {
+  "tag": "Built into the game",
+  "text": "Incluida en el juego"
+ },
+ {
+  "tag": "Its author gave no game versions",
+  "text": "Su autor no indicó versiones del juego"
+ },
+ {
+  "tag": "<<1>>: no",
+  "text": "<<1>>: no"
+ },
+ {
+  "tag": "<<1>>: <<2>> to <<3>>",
+  "text": "<<1>>: de la <<2>> a la <<3>>"
+ },
+ {
+  "tag": "<<1>>: <<2>> and later",
+  "text": "<<1>>: <<2>> y posteriores"
+ },
+ {
+  "tag": "<<1>>: up to <<2>>",
+  "text": "<<1>>: hasta la <<2>>"
+ },
+ {
+  "tag": "<<1>>: every version",
+  "text": "<<1>>: todas las versiones"
+ },
+ {
+  "tag": "Works with",
+  "text": "Funciona con"
+ },
+ {
+  "tag": "Changes",
+  "text": "Cambia"
+ },
+ {
+  "tag": "Your truck",
+  "text": "Tu camión"
+ },
+ {
+  "tag": "The computer trucks",
+  "text": "Los camiones de la computadora"
+ },
+ {
+  "tag": "Every truck",
+  "text": "Todos los camiones"
+ },
+ {
+  "tag": "Does not run beside",
+  "text": "No funciona junto a"
+ },
+ {
+  "tag": "Mutators run in single races. They are off in online rooms, tournaments, drag weekends and the demo, and a race with one is not entered in the Hall of Fame.",
+  "text": "Los mutadores funcionan en carreras individuales. Se desactivan en las salas en línea, los torneos, los fines de semana de drag y la demostración, y una carrera con uno no entra en el Salón de la Fama."
+ },
+ {
+  "tag": "Export with my settings as its defaults",
+  "text": "Exportar con mis ajustes como valores iniciales"
+ },
+ {
+  "tag": "Export...",
+  "text": "Exportar..."
+ },
+ {
+  "tag": "Delete its POD from this browser",
+  "text": "Borra su POD de este navegador"
+ },
+ {
+  "tag": "Its POD is part of the install: the POD manager unmounts it",
+  "text": "Su POD es parte de la instalación: se desmonta en el administrador de POD"
+ },
+ {
+  "tag": "<<1>> holds no extension. Tracks and trucks are added in the POD manager.",
+  "text": "<<1>> no contiene ninguna extensión. Las pistas y los camiones se añaden en el administrador de POD."
+ },
+ {
+  "tag": "<<1>> <<2>> is already here, from <<3>>.\n\nReplace it with version <<4>>?",
+  "text": "<<1>> <<2>> ya está aquí, desde <<3>>.\n\n¿Reemplazarla por la versión <<4>>?"
+ },
+ {
+  "tag": "tracks: <<1>>",
+  "text": "pistas: <<1>>"
+ },
+ {
+  "tag": "trucks: <<1>>",
+  "text": "camiones: <<1>>"
+ },
+ {
+  "tag": "Remove <<1>>? Its file, <<2>>, is deleted from this browser.",
+  "text": "¿Quitar <<1>>? Su archivo, <<2>>, se borra de este navegador."
+ },
+ {
+  "tag": "The file also holds these, which go with it: <<1>>.",
+  "text": "El archivo también contiene lo siguiente, que se borra con él: <<1>>."
+ },
+ {
+  "tag": "Raced with <<1>>: not entered in the Hall of Fame.",
+  "text": "Carrera con <<1>>: no entra en el Salón de la Fama."
+ },
+ {
+  "tag": "<<1>> could not start: <<2>>",
+  "text": "<<1>> no pudo iniciarse: <<2>>"
+ },
+ {
+  "tag": "<<1>> was turned off for this race: <<2>>",
+  "text": "<<1>> se desactivó en esta carrera: <<2>>"
+ },
+ {
+  "tag": "Its MAIN.JS is too large.",
+  "text": "Su MAIN.JS es demasiado grande."
+ },
+ {
+  "tag": "Category",
+  "text": "Categoría"
+ },
+ {
+  "tag": "Racing mode",
+  "text": "Modo de carrera"
+ },
+ {
+  "tag": "Mutator",
+  "text": "Mutador"
+ },
+ {
+  "tag": "Enable",
+  "text": "Activar"
+ },
+ {
+  "tag": "Disable",
+  "text": "Desactivar"
  }
 ]

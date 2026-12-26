@@ -61,7 +61,7 @@ export function winnerBoard(rows, { summit = false, extension = false, laps = 1,
   });
 }
 
-export default async function mount(container, context, { track, laps, difficulty = 1, rows, mode, truck, tournament = false }) {
+export default async function mount(container, context, { track, laps, difficulty = 1, rows, mode, truck, tournament = false, mutators = [] }) {
   // Loaded here, not at the top: the previews need three.js, which the pure parts of this file do not.
   const { createPreviewSlot } = await import("../truck-preview-slot.js");
   const summit = mode === "summit";
@@ -70,7 +70,7 @@ export default async function mount(container, context, { track, laps, difficult
   const driver = currentDriver(await getProfiles(context));
   // Coming back from the replay mounts this screen again with the same rows: count the race once.
   const counted = context.lastResults?.rows === rows;
-  if (!counted) context.lastResults = { track, laps, difficulty, rows, mode, truck, tournament };
+  if (!counted) context.lastResults = { track, laps, difficulty, rows, mode, truck, tournament, mutators };
   // A player who left the race to the autopilot (Leave and watch) gets no record, no points and no Hall of Fame place.
   const left = !!me?.left;
   if (me && !counted && !left) {
@@ -85,7 +85,9 @@ export default async function mount(container, context, { track, laps, difficult
   if (!counted && tournament && context.tournament) await takeRace(context, rows, rows.map((r) => pointsOf.get(r) ?? 0));
   // A finished race, or any Rumble, may earn a Hall of Fame place; an extension race does not.
   let hallNote = context.lastResults.hallNote ?? null;
-  if (me && !counted && !left && !extension && (summit || (me.finished && !me.dq && me.raceTime > 0))) {
+  // Nor does one driven with an imported mutator on, and the screen says so.
+  if (mutators.length && !extension) hallNote = context.t("Raced with <<1>>: not entered in the Hall of Fame.", mutators.join(", "));
+  if (me && !counted && !left && !extension && !mutators.length && (summit || (me.finished && !me.dq && me.raceTime > 0))) {
     const hall = await getHall(context);
     const rank = addEntry(hall, {
       name: driver.name, truck: truck ?? "", track: trackKey(track), trackName: track.name, mode, difficulty, laps,

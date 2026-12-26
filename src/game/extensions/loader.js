@@ -14,6 +14,7 @@ import { TIME_ATTACK_EXTENSION } from "./time-attack.js";
 import { TINY_EXTENSION } from "./tiny.js";
 import { msg } from "../strings.js";
 import { DEFAULT_REPAIR_S } from "./loose-wheels.js";
+import { extensionEnabled } from "./mutators.js";
 
 /** Wheels damage's (Loose Wheels') choices, messages and damage figure, for Options and the race screen. */
 export { LOOSE_WHEEL_TEXT, REPAIR_CHOICES, damagePercent, damageText } from "./loose-wheels.js";
@@ -26,9 +27,9 @@ export function extensionById(id) {
   return EXTENSIONS.find((extension) => extension.id === id) ?? null;
 }
 
-/** Extensions that can be offered for at least one installed track. */
-export function availableExtensions(tracks) {
-  return EXTENSIONS.filter((extension) => tracks.some((track) => extension.acceptsTrack(track)));
+/** Extensions that are switched on (Options, Extensions) and can be offered for at least one installed track. */
+export function availableExtensions(tracks, settings = null) {
+  return EXTENSIONS.filter((extension) => extensionEnabled(settings, extension.id) && tracks.some((track) => extension.acceptsTrack(track)));
 }
 
 /** Whether a mode fights with Combat's damage (`combatDamage` in its manifest: Combat, Deathmatch), its scene and labels. */
@@ -106,6 +107,12 @@ export function setExtensionSetting(settings, extensionOrId, key, value) {
     [extension.id]: { ...settingsForExtension(settings, extension), [key]: value },
   };
 }
+
+/**
+ * The settings the Extension Manager lists for a mode: all but its length (laps, minutes, goals), which the Races screen
+ * sets. No value is set in two places.
+ */
+export const optionsOf = (extension) => (extension?.settings ?? []).filter((spec) => spec.key !== extension.length?.key);
 
 /** The configured race length for an extension, clamped to its declared range. */
 export function extensionLength(settings, extension) {

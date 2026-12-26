@@ -31,15 +31,60 @@ The Races screen combines the core modes with every extension available for the 
 extension declares its label, accepted tracks, length control, fixed weather if any, detail level and
 settings. The length, weather and mode selectors share one row, with Mode at the far right.
 
-Options has an Extensions tab. Each registered extension gets its own panel, built from that extension's
-settings schema. Values are stored below `settings.extensions.<id>`. Extension races use the normal
+Options has an Extensions tab, the Extension Manager (`src/ui/extension-manager.js`): every extension in
+one list by name, and beside it the chosen one's Disable or Enable button, category, version, author, source and game
+versions, with the rows of its settings schema under them.
+A mode's length (laps, minutes or goals) is not among them: the Races screen sets it, and no value is set in two places
+(`optionsOf` in `loader.js`). Values are stored below `settings.extensions.<id>`, and the ids switched off in
+`settings.disabledExtensions`; everything else is on. A built-in mode can be switched off, which takes it out of the
+Races screen's Mode list, but not removed; a room that plays it can still be joined. Extension races use the normal
 countdown, selected computer opponents, Garage setup and difficulty. Their results use place, score in
 the Points column (or the adapter's `result` score text, with lines of its own under the table) and the extension's
 result time. They do not enter the Hall of Fame.
 
-## Extension pseudo-format
+## Imported extensions
 
-This is the intended shape, not a serialized file format. Functions remain ordinary ES module exports.
+A player can import an extension from a POD, with no new version of the game. The files, the manifest, the code's API
+and what a host must do are specified once for OpenMTM2 and OpenMetalCrush, in the OpenMTM2 Project site's
+`proposals/extension-format.md`. What this game runs of it so far:
+
+| Part of the format | State |
+|---|---|
+| Mutators with `beforeDrive` and `afterDrive`, and `rules` | run, in single races |
+| Modes (`kind: "mode"`) | listed, but cannot be switched on |
+| The rest of the API (`tick`, `start`, `view`...) | a `MAIN.JS` that exports any of it is refused, by name |
+| Online rooms, the fingerprint | not yet: mutators are off online |
+
+**Where mutators apply.** Single races only: not online, in tournaments, the drag weekend or demos. A race with one on
+gives no Hall of Fame entry, Time Attack record or ghost, and the results say so. The MTM1, MTM2 and OpenMTM2 presets
+switch every imported mutator off. An import is on at once. Switching one on switches off those it conflicts with; if
+two that conflict are both on, the one mounted later is left out. Changes apply from the next race.
+
+**The archive.** An import is an ordinary add-on of the POD manager, and an extension in any mounted POD is listed. If
+its POD also holds other files, Remove says so first. Its settings are kept while the POD is missing. Export writes the
+extension alone in a POD1, with the player's settings as its defaults if they want.
+
+**Modules:**
+
+- `src/game/extensions/format.js`: the manifest's rules, versions, settings and translations. Pure.
+- `src/game/extensions/mutators.js`: what is on, conflicts, and the mutators a race runs. Pure.
+- `src/worker/extension-store.js`: finds, reads and exports extensions, in the asset worker.
+- `src/app/extensions.js`: a race's mutators with their code, for the race's setup.
+- `src/worker/script-host.js`: one script in its box. `src/worker/imported-mutators.js`: a race's list of them, as
+  OpenPhotex's wheel hook. Both in the sim worker, loaded only when a race has a mutator.
+- `src/vendor/omc-script/`: the box itself, QuickJS as WebAssembly. It is OpenMetalCrush's `crates/omc-script`, so a
+  script gives the same numbers in both games. Generated: never edit it.
+
+**The box.** The bare language, with no clock, `import`, network or page; 32 MB of memory; a budget of work for each
+call, counted by the engine. A script that throws, runs on or gives a number that cannot be used is off for the rest of
+the race, with a message, and the failed call changes nothing.
+
+`tests/imported-extensions.test.mjs` runs MTM Drivetrain (`tests/fixtures/`). OpenMetalCrush checks the same race
+against a trace made from this repository (its `tools/extension-trace.mjs`).
+
+## Built-in extension pseudo-format
+
+This is the shape of a built-in mode's module, not the file format above. Functions remain ordinary ES module exports.
 
 ```js
 export const MY_EXTENSION = Object.freeze({
@@ -563,9 +608,8 @@ of each a race.
 `--`), each coloured green (60 percent and up), yellow (35), orange (15) or red, and after a space the credits and what a
 full repair costs. Wheels lost, wrecks (with the wrecker's YeeHaw) and the player's
 repairs are told. The names over the trucks carry each truck's hit points in percent, in the same colours; Wrecked or
-Out under a truck that is out. "Names over the trucks" (0.6.6, on by default) starts the race with them off; the Names key shows and hides them in
-Combat as in any race (before 0.6.6 a hidden name came back with the hit points). The race screen reads a `names`
-setting the same way for any extension.
+Out under a truck that is out. The race starts with the names on; the Names key shows and hides them in
+Combat as in any race.
 
 Not in replays: a replay shows the trucks without the loose wheels, the debris and the smoke. Online rooms: see "Over the
 network" (each machine judges the trucks it drives; the owner decides the end).
@@ -580,7 +624,7 @@ Rules in `game/extensions/deathmatch.js`, the runtime in `deathmatch-session.js`
 `combat-session.js`), and so is the drawing (`render/extensions/combat-scene.js`). Options: the minutes, the trucks'
 toughness (as Combat's), "Wrecked trucks come back" (on), "Repair with X, with the credits earned by attacking" (off),
 whether the computer trucks repair themselves (on, but only with repairs on: greyed out and off without them, and no
-computer truck repairs then), "Helicopter (H) when stuck and no one is attacking" (off), the names over the trucks, and
+computer truck repairs then), "Helicopter (H) when stuck and no one is attacking" (off), and
 the computer trucks' aggression (Low, Normal, High).
 
 - **Damage:** all of Combat's: the pools, where hits go, fights that fade, the rammer and its victim, wheels coming off

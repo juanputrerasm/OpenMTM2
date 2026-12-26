@@ -366,6 +366,7 @@ certificate. See [the VR guide](docs/VR.md) for setup, controls and implementati
 | Three.js r169 | Terrain, vehicles, scenery, weather, effects and WebXR rendering |
 | Web Audio | Engines, effects, ambience, interface sounds and music |
 | [OpenPhotex](https://github.com/juanputrerasm/OpenPhotex) | Terminal Reality formats and the MTM2 simulation, vendored as plain ES modules |
+| [quickjs-ng](https://github.com/quickjs-ng/quickjs) | The sandbox imported extensions run in, as WebAssembly (`src/vendor/omc-script/`, generated from OpenMetalCrush) |
 
 The application has no build step. The vendored OpenPhotex copy in `src/vendor/openphotex/` is
 generated from the upstream project and should not be edited directly. See

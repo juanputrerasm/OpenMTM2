@@ -448,7 +448,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 /* Every page the same size, whatever it holds: a longer one scrolls. */
 .opt-pages { height: min(470px, calc(100vh - 230px)); overflow-y: auto; padding-right: 4px; }
 .opt-page[hidden] { display: none; }
-/* A long tab's sub-tabs (Keys, Extensions, Advanced): the buttons across the page, one sub-page shown in the page's grid. */
+/* A long tab's sub-tabs (Keys, Advanced): the buttons across the page, one sub-page shown in the page's grid. */
 .opt-subtabs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 6px; }
 .opt-subtab { padding: 4px 10px; font-size: 13px; border-radius: 4px; background: transparent; color: var(--muted, #aab); }
 .opt-subtab.selected { border-color: var(--accent, #f2c14e); color: var(--accent, #f2c14e); }
@@ -457,11 +457,34 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 /* Rows under every sub-tab (Advanced's presets, Data's clear button): kept at the bottom of the page as it scrolls. */
 .opt-foot { grid-column: 1 / -1; position: sticky; bottom: 0; margin-top: auto; padding: 8px 0 2px; background: var(--panel, #1a2030); border-top: 1px solid var(--panel-edge); }
 .opt-foot .opt-actions { margin: 0; }
-/* An extension's settings in the page's columns. */
-.ext-panel { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 6px 18px; align-content: start; }
-.ext-panel > h3, .ext-panel > p { grid-column: 1 / -1; }
-/* Its own sub-tab names an extension already. */
-.opt-subtabs ~ .opt-subpage > .ext-panel > h3 { display: none; }
+/* The Extension Manager (ui/extension-manager.js): the list on the left, the chosen extension on the right. */
+.ext-manager { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: 16px; height: min(456px, calc(100vh - 244px)); }
+.ext-list { display: flex; flex-direction: column; gap: 8px; min-height: 0; border-right: 1px solid var(--panel-edge); padding-right: 12px; }
+.ext-list-items { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.ext-status { margin: 0; font-size: 13px; }
+.ext-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid transparent; border-radius: 4px; background: transparent; text-align: left; }
+.ext-item.selected { border-color: var(--accent, #f2c14e); }
+.ext-item.off .ext-item-name { opacity: 0.6; }
+.ext-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-item-state { flex: none; font-size: 12px; color: var(--muted, #aab); }
+.ext-detail { min-width: 0; overflow-y: auto; padding-right: 4px; }
+.ext-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ext-title h2 { margin: 0; color: var(--accent); }
+.ext-export-mine { margin-top: 12px; }
+.ext-switch, .ext-export-mine { display: flex; align-items: center; gap: 8px; }
+.ext-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 12px 0; }
+.ext-facts dt { color: var(--muted, #aab); }
+.ext-facts dd { margin: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.ext-fits::after { content: " \2713"; }
+.ext-unfit, .ext-problem { color: var(--danger, #ff8a7a); }
+.ext-actions { margin-top: 12px; }
+@media (max-width: 620px) {
+  /* The chosen extension under the list; the page scrolls. */
+  .ext-manager { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .ext-list { border-right: 0; padding-right: 0; }
+}
+/* An extension's settings in the detail's columns. */
+.ext-panel { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 6px 18px; align-content: start; }
 .opt-page { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 6px 18px; align-content: start; }
 /* The label takes the room it needs (translations run longer than English), the control what is left. */
 .opt-row { display: grid; grid-template-columns: minmax(150px, max-content) minmax(96px, 1fr); align-items: center; gap: 10px; height: 36px; padding: 0 10px; border: 1px solid var(--panel-edge); border-radius: 6px; background: rgba(255, 255, 255, 0.03); }

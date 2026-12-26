@@ -155,11 +155,20 @@ export function stepTruck(s, p, ctx, dt) {
     const frames = [null, null, null, null];
     const groundF = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
     let totalGrip = s.tires.reduce((a, t) => a + t.grip, 0);
+    const hook = ctx.wheelHook ?? null;
     for (let i = 0; i < 4; i++) {
         const t = s.tires[i];
         const front = i < 2;
-        const brake = front ? c.brakeFront : c.brakeRear;
+        let brake = front ? c.brakeFront : c.brakeRear;
+        const wheel = hook && {
+            wheel: i, onGround: t.onGround, dt, speed, forwardSpeed: s.bvel[2], roadSpeed: 0, gearRatio: ratio, throttle: c.throttle,
+            rpm: s.rpm, previousSpin: t.spin, brake, torqueRpm: s.rpm, torqueScale: 1,
+        };
         if (!t.onGround) {
+            if (hook && wheel) {
+                hook.beforeDrive(wheel);
+                brake = wheel.brake;
+            }
             // In the air the engine winds towards the wheel's spin or the throttle (§5.2).
             let target = ratio * t.spin * p.transferRatio * 60 / TWO_PI;
             if (target < c.throttle * ENGINE.maxRpm)
@@ -177,9 +186,6 @@ export function stepTruck(s, p, ctx, dt) {
         const steer = front ? c.steer : c.rearSteer;
         const f = tireFrame(s, t, steer);
         frames[i] = f;
-        let D = (brake * 0.8 + 0.02) * t.grip;
-        if (f.vFwd > 0)
-            D = -D;
         // Engine and drive (four-wheel drive, §5.2).
         let target = ratio === 0
             ? c.throttle * ENGINE.maxRpm
@@ -189,7 +195,18 @@ export function stepTruck(s, p, ctx, dt) {
         s.rpm += (target - s.rpm) * dt;
         if (s.rpm > ENGINE.maxRpm)
             s.rpm = ENGINE.maxRpm;
-        const torque = deliveredTorque(s.rpm, c.throttle, driver);
+        if (hook && wheel) {
+            wheel.roadSpeed = f.vFwd;
+            wheel.rpm = wheel.torqueRpm = s.rpm;
+            hook.beforeDrive(wheel);
+            brake = wheel.brake;
+        }
+        let D = (brake * 0.8 + 0.02) * t.grip;
+        if (f.vFwd > 0)
+            D = -D;
+        let torque = deliveredTorque(wheel ? wheel.torqueRpm : s.rpm, c.throttle, driver);
+        if (wheel)
+            torque *= wheel.torqueScale;
         const split = front ? TRUCK.torqueSplit.front : TRUCK.torqueSplit.rear;
         let drive = p.transferRatio * ratio * (torque / r) * split * 0.5;
         // Static hold below 10 mph (§14.4).
@@ -201,16 +218,27 @@ export function stepTruck(s, p, ctx, dt) {
             D = holdRule(D, slope, hold);
         }
         const lim = 0.8 * t.grip;
+        const asked = drive;
         if (drive + D > lim)
             drive -= drive + D - lim;
         if (drive + D < -lim)
             drive -= drive + D + lim;
-        const F = drive + D;
+        let F = drive + D;
+        let spin = f.vFwd / r, gripScale = 1;
+        if (hook && wheel) {
+            const force = { drive: asked, drag: D, limit: lim, force: F, spin, gripScale };
+            hook.afterDrive(wheel, force);
+            F = force.force;
+            spin = force.spin;
+            gripScale = force.gripScale;
+        }
         groundF[i] = [f.sd * F, 0, f.cd * F];
-        t.spin = f.vFwd / r;
+        t.spin = spin;
         t.angle = wrapPi(t.angle + t.spin * dt);
         if (ctx.difficulty !== DIFFICULTY.ROOKIE)
             t.grip = Math.sqrt(Math.max(0, t.grip * t.grip - F * F));
+        if (gripScale !== 1)
+            t.grip *= gripScale;
     }
     totalGrip = s.tires.reduce((a, t) => a + t.grip, 0);
     for (let i = 0; i < 4; i++) {

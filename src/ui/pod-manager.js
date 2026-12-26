@@ -43,6 +43,22 @@ function pickPodFiles() {
   });
 }
 
+/** The picked files with each ZIP opened: every POD it holds is added in its place (shared/zip.js). */
+export async function expandZips(files, t) {
+  const out = [], problems = [];
+  for (const file of files) {
+    if (!isZipName(file.name)) { out.push(file); continue; }
+    try {
+      const pods = await podsInZip(new Uint8Array(await file.arrayBuffer()));
+      if (!pods.length) problems.push(t("<<1>> holds no POD.", file.name));
+      for (const pod of pods) out.push(new File([pod.bytes], pod.name, { lastModified: file.lastModified }));
+    } catch (error) {
+      problems.push(`${file.name}: ${error.message}.`);
+    }
+  }
+  return { files: out, problems };
+}
+
 /**
  * Files dropped anywhere on the menus go to the POD manager (`.pod`, `.epd`, `.zip`, `.lte`): a player who downloaded
  * a track from mtm2.com drags the zip in. `active()` says whether drops are taken now (not in a race, not on Setup,
@@ -156,22 +172,6 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
       ...pods.filter((p) => p.missing).map(missingRow));
   }
 
-  /** The picked files with each ZIP opened: every POD it holds is added in its place (shared/zip.js). */
-  async function expandZips(files) {
-    const out = [], problems = [];
-    for (const file of files) {
-      if (!isZipName(file.name)) { out.push(file); continue; }
-      try {
-        const pods = await podsInZip(new Uint8Array(await file.arrayBuffer()));
-        if (!pods.length) problems.push(t("<<1>> holds no POD.", file.name));
-        for (const pod of pods) out.push(new File([pod.bytes], pod.name, { lastModified: file.lastModified }));
-      } catch (error) {
-        problems.push(`${file.name}: ${error.message}.`);
-      }
-    }
-    return { files: out, problems };
-  }
-
   async function add() {
     const picked = await pickPodFiles();
     if (picked) await addFiles(picked);
@@ -179,7 +179,7 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
 
   async function addFiles(picked) {
     status.textContent = picked.some((file) => isZipName(file.name)) ? t("Opening the ZIP files...") : status.textContent;
-    const { files, problems } = await expandZips(picked);
+    const { files, problems } = await expandZips(picked, t);
     if (!files.length) { status.textContent = problems.join(" ") || t("Nothing to add."); return; }
     const off = context.assets.on("install-progress", ({ copied, total, name }) => {
       status.textContent = t("Copying <<1>> <<2>>%", name, total ? Math.round((copied / total) * 100) : 100);

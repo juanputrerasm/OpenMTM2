@@ -14,7 +14,7 @@ import { setRaceConfig } from "../../app/flow.js";
 import { GAME_MODES, raceTypeName, trackInfoRows, trackPreviewBmp } from "../../game/menu-data.js";
 import { WEATHER_NAMES, allowedWeathers, resolveWeather } from "../../game/weather.js";
 import {
-  PLAYER_PICK, availableExtensions, entrantsShortfall, opponentsFor, soloExtension, extensionById, extensionLength, lengthLabel as extensionLengthLabel, setExtensionSetting,
+  PLAYER_PICK, availableExtensions, entrantsShortfall, opponentsFor, soloExtension, extensionById, extensionLength, lengthLabel as extensionLengthLabel, optionsOf, setExtensionSetting,
   storedTeamPicks, teamPickerFor, trackForExtension,
 } from "../../game/extensions/loader.js";
 import { playMenuSound } from "../../audio/menu-sounds.js";
@@ -95,7 +95,7 @@ export default async function mount(container, context) {
   }
   // A CP4 room plays only what CP4 plays: the track's own race type (circuit, rally, drag, Summit, Parallel), no
   // extension (CP4_INTEROP_QUESTIONS.md 1).
-  const extensions = context.net?.cp4 ? [] : availableExtensions(tracks);
+  const extensions = context.net?.cp4 ? [] : availableExtensions(tracks, settings);
   const modes = [...GAME_MODES, ...extensions];
   let gameMode = modes.some((mode) => mode.id === settings.gameMode) ? settings.gameMode : "default";
   // Free Roam used to be its own box: a save with it ticked opens in the Free Roam mode now.
@@ -147,7 +147,7 @@ export default async function mount(container, context) {
   const modeSelect = el("select", { "aria-label": t("Mode"), class: "race-mode" },
     ...modes.map((m) => el("option", { value: m.id, selected: m.id === gameMode }, context.t(m.name))));
   const modeLabel = el("span", { class: "race-length-label race-mode-label" }, context.t("Mode"));
-  // Beside Mode while an extension is chosen: its settings (Options, Extensions, that extension alone).
+  // Beside Mode while an extension with settings of its own is chosen: its page of Options, Extensions.
   const modeOptionsButton = el("button", {
     type: "button", class: "race-mode-options", title: t("Extension options"),
     onclick: async () => {
@@ -155,11 +155,9 @@ export default async function mount(container, context) {
       if (!ext) return;
       const { openOptionsModal } = await import("./options.js");
       await openOptionsModal(context, { tab: "Extensions", extension: ext.id });
-      // Its length may have changed (Combat's laps, Freestyle's minutes).
-      context.optionsDialog?.addEventListener("close", () => { laps.value = String(lengthFor(gameMode, track)); }, { once: true });
     },
   }, t("Settings"));
-  const showModeOptions = () => { modeOptionsButton.hidden = !extensionById(gameMode)?.settings?.length; };
+  const showModeOptions = () => { modeOptionsButton.hidden = !optionsOf(extensionById(gameMode)).length; };
   const lengthLabel = el("span", { class: "race-length-label" });
   const weather = el("select", { "aria-label": t("Weather"), class: "race-weather" });
   const tableBody = el("tbody");

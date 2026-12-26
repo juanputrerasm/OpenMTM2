@@ -76,7 +76,6 @@ export const DEATHMATCH_EXTENSION = Object.freeze({
     Object.freeze({ key: "cpuRepairs", label: msg("Computer trucks repair themselves"), type: "boolean", default: true, enabledBy: "repairs" }),
     Object.freeze({ key: "helicopter", label: msg("Helicopter (H) when stuck and no one is attacking"), type: "boolean", default: false }),
     // Read by the race screen for any extension: off starts the race with the Names key's tags off (N still shows them).
-    Object.freeze({ key: "names", label: msg("Names over the trucks"), type: "boolean", default: true }),
     Object.freeze({
       key: "aggression", label: msg("Computer trucks' aggression"), type: "select", default: "normal",
       options: Object.freeze([

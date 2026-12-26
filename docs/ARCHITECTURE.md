@@ -14,6 +14,7 @@ the game did not (smoothed ground, its own water and weather) is specified in `V
 | Race session | `src/game/` | the main thread, driving the sim worker |
 | Rendering | `src/render/` (the only code importing three.js) | the main thread |
 | Extensions (`EXTENSIONS.md`) | manifests, rules and runtime adapters in `src/game/extensions/`; optional drawing in `src/render/extensions/` | the sim worker and the main thread; pure rules also run under Node in tests |
+| Imported extensions (`EXTENSIONS.md`) | format and choice in `src/game/extensions/` (`format.js`, `mutators.js`), reading in `src/worker/extension-store.js`, running in `src/worker/script-host.js` and `imported-mutators.js`, the sandbox in `src/vendor/omc-script/` (generated) | the asset worker reads, the sim worker runs; Node in tests |
 | Headset mode | rules in `src/game/vr/`, drawing in `src/render/xr/`, the app's side in `src/app/xr.js` | the main thread; the rules also Node in tests |
 | The port's own scenery (`VISUALS.md`) | rules in `src/game/` (`terrain-relief.js`, `drawn-ground.js`, `ground-maps.js`, `snow-cover.js`, `atmosphere.js`, `fog-floor.js`, `water.js`, `ice.js`, `lighting.js`, `ground-detail.js`, `particles.js`, `truck-lights.js`, `replay-effects.js`, `visuals.js`), the mesh in `src/worker/relief-mesh.js`, drawing in `src/render/` (`scenery.js` and what it makes) | the asset worker and the main thread; the rules also Node in tests |
 | Screens | `src/ui/` (HTML), `src/app/` (boot, router, settings) | the main thread |

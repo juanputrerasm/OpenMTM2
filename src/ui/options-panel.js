@@ -29,7 +29,8 @@ import { graphicsHardware } from "../app/graphics-hardware.js";
 import { VISUAL_OPTIONS } from "../game/visuals.js";
 import { CPU_NAMES, CPU_NAME_MAX, START_PLACES, cpuNames, ordinal } from "../game/race-setup.js";
 import { CAMERA_SYSTEMS, FOV_ACROSS_MAX, FOV_ACROSS_MIN, GAME_FOV_ACROSS_DEG, SHORT_VIEW_CHOICES, cameraDisplayName, shortViews } from "../game/cameras.js";
-import { EXTENSIONS, REPAIR_CHOICES, setExtensionSetting, settingsForExtension } from "../game/extensions/loader.js";
+import { REPAIR_CHOICES } from "../game/extensions/loader.js";
+import { createExtensionManager } from "./extension-manager.js";
 import { FPS_LIMITS } from "../render/frame-limit.js";
 import { MAP_LINE_MAX, MAP_LINE_MIN, MAP_TRANSPARENCY_MAX, mapLineScale, mapTransparency } from "../render/minimap.js";
 import { NAME_TRANSPARENCY_MAX, nameTransparency } from "../render/name-tag-style.js";
@@ -87,7 +88,9 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     if ((before.offline !== false) !== (live.offline !== false)) context.offline?.start();
     // A new menu skin redraws the screen under the dialog (not a race, which would start again).
     const current = context.router.stack.at(-1);
-    if (!words && (before.skin ?? "auto") !== (live.skin ?? "auto") && current && !["race", "replay"].includes(current.name)) {
+    // So does an extension switched on or off: the Races screen lists the modes that are on.
+    const modes = String(before.disabledExtensions ?? []) !== String(live.disabledExtensions ?? []);
+    if (!words && (modes || (before.skin ?? "auto") !== (live.skin ?? "auto")) && current && !["race", "replay"].includes(current.name)) {
       context.router.go(current.name, current.params, { replace: true });
     }
   };
@@ -317,7 +320,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   /** A label's words, with "(from the next race)" in a race for the settings a race keeps (`NEXT_RACE`). */
   const labelText = (label) => (inRace && NEXT_RACE.has(label) ? `${t(label)} (${t("from the next race")})` : t(label));
   const row = (label, control, title = null) => el("label", { class: "opt-row", title: title && t(title) }, el("span", { class: "opt-label" }, labelText(label)), el("span", { class: "opt-control" }, control));
-  // A long tab is split into sub-tabs at each `sub` heading (Keys, Extensions, Advanced); rows before the first stay
+  // A long tab is split into sub-tabs at each `sub` heading (Keys, Advanced); rows before the first stay
   // above the sub-tab buttons (Advanced's presets).
   // Rows after `foot()` sit under every sub-tab (Advanced's presets, Data's Clear browser game data).
   const SUB = Symbol("sub"), FOOT = Symbol("foot");
@@ -609,6 +612,8 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   /** A preset button (Options, Advanced): `apply` writes its settings over the draft, and every control shows them. */
   const preset = (label, apply, title) => button(label, () => {
     apply(settings);
+    // The game's own play: no imported mutator (PR 45's physics presets do the same with its options).
+    extensionManager.mutatorsOff();
     applyGraphics(settings, hardware);
     showDraft();
     save();
@@ -791,64 +796,8 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     nav(msg("Start screen"), leaveFor(() => context.router.go("start", {}, { replace: true }))),
     nav(msg("About"), leaveFor(() => context.router.go("about"))));
 
-  /** Settings declared by each extension: a heading, its description and its rows, as the Display page's sections are. */
-  // Opened for one extension (the Races screen's button beside Mode): only its panel shows.
-  // A setting with `enabledBy` (Combat's and Deathmatch's computer repairs) can only be switched on while that other
-  // switch is on: greyed out and shown off otherwise, its own stored choice kept for when it is on again.
-  const extensionPanels = EXTENSIONS.filter((extension) => !onlyExtension || extension.id === onlyExtension).map((extension) => {
-    const dependents = [];
-    const refresh = () => {
-      const now = settingsForExtension(settings, extension);
-      for (const { spec, input } of dependents) {
-        const on = !!now[spec.enabledBy];
-        input.disabled = !on;
-        input.checked = on && !!now[spec.key];
-      }
-    };
-    const panel = el("div", { class: "ext-panel", "data-ext": extension.id, "data-name": extension.name },
-    el("h3", {}, t(extension.name)),
-    el("p", { class: "muted" }, t(extension.description)),
-    inRace ? el("p", { class: "muted" }, t("Changes here apply from the next race.")) : null,
-    ...extension.settings.map((spec) => {
-      const current = settingsForExtension(settings, extension)[spec.key];
-      if (spec.type === "number") {
-        const input = el("input", {
-          type: "number", min: spec.min, max: spec.max, step: spec.step ?? 1, value: current,
-          "aria-label": `${t(extension.name)}: ${t(spec.label)}`,
-          onchange: (event) => {
-            // Whole numbers unless the setting has a finer step (Freestyle's trick physics).
-            const raw = Number(event.target.value);
-            const typed = spec.step ? Number((Math.round(raw / spec.step) * spec.step).toFixed(4)) : Math.trunc(raw);
-            const value = Math.max(spec.min, Math.min(spec.max, Number.isFinite(typed) && event.target.value !== "" ? typed : spec.default));
-            event.target.value = String(value);
-            setExtensionSetting(settings, extension, spec.key, value);
-            save();
-          },
-        });
-        // The unit after the box ("minutes"), where there is one.
-        return row(spec.label, spec.suffix ? el("span", {}, input, ` ${t(spec.suffix)}`) : input);
-      }
-      if (spec.type === "boolean") {
-        const input = el("input", {
-          type: "checkbox", class: "opt-switch", checked: !!current,
-          "aria-label": `${t(extension.name)}: ${t(spec.label)}`,
-          onchange: (event) => { setExtensionSetting(settings, extension, spec.key, !!event.target.checked); save(); refresh(); },
-        });
-        if (spec.enabledBy) dependents.push({ spec, input });
-        return row(spec.label, input);
-      }
-      if (spec.type === "select") {
-        return row(spec.label, el("select", {
-          "aria-label": `${t(extension.name)}: ${t(spec.label)}`,
-          onchange: (event) => { setExtensionSetting(settings, extension, spec.key, event.target.value); save(); },
-        }, ...spec.options.map((option) => el("option", { value: option.value, selected: option.value === current }, t(option.label)))));
-      }
-      return null;
-    }).filter(Boolean),
-    );
-    refresh();
-    return panel;
-  });
+  // The Extension Manager: every extension's switch and settings, over the same draft.
+  const extensionManager = createExtensionManager(context, { settings, save, row, t, inRace, only: onlyExtension });
 
   /**
    * Reload POD.INI: the browser keeps no handle on the folder, so it is picked again (the same one or another), and every
@@ -1208,9 +1157,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       ...KEY_REFERENCE_PAGES.flatMap(({ id, name }) => [sub(name), referencePages.get(id)]),
     ]],
     [msg("Multiplayer"), multiplayerRows()],
-    [msg("Extensions"), [
-      ...extensionPanels.flatMap((panel) => [sub(panel.dataset.name), panel]),
-    ]],
+    [msg("Extensions"), [extensionManager.element]],
     // What a newcomer can leave alone: other games' tracks, the patch's materials, the computer trucks and the cameras.
     [msg("Advanced"), [
       sub(msg("MTM1")),

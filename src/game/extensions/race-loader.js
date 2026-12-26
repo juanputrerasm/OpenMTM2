@@ -455,7 +455,7 @@ const COMBAT = {
     };
   },
   // Each name with the truck's hit points, coloured as on the board; a wrecked truck's name says so instead. With the
-  // names off (the Names key, or Combat's "Names over the trucks" off) there is no tag at all.
+  // names off (the Names key) there is no tag at all.
   labels: (state, entrants, baseLabel) => entrants.map((entrant, index) => {
     const label = baseLabel(entrant, index);
     if (!label) return null;
