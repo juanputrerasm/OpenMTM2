@@ -15,6 +15,7 @@ import { buildCatalog } from "./catalog.js";
 import { exportExtension, extensionCode, inspectExtensionFiles, installedExtensions } from "./extension-store.js";
 import { manifestWithDefaults } from "../game/extensions/format.js";
 import { buildJukeboxList } from "./jukebox-list.js";
+import { gameFeatures, missingRoles } from "../install/game-content.js";
 import { buildSky, buildTrackRender, transferablesOf } from "./track-build.js";
 import { lenientKlp } from "../game/sound-model.js";
 import { SOUND_EXTENSIONS, findSound, namedExtension, songStandIn, soundStem } from "./sound-file.js";
@@ -105,6 +106,16 @@ const handlers = {
   async installStatus() {
     const [manifest, freePack] = await Promise.all([readManifest(), readFreeManifest()]);
     return { installed: Boolean(manifest || freePack), manifest, freePack };
+  },
+
+  /**
+   * What the mounted archives can do (install/game-content.js): `missing`, the roles the game cannot run without that no
+   * archive fills, and `features`, what it can offer. Asked at start and again after every change of the mounts.
+   */
+  async gameContent() {
+    const { allMounts } = await mounted();
+    const names = allMounts.filter((m) => (m.family ?? "MTM") === "MTM").flatMap((m) => m.archive.entries.map((e) => e.normalizedName));
+    return { missing: missingRoles(names), features: gameFeatures(names) };
   },
 
   /**
@@ -281,9 +292,9 @@ const handlers = {
 
   /** Everything needed to draw a track; `{ path }` is its SIT, e.g. "WORLD\\TPARK.SIT". */
   /** `scope` is the track's lookup family (the catalogue's `scope`), for a track of another game than MTM. */
-  async trackRender({ path, scope, detailLevel, raceType, truckFiles, weather, mtm1, tileOverlap, visuals, smoothTiles, hdWeather, originalBackdrops, evoForest, sunShadows, waterfalls, waterfallDroplets, cp4Normals, textureSide }) {
+  async trackRender({ path, scope, detailLevel, raceType, truckFiles, weather, mtm1, tileOverlap, visuals, smoothTiles, hdWeather, originalBackdrops, evoForest, sunShadows, waterfalls, waterfallDroplets, cp4Normals, txvAmbience, textureSide }) {
     setHdTextureLimit(textureSide);
-    const build = await buildTrackRender(scoped(await mounted(), scope), path, { detailLevel, raceType, truckFiles, weather, mtm1, tileOverlap, visuals, smoothTiles, hdWeather, originalBackdrops, evoForest, sunShadows, waterfalls, waterfallDroplets, cp4Normals,
+    const build = await buildTrackRender(scoped(await mounted(), scope), path, { detailLevel, raceType, truckFiles, weather, mtm1, tileOverlap, visuals, smoothTiles, hdWeather, originalBackdrops, evoForest, sunShadows, waterfalls, waterfallDroplets, cp4Normals, txvAmbience,
       // Each part as it begins, for the loading screen's bar (ui/loading-board.js).
       progress: (text) => self.postMessage({ event: "load-progress", payload: { text } }) });
     return withTransfer(build, transferablesOf(build));
@@ -522,8 +533,8 @@ const handlers = {
   },
 
   /** A track's sky for another weather, `{ name, width, height, rgba }` or null. */
-  async sky({ path, scope, weather, mtm1, hdWeather }) {
-    const sky = await buildSky(scoped(await mounted(), scope), path, weather, mtm1, { hdWeather });
+  async sky({ path, scope, weather, mtm1, hdWeather, txvAmbience }) {
+    const sky = await buildSky(scoped(await mounted(), scope), path, weather, mtm1, { hdWeather, txvAmbience });
     return sky ? withTransfer(sky, [sky.rgba.buffer]) : null;
   },
 

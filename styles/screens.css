@@ -241,14 +241,10 @@ table.results tr.player td { color: var(--accent); font-weight: 600; }
 .stage-panel-opponents .opponents-button { width: 100%; height: 100%; padding: 0; border: 0; border-radius: 12px; background: transparent; }
 .stage-panel-opponents .opponents-button:hover { background: rgba(255, 255, 255, 0.16); }
 .track-preview { display: block; width: 100%; height: 100%; object-fit: fill; image-rendering: auto; }
-.track-preview-modern { width: 257px; height: 210px; margin: 12px 0; background: #000; }
 .track-preview[hidden], .track-info[hidden] { display: none; }
-/* A track without a picture: its facts in the picture's place. */
-.track-info { box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; padding: 6px 8px 22px; color: #fff; font-size: 11px; line-height: 1.25; background: linear-gradient(#10183a, #050812); text-shadow: 0 1px 2px #000; }
-.track-info-name { margin: 0 0 5px; font-size: 14px; font-weight: 700; color: #ffd84a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.track-info dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 8px; margin: 0; }
-.track-info dt { color: #9fb2ff; }
-.track-info dd { margin: 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* A track without a picture: its name in the picture's place. */
+.track-info { box-sizing: border-box; width: 100%; height: 100%; overflow: hidden; display: grid; place-items: center; padding: 12px; color: #fff; background: linear-gradient(#10183a, #050812); text-shadow: 0 1px 2px #000; }
+.track-info-name { max-width: 100%; font-size: 22px; font-weight: 700; line-height: 1.2; text-align: center; color: #ffd84a; overflow-wrap: anywhere; }
 .race-length { text-align: center; }
 .stage:not(.stage-modern) .race-length { appearance: textfield; padding: 0 13px 0 2px; }
 .stage:not(.stage-modern) .race-length::-webkit-inner-spin-button { appearance: none; }
@@ -531,7 +527,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .stage-panel-weatherLabel { display: grid; place-items: center end; padding: 0 4px 0 0; }
 .stage-panel-sonic { padding: 0; border: 0; background: transparent; display: flex; align-items: center; }
 .sonic-trucks { display: flex; align-items: center; gap: 6px; color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000; }
-.race-track-table th { padding: 2px 5px; font: 700 10px/1.2 Arial, sans-serif; color: #f2c14e; text-transform: uppercase; text-align: center; border-bottom: 1px solid rgba(160, 180, 230, 0.35); }
 .stage-modern .stage-panel-list .race-track-table { background: rgba(10, 14, 24, 0.72); }
 /* The big buttons' own font (.stage-button), as every other big button (user 2026-12-15). */
 .stage-modern .stage-panel-opponents .opponents-button { border: 1px solid #6c7fb3; background: linear-gradient(#56637f, #2b3348); color: #fff; font: 400 13px/1.1 var(--font-game); letter-spacing: 0.02em; }
@@ -600,13 +595,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .race-track-filter::placeholder { color: #b8c0d8; font: inherit; font-weight: 700; opacity: 1; }
 /* A little smaller than the list's own type, as the column headings are. */
 .race-track-filter, .race-track-filter::placeholder { font-size: 0.88em; }
-/* The picked track and the filter stay at the top of the list while it scrolls, and so do the column headings under them. */
-.race-track-head { position: sticky; top: 0; z-index: 2; }
 /* The POD manager at the foot of the track list, kept in view as the list scrolls. */
-/* The picked track, beside the Computer Opponents button, in the type of Laps and Weather. */
-.stage-panel-selected, .stage-modern .stage-panel-selected { display: grid; place-items: center start; padding: 0; overflow: hidden; border: 0; border-radius: 0; background: none; }
-.race-track-selected { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.race-track-table thead th { position: sticky; top: 22px; z-index: 1; background: #10141f; }
 .race-off { opacity: 0.45; }
 input.race-off { background: #777; color: #222; }
 
@@ -633,7 +622,6 @@ input.race-off { background: #777; color: #222; }
 /* The pause menu: every button the same width. */
 .race-pause > button { box-sizing: border-box; width: 220px; }
 /* Zoom sits inside the track's picture, in its bottom right corner, the track's place left of it. */
-.track-preview-modern { position: relative; }
 .race-preview-foot { position: absolute; left: 4px; right: 4px; bottom: 4px; z-index: 2; display: flex; justify-content: flex-end; align-items: center; gap: 6px; pointer-events: none; }
 .race-preview-foot > * { pointer-events: auto; }
 .race-locale { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 1px 6px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; border-radius: 3px; background: rgba(0, 0, 0, 0.55); }
@@ -913,7 +901,7 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .stage-panel-name .combo, .stage-panel-truck .combo { width: 100%; height: 100%; }
 .stage-panel-truck.driver-truck-row { display: flex; }
 .stage-panel-truck.driver-truck-row .combo { flex: 1; width: auto; }
-.stage-panel-truck.driver-truck-row .captioned-menu { flex: none; min-width: 52px; border-radius: 0; }
+.stage-panel-truck.driver-truck-row .captioned-menu { flex: none; min-width: 52px; padding: 0 20px 0 8px; border-radius: 0; }
 .stage-panel-preview { overflow: hidden; }
 .driver-truck-plate { position: absolute; left: 4px; bottom: 4px; z-index: 2; max-width: calc(100% - 8px); padding: 2px 8px; border-radius: 3px; background: rgba(0, 0, 0, 0.59); color: #fff; font-size: 12px; line-height: 16px; text-shadow: 0 1px 2px #000; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .driver-truck-plate[hidden] { display: none; }
@@ -922,6 +910,62 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .race-track-head .race-track-filter { flex: 1; min-width: 0; }
 .race-track-head .captioned-menu { flex: none; height: 22px; border: 1px solid #6c7fb3; border-left: 0; border-radius: 0; background: #10141f; color: #fff; font-weight: 700; font-size: 0.88em; }
 .race-track-head .captioned-menu.lit { color: #f2c14e; }
+/* The Races screen on the modern stage (ui/screens/race-select.js): a tab per game over the list, the picture with its
+   plate, and one row of large controls, each under its name. */
+.stage-races :is(.stage-panel-tabs, .stage-panel-head) { padding: 0; border: 0; background: none; overflow: hidden; }
+/* The tabs stand on the box round the filter and the list: the open one is of one piece with it, the others lower and
+   darker behind its edge. */
+.stage-races .stage-panel-tabPage { border: 1px solid #6c7fb3; border-radius: 0 0 4px 4px; background: #1b2338; }
+.stage-races .stage-panel-tabs { z-index: 1; pointer-events: none; }
+.race-tabs { display: flex; align-items: flex-end; height: 100%; }
+.race-tabs .race-tab { flex: 1 1 0; min-width: 0; padding: 0; text-align: center; height: 21px; margin-bottom: 1px; border: 1px solid #3d4968; border-bottom: 0; border-radius: 5px 5px 0 0; background: #0d1220; color: #8f9bb8; font: 700 11px/1 Arial, sans-serif; cursor: pointer; pointer-events: auto; }
+.race-tabs .race-tab + .race-tab:not(.selected) { margin-left: 2px; }
+.race-tabs .race-tab:hover:not(.selected) { background: #182036; color: #dfe6ff; }
+.race-tabs .race-tab.selected { height: 26px; margin: 0; border-color: #6c7fb3; background: #1b2338; color: #f2c14e; font-size: 12px; box-shadow: inset 0 2px 0 #f2c14e; }
+.race-tabs .race-tab:not(.selected) + .race-tab.selected { margin-left: 2px; }
+.stage-races .race-track-head { height: 100%; }
+.stage-races .race-track-head :is(.race-track-filter, .captioned-menu) { height: 100%; font-size: 12px; }
+/* The types in the list start where the word Type does. */
+.stage-races .race-track-head .captioned-menu { width: 92px; box-sizing: border-box; padding: 0 20px 0 8px; text-align: left; }
+.stage-races .stage-panel-list { background: #0d1220; overflow: hidden auto; }
+.stage-races .stage-panel-list .race-track-table { background: none; table-layout: fixed; font-size: 12px; line-height: 14px; }
+.stage-races .stage-panel-list .race-track-table td { height: 18px; box-sizing: border-box; padding: 2px 6px; }
+.stage-races .race-track-table td:first-child { width: 176px; }
+.stage-races .race-track-table td:last-child { color: #9fb2d8; font-size: 11px; }
+.stage-races .race-track-table tr.selected td:last-child { color: #dfe6ff; }
+.stage-races .race-track-table .race-no-tracks td { color: #9fb2d8; cursor: default; }
+.stage-races .race-track-table .race-no-tracks:hover td { background: none; }
+.stage-races .stage-panel-preview { background: #050812; }
+.stage-races .track-preview { position: absolute; inset: 0; }
+.track-details-open { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; }
+.track-details-open:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); }
+.track-details-open:focus-visible { outline: 2px solid #f2c14e; outline-offset: -2px; }
+.track-details-mark { position: absolute; right: 6px; top: 6px; width: 18px; height: 18px; border: 1px solid rgba(255, 255, 255, 0.7); border-radius: 50%; background: rgba(0, 0, 0, 0.59); color: #fff; font: italic 700 12px/18px Georgia, serif; text-align: center; }
+.track-plate { pointer-events: none; }
+.track-plate > div { overflow: hidden; text-overflow: ellipsis; }
+.stage-races :is(.stage-panel-modeLabel, .stage-panel-lengthLabel, .stage-panel-weatherLabel) { place-items: center start; padding: 0; overflow: visible; }
+/* As Driver Check-in's labels (.stage-label). */
+.stage-races .race-length-label { font: 700 12px/1 Arial, sans-serif; color: #f2c14e; text-transform: uppercase; letter-spacing: 0.5px; text-shadow: none; }
+.stage-races .stage-panel-mode { display: flex; gap: 4px; }
+.stage-races .stage-panel-mode select { flex: 1; min-width: 0; }
+.stage-races .stage-panel-mode .race-mode-options { position: static; transform: none; flex: none; height: 100%; padding: 0 6px; font-size: 11px; }
+.stage-races :is(.race-mode, .race-weather, .race-length) { font-size: 14px; }
+.stage-races .stage-panel-opponents .opponents-button { font-size: 15px; }
+/* A track's details (ui/track-details.js). */
+.track-details { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 18px 22px; overflow: hidden; }
+.track-details[open] { display: flex; flex-direction: column; }
+.track-details h1 { margin: 0 0 10px; color: var(--accent); }
+.track-details h2 { margin: 16px 0 8px; font-size: 15px; color: var(--accent); }
+.track-details-body { flex: 1; min-height: 0; overflow: auto; }
+.track-facts { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+.track-details .screen-actions { justify-content: flex-end; margin: 14px 0 0; }
+.track-facts dt { color: var(--muted); }
+.track-facts dd { margin: 0; overflow-wrap: anywhere; }
+/* A POD manager row dragged to another place (ui/pod-manager.js): the line is where it goes. */
+.pod-manager tr[draggable="true"] { cursor: grab; }
+.pod-manager tr.pod-dragged td { opacity: 0.45; }
+.pod-manager tr.pod-drop-before td { box-shadow: inset 0 2px 0 var(--accent); }
+.pod-manager tr.pod-drop-after td { box-shadow: inset 0 -2px 0 var(--accent); }
 /* The Garage on the modern stage (ui/screens/garage.js modernGarage; OpenMetalCrush's, user 2026-12-14): one box
    headed with the vehicle's game, each setting in its own box, the transfer gear's along the bottom. */
 .garage-main { position: absolute; box-sizing: border-box; border: 1px solid rgba(160, 180, 230, 0.35); border-radius: 4px; background: rgba(10, 14, 24, 0.72); color: #e9eefc; }

@@ -16,7 +16,8 @@
 import { el } from "../dom.js";
 import { pickInstallFolder } from "../../install/picker.js";
 import { inspectGameFolder, inspectSource } from "../../install/inspect-source.js";
-import { requiredPodsMessage } from "../../install/required-pods.js";
+import { missingRolesMessage } from "../../install/game-content.js";
+import { readGameContent } from "../pod-refresh.js";
 import { hasServedGame, installEntry, mayServeGame, urlSource } from "../../install/url-source.js";
 import { openMedia } from "../../install/media/media-source.js";
 import { downloadTrial, TRIAL } from "../../install/trial.js";
@@ -74,7 +75,7 @@ export default async function mount(container, context, { requiredMissing = [] }
   const root = el("section", { class: "screen setup" });
   container.append(root);
   render();
-  if (requiredMissing.length) show(requiredPodsMessage(requiredMissing, t), "error");
+  if (requiredMissing.length) show(missingRolesMessage(requiredMissing, t), "error");
   (mayServeGame(location.hostname) ? hasServedGame(servedUrl) : Promise.resolve(false)).then((yes) => {
     served = yes;
     if (yes && !busy) render();
@@ -233,7 +234,7 @@ export default async function mount(container, context, { requiredMissing = [] }
       off();
     }
     saveSettings(settings);
-    await loadStrings(context);
+    await Promise.all([loadStrings(context), readGameContent(context)]);
     startMenuAudio(context);
     await context.router.go("start", {}, { replace: true });
     context.offlineNote?.check();
@@ -320,7 +321,6 @@ export default async function mount(container, context, { requiredMissing = [] }
         // A served archive goes to the worker as its address: the worker downloads it.
         files: result.files.map(({ name, file }) => ({ name, file: installEntry(file) })),
         podIni: result.podIni,
-        exeVersion: result.exeVersion ?? null,
         edition: result.edition ?? "full",
         // Community Patch 3's loose WeatherArt folder (worker/weather-art.js).
         weatherArt: (result.weatherArt ?? []).map(({ name, file }) => ({ name, file: installEntry(file) })),
@@ -330,12 +330,11 @@ export default async function mount(container, context, { requiredMissing = [] }
         // Only when the setup's "Copy the game's videos" is ticked (off by default).
         videos: settings.copyVideos ? (result.videos ?? []).map(({ name, file }) => ({ name, file: installEntry(file) })) : [],
       });
-      context.exeVersion = result.exeVersion ?? null;
     } finally {
       off();
     }
     saveSettings(settings);
-    await loadStrings(context);
+    await Promise.all([loadStrings(context), readGameContent(context)]);
     startMenuAudio(context);
     await context.router.go("start", {}, { replace: true });
     // With the game in, a copy of the app is all a start without the server needs.

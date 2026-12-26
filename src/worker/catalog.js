@@ -243,6 +243,16 @@ async function mtm1ApartTrucks(vfs, problems) {
   return trucks;
 }
 
+/** A .TXV's keys and values in the file's order, each key once: of a key written twice the last line counts, as the engine reads it. */
+export function txvPairs(lines) {
+  const pairs = new Map();
+  for (const line of lines) {
+    if (!("key" in line)) continue;
+    pairs.set(line.key.toLowerCase(), [line.key, String(line.value ?? "")]);
+  }
+  return [...pairs.values()];
+}
+
 export const HIDDEN_TRACKS = Object.freeze(["WAR.SIT", "GRAVEY.SIT"]);
 export const HIDDEN_TRUCKS = Object.freeze(["CHUCK.TRK"]);
 
@@ -313,7 +323,8 @@ export async function buildCatalog(vfs) {
       const file = podPathTitle(path);
       // The UI bitmaps a .TXV declares (uiSmall, uiLarge, logo), used as given; the menu reads it by the situation's stem.
       const txvPath = `DATA\\${file.replace(/\.[^.]*$/, "")}.TXV`;
-      const txv = vfs.find?.(txvPath) ? readTxvInfo(parseTxvAsEngine(await vfs.read(txvPath))) : null;
+      const txvLines = vfs.find?.(txvPath) ? parseTxvAsEngine(await vfs.read(txvPath)) : null;
+      const txv = txvLines ? readTxvInfo(txvLines) : null;
       tracks.push({
         path,
         pod: mount.name,
@@ -335,6 +346,8 @@ export async function buildCatalog(vfs) {
         uiSmall: bmpStem(txv?.uiSmall), uiLarge: bmpStem(txv?.uiLarge),
         /** The .TXV's raceRules (drag, parallel or race): the track's rules are in WORLD\<level>.CPX. */
         raceRules: txv?.raceRules ?? null,
+        /** Every key the .TXV holds, `[key, value]` in its order, for the track's details (ui/track-details.js). */
+        txv: txvPairs(txvLines ?? []),
         /** A drag strip's par time, seconds (the fly-by line as a number), or null. */
         dragParTime: sit.dragParTime ?? null,
         /** The engine's hidden hard-track switch (the fly-by line reads `Sonic`), and the main course's checkpoints. */

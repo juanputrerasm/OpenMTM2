@@ -3,10 +3,11 @@
   present.
 */
 import { parsePodIni, installPathKey } from "./pod-ini.js";
-import { readExeVersion } from "./exe-version.js";
 import { msg } from "../game/strings.js";
 import { videoPath, parseVideoLists } from "../game/videos.js";
-import { isTrialPodSet, missingRequiredPods, podFileName, podRole, REQUIRED_PODS, requiredPodsParts } from "./required-pods.js";
+import { BASE_PODS, isTrialPodSet, podFileName, podRole } from "./pod-names.js";
+import { missingRoles, missingRolesParts } from "./game-content.js";
+import { indexPodFile } from "../worker/pod-index.js";
 
 /**
  * An archive POD.INI lists. Installs differ in how the list is written (a drive letter, a
@@ -93,21 +94,24 @@ export async function findVideos(source) {
 }
 
 /**
- * The archives are the same in every retail build, so any folder with a POD.INI and its archives
- * will do; the executable is read only for its version (`exeVersion`, null when it is missing),
- * which decides whether the classic menu art fits (install/exe-version.js).
+ * Every entry name of `files`' archives, from their directories, or null when one cannot be looked into here (a folder a
+ * server serves is read by the worker alone): the game then looks at what is mounted when it starts.
+ */
+async function entryNames(files) {
+  if (files.some(({ file }) => typeof file.slice !== "function")) return null;
+  const lists = await Promise.all(files.map(({ file }) => indexPodFile(file).then((pod) => pod.entries.map((e) => e.normalizedName)).catch(() => [])));
+  return lists.flat();
+}
+
+/**
+ * Any folder with a POD.INI and its archives will do: what they hold decides whether the game can run on them
+ * (install/game-content.js), and no executable is looked at.
  * @param {{ getFile(path: string): Promise<File|null> }} source
  * @returns {Promise<{ ok: boolean, message: string, podIni?: string,
  *   files?: { name: string, file: File }[], missing?: string[], totalBytes?: number,
  *   warnings?: string[], weatherArt?: { name: string, file: File }[], maskArt?: { name: string, file: File }[], videos?: { name: string, file: File }[] }>}
  */
 export async function inspectSource(source) {
-  let exeVersion = null;
-  try {
-    const exe = await findExe(source);
-    if (exe) exeVersion = readExeVersion(new Uint8Array(await exe.arrayBuffer()));
-  } catch { /* no version: the modern skin */ }
-
   // Names match without regard to case; some installs keep the file in SYSTEM.
   const iniFile = (await source.getFile("POD.INI")) ?? (await source.getFile("SYSTEM/POD.INI"));
   const ini = iniFile ? parsePodIni(await iniFile.text()) : { paths: [], warnings: [] };
@@ -129,10 +133,11 @@ export async function inspectSource(source) {
   if (files.length === 0) {
     return { ok: false, message: msg("None of the archives POD.INI lists are in this folder.") };
   }
-  // Without the archives OpenMTM2 needs (install/required-pods.js) there is nothing to install.
-  const required = missingRequiredPods(files.map((f) => f.name));
+  // Without the files OpenMTM2 needs, whichever archives hold them, there is nothing to install.
+  const names = await entryNames(files);
+  const required = names ? missingRoles(names) : [];
   if (required.length) {
-    const [message, ...messageArgs] = requiredPodsParts(required);
+    const [message, ...messageArgs] = missingRolesParts(required);
     return { ok: false, message, messageArgs, required };
   }
   const totalBytes = files.reduce((sum, f) => sum + f.file.size, 0);
@@ -141,7 +146,6 @@ export async function inspectSource(source) {
   const maskArt = await findMaskArt(source).catch(() => []);
   const videos = await findVideos(source).catch(() => []);
   return {
-    exeVersion,
     weatherArt,
     maskArt,
     videos,
@@ -160,20 +164,9 @@ export async function inspectSource(source) {
   };
 }
 
-/** MONSTER.EXE where the folder or image has it (the trial's is MONSTERX.EXE), or null. */
-async function findExe(source) {
-  for (const path of ["MONSTER.EXE", "SYSTEM/MONSTER.EXE", "MONSTERX.EXE"]) {
-    const file = await source.getFile(path);
-    if (file) return file;
-  }
-  const listed = source.list ? await source.list() : [];
-  const path = listed.find((p) => /(^|\/)MONSTERX?\.EXE$/i.test(p));
-  return path ? source.getFile(path) : null;
-}
-
 /**
  * Every archive a source without POD.INI lists, each file name once (the shallowest path wins), in the order the game's
- * own POD.INI mounts the archives OpenMTM2 needs, then the rest by name. Each is `{ name, file }` with `name` the
+ * own POD.INI mounts its base archives, then the rest by name. Each is `{ name, file }` with `name` the
  * upper-case file name, which is what the copy and the POD.INI written for it use.
  */
 export async function listedArchives(source) {
@@ -184,8 +177,8 @@ export async function listedArchives(source) {
     if (!byName.has(name)) byName.set(name, path);
   }
   const rank = (name) => {
-    const at = REQUIRED_PODS.indexOf(podRole(name));
-    return at < 0 ? REQUIRED_PODS.length : at;
+    const at = BASE_PODS.indexOf(podRole(name));
+    return at < 0 ? BASE_PODS.length : at;
   };
   const names = [...byName.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const out = [];

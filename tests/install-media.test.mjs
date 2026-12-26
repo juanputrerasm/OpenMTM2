@@ -11,7 +11,7 @@ import { findCabinets } from "../src/install/media/exe.js";
 import { openIso } from "../src/install/media/iso.js";
 import { mediaKind, openMedia } from "../src/install/media/media-source.js";
 import { inspectSource, listedArchives } from "../src/install/inspect-source.js";
-import { isRequiredPod, isTrialPodSet, missingRequiredPods, podRole } from "../src/install/required-pods.js";
+import { MINI_OTHER, MINI_SOUND, MINI_STARTUP, MINI_TRUCKS } from "./helpers/mini-pods.mjs";
 import { downloadTrial, TRIAL } from "../src/install/trial.js";
 
 const enc = new TextEncoder();
@@ -169,18 +169,10 @@ test("nested containers are opened until one holds archives: zip, then installer
   await assert.rejects(openMedia(new Blob([enc.encode("not a container")]), "x.bin"), /not a zip/);
 });
 
-test("the trial's archive names stand for the full game's, so a trial passes the required-archive check", () => {
-  const trial = ["STARTUP.POD", "MUSICX.POD", "SOUNDX.POD", "COCKPIT.POD", "TRUCK2X.POD", "UIX.POD", "TPARK.POD"];
-  assert.deepEqual(missingRequiredPods(trial), []);
-  assert.equal(podRole("uix.pod"), "UI.POD");
-  assert.equal(isRequiredPod("TRUCK2X.POD"), true);
-  assert.equal(isTrialPodSet(trial), true);
-  assert.equal(isTrialPodSet(["STARTUP.POD", "UI.POD"]), false);
-});
-
 test("a source without POD.INI is installed from the archives it lists, in the game's mount order", async () => {
   const names = ["TPARK.POD", "UIX.POD", "TRUCK2X.POD", "COCKPIT.POD", "SOUNDX.POD", "MUSICX.POD", "STARTUP.POD", "EXTRA/STARTUP.POD"];
-  const files = new Map(names.map((n) => [n, new Blob([new Uint8Array(8)])]));
+  const held = { "STARTUP.POD": MINI_STARTUP, "SOUNDX.POD": MINI_SOUND, "TRUCK2X.POD": MINI_TRUCKS };
+  const files = new Map(names.map((n) => [n, new Blob([held[n] ?? MINI_OTHER])]));
   const source = { name: "trial", getFile: async (p) => files.get(p.toUpperCase()) ?? null, list: async () => [...files.keys()] };
   const listed = await listedArchives(source);
   assert.deepEqual(listed.map((f) => f.name), ["STARTUP.POD", "MUSICX.POD", "SOUNDX.POD", "COCKPIT.POD", "TRUCK2X.POD", "UIX.POD", "TPARK.POD"]);
@@ -232,7 +224,6 @@ test("the shipped trial is the published zip, and unpacks to its seven archives 
   const result = await inspectSource(source);
   assert.equal(result.ok, true);
   assert.equal(result.edition, "trial");
-  assert.equal(result.exeVersion, "2.00.41");
   assert.deepEqual(result.files.map((f) => f.name), ["STARTUP.POD", "MUSICX.POD", "SOUNDX.POD", "COCKPIT.POD", "TRUCK2X.POD", "UIX.POD", "TPARK.POD"]);
   assert.match(await text(await source.getFile("EULA.TXT")), /Reproduction and\s+Distribution/);
 });

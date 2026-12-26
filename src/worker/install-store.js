@@ -17,7 +17,6 @@ import { getFileHandle, readFile, readTextFile, removePath, writeBytesToFile } f
 import { indexPodFile, readPodEntryBytes } from "./pod-index.js";
 import { createVfs } from "./vfs.js";
 import { parsePodIni } from "../install/pod-ini.js";
-import { isRequiredPod } from "../install/required-pods.js";
 import { detectArchiveGame } from "./addon-store.js";
 import { gameFamily } from "./vfs.js";
 
@@ -40,13 +39,12 @@ async function writeManifest(manifest) {
 }
 
 /**
- * Take one of the install's archives out of the mounts (the POD manager). Its copy stays, for Reload POD.INI. The
- * archives OpenMTM2 needs (install/required-pods.js) cannot be taken out.
+ * Take one of the install's archives out of the mounts. Its copy stays, for Reload POD.INI. The POD manager offers it
+ * only for one the game runs without (addon-store.js `mountAll`).
  */
 export async function unmountInstallArchive(name) {
   const manifest = await readManifest();
   if (!manifest?.archives.some((a) => a.name === name)) throw new Error(`${name} is not in the install.`);
-  if (isRequiredPod(name)) throw new Error(`${name} is needed to run OpenMTM2 and cannot be removed.`);
   manifest.unmounted = [...new Set([...(manifest.unmounted ?? []), name])];
   await writeManifest(manifest);
   return true;
@@ -115,7 +113,7 @@ async function copyMaskArt(maskArt = []) {
   for (const { name, file } of maskArt) await copyFile(file, `${INSTALL_DIR}/MASKART/${name.toUpperCase()}`, () => {});
 }
 
-export async function copyInstall({ files, podIni, exeVersion = null, weatherArt = [], maskArt = [], videos = [], edition = "full" }, onProgress) {
+export async function copyInstall({ files, podIni, weatherArt = [], maskArt = [], videos = [], edition = "full" }, onProgress) {
   await removeInstall();
   const total = files.reduce((sum, f) => sum + f.file.size, 0);
   let copied = 0;
@@ -135,8 +133,7 @@ export async function copyInstall({ files, podIni, exeVersion = null, weatherArt
     weatherArt: weatherArt.map(({ name }) => name.toUpperCase()),
     maskArt: maskArt.map(({ name }) => name.toUpperCase()),
     videos: videos.map(({ name }) => name.toUpperCase()),
-    exeVersion,
-    // "trial" for the MTM2 trial (install/required-pods.js `isTrialPodSet`), else "full".
+    // "trial" for the MTM2 trial (install/pod-names.js `isTrialPodSet`), else "full".
     edition,
     installedAt: new Date().toISOString(),
   };
@@ -151,7 +148,7 @@ export async function copyInstall({ files, podIni, exeVersion = null, weatherArt
  * date (Reload POD.INI: a POD rebuilt with the same name, size and date is still read afresh).
  * Returns the manifest with `added`, `removed` and `kept` archive names.
  */
-export async function syncInstall({ files, podIni, exeVersion = null, weatherArt = [], maskArt = [], videos = [], force = false, edition = "full" }, onProgress) {
+export async function syncInstall({ files, podIni, weatherArt = [], maskArt = [], videos = [], force = false, edition = "full" }, onProgress) {
   const old = await readManifest();
   const before = new Map((old?.archives ?? []).map((a) => [a.name, a]));
   const wanted = new Set(files.map((f) => f.name));
@@ -182,8 +179,7 @@ export async function syncInstall({ files, podIni, exeVersion = null, weatherArt
     weatherArt: weatherArt.map(({ name }) => name.toUpperCase()),
     maskArt: maskArt.map(({ name }) => name.toUpperCase()),
     videos: videos.map(({ name }) => name.toUpperCase()),
-    exeVersion,
-    // "trial" for the MTM2 trial (install/required-pods.js `isTrialPodSet`), else "full".
+    // "trial" for the MTM2 trial (install/pod-names.js `isTrialPodSet`), else "full".
     edition,
     installedAt: new Date().toISOString(),
   };
@@ -244,7 +240,7 @@ export async function downloadInto({ url, size }, write, fetchFn = globalThis.fe
 /**
  * The copied archives as mounts, in POD.INI order. Archives the manifest does not record (missing
  * from the player's folder) are skipped, as the game would fail to mount them, and so are those the
- * POD manager took out (`unmounted`). Every archive but the required ones may be taken out.
+ * POD manager took out (`unmounted`). Which may be taken out is told once all are mounted (addon-store.js `mountAll`).
  */
 /**
  * The game an archive POD.INI lists mounts as: the one its contents tell (addon-store.js `detectArchiveGame`), as it
@@ -268,7 +264,7 @@ export async function installMounts(manifest) {
     const game = await listedGame(file, archive);
     return {
       key: `install:${name}`, name, archive, readEntry: (entry) => readPodEntryBytes(file, entry), blob: () => file,
-      family: gameFamily(game), game, source: "Base MTM2 install", size: sizes.get(name), removable: !isRequiredPod(name), install: true,
+      family: gameFamily(game), game, source: "Base MTM2 install", size: sizes.get(name), removable: true, install: true,
     };
   }));
 }

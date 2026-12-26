@@ -9,19 +9,9 @@ import { createTruckPreview } from "../../render/truck-preview.js";
 import { msg } from "../../game/strings.js";
 import { truckNotices } from "../../game/truck-missing.js";
 import { listedTruck } from "../../shared/truck-files.js";
+import { shortPodPath, truckKind, truckTypeText } from "../../game/menu-data.js";
 
 const DIFFICULTIES = [msg("Rookie"), msg("Intermediate"), msg("Professional")];
-
-/** A vehicle's game as the catalogue names it: MTM2 for MTM's own trucks (OpenMetalCrush's `truck_kind`). */
-export function truckKind(truck) {
-  return !truck?.game || truck.game === "MTM" ? "MTM2" : truck.game;
-}
-
-/** A POD's path cut to its last two folders: "../games/evo2/truck.pod" (OpenMetalCrush's `short_pod_path`). */
-export function shortPodPath(path) {
-  const parts = String(path ?? "").split(/[\\/]+/).filter(Boolean);
-  return parts.length > 3 ? `../${parts.slice(-3).join("/")}` : parts.join("/");
-}
 
 /**
  * The modern stage (OpenMetalCrush's, user 2026-12-14): the name and skill on the left, moved up to meet the truck's list
@@ -78,7 +68,7 @@ export default async function mount(container, context) {
     truck.set(listed.map((item) => item.name), current?.name ?? "");
     // The vehicle's game and its POD, inside the garage's bottom left corner.
     plate.replaceChildren(
-      el("div", {}, `${t("Type")}: ${current ? truckKind(current) : ""}`),
+      el("div", {}, `${t("Type")}: ${current ? truckTypeText(current, t) : ""}`),
       el("div", {}, `${t("Pod")}: ${current ? shortPodPath(current.pod) : ""}`),
     );
     plate.hidden = !current;

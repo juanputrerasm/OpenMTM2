@@ -163,6 +163,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   hdWeather: true,            // Community Patch 3's HD skies: the install's WeatherArt folder, else the port's copy (worker/weather-art.js)
   mtm1TrucksApart: true,      // MTM1 trucks that MTM2's shadow by file name listed too, as "Bigfoot (MTM1)" (worker/truck-build.js)
   mtm1Particles: false,       // MTM1's particles and tracks in place of the dust, spray and tire tracks (render/mtm1-particles.js)
+  txvSky: true,               // a version 6 track's own sky colours, picture and haze (.TXV) in Clear weather (game/ambience.js chosenAmbience)
+  txvSkyImage: true,
+  txvFog: true,
   originalBackdrops: false,   // the game's own backdrops over HD ones (worker/track-build.js originalBackdrop)
   mtm1Sounds: false,          // MTM1's skid sounds (game/sound-model.js mtm1CornerSample and the rest)
   truckEngineSounds: true,    // a .TR2 truck's own engine loops and gear sounds; off, every truck has the game's (audio/truck-audio.js)
@@ -328,6 +331,9 @@ export function cp4NormalsOf(settings = {}) {
     waterAlways: settings.cp4WaterNormalAlways === true, waterStrength: percent(settings.cp4WaterNormalStrength),
   };
 }
+
+/** Which parts of a track's own ambience are used (Options, Advanced, OMTM2; game/ambience.js `chosenAmbience`). */
+export const txvAmbienceOf = (settings = {}) => ({ sky: settings.txvSky !== false, image: settings.txvSkyImage !== false, fog: settings.txvFog !== false });
 
 /** The languages the app's own wording comes in (assets/lang/), in the order Setup lists them. */
 export const LANGUAGES = Object.freeze([

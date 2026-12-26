@@ -1,6 +1,6 @@
 /*
   The free pack in the browser's storage (src/worker/free-pack-store.js) and as the base of the game
-  (install/required-pods.js `baseMissing`): docs/STANDALONE_ASSETS.md, "Free pack".
+  (install/game-content.js): docs/STANDALONE_ASSETS.md, "Free pack".
 */
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +8,6 @@ import { createHash } from "node:crypto";
 import { installFakeOpfs } from "./helpers/fake-opfs.mjs";
 import { writeBytesToFile } from "../src/shared/opfs.js";
 import { checkPackDescription, freePackFirst, installFreePack, readFreeManifest, removeFreePack } from "../src/worker/free-pack-store.js";
-import { baseMissing, REQUIRED_PODS } from "../src/install/required-pods.js";
 
 const sha1 = (bytes) => createHash("sha1").update(bytes).digest("hex");
 const bytes = (text) => new TextEncoder().encode(text);
@@ -76,11 +75,4 @@ test("the free pack's archives are mounted before every other, in their own orde
   const m = (key, free = false) => ({ key, free });
   assert.deepEqual(freePackFirst([m("free:A.POD", true), m("install:UI.POD"), m("free:B.POD", true), m("addons/m1")]).map((x) => x.key),
     ["free:A.POD", "free:B.POD", "install:UI.POD", "addons/m1"]);
-});
-
-test("with the free pack there is always a base; without it the six retail archives are needed", () => {
-  assert.deepEqual(baseMissing({ manifest: null, freePack: { version: "1" } }), []);
-  assert.deepEqual(baseMissing({ manifest: { archives: [{ name: "UI.POD" }] }, freePack: { version: "1" } }), []);
-  assert.deepEqual(baseMissing({ manifest: null, freePack: null }), [...REQUIRED_PODS]);
-  assert.deepEqual(baseMissing({ manifest: { archives: REQUIRED_PODS.map((name) => ({ name })) }, freePack: null }), []);
 });

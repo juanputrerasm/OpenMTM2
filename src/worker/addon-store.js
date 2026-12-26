@@ -26,6 +26,7 @@ import { copyFile, installMounts, reapplyPodIni, unmountInstallArchive } from ".
 import { indexPodFile, readPodEntryBytes } from "./pod-index.js";
 import { createVfs, gameFamily } from "./vfs.js";
 import { freeMounts, freePackFirst } from "./free-pack-store.js";
+import { neededArchives } from "../install/game-content.js";
 
 export const ADDON_DIR = "addons";
 const MANIFEST = `${ADDON_DIR}/manifest.json`;
@@ -281,6 +282,9 @@ export async function mountAll(installManifest, freeManifest = null) {
     } catch { return null; /* an archive that no longer opens is left out */ }
   }));
   mounts.push(...added.filter(Boolean), ...free);
+  // One of the install's archives that alone holds files the game needs stays (by content: install/game-content.js).
+  const needed = neededArchives(mounts.map((m) => m.archive.entries.map((e) => e.normalizedName)));
+  mounts.forEach((m, i) => { if (m.install && needed[i]) m.removable = false; });
   if (learned) await writeAddons(addons).catch(() => {});
   return createVfs(freePackFirst(orderMounts(mounts, addons.order)));
 }

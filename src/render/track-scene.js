@@ -38,6 +38,7 @@ import { backdropMipChain, cp4MipChain } from "../shared/cp4-mips.js";
 import { blockShift, chunkTriangles, indexedBounds } from "../shared/object-chunks.js";
 import { overlayLayers } from "../shared/coplanar-overlays.js";
 import { WORLD_FT, worldFtOf } from "../shared/scene-frame.js";
+import { skyTurns } from "../game/ambience.js";
 import { bleedCutout } from "../game/cutouts.js";
 import { fadesToBackdrop, installAtmosphere, screenColor, solidWhenNear, veilBackdropShader, veilSky } from "./atmosphere.js";
 import { BACKDROP_HAZED } from "../game/atmosphere.js";
@@ -1958,10 +1959,17 @@ function createFlatSky(sky, look, reach) {
   return plane;
 }
 
+/** The dome's texture: its uvs go four times round; a picture that goes once is stretched over them (game/ambience.js `skyTurns`). */
+function skyTexture(sky, look) {
+  const map = dataTexture(sky, look, true);
+  map.repeat.x = skyTurns(sky) / 4;
+  return map;
+}
+
 export function createSky(sky, look, radius = 6000) {
   if (!sky) return null;
   if (sky.flat) return createFlatSky(sky, look, radius);
-  const map = dataTexture(sky, look, true);
+  const map = skyTexture(sky, look);
   // The scene's fog leaves the sky alone; the fog as a volume veils it by how far through the layer each direction looks.
   // The sky art is shown as it is: no curve over it (render/light-rig.js).
   const material = veilSky(new THREE.MeshBasicMaterial({ map, side: THREE.DoubleSide, fog: false, depthWrite: false, toneMapped: false }));
@@ -2007,7 +2015,7 @@ export function updateSky(dome, sky, look) {
     return;
   }
   const old = dome.material.map;
-  dome.material.map = dataTexture(sky, look, true);
+  dome.material.map = skyTexture(sky, look);
   dome.material.needsUpdate = true;
   const cap = dome.userData.cap;
   if (cap) {

@@ -1,5 +1,5 @@
 /*
-  One all-types track table, track preview, exact CPU field and allowed weather selection, and the Mode
+  The tracks, a tab per game, the track's picture with its details behind it, exact CPU field and allowed weather selection, and the Mode
   list: the track's own race, driving alone (Free Roam), a camera-only visit (Fly-by), or a mode
   supplied by the extension loader.
 */
@@ -11,7 +11,7 @@ import { currentDriver, getProfiles } from "../../app/profile-store.js";
 import { driverTruck } from "../../game/profile.js";
 import { raceLength, saveSettings } from "../../app/settings.js";
 import { setRaceConfig } from "../../app/flow.js";
-import { GAME_MODES, raceTypeName, trackInfoRows, trackPreviewBmp } from "../../game/menu-data.js";
+import { GAME_MODES, raceTypeName, shortPodPath, trackGroup, trackGroups, trackPreviewBmp, trackTypeLine, trackTypeText } from "../../game/menu-data.js";
 import { WEATHER_NAMES, allowedWeathers, resolveWeather } from "../../game/weather.js";
 import {
   PLAYER_PICK, availableExtensions, entrantsShortfall, opponentsFor, soloExtension, extensionById, extensionLength, lengthLabel as extensionLengthLabel, optionsOf, setExtensionSetting,
@@ -20,6 +20,7 @@ import {
 import { playMenuSound } from "../../audio/menu-sounds.js";
 import { buttonArt, setButtonArt, cornerButtons, evoTrackPictureUrl, frame, trackPictureUrl, uiImageUrl } from "../frame.js";
 import { captionedMenu } from "../combo.js";
+import { openTrackDetails } from "../track-details.js";
 import { msg } from "../../game/strings.js";
 import { trackByKey, trackKey } from "../../shared/track-files.js";
 
@@ -163,7 +164,7 @@ export default async function mount(container, context) {
   const tableBody = el("tbody");
   const table = el("table", { class: "race-track-table", role: "listbox", "aria-label": t("Tracks") }, tableBody);
   const preview = el("img", { class: "track-preview", alt: "" });
-  // In the picture's place, for a track whose SIT names none: its name and what its SIT says of it.
+  // In the picture's place, for a track whose SIT names none: its name.
   const info = el("div", { class: "track-info", hidden: true });
   const opponentsButton = el("button", { class: "opponents-button" }, t("Computer Opponents"));
   // Free Roam driving: the mode, or a track with no race on it in the Race mode. No opponents, no laps.
@@ -239,17 +240,27 @@ export default async function mount(container, context) {
     if (url) { preview.src = url; preview.alt = t("<<1>> preview", track.name); }
     else {
       preview.removeAttribute("src");
-      info.replaceChildren(el("div", { class: "track-info-name" }, track.name),
-        el("dl", {}, ...trackInfoRows(track, { type: typeLabel(track), units: settings.units, t }).flatMap(([label, value]) => [el("dt", {}, context.t(label)), el("dd", { title: value }, value)])));
+      info.replaceChildren(el("div", { class: "track-info-name" }, track.name));
     }
-    // The location is in the facts already.
-    localeLabel.hidden = !url || !(track.locale ?? "").trim();
+  };
+  // The whole picture opens the track's details (ui/track-details.js); the plate in its bottom left corner has the
+  // essentials, as Driver Check-in's garage has the truck's.
+  const detailsButton = el("button", {
+    type: "button", class: "track-details-open", title: t("Track details"), "aria-label": t("Track details"),
+    onclick: () => openTrackDetails(track, { t, units: settings.units }),
+  }, el("span", { class: "track-details-mark", "aria-hidden": "true" }, "i"));
+  const plate = el("div", { class: "driver-truck-plate track-plate", "aria-live": "polite" });
+  const showPlate = () => {
+    const locale = (track.locale ?? "").trim();
+    plate.replaceChildren(...[
+      [t("Type"), trackTypeLine(track, t)], [t("Pod"), shortPodPath(track.pod)], [t("Location"), locale],
+    ].filter(([, value]) => value).map(([label, value]) => el("div", {}, `${label}: ${value}`)));
   };
   // An MTM1 track's zoom map (MTM1_MONSTER_EXE_ANALYSIS.md 2.10): the button is there when the map the SIT names is.
   const zoomButton = el("button", { class: "race-zoom", hidden: true, title: t("The track's map and description") }, t("Zoom"));
   // The classic frame moves the SIT locale beside the picture, leaving Zoom in the footer.
   const localeLabel = el("span", { class: "race-locale", hidden: true });
-  const previewFoot = el("div", { class: "race-preview-foot" }, localeLabel, zoomButton);
+  const previewFoot = el("div", { class: "race-preview-foot" }, zoomButton);
   const showLocale = () => {
     const locale = (track.locale ?? "").trim();
     localeLabel.textContent = locale;
@@ -328,6 +339,7 @@ export default async function mount(container, context) {
     if (extensionById(gameMode)?.trackLocked && item !== track) return;
     if (item !== track) playMenuSound(context.menuAudio, settings, "TRACK", 0.7);
     track = item;
+    tab = trackGroup(track);
     // A track with no race on it is driven in Free Roam: the list follows.
     if (track.freeRoamOnly && gameMode === "default") {
       gameMode = "freeroam";
@@ -339,41 +351,63 @@ export default async function mount(container, context) {
     fillWeather();
     updateDrivingUI();
     showWeekend();
-    showSelected();
+    showPlate();
     show();
     showZoom();
     showLocale();
     showPreview();
     remember();
   };
+  // The game's tab the list shows, the chosen track's own to begin with. The classic menus have one list for all.
+  let tab = trackGroup(track);
+  const tabList = el("div", { class: "race-tabs", role: "tablist", "aria-label": t("Game") });
+  const showTabs = (offered) => {
+    const groups = trackGroups(offered);
+    if (!groups.some((group) => group.id === tab)) tab = groups[0]?.id ?? tab;
+    const choose = (id) => {
+      tab = id;
+      // The type picked stays where the new tab has it too.
+      if (!typeMenu.element.hidden && !typeChoices().includes(typeMenu.value)) typeMenu.value = null;
+      show();
+    };
+    const focused = tabList.contains(document.activeElement);
+    tabList.replaceChildren(...groups.map((group, i) => el("button", {
+      type: "button", role: "tab", class: group.id === tab ? "race-tab selected" : "race-tab", "aria-selected": String(group.id === tab),
+      tabindex: group.id === tab ? 0 : -1,
+      onclick: () => choose(group.id),
+      onkeydown: (event) => {
+        const next = groups[i + (event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : NaN)];
+        if (!next) return;
+        event.preventDefault();
+        choose(next.id);
+      },
+    }, group.label)));
+    if (focused) tabList.querySelector(".selected")?.focus();
+  };
   // The filter above the list: tracks whose name, type or file holds what is typed.
   const filter = el("input", { type: "search", class: "race-track-filter", placeholder: context.t("Filter tracks"), "aria-label": t("Filter tracks"), value: settings.trackFilter ?? "" });
-  const typeLabel = (item) => item.typeLabel ?? `${context.t(raceTypeName(item.raceType))}${item.game === "MTM1" ? " (MTM1)" : ""}`;
+  const typeLabel = (item) => !ui.art ? trackTypeText(item, t) : item.typeLabel ?? `${context.t(raceTypeName(item.raceType))}${item.game === "MTM1" ? " (MTM1)" : ""}`;
   // The Type drop-down at the filter's end (OpenMetalCrush's, user 2026-12-14): All, then each track type the list holds.
   const offeredTracks = () => {
     // A party mode is a filter too: only the tracks it can be played on are listed.
     const extension = extensionById(gameMode);
     return extension ? tracks.filter((item) => extension.acceptsTrack(item)) : tracks;
   };
+  const tabTracks = () => (ui.art ? offeredTracks() : offeredTracks().filter((item) => trackGroup(item) === tab));
+  const typeChoices = () => [...new Set(tabTracks().map(typeLabel))].sort((a, b) => a.localeCompare(b));
   const typeMenu = captionedMenu({
     caption: t("Type"), all: t("All"), value: settings.trackType ?? null,
-    choices: () => [...new Set(offeredTracks().map(typeLabel))].sort((a, b) => a.localeCompare(b)),
+    choices: () => typeChoices(),
     onChange: (value) => { settings.trackType = value; saveSettings(settings); show(); },
   });
   const listed = () => {
     const words = (filter.hidden ? "" : filter.value).trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const tracks = offeredTracks();
+    const tracks = tabTracks();
     const type = typeMenu.element.hidden ? null : typeMenu.value;
     const offered = type && tracks.some((item) => typeLabel(item) === type)
       ? tracks.filter((item) => typeLabel(item) === type) : tracks;
     if (!words.length) return offered;
     return offered.filter((item) => { const text = `${item.name} ${typeLabel(item)} ${item.file}`.toLowerCase(); return words.every((w) => text.includes(w)); });
-  };
-  // Above the filter: the track that is picked, which the filter or the scrolling may have taken out of sight.
-  const selectedLabel = el("div", { class: "race-length-label race-track-selected", "aria-live": "polite" });
-  const showSelected = () => {
-    selectedLabel.textContent = `${context.t("Selected")}: ${track.name} - ${typeLabel(track)}`;
-    selectedLabel.title = selectedLabel.textContent;
   };
   const listHead = el("div", { class: "race-track-head" }, filter, typeMenu.element);
   filter.addEventListener("input", () => { settings.trackFilter = filter.value; saveSettings(settings); show(); });
@@ -404,7 +438,9 @@ export default async function mount(container, context) {
     const locked = !!extensionById(gameMode)?.trackLocked;
     filter.disabled = locked;
     table.setAttribute("aria-disabled", String(locked));
-    tableBody.replaceChildren(...(locked ? [track] : listed()).map((item) => el("tr", {
+    if (!ui.art) showTabs(locked ? [track] : offeredTracks());
+    const rows = locked ? [track] : listed();
+    tableBody.replaceChildren(...rows.map((item) => el("tr", {
       class: item === track ? "selected" : null, role: "option", "aria-selected": item === track,
       onclick: () => chooseTrack(item),
       ondblclick: () => {
@@ -415,9 +451,11 @@ export default async function mount(container, context) {
         else context.router.go("garage");
       },
     }, el("td", {}, trackIcon(item), item.name), el("td", {}, typeLabel(item)))));
+    if (!rows.length) tableBody.append(el("tr", { class: "race-no-tracks" }, el("td", { colspan: 2 }, t("No track matches."))));
     const selected = tableBody.querySelector(".selected");
     if (revealTrack) revealTrack(selected);
     else if (selected) selected.scrollIntoView({ block: "nearest", inline: "nearest" });
+    else if (!ui.art) ui.regions.list.scrollTop = 0;
   };
 
   opponentsButton.addEventListener("click", async () => {
@@ -458,9 +496,10 @@ export default async function mount(container, context) {
     lengthLabel.textContent = lengthLabelFor(track.raceType, gameMode);
     fillWeather();
     updateDrivingUI();
+    tab = trackGroup(track);
     showWeekend();
+    showPlate();
     show();
-    showSelected();
     showZoom();
     showLocale();
     showPreview();
@@ -485,7 +524,7 @@ export default async function mount(container, context) {
   fillWeather();
   lengthLabel.textContent = lengthLabelFor(track.raceType, gameMode);
   showWeekend();
-  showSelected();
+  showPlate();
   showZoom();
   showLocale();
   await showPreview();
@@ -494,65 +533,56 @@ export default async function mount(container, context) {
   const ui = await frame(container, context, {
     title: msg("Races"), backdrop: "RACES", current: "races",
     regions: {
-      list: [42, 141, 274, 189], lengthLabel: [48, 350, 58, 24], length: [107, 350, 35, 20],
+      tabPage: [42, 88, 0, 0], list: [42, 141, 274, 189], lengthLabel: [48, 350, 58, 24], length: [107, 350, 35, 20],
       opponents: [343, 83, 129, 32], preview: [343, 123, 255, 208], mode: [300, 350, 109, 26], modeLabel: [237, 349, 58, 24],
       // Length, mode and weather share one row, with weather at the far right.
-      selected: [42, 88, 296, 24], weather: [487, 350, 110, 26], weatherLabel: [427, 349, 58, 24],
+      weather: [487, 350, 110, 26], weatherLabel: [427, 349, 58, 24], tabs: [42, 88, 296, 24], head: [42, 112, 274, 24],
     },
-    // Without the art: the list takes its own column headings, and Mode sits beside Laps under the list, in the same type.
-    // "SELECT TRACK" over the track picked, as Driver Check-in's "SELECT TRUCK" (OpenMetalCrush's, user 2026-12-14).
-    modernLabels: [[msg("Select Track"), [42, 66, 274, 18]]],
-    // Computer Opponents centred over the track's picture (OpenMetalCrush's).
-    modernRegions: { length: [106, 350, 38, 24], preview: [342, 124, 258, 210], opponents: [371, 84, 200, 32], list: [42, 122, 274, 208], modeLabel: [150, 350, 70, 24], mode: [222, 350, 94, 24], weatherLabel: [427, 350, 58, 24], weather: [489, 350, 109, 24] },
+    // Without the art: a tab per game and the list down the left, the track's picture as high as Driver Check-in's
+    // garage and in the games' own shape (257 by 210), and the race's own controls in one row under both, each under its name.
+    modernRegions: {
+      tabPage: [24, 87, 276, 229], tabs: [24, 62, 276, 26], head: [29, 93, 266, 24], list: [29, 119, 266, 192], preview: [308, 64, 308, 252],
+      modeLabel: [24, 323, 208, 17], mode: [24, 342, 208, 32], lengthLabel: [240, 323, 60, 17], length: [240, 342, 60, 32],
+      weatherLabel: [308, 323, 120, 17], weather: [308, 342, 120, 32], opponents: [436, 342, 180, 32],
+    },
   });
   if (!cornerButtons(ui, weekendButton, tourneyButton)) ui.regions.list.parentElement.append(weekendButton, tourneyButton);
   frameGoButtons = ui.goButtons ?? [];
   updateGoButton();
-  if (ui.classic) {
-    if (ui.art) {
-      opponentsButton.textContent = "";
-      opponentsButton.title = t("Computer Opponents");
-      setButtonArt(opponentsButton, await buttonArt(context.assets, "OPPBTN", 32));
+  ui.regions.lengthLabel.append(lengthLabel);
+  ui.regions.length.append(laps);
+  ui.regions.opponents.append(opponentsButton);
+  ui.regions.weather.append(weather);
+  ui.regions.modeLabel.append(modeLabel);
+  ui.regions.mode.append(modeSelect, modeOptionsButton);
+  if (ui.art) {
+    opponentsButton.textContent = "";
+    opponentsButton.title = t("Computer Opponents");
+    setButtonArt(opponentsButton, await buttonArt(context.assets, "OPPBTN", 32));
+    ui.regions.tabs.remove();
+    ui.regions.tabPage.remove();
+    ui.regions.head.remove();
+    ui.regions.weatherLabel.remove();
+    revealTrack = classicTrackList(ui.regions.list, table, filter, typeMenu, t, settings, show);
+    for (const dir of [1, -1]) {
+      const arrow = el("button", { type: "button", class: "lap-arrow", tabindex: -1, "aria-label": dir > 0 ? t("Increase") : t("Decrease") });
+      arrow.onclick = () => {
+        if (laps.disabled) return;
+        laps.stepUp(dir);
+        laps.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      ui.regions.length.append(arrow);
     }
-    if (ui.art) {
-      ui.regions.selected.remove();
-      revealTrack = classicTrackList(ui.regions.list, table, filter, typeMenu, t, settings, show);
-    } else {
-      ui.regions.list.append(listHead, table);
-      ui.regions.selected.append(selectedLabel);
-    }
-    ui.regions.lengthLabel.append(lengthLabel);
-    ui.regions.length.append(laps);
-    if (ui.art) {
-      for (const dir of [1, -1]) {
-        const arrow = el("button", { type: "button", class: "lap-arrow", tabindex: -1, "aria-label": dir > 0 ? t("Increase") : t("Decrease") });
-        const step = () => {
-          if (laps.disabled) return;
-          laps.stepUp(dir);
-          laps.dispatchEvent(new Event("change", { bubbles: true }));
-        };
-        arrow.onclick = step;
-        ui.regions.length.append(arrow);
-      }
-    }
-    ui.regions.opponents.append(opponentsButton);
-    ui.regions.preview.append(preview, info, previewFoot);
-    if (ui.art) {
-      ui.regions.preview.parentElement.append(localeLabel);
-      ui.regions.weatherLabel.remove();
-    } else ui.regions.weatherLabel.append(el("span", { class: "race-length-label" }, context.t("Weather")));
-    ui.regions.weather.append(weather);
-    ui.regions.modeLabel.append(modeLabel);
-    ui.regions.mode.append(modeSelect, modeOptionsButton);
-    if (!ui.art) {
-      table.prepend(el("thead", {}, el("tr", {}, el("th", {}, context.t("Track Name")), el("th", {}, context.t("Track Type")))));
-    }
+    ui.regions.preview.append(preview, info, detailsButton, previewFoot);
+    ui.regions.preview.parentElement.append(localeLabel);
   } else {
-    ui.regions.list.append(selectedLabel, listHead, table,
-      el("div", { class: "form-row" },
-        el("label", {}, lengthLabel, " ", laps), el("label", {}, modeLabel, " ", modeSelect), modeOptionsButton, el("label", {}, `${t("Weather")} `, weather), opponentsButton),
-      el("div", { class: "track-preview-modern" }, preview, info, previewFoot),
-      el("div", { class: "screen-actions" }, goButton));
+    ui.regions.list.parentElement.classList.add("stage-races");
+    ui.regions.tabs.append(tabList);
+    ui.regions.head.append(listHead);
+    ui.regions.list.append(table);
+    ui.regions.preview.append(preview, info, detailsButton, plate, previewFoot);
+    ui.regions.weatherLabel.append(el("span", { class: "race-length-label" }, t("Weather")));
+    if (!typeChoices().includes(typeMenu.value)) typeMenu.value = null;
   }
   show();
   return { unmount() { icons.disconnect(); typeMenu.close(); ui.unmount?.(); } };

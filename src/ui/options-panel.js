@@ -2,7 +2,6 @@
 import { DUST_LEVEL_NAMES, SPARK_LEVEL_NAMES, dustLevel, sparkLevel } from "../game/tire-effects.js";
 import { GRASS_LEVEL_NAMES, grassLevel } from "../render/evo-grass.js";
 import { FLY_SCHEMES, FLY_SCHEME_NAMES } from "../game/fly-camera.js";
-import { buildKind, defaultSkin } from "../install/exe-version.js";
 import { el } from "./dom.js";
 import { showAlert, showConfirm } from "./dialogs.js";
 import { fullscreenButton } from "./display-mode.js";
@@ -596,14 +595,15 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   const wording = row(msg("LOC file"), el("select", { "aria-label": t("Wording"), "data-opt": "Wording" },
     el("option", { value: "", selected: !settings.wording }, t("Standard")),
     ...locFiles.map(({ path }) => el("option", { value: path, selected: path === settings.wording }, locName(path)))));
-  const kind = { retail: msg("retail"), beta: msg("beta"), patch: msg("community patch"), unknown: msg("build not read") }[buildKind(context.exeVersion)];
   // The app's own language (app/settings.js LANGUAGES); a `.LOC` above changes the game's wording within it.
   const language = row(msg("Language"), el("select", { "aria-label": t("Language"), onchange: (event) => { settings.language = event.target.value; save(); } },
     ...LANGUAGES.map(({ id, label }) => el("option", { value: id, selected: id === languageOf(settings) }, label))));
-  const menus = row(msg("UI"), el("select", { "aria-label": t("Menus"), onchange: (event) => { settings.skin = event.target.value; save(); } },
-    ...[["auto", defaultSkin(context.exeVersion) === "classic" ? t("Automatic (classic)") : t("Automatic (modern)")], ["classic", t("Classic (game art)")], ["modern", t("Modern")]]
-      .map(([value, text]) => el("option", { value, selected: (settings.skin ?? "auto") === value }, text))),
-    `MONSTER.EXE ${context.exeVersion ?? t("(not found)")}, ${t(kind)}.`);
+  // The classic menus need the game's own art (install/game-content.js): without it Modern is all there is.
+  const classicUi = !!context.features?.classicUi;
+  const menus = row(msg("UI"), el("select", { "aria-label": t("Menus"), disabled: !classicUi, onchange: (event) => { settings.skin = event.target.value; save(); } },
+    ...(classicUi ? [["classic", t("Classic (game art)")], ["modern", t("Modern")]] : [["modern", t("Modern")]])
+      .map(([value, text]) => el("option", { value, selected: (settings.skin === "modern" ? "modern" : "classic") === value }, text))),
+    classicUi ? msg("The game's own menus, or OpenMTM2's") : msg("The classic menus need the UI.POD of Monster Truck Madness 2, its official patches or its trial. The mounted archives have no such art"));
   const raceOff = (label) => inRace && RACE_OFF.has(label);
   const button = (label, onclick, cls = null, title = null) => el("button", {
     class: cls, "data-menu-sound": "STARTOFF", onclick, disabled: raceOff(label),
@@ -815,7 +815,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       target.textContent = t("Copying <<1>> <<2>>%", name, total ? Math.round((copied / total) * 100) : 100);
     });
     try {
-      const done = await context.assets.call("reloadInstall", { files: found.files, podIni: found.podIni, exeVersion: found.exeVersion ?? null, weatherArt: found.weatherArt ?? [], maskArt: found.maskArt ?? [], videos: settings.copyVideos ? found.videos ?? [] : [], force: true });
+      const done = await context.assets.call("reloadInstall", { files: found.files, podIni: found.podIni, weatherArt: found.weatherArt ?? [], maskArt: found.maskArt ?? [], videos: settings.copyVideos ? found.videos ?? [] : [], force: true });
       const lines = [t("<<1>> archives mounted, in POD.INI order.", done.archives.length)];
       if (done.added.length) lines.push(t("Read again: <<1>>.", done.added.join(", ")));
       if (done.removed.length) lines.push(t("Removed: <<1>>.", done.removed.join(", ")));
@@ -831,6 +831,11 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     }
   };
 
+  // The 3D cockpit where one is mounted (install/game-content.js); without it every truck has the 2D one.
+  const cockpit3dSwitch = toggle(msg("3D cockpit"), "cockpit3d", context.features?.cockpit3d
+    ? msg("Community Patch 4's 3D cockpit in the cockpit view: a modelled cab with moving needles, wheel and shifter, gear lamps and a rear-view mirror. A truck gets it if its TRK names a cockpit or its instrument cluster is powerbig or richford; the others keep the 2D cockpit. From the next race")
+    : msg("Needs a 3D cockpit among the mounted archives: Community Patch 4's cockpit.pod, or the free pack's"));
+  cockpit3dSwitch.querySelector("input").disabled = !context.features?.cockpit3d;
   const introVideosSwitch = toggle(msg("Play intro videos"), "introVideos", msg("The game's start videos at launch. Needs the videos copied (below)"));
   const resultVideosSwitch = toggle(msg("Play win / lose videos"), "resultVideos", msg("A video after each race for your place: first, last or between. Needs the videos copied (below)"));
   context.assets.call("videoLists").then(({ files }) => {
@@ -1200,7 +1205,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Racing line"), "raceLine", msg("Community Patch 3's racing line: the course the computer trucks follow, drawn on the ground ahead in a race")),
       toggle(msg("Drag split screen"), "dragSplitScreen", msg("Community Patch 3's drag split screen: in a drag race against a truck, both lanes at once, side by side, in the same chase view")),
       sub(msg("CP4")),
-      toggle(msg("3D cockpit"), "cockpit3d", msg("Community Patch 4's 3D cockpit in the cockpit view, where the install has its cockpit.pod: a modelled cab with moving needles, wheel and shifter, gear lamps and a rear-view mirror. A truck gets it if its TRK names a cockpit or its instrument cluster is powerbig or richford; the others keep the 2D cockpit. From the next race")),
+      cockpit3dSwitch,
       toggle(msg("Cockpit shadows"), "cockpitShadows", msg("Community Patch 4's cockpit shadows: in the 3D cockpit the roof and pillars throw the sun's shadow on the dash, and the cab goes dark under a bridge. Enhanced look only")),
       choose(msg("CP4 collisions"), "cp4Collision", [msg("Triangles"), msg("Classic boxes")], ["triangles", "classic"],
         msg("Under the CommPatch4 physics: props meet the trucks by their own shapes, as Community Patch 4 does, or by the boxes round them, as Monster Truck Madness 2 does. From the next race")),
@@ -1269,6 +1274,10 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       }),
       toggle(msg("Skip hidden scenery"), "occlusionCulling", msg("Do not draw buildings, objects and ground that are wholly behind something else. Faster on city tracks; turn it off if scenery appears late as you come round a corner. From the next race")),
       toggle(msg("Ground box grain"), "groundBoxGrain", msg("With Ground detail on: its grain on the ground boxes too, the walls, buildings and signs built of them. Off, they keep their textures plain. From the next race")),
+      el("h3", {}, t("TXV6 Sky and fog settings")),
+      toggle(msg("Track sky colors"), "txvSky", msg("The colors a version 6 track's .TXV gives its sky (skyTopColor, skyBottomColor), in Clear weather. Off, the level's own sky is drawn. From the next race")),
+      toggle(msg("Track sky image"), "txvSkyImage", msg("The picture a version 6 track's .TXV puts round the horizon (skyImage), in Clear weather. From the next race")),
+      toggle(msg("Track fog"), "txvFog", msg("The color and distances a version 6 track's .TXV gives the haze (fogColor, fogStartFt, fogEndFt), in Clear weather. Off, the haze is a clear day's. From the next race")),
       sub(msg("Computer trucks")),
       choose(msg("Computer trucks drive as"), "aiBehaviour", [msg("OMTM2"), msg("Same as physics"), msg("MTM2"), msg("MTM1"), msg("EVO")], [...AI_BEHAVIOURS]),
       el("p", { class: "muted" }, t("OMTM2: the port's computer drivers, which weave less, catch slides, steer round objects, back out when stuck and take another course when cut off. Same as physics: the drivers of the race's physics model, MTM2's under CART Precision Racing. MTM2 and MTM1: each game's own autopilot alone, as they drove in 1998 and 1996. EVO: 4x4 Evolution's drivers on their race lines. From the next race")),

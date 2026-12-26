@@ -22,7 +22,7 @@ export function startErrorReporting(context) {
     const screen = context.router?.stack?.at(-1)?.name;
     const gpu = graphicsHardware().renderer;
     return [
-      ["Version", `OpenMTM2 v${VERSION}${context.exeVersion ? `, MONSTER.EXE ${context.exeVersion}` : ""}`],
+      ["Version", `OpenMTM2 v${VERSION}`],
       ["Screen", screen],
       ["Graphics", context.settings?.graphics],
       ["GPU", gpu || null],

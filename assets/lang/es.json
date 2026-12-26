@@ -988,14 +988,6 @@
   "text": "Esta carpeta no tiene POD.INI, el archivo que lista los archivos POD del juego. Para agregar archivos POD sueltos, usa el administrador de POD."
  },
  {
-  "tag": "OpenMTM2 needs <<1>> to run, and <<2>> is not there. Pick a Monster Truck Madness 2 folder whose POD.INI lists them all.",
-  "text": "OpenMTM2 necesita <<1>> para funcionar, y falta <<2>>. Elige una carpeta de Monster Truck Madness 2 cuyo POD.INI los incluya todos."
- },
- {
-  "tag": "OpenMTM2 needs <<1>> to run, and <<2>> are not there. Pick a Monster Truck Madness 2 folder whose POD.INI lists them all.",
-  "text": "OpenMTM2 necesita <<1>> para funcionar, y faltan <<2>>. Elige una carpeta de Monster Truck Madness 2 cuyo POD.INI los incluya todos."
- },
- {
   "tag": "Near",
   "text": "Cerca"
  },
@@ -1176,22 +1168,6 @@
   "text": "Textos"
  },
  {
-  "tag": "retail",
-  "text": "versión comercial"
- },
- {
-  "tag": "beta",
-  "text": "beta"
- },
- {
-  "tag": "community patch",
-  "text": "parche de la comunidad"
- },
- {
-  "tag": "build not read",
-  "text": "versión no leída"
- },
- {
   "tag": "UI",
   "text": "Interfaz"
  },
@@ -1200,24 +1176,12 @@
   "text": "Menús"
  },
  {
-  "tag": "Automatic (classic)",
-  "text": "Automática (clásica)"
- },
- {
-  "tag": "Automatic (modern)",
-  "text": "Automática (moderna)"
- },
- {
   "tag": "Classic (game art)",
   "text": "Clásica (arte del juego)"
  },
  {
   "tag": "Modern",
   "text": "Moderna"
- },
- {
-  "tag": "(not found)",
-  "text": "(no encontrado)"
  },
  {
   "tag": "OK",
@@ -1884,10 +1848,6 @@
   "text": "Agregar POD"
  },
  {
-  "tag": "Mounted archives, first mounted first: among archives of one game, a file is taken from the first that has it.",
-  "text": "Archivos montados, el primero montado primero: entre los archivos de un mismo juego, cada archivo interno se toma del primero que lo tenga."
- },
- {
   "tag": "Archive",
   "text": "Archivo"
  },
@@ -2314,14 +2274,6 @@
  {
   "tag": "Filter tracks",
   "text": "Filtrar pistas"
- },
- {
-  "tag": "Selected",
-  "text": "Seleccionada"
- },
- {
-  "tag": "Track Name",
-  "text": "Nombre"
  },
  {
   "tag": "Track Type",
@@ -7559,10 +7511,6 @@
   "text": "Cabina 3D"
  },
  {
-  "tag": "Community Patch 4's 3D cockpit in the cockpit view, where the install has its cockpit.pod: a modelled cab with moving needles, wheel and shifter, gear lamps and a rear-view mirror. A truck gets it if its TRK names a cockpit or its instrument cluster is powerbig or richford; the others keep the 2D cockpit. From the next race",
-  "text": "La cabina 3D de Community Patch 4 en la vista de cabina, si la instalación tiene su cockpit.pod: una cabina modelada con agujas, volante y palanca que se mueven, luces de marcha y un espejo retrovisor. Un camión la tiene si su TRK nombra una cabina o si su tablero es powerbig o richford; los demás conservan la cabina 2D. Desde la próxima carrera"
- },
- {
   "tag": "Smooth cockpit look",
   "text": "Mirada suave en la cabina"
  },
@@ -8049,10 +7997,6 @@
  {
   "tag": "Version <<1>>, build <<2>>",
   "text": "Versión <<1>>, compilación <<2>>"
- },
- {
-  "tag": "Select Track",
-  "text": "Elegir pista"
  },
  {
   "tag": "<<1>> setup",
@@ -8673,5 +8617,173 @@
  {
   "tag": "Disable",
   "text": "Desactivar"
+ },
+ {
+  "tag": "Circuit",
+  "text": "Circuito"
+ },
+ {
+  "tag": "Rally",
+  "text": "Rally"
+ },
+ {
+  "tag": "Rumble",
+  "text": "Rumble"
+ },
+ {
+  "tag": "Drag",
+  "text": "Arrancones"
+ },
+ {
+  "tag": "Format version",
+  "text": "Versión del formato"
+ },
+ {
+  "tag": "Made with",
+  "text": "Hecho con"
+ },
+ {
+  "tag": "Tool version",
+  "text": "Versión de la herramienta"
+ },
+ {
+  "tag": "Built",
+  "text": "Creado"
+ },
+ {
+  "tag": "World size",
+  "text": "Tamaño del mundo"
+ },
+ {
+  "tag": "Terrain grid",
+  "text": "Malla del terreno"
+ },
+ {
+  "tag": "Terrain heights",
+  "text": "Alturas del terreno"
+ },
+ {
+  "tag": "Height map",
+  "text": "Mapa de alturas"
+ },
+ {
+  "tag": "Height steps per foot",
+  "text": "Pasos de altura por pie"
+ },
+ {
+  "tag": "Lowest height",
+  "text": "Altura mínima"
+ },
+ {
+  "tag": "Fog volumes",
+  "text": "Volúmenes de niebla"
+ },
+ {
+  "tag": "Vegetation",
+  "text": "Vegetación"
+ },
+ {
+  "tag": "Trees",
+  "text": "Árboles"
+ },
+ {
+  "tag": "Grass clumps",
+  "text": "Matas de hierba"
+ },
+ {
+  "tag": "HD textures",
+  "text": "Texturas HD"
+ },
+ {
+  "tag": "Plays on older versions",
+  "text": "Funciona en versiones anteriores"
+ },
+ {
+  "tag": "Race rules",
+  "text": "Reglas de carrera"
+ },
+ {
+  "tag": "Small picture",
+  "text": "Imagen pequeña"
+ },
+ {
+  "tag": "Large picture",
+  "text": "Imagen grande"
+ },
+ {
+  "tag": "Logo",
+  "text": "Logo"
+ },
+ {
+  "tag": "No",
+  "text": "No"
+ },
+ {
+  "tag": "Ambient sound",
+  "text": "Sonido ambiental"
+ },
+ {
+  "tag": "The mounted archives lack files the game needs to run: <<1>>. Pick a folder whose POD.INI lists archives holding them.",
+  "text": "A los archivos montados les faltan ficheros que el juego necesita para funcionar: <<1>>. Elige una carpeta cuyo POD.INI liste archivos que los contengan."
+ },
+ {
+  "tag": "The game's own menus, or OpenMTM2's",
+  "text": "Los menús propios del juego o los de OpenMTM2"
+ },
+ {
+  "tag": "The classic menus need the UI.POD of Monster Truck Madness 2, its official patches or its trial. The mounted archives have no such art",
+  "text": "Los menús clásicos necesitan el UI.POD de Monster Truck Madness 2, de sus parches oficiales o de su demo. Los archivos montados no tienen esas imágenes"
+ },
+ {
+  "tag": "Community Patch 4's 3D cockpit in the cockpit view: a modelled cab with moving needles, wheel and shifter, gear lamps and a rear-view mirror. A truck gets it if its TRK names a cockpit or its instrument cluster is powerbig or richford; the others keep the 2D cockpit. From the next race",
+  "text": "La cabina 3D de Community Patch 4 en la vista de cabina: una cabina modelada con agujas, volante y palanca que se mueven, luces de marcha y un espejo retrovisor. Un camión la tiene si su TRK nombra una cabina o si su tablero es powerbig o richford; los demás conservan la cabina 2D. Desde la próxima carrera"
+ },
+ {
+  "tag": "Needs a 3D cockpit among the mounted archives: Community Patch 4's cockpit.pod, or the free pack's",
+  "text": "Necesita una cabina 3D entre los archivos montados: el cockpit.pod de Community Patch 4 o el del paquete gratuito"
+ },
+ {
+  "tag": "Mounted archives, first mounted first: among archives of one game, a file is taken from the first that has it. Drag a row to move it.",
+  "text": "Archivos montados, el primero montado primero: entre los archivos de un mismo juego, cada archivo interno se toma del primero que lo tenga. Arrastra una fila para moverla."
+ },
+ {
+  "tag": "Track details",
+  "text": "Detalles de la pista"
+ },
+ {
+  "tag": "No track matches.",
+  "text": "Ninguna pista coincide."
+ },
+ {
+  "tag": "Track version file (.TXV)",
+  "text": "Archivo de versión de la pista (.TXV)"
+ },
+ {
+  "tag": "TXV6 Sky and fog settings",
+  "text": "Ajustes de cielo y niebla TXV6"
+ },
+ {
+  "tag": "Track sky colors",
+  "text": "Colores de cielo de la pista"
+ },
+ {
+  "tag": "Track sky image",
+  "text": "Imagen de cielo de la pista"
+ },
+ {
+  "tag": "Track fog",
+  "text": "Niebla de la pista"
+ },
+ {
+  "tag": "The colors a version 6 track's .TXV gives its sky (skyTopColor, skyBottomColor), in Clear weather. Off, the level's own sky is drawn. From the next race",
+  "text": "Los colores que el .TXV de una pista de versión 6 da a su cielo (skyTopColor, skyBottomColor), con clima Despejado. Desactivado, se dibuja el cielo propio del nivel. Desde la próxima carrera"
+ },
+ {
+  "tag": "The picture a version 6 track's .TXV puts round the horizon (skyImage), in Clear weather. From the next race",
+  "text": "La imagen que el .TXV de una pista de versión 6 pone alrededor del horizonte (skyImage), con clima Despejado. Desde la próxima carrera"
+ },
+ {
+  "tag": "The color and distances a version 6 track's .TXV gives the haze (fogColor, fogStartFt, fogEndFt), in Clear weather. Off, the haze is a clear day's. From the next race",
+  "text": "El color y las distancias que el .TXV de una pista de versión 6 da a la bruma (fogColor, fogStartFt, fogEndFt), con clima Despejado. Desactivado, la bruma es la de un día despejado. Desde la próxima carrera"
  }
 ]

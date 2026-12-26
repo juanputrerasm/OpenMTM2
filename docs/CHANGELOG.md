@@ -4,7 +4,7 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
-## Unreleased
+## v0.8.3
 
 - **Extension Manager** (Options, Extensions): every extension in one list by name,
   and beside it the chosen one's category, version, author and the game versions it works in, its settings, and a button
@@ -22,7 +22,25 @@ as it stood when it was written, and the plan's open items list is the one kept 
   choices.
 - OpenPhotex: an optional wheel hook in the MTM truck step (`sim/mtm2/truck/wheel-hook.js`). Without a mutator the
   physics are the same to the last bit.
-- Awaiting the user's test.
+- **Races screen redone on the modern menus.** A tab for each game with tracks (MTM2 with MTM1's, EVO with both
+  Evolutions, CPR, TV/F3, HB), no header row, and more room for the names. The track's picture has the games' own shape
+  and fills its frame, with "Circuit (MTM2, SI2)", its POD and its location in the corner. Clicking it opens
+  everything known of the track, its `.TXV` included. Mode, laps, weather and Computer Opponents are larger, in one row
+  under it. "Selected" is gone. (`ui/screens/race-select.js`, `ui/track-details.js`)
+  The game tabs are drawn as folder tabs on one box with the filter and the list, and the labels are Arial, as
+  Driver Check-in's.
+- **Driver Check-in says which truck format a truck is**: MTM2 (Classic), MTM2 (2.1) or MTM2 (2.2).
+- **The game no longer looks at MONSTER.EXE.** What is mounted decides: the classic menus are offered when their
+  pictures are there (the trial, the full game and its official patches), the 3D cockpit when Community Patch 4's or
+  the free pack's default cockpit is. Only the start-up files, sounds and trucks are required, found by their files and
+  not by archive names. The installed version is no longer shown. (`install/game-content.js`)
+- **PODs can be dragged to a new place in the POD manager.** Up and Down stay. The free pack's rows stay first. (`ui/pod-manager.js`)
+- **TXV6 sky and fog settings** (Options, Advanced, OMTM2): Track sky colors, Track sky image and Track fog, each on by
+  default, switch a version 6 track's own sky and haze on or off (`txvSky`, `txvSkyImage`, `txvFog`). They apply from
+  the next race. The track's light tint has no switch.
+- **A track's sky picture is drawn at any size.** Only square ones were, so most were left out without a word. One at
+  least 6 times as wide as high goes once round the horizon; any other covers a quarter, four times round. Without sky
+  colours it lies over the level's own sky.
 
 ## v0.8.2, update of 2026-12-25
 

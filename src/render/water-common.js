@@ -21,8 +21,10 @@ vec3 ${name}( vec3 way, float blur ) {
   // Never the art's very last rows, which are the horizon's own line of haze: a hand above it.
   float elevation = max( asin( clamp( way.y, 0.0, 1.0 ) ), 0.07 );
   float around = atan( way.x, - way.z ) / 6.2831853;
-  // Four turns of the picture around the horizon; its rows from the bottom at the horizon to the top at 67.5 degrees.
-  vec2 uv = vec2( around * 4.0, ( 254.0 - 252.0 * clamp( elevation / 1.1780972, 0.0, 1.0 ) ) / 256.0 );
+  // Four turns of the picture around the horizon, or one of a track's own that goes all the way round (wider than high:
+  // game/ambience.js skyTurns); its rows from the bottom at the horizon to the top at 67.5 degrees.
+  ivec2 side = textureSize( ${map}, 0 );
+  vec2 uv = vec2( around * ( side.x > side.y ? 1.0 : 4.0 ), ( 254.0 - 252.0 * clamp( elevation / 1.1780972, 0.0, 1.0 ) ) / 256.0 );
   vec3 shown = mix( textureLod( ${map}, uv, blur ).rgb, ${cap}, smoothstep( 1.0, 1.178, elevation ) );
   // Toward the horizon the sky is veiled as the land is: by the fog, or in the dark weathers by their darkness.
   shown = mix( shown, ${horizon}, ${dark} * ( 1.0 - smoothstep( 0.0, 0.22, way.y ) ) );

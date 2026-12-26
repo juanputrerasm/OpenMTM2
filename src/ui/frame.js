@@ -12,7 +12,7 @@
 import { el } from "./dom.js";
 import { msg } from "../game/strings.js";
 import { goRace, goDemo } from "../app/flow.js";
-import { resolveSkin } from "../install/exe-version.js";
+import { resolveSkin } from "../install/game-content.js";
 import { vrButton } from "./vr-button.js";
 import { fullscreenToggle } from "./display-mode.js";
 
@@ -177,7 +177,7 @@ export function clearUiImageCache() {
 export async function frame(container, context, { title, backdrop, bar = "main", regions = { main: [24, 120, 592, 280] }, options = true, labels = [], modernLabels = null, modernRegions = {}, current = null, plainTitle = false, scene = null }) {
   // In a network game the others see where this player is (the Status column, MONSTER_EXE_ANALYSIS.md 14.3).
   if (context.net && NET_LOCATIONS[backdrop]) context.net.session.setLocation(NET_LOCATIONS[backdrop]);
-  const classic = resolveSkin(context.settings.skin, context.exeVersion) === "classic";
+  const classic = resolveSkin(context.settings.skin, context.features) === "classic";
   const url = classic && backdrop ? await uiImageUrl(context.assets, backdrop) : null;
   const art = !!url;
   // Every menu screen can put the game in a headset, where the browser has one (docs/VR.md).

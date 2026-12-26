@@ -26,7 +26,7 @@ is included in a standalone package, it still needs a replacement or suitable li
 
 | Area | Current source | Standalone action |
 |---|---|---|
-| Installation bootstrap | `POD.INI`, six required POD names, optional `MONSTER.EXE` version | Replace the install gate with an app-owned content manifest or built-in mount |
+| Installation bootstrap | The mounted archives must hold the start-up files, the sounds and the trucks; no archive name or `MONSTER.EXE` is needed | Done: the free pack holds them |
 | Shared MTM2 palette | A verbatim copy of `METALCR2.ACT` is embedded in vendored OpenPhotex | Replace or remove the embedded palette and author replacement indexed art against a new palette |
 | Classic menus | Fixed `UI/*.BMP` files and track-specific preview BMPs | Replace the fixed screens and every preview shipped with standalone tracks, or retire the classic skin |
 | Race HUD | Three original bitmap font sheets and `NEEDLE.BIN` | Replace with original artwork or refactor the HUD to project-owned fonts and vector needles |
@@ -68,8 +68,8 @@ or served separately: that would not be a true and complete copy.
   - Microsoft's setup and DirectX setup files, and a font.
 - **No POD.INI:** the trial's setup writes it, so OpenMTM2 writes one from the archives it finds, in the full game's
   mount order (`src/install/inspect-source.js` `listedArchives`).
-- **Archive names:** `MUSICX`, `SOUNDX`, `TRUCK2X` and `UIX` stand for MUSIC, SOUND, TRUCK2 and UI in the
-  required-archive check (`src/install/required-pods.js` `TRIAL_POD_NAMES`).
+- **Archive names:** `MUSICX`, `SOUNDX`, `TRUCK2X` and `UIX` stand for MUSIC, SOUND, TRUCK2 and UI in the mount order
+  written for it (`src/install/pod-names.js` `TRIAL_POD_NAMES`). Nothing else depends on them.
 - **Content:** Farm Road 29 (`WORLD/TPARK.SIT`) and four trucks (`EXECUTE`, `FIRESTN`, `SNAKEBIT`, `STINGER`).
 - **Fixed files:** every fixed file this document lists for the menus, HUD, cockpit, effects, sky and shared models
   is present.
@@ -82,22 +82,20 @@ gave between 25 KB/s and 1.5 MB/s, so the app's own copy is the one to rely on.
 
 ## Bootstrap dependencies
 
-The current installer requires `POD.INI` and refuses an install that does not contain all six of
-these archive names:
+What is mounted is judged by the files it holds, never by archive names or by `MONSTER.EXE`, which is not read. The
+files may be spread over any archives.
 
-- `STARTUP.POD`
-- `MUSIC.POD`
-- `SOUND.POD`
-- `COCKPIT.POD`
-- `TRUCK2.POD`
-- `UI.POD`
+| Role | Files | Without them |
+|---|---|---|
+| Startup | `DATA/SUN.TXT`, `MODELS/GARAGE.BIN` | the game does not start |
+| Sound | `SOUND/ACCEL3B.*` | the game does not start |
+| Trucks | `TRUCK/*.TRK`, `MODELS/AXLE3.BIN` | the game does not start |
+| Classic menus | `UI/START.BMP`, `DRIVER`, `RACES`, `GARAGE`, `RESULTS`, `HALLFAME` | modern menus only |
+| 3D cockpit | `DATA/_DEFAULT_CP.CPT`, `MODELS/_DEFAULT_CP.BIN` | the 2D cockpit; the option is off |
 
-`MONSTER.EXE` is optional and is read only for its version string. OpenMTM2 does not execute it.
+A folder is still read through its `POD.INI`; for the trial, which has none, one is written.
 
-This check now applies only without the free pack: with the pack in the browser, there is always a base
-(`baseMissing` in `src/install/required-pods.js`, and "Free pack" below).
-
-Source: `src/install/required-pods.js`, `src/install/inspect-source.js`, `src/worker/install-store.js`.
+Source: `src/install/game-content.js`, `src/install/inspect-source.js`, `src/worker/install-store.js`.
 
 ## Embedded original data
 
@@ -471,8 +469,8 @@ GitHub Pages answers any origin). `tools/content/paths.mjs` names the folder; `O
   (`src/worker/addon-store.js` `mountAll`): OpenMTM2's own content answers first, file by file, so an installed game
   never replaces it. A retail install, the trial or any added POD fills in what the pack lacks (their own tracks and
   trucks, the classic skin's art). Its archives cannot be removed or moved in the POD manager.
-- With the pack there is always a base, so the six-archive check above does not apply (`baseMissing`). Without an
-  install, `exeVersion` is null and the skin is the modern one.
+- The pack holds every required role, so it runs without an install. It has a 3D cockpit but no classic menu art, so
+  the menus are then the modern ones.
 - Files dropped on any menu (`.pod`, `.epd`, `.zip`, `.lte`), such as a download from mtm2.com, open the POD manager
   and are added (`src/ui/pod-manager.js` `installPodDrop`). The manager links mtm2.com's track and truck pages, whose
   downloads need a free account and so cannot be fetched by the app.

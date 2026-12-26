@@ -48,10 +48,11 @@ test("refreshAfterPodChange forgets cached sounds, reads the wording and shows t
   assert.equal(typeof context.t, "function");
 });
 
-test("refreshAfterPodChange reads the wording through the worker", async () => {
+test("refreshAfterPodChange reads the wording and what the archives can do through the worker", async () => {
   const context = {
     settings: { wording: "TEXT\\ENGLISH.LOC" },
     assets: { async call(type, payload) {
+      if (type === "gameContent") return { missing: [], features: { classicUi: false, cockpit3d: true } };
       assert.equal(type, "loc");
       assert.deepEqual(payload, { path: "TEXT\\ENGLISH.LOC" });
       return [{ tag: "Races", text: "Races" }];
@@ -60,6 +61,7 @@ test("refreshAfterPodChange reads the wording through the worker", async () => {
   };
   await refreshAfterPodChange(context);
   assert.equal(context.t("Races"), "Races");
+  assert.deepEqual(context.features, { classicUi: false, cockpit3d: true });
 });
 
 test("refreshAfterPodChange works with no screen on the stack and no menu audio", async () => {

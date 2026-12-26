@@ -2,7 +2,7 @@
   Boot: check the browser has what the game needs, then open the first screen.
 */
 import { Router } from "./router.js";
-import { cp4NormalsOf, loadSettings } from "./settings.js";
+import { cp4NormalsOf, loadSettings, txvAmbienceOf } from "./settings.js";
 import { applyGraphics } from "../game/graphics.js";
 import { graphicsHardware } from "./graphics-hardware.js";
 import { createStrings } from "../game/strings.js";
@@ -18,7 +18,7 @@ import { mountWatermark } from "../ui/watermark.js";
 import { startGamepadNav } from "../ui/gamepad-nav.js";
 import { useWheel } from "../game/input/gamepad.js";
 import { startInstallTip } from "../ui/display-mode.js";
-import { baseMissing, missingRequiredPods } from "../install/required-pods.js";
+import { NO_FEATURES } from "../install/game-content.js";
 import { startErrorReporting } from "../ui/error-dialog.js";
 import { reportError } from "../shared/error-report.js";
 import { useSystemFont } from "../render/bitmap-text.js";
@@ -94,9 +94,9 @@ async function boot() {
     const textureSide = Number(context.settings.textureSize) || 1024;
     // Community Patch 4 beta 0.53's waterfalls (Options, Advanced, CP4: "Waterfalls"), read with the track.
     // And its hotfixes' Always On Normal-Terrain / Normal-Water and their strengths, which pick the track's detail masks.
-    if (type === "trackRender") return { hdWeather: context.settings.hdWeather !== false, originalBackdrops: !!context.settings.originalBackdrops, waterfalls: context.settings.cp4Waterfalls !== false, waterfallDroplets: context.settings.cp4WaterfallDroplets !== false, cp4Normals: cp4NormalsOf(context.settings), textureSide, ...(payload ?? {}) };
+    if (type === "trackRender") return { hdWeather: context.settings.hdWeather !== false, originalBackdrops: !!context.settings.originalBackdrops, waterfalls: context.settings.cp4Waterfalls !== false, waterfallDroplets: context.settings.cp4WaterfallDroplets !== false, cp4Normals: cp4NormalsOf(context.settings), txvAmbience: txvAmbienceOf(context.settings), textureSide, ...(payload ?? {}) };
     if (type === "truckPreview") return { textureSide, ...(payload ?? {}) };
-    if (type === "sky") return { hdWeather: context.settings.hdWeather !== false, ...(payload ?? {}) };
+    if (type === "sky") return { hdWeather: context.settings.hdWeather !== false, txvAmbience: txvAmbienceOf(context.settings), ...(payload ?? {}) };
     return payload;
   };
   context.assets.call = (type, payload, ...rest) => callAssets(type, withOptions(type, payload), ...rest);
@@ -109,15 +109,17 @@ async function boot() {
   if (keptPack) await loadStrings(context);
   const freePack = keptPack ? await updateFreePack(context, keptPack) : null;
   context.freePack = freePack;
-  // MONSTER.EXE's version, read when the folder was picked: only the retail builds get the classic menus.
-  // An install made before the version was recorded (no `exeVersion` key at all) is taken as the retail build it was made for.
-  context.exeVersion = manifest && !("exeVersion" in manifest) ? "2.00.42" : manifest?.exeVersion ?? null;
+  // What the mounted archives can do, told by their files (install/game-content.js): what is missing to run at all, and
+  // whether the classic menus and the 3D cockpit can be offered.
+  const content = installed ? await context.assets.call("gameContent").catch((error) => { console.warn("The mounted archives could not be read.", error); return null; }) : null;
+  context.features = content?.features ?? NO_FEATURES;
+  const requiredMissing = content?.missing ?? [];
   mountWatermark(context.assets ?? null, router);
   if (installed) {
     await loadStrings(context);
     // The game's start videos (MSLogo, TRI, Open: EXTRAS.INI [Video] StartScene), when the install has them and Options
     // keeps them on; a key or a click skips one, Escape the rest (game/videos.js, ui/video-player.js).
-    if (manifest && context.settings.introVideos !== false && !missingRequiredPods(manifest.archives.map((a) => a.name)).length) {
+    if (manifest && context.settings.introVideos !== false && !requiredMissing.length) {
       const { lists, files } = await context.assets.call("videoLists").catch(() => ({ lists: {}, files: [] }));
       const have = new Set(files);
       const intro = (lists.StartScene ?? []).filter((path) => have.has(path));
@@ -130,9 +132,7 @@ async function boot() {
   // (docs/ARCHITECTURE.md, "Without a server"). It is made in the background.
   context.offline = createOffline(context);
   context.offlineNote = offlineNote(context);
-  // An install without the archives OpenMTM2 needs (install/required-pods.js) cannot run: the folder is picked again.
-  // With the free pack mounted there is always a base, whatever the install lacks.
-  const requiredMissing = installed ? baseMissing({ manifest, freePack }) : [];
+  // Archives without the files OpenMTM2 needs (`requiredMissing`) cannot run it: the folder is picked again.
   // An invite link (`?room=CODE&server=address`, app/net.js `inviteLink`) goes straight to that room.
   const invite = installed && !requiredMissing.length ? takeInvite() : null;
   // Options, Game: Skip start screen opens Driver Check-in instead of the Start screen at launch.

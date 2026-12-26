@@ -2,9 +2,9 @@
   The POD manager: every archive mounted in the game's file system, in mount order, with the game
   it was read as and where it came from (worker/addon-store.js).
 
-  Archives can be added from any game without that game being installed, removed again, and moved:
-  when two archives of one game hold the same file, the one mounted first wins. Every archive is
-  optional but the ones OpenMTM2 needs (install/required-pods.js); one of the base install's that is
+  Archives can be added from any game without that game being installed, removed again, and moved, by dragging a row or
+  with its Up and Down: when two archives of one game hold the same file, the one mounted first wins. Every archive is
+  optional but the ones OpenMTM2 needs (install/game-content.js); one of the base install's that is
   removed stays copied, and Reload POD.INI mounts it again. A change takes effect when the dialog closes:
   the screen underneath reads the fresh catalogue, with no page reload.
 
@@ -30,6 +30,19 @@ export const COMMUNITY_PAGES = Object.freeze({
 const ADDABLE = /\.(pod|epd|zip|lte)$/i;
 
 const megabytes = (bytes) => (bytes == null ? "" : `${(bytes / 1048576).toFixed(1)} MB`);
+
+/**
+ * `keys` with the one at `from` put down at `gap`, the space before that row (`keys.length`: after the last); null when
+ * it stays where it is. The first `fixed` keys (the free pack's) keep their places: nothing goes between or above them.
+ */
+export function movedKeys(keys, from, gap, fixed = 0) {
+  const to = Math.max(fixed, Math.min(keys.length, gap));
+  if (from < fixed || to === from || to === from + 1) return null;
+  const out = keys.slice();
+  const [key] = out.splice(from, 1);
+  out.splice(to > from ? to - 1 : to, 0, key);
+  return out;
+}
 
 function pickPodFiles() {
   return new Promise((resolve) => {
@@ -88,6 +101,8 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
   let pods = [];
   let changed = false;
   let busy = false;
+  /** The row being dragged, or null. */
+  let dragged = null;
   const body = el("tbody");
   const status = el("span", { class: "muted options-status" });
   const addButton = el("button", { "data-menu-sound": "STARTOFF", onclick: add, title: t("Add POD files, ZIP files (every POD a ZIP holds is added) or 4x4 Evolution Lite tracks (.LTE)") }, t("Add PODs"));
@@ -100,7 +115,7 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
   tabs[1].disabled = true;
   const mtm2Tab = el("span", { class: "pod-manager-tab-wrap", title: t("Due to mtm2.com's CORS policy, OpenMTM2 cannot download tracks or trucks directly.") }, tabs[1]);
   const mountedView = el("div", { class: "pod-mounted" },
-      el("p", { class: "muted" }, t("Mounted archives, first mounted first: among archives of one game, a file is taken from the first that has it.")),
+      el("p", { class: "muted" }, t("Mounted archives, first mounted first: among archives of one game, a file is taken from the first that has it. Drag a row to move it.")),
       el("div", { class: "pod-manager-list" }, el("table", {},
         el("thead", {}, el("tr", {},
           el("th", { class: "num" }, "#"), el("th", {}, t("Archive")), el("th", {}, t("Game")), el("th", {}, t("From")), el("th", {}, t("Format")),
@@ -143,16 +158,57 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
     }
     // The listed archives whose files are not there come last, shown as missing (OpenMetalCrush; user 2026-12-18).
     const mountedPods = pods.filter((p) => !p.missing);
-    const move = (i, by) => run(t("Moving..."), async () => {
-      const keys = mountedPods.map((p) => p.key);
-      [keys[i], keys[i + by]] = [keys[i + by], keys[i]];
-      await context.assets.call("setMountOrder", { keys });
+    const keys = mountedPods.map((p) => p.key);
+    const fixed = mountedPods.filter((p) => p.free).length;
+    /** Put row `i` in the space before row `gap`. */
+    const place = (i, gap) => {
+      const next = movedKeys(keys, i, gap, fixed);
+      if (next) run(t("Moving..."), () => context.assets.call("setMountOrder", { keys: next }).then(() => {}));
+    };
+    const move = (i, by) => place(i, by < 0 ? i - 1 : i + 2);
+    // A row dragged by the mouse; the line shows where it goes. Files dragged in are the dialog's own (below).
+    const mark = (row = null, after = false) => {
+      for (const other of body.children) other.classList.remove("pod-drop-before", "pod-drop-after");
+      row?.classList.add(after ? "pod-drop-after" : "pod-drop-before");
+    };
+    const gapAt = (event, i) => {
+      const box = event.currentTarget.getBoundingClientRect();
+      return event.clientY > box.top + box.height / 2 ? i + 1 : i;
+    };
+    const dragging = (i) => ({
+      draggable: mountedPods[i].free ? null : "true",
+      ondragstart: (event) => {
+        if (busy) { event.preventDefault(); return; }
+        dragged = i;
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", mountedPods[i].name);
+        event.currentTarget.classList.add("pod-dragged");
+      },
+      ondragend: (event) => { dragged = null; event.currentTarget.classList.remove("pod-dragged"); mark(); },
+      ondragover: (event) => {
+        if (dragged === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const gap = Math.max(fixed, gapAt(event, i));
+        const goes = !!movedKeys(keys, dragged, gap, fixed);
+        event.dataTransfer.dropEffect = goes ? "move" : "none";
+        if (!goes) mark(); else if (gap === mountedPods.length) mark(body.children[gap - 1], true); else mark(body.children[gap]);
+      },
+      ondrop: (event) => {
+        if (dragged === null) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const from = dragged;
+        dragged = null;
+        mark();
+        place(from, gapAt(event, i));
+      },
     });
     const missingRow = (pod) => el("tr", { class: "pod-missing" },
       el("td", { class: "num" }, "-"), el("td", {}, pod.name), el("td", {}, ""), el("td", {}, pod.source),
       el("td", { title: t("Listed, but the file is not there: nothing of it is mounted") }, t("Missing")),
       el("td", {}, ""), el("td", {}, ""), el("td", {}, ""), el("td", {}, ""), el("td", {}));
-    body.replaceChildren(...mountedPods.map((pod, i) => el("tr", {},
+    body.replaceChildren(...mountedPods.map((pod, i) => el("tr", dragging(i),
       el("td", { class: "num" }, String(i + 1)), el("td", {}, pod.name), el("td", {}, pod.game ?? "?"), el("td", {}, pod.source),
       el("td", {}, pod.format.toUpperCase()), el("td", { class: "num" }, String(pod.entries)), el("td", { class: "num" }, String(pod.tracks)),
       el("td", { class: "num" }, String(pod.trucks ?? 0)), el("td", { class: "num" }, megabytes(pod.size)),
@@ -218,7 +274,7 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
     if (changed) refreshAfterPodChange(context).catch(() => window.location.reload());
   }, { once: true });
   // Files dropped on the open manager are added as picked ones are.
-  dialog.addEventListener("dragover", (event) => { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; });
+  dialog.addEventListener("dragover", (event) => { if (dragged !== null) return; event.preventDefault(); event.dataTransfer.dropEffect = "copy"; });
   dialog.addEventListener("drop", (event) => {
     event.preventDefault();
     event.stopPropagation();

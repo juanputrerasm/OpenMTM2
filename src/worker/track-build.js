@@ -11,7 +11,7 @@ import { msg } from "../game/strings.js";
 import { crushMost } from "../game/car-crush.js";
 import { rumbleGrid } from "../game/race-setup.js";
 import { loadHdSky, loadWeatherArt } from "./weather-art.js";
-import { ambientSky } from "../game/ambience.js";
+import { ambientSky, chosenAmbience } from "../game/ambience.js";
 import { weatherSkyStem } from "../game/weather.js";
 import { BOX_FOG, BOX_LIGHT, BOX_MOVING } from "../vendor/openphotex/mtm/sit.js";
 import { buildLakeSheets, buildShadowShells, buildVegetation, vegetationWalls } from "./cp4-world.js";
@@ -442,7 +442,7 @@ export function trackHome(vfs, sitPath) {
   return home && (home.family ?? "MTM") !== "MTM" ? vfs.preferMount?.(home.name) ?? vfs : vfs;
 }
 
-export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType = "circuit", truckFiles = [], weather = 0, mtm1 = MTM1_DEFAULTS, tileOverlap, visuals = {}, smoothTiles = false, hdWeather = false, originalBackdrops = false, evoForest = true, sunShadows = false, waterfalls = true, waterfallDroplets = true, cp4Normals = {}, progress = () => {} } = {}) {
+export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType = "circuit", truckFiles = [], weather = 0, mtm1 = MTM1_DEFAULTS, tileOverlap, visuals = {}, smoothTiles = false, hdWeather = false, originalBackdrops = false, evoForest = true, sunShadows = false, waterfalls = true, waterfallDroplets = true, cp4Normals = {}, txvAmbience = {}, progress = () => {} } = {}) {
   // A Terminal Velocity, Fury3 or Hellbender level has no SIT: it is named by its LVL (worker/tv-track-build.js).
   if (/\.LVL$/i.test(sitPath)) return withMtm1Sky(vfs, await buildTvTrackRender(vfs, sitPath, { truckFiles, tileOverlap }), weather, mtm1);
   // Another game's track reads its own archive first: every CART Precision Racing track POD has art of the same names
@@ -455,6 +455,8 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   if (sitBytes && isEvoSit(sitBytes)) return withMtm1Sky(vfs, await buildEvoTrackRender(vfs, sitPath, sitBytes, { detailLevel, raceType, truckFiles, weather, hdWeather, tileOverlap, forest: evoForest, sunShadows, lite }), weather, mtm1);
   // `waterfalls`: Community Patch 4 beta 0.53's .WFL is read (Options, Advanced, CP4: "Waterfalls"; the engine's `[Graphics] waterfalls`).
   const level = await loadLevel(vfs, sitPath, sitBytes, { waterfalls });
+  // `txvAmbience`: which of the track's own sky colours, sky picture and haze are used (Options, Advanced, OMTM2).
+  level.ambience = chosenAmbience(level.ambience, txvAmbience);
   const { sit } = level;
   // A CART Precision Racing track (docs/CHANGELOG.md F3): its own art and palettes, a finer heightfield and a road layer.
   // The trucks, the blimp and the helicopter are MTM2's whatever the track, looked up as an MTM2 track would.
@@ -1151,11 +1153,12 @@ async function readTrackScript(vfs, sitPath) {
 }
 
 /** Just a track's sky for a weather, when the weather changes in a race (GOLD mode). */
-export async function buildSky(vfs, sitPath, weather, mtm1 = MTM1_DEFAULTS, { hdWeather = false } = {}) {
+export async function buildSky(vfs, sitPath, weather, mtm1 = MTM1_DEFAULTS, { hdWeather = false, txvAmbience = {} } = {}) {
   if (/\.LVL$/i.test(sitPath)) return (await withMtm1Sky(vfs, { sky: await buildTvSky(vfs, sitPath) }, weather, mtm1)).sky;
   const { sitBytes } = await readTrackScript(vfs, sitPath);
   if (sitBytes && isEvoSit(sitBytes)) return (await withMtm1Sky(vfs, { sky: await buildEvoSky(vfs, sitPath, sitBytes, weather, { hdWeather }) }, weather, mtm1)).sky;
   const level = await loadLevel(vfs, sitPath);
+  level.ambience = chosenAmbience(level.ambience, txvAmbience);
   return loadSky(level.sit.origin === "CPR" ? vfs.scoped?.("MTM") ?? vfs : vfs, level, weather, mtm1, { hdWeather });
 }
 
@@ -1167,9 +1170,14 @@ export async function buildSky(vfs, sitPath, weather, mtm1 = MTM1_DEFAULTS, { hd
  */
 export async function loadSky(vfs, level, weather = 0, mtm1 = MTM1_DEFAULTS, { hdWeather = false, weatherArt = loadWeatherArt } = {}) {
   // The track's own sky (game/ambience.js: its .TXV's gradient and picture), in Clear weather; the other weathers keep theirs.
-  if (weather === 0 && level.ambience?.sky) {
-    const image = level.ambience.skyImage ? await loadArtTexture(vfs, level.ambience.skyImage.replace(/^.*[\\/]/, ""), null, { hdOnly: true }) : null;
-    return ambientSky(level.ambience, image);
+  const own = level.ambience;
+  if (weather === 0 && own?.sky) {
+    // Any size (`loadPlainImage`): a panorama is not square, which HD art must be.
+    const image = own.skyImage ? await loadPlainImage(vfs, own.skyImage.replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "")) : null;
+    // A picture without sky colours (or with "Track sky colors" off) lies over the level's own sky.
+    if (own.skyTop || own.skyBottom) return ambientSky(own, image);
+    const under = await loadSky(vfs, { ...level, ambience: null }, weather, { ...mtm1, sky: false }, { hdWeather, weatherArt });
+    return image ? ambientSky(own, image, under) : under;
   }
   // "MTM1 sky", in the weathers that bring no sky of their own (Rain, Dusk and Night do): an MTM1 track's own, and
   // EARTHSKY on any other track (or an MTM1 track whose sky is not of that kind), where an archive has its files.

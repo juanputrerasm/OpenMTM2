@@ -12,8 +12,7 @@ import { EVO_GARAGE_SLIDERS, EVO_TREADS, garageSummary } from "../../game/menu-d
 import { CPR_COMPOUNDS, CPR_DIFFERENTIALS, CPR_GARAGE_SLIDERS, cprSetupFromGar, cprSetupToGar, stockCprSetup } from "../../game/cpr-garage.js";
 import { DEFAULT_EVO_GARAGE, cleanEvoGarage, driverTruck } from "../../game/profile.js";
 import { buttonArt, frame, setButtonArt } from "../frame.js";
-import { truckKind } from "./drivers.js";
-import { TRACK_GAME_NAMES } from "../../game/menu-data.js";
+import { TRACK_GAME_NAMES, truckKind } from "../../game/menu-data.js";
 import { msg } from "../../game/strings.js";
 
 const TIRE_CUT_DOTS = [[459, 46], [428, 94], [409, 161]];

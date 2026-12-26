@@ -14,6 +14,13 @@ import { clearFontCache } from "../render/bitmap-text.js";
 import { clearUiImageCache } from "./frame.js";
 import { clearTruckPreviewCache } from "./truck-preview-cache.js";
 
+/** What the mounted archives can do now (install/game-content.js), after they changed. */
+export async function readGameContent(context) {
+  const content = await context.assets?.call("gameContent").catch(() => null);
+  if (content) context.features = content.features;
+  return content;
+}
+
 /** Read again after the mounted archives changed, with no page reload. */
 export async function refreshAfterPodChange(context) {
   clearUiImageCache();
@@ -22,7 +29,7 @@ export async function refreshAfterPodChange(context) {
   context.menuAudio?.clearSamples?.();
   context.menuMusic?.reload?.();
   context.jukebox?.reload?.();
-  await loadStrings(context);
+  await Promise.all([loadStrings(context), readGameContent(context)]);
   const top = context.router?.stack.at(-1);
   if (top) await context.router.go(top.name, top.params, { replace: true });
 }
