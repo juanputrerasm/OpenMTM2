@@ -34,6 +34,10 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Automatic full screen** (Options, Display; `autoFullscreen`, off by default): entering a race puts a windowed page full
   screen, and leaving it returns to a window. A race started while the menus were already full screen stays full screen.
 
+### Rendering
+
+- **Knocked objects stay drawn under Skip hidden scenery.** A knocked placement leaves the watched instanced mesh for its own loose group (or, for camera-facing scenery, has its model's box recomputed), and a watched box that moves now forgets the answers about where it was. A model that comes loose near the eye is no longer left out by an occlusion answer from its old box (`render/occlusion.js` `prepare`, `render/track-scene.js` `moveObjects`, `loosen`).
+
 ### Controls and cameras, from OpenMetalCrush
 
 - **FOV zoom** (Shift with + and -, or Shift and the mouse wheel): a lens over every view, apart from the camera's distance,

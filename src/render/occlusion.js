@@ -39,7 +39,8 @@ const FACES = new Uint16Array([0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5
  * @param {{ renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera }} env `camera` is the one whose
  *   picture is culled.
  * @returns `{ watch(mesh, box), stats, dispose() }`: `watch` a mesh that stands still in its parent, with `box` the
- *   box round it in its own frame as `() => [cx, cy, cz, hx, hy, hz] | null` (asked each frame: null while it has none).
+ *   box round it in its own frame as `() => [cx, cy, cz, hx, hy, hz] | null` (asked each frame: null while it has none;
+ *   a box that moves, as a camera-facing placed model's does when it is knocked, starts its watching afresh).
  */
 export function createOcclusion({ renderer, scene, camera }) {
   const gl = renderer.getContext();
@@ -65,7 +66,7 @@ export function createOcclusion({ renderer, scene, camera }) {
   gl.bindBuffer(gl.ARRAY_BUFFER, beforeBuffer);
   gl.useProgram(beforeProgram);
 
-  /** What is watched: `{ mesh, box, hidden, runs, query, asked, was }`. */
+  /** What is watched: `{ mesh, box, last, hidden, runs, query, asked, was }`. */
   const watched = [];
   /** Those left out of the picture being drawn, to be shown again when it is done (or before the shadows are drawn). */
   const out = [];
@@ -92,6 +93,9 @@ export function createOcclusion({ renderer, scene, camera }) {
     return shown;
   };
 
+  // Whether a box is the one last watched: six numbers, or null.
+  const sameBox = (a, b) => a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] && a[4] === b[4] && a[5] === b[5]);
+
   /** Before the camera's picture: the answers that have come, which things are in view, which are left out, which are asked. */
   const prepare = () => {
     restore();
@@ -106,6 +110,13 @@ export function createOcclusion({ renderer, scene, camera }) {
     stats.watched = watched.length; stats.inView = stats.hidden = 0;
     for (const item of watched) {
       const mesh = item.mesh;
+      // The box is asked before the answers, so a box that changed this frame forgets the answers about where it was:
+      // a knocked camera-facing model's box follows its knock (`moveObjects`), and an old hidden box must not hide it.
+      const local = mesh.visible && shownAbove(mesh) ? item.box() : null;
+      if (!sameBox(local, item.last)) {
+        item.last = local ? Array.from(local) : null;
+        item.hidden = false; item.runs = 0; item.since = frame;
+      }
       if (item.query && gl.getQueryParameter(item.query, gl.QUERY_RESULT_AVAILABLE)) {
         const seen = gl.getQueryParameter(item.query, gl.QUERY_RESULT) !== 0;
         gl.deleteQuery(item.query);
@@ -113,7 +124,6 @@ export function createOcclusion({ renderer, scene, camera }) {
         // An answer about a frame in which it was not in view all along says nothing now.
         if (item.asked >= item.since) { item.runs = seen ? 0 : item.runs + 1; item.hidden = item.runs >= HIDDEN_FRAMES; }
       }
-      const local = mesh.visible && shownAbove(mesh) ? item.box() : null;
       let inView = false;
       if (local) {
         const e = mesh.matrixWorld.elements;
@@ -208,7 +218,7 @@ export function createOcclusion({ renderer, scene, camera }) {
   scene.userData.beforeShadows = restore;
 
   return {
-    watch(mesh, box) { watched.push({ mesh, box, hidden: false, runs: 0, query: null, asked: 0, since: 0, was: true }); },
+    watch(mesh, box) { watched.push({ mesh, box, last: null, hidden: false, runs: 0, query: null, asked: 0, since: 0, was: true }); },
     /** How many are watched, in view, left out and asked, as of the last picture. */
     stats,
     dispose() {
