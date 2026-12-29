@@ -47,8 +47,19 @@ export function createGoldMode(env) {
   // The collision boxes' overlay is made when first asked for (Ctrl+B): two objects a box, some 1,200 on a city track,
   // which three.js went over at every picture of every race to place them, shown or not.
   let overlay = null;
+  const syncOverlay = () => {
+    if (!overlay || !env.boxState) return;
+    const state = env.boxState();
+    if (state) overlay.update(state);
+  };
   const overlayNow = () => {
-    if (!overlay) { overlay = createCollisionOverlay(build.sim.boxes, build.sim.ramps); scene.add(overlay.object); }
+    if (!overlay) {
+      overlay = createCollisionOverlay(build.sim.boxes, build.sim.ramps, {
+        objects: build.objects, models: build.models, walls: build.sim.walls ?? [],
+      });
+      scene.add(overlay.object);
+    }
+    syncOverlay();
     return overlay;
   };
   const fpsPanel = createTextPanel(font, { width: 80, scale });
@@ -199,7 +210,7 @@ export function createGoldMode(env) {
   }
 
   return {
-    state, slewInput, afterRender,
+    state, slewInput, afterRender, syncOverlay,
     /** Whether this key with Ctrl is one of the shortcuts live just now; any other key stays the race's (OMC `claims_chord`). */
     claimsChord: (code) => goldClaimsChord(code, { gold: state.gold, zKeys: zKeys() }),
     /** The sim polling needs the slew keys only while slewing. */
