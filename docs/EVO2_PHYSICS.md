@@ -355,7 +355,8 @@ this position clamp plus the velocity cut.
 **Solid axles only.** Every vehicle runs both axles through this solid-axle routine. The `.TRK`'s
 `frontSuspType`, `rearSuspType`, `frontSuspSpringType` and `rearSuspSpringType` are read (+0x12A4..
 +0x12B0, constructor defaults 0, 1, 0, 2) and written back by the `.TRK` writer (`0x5efd30`) but never
-read by the simulation: there is no independent suspension in Evo 2's physics.
+read by the simulation: there is no independent suspension in Evo 2's physics. Only the drawing reads
+them (`EVO2_EXE_ANALYSIS.md` 6.4).
 
 **Spring force units**: lbf per tire, vertical in the body frame; the friction capacity (5.1) is its
 component along the ground normal.

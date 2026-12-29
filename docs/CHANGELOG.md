@@ -41,6 +41,13 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **A track's sky picture is drawn at any size.** Only square ones were, so most were left out without a word. One at
   least 6 times as wide as high goes once round the horizon; any other covers a quarter, four times round. Without sky
   colours it lies over the level's own sky.
+- **Parts with an animated texture glow, as in Community Patch 4.** On ZooN MooN in Pitch Black the track lights'
+  lamps, the lightning, the flag and the static now stay bright. Only the animated part glows, not the post or tower
+  that carries it. (`render/track-scene.js` `glowingCycles`)
+- **4x4 Evolution trucks have their suspension**: the drive shafts, control arms, shocks, leaf springs and driveshaft,
+  each as the truck's `.TRK` asks. The game makes them in code, so no model file holds them, and trucks without a solid
+  axle (the race trucks, HumEVsRE.POD's Hummer) stood on nothing. AMT's bars and shocks are no longer dark from one side.
+  (`game/evo-suspension.js` `evoOwnParts`; both reports from OpenMetalCrush)
 
 ## v0.8.2, update of 2026-12-25
 

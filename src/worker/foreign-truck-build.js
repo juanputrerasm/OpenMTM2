@@ -13,7 +13,7 @@
   - An Evolution truck is its body (`MODELS\<name>.SMF`) and its tires as 4x42.exe names them (`<tire base>16L` and
     `16R`, else the next detail down; without them `<tire base>L` and `R`, an `.SMF`, else a `.BIN`). As 4x42.exe does (game/evo-suspension.js), a body's AXLEF and AXLER groups are taken out of it,
     recentred and scaled to their axle's track, and drawn at the axles; a truck with an axle-bar texture (AMT.TRK) has
-    the game's bars and shocks too.
+    the game's bars and shocks too, any other the suspension the game makes from its TRK's `frontSuspType` and the like.
     Its body holds every part it could be sold with (bush guard, winch, snorkel, roll bars, fog lights, skid plates...),
     a group each. As 4x42.exe does (0x5d43f0, 0x5ea8e0) only its own groups are drawn and those of the parts its TRK
     fits, which the parts list names (PARTS\\PARTS.TXT, 4x4 Evolution 2's PARTS.POD, read for both games' trucks): without
@@ -38,7 +38,7 @@ import * as evoSim from "../vendor/openphotex/sim/evo/index.js";
 import { loadArtTexture } from "./art-texture.js";
 import { decodeSmfModel, loadEvoModelTextures, loadEvoTexture } from "./evo-models.js";
 import { decodeModel } from "./models.js";
-import { AMT_SUSPENSION, EVO_BAR_AXLE_SPAN } from "../game/evo-suspension.js";
+import { AMT_SUSPENSION, EVO_BAR_AXLE_SPAN, evoOwnSuspension } from "../game/evo-suspension.js";
 import { inductionOf } from "../game/evo-engine.js";
 import { EVO_LAMP_NUDGE, evoLampGroup } from "../game/truck-lights.js";
 import { createPaletteResolver } from "./palette-resolver.js";
@@ -214,6 +214,13 @@ async function evoTruck(view, file, game) {
       shockTexture: bars.shockTexture && podPathTitle(bars.shockTexture).toUpperCase(), barTexture: podPathTitle(bars.barTexture).toUpperCase(),
       axlebar: bars.axlebar, inner: anchors[0][0] - tireFt.widthFt / 2 - 0.5, tall: top - bottom > 7.5,
     };
+  } else if (!bars && tireFt && anchors.every(Boolean)) {
+    // The game's own suspension in the TRK's shock texture (0x5fdad0): nothing without that texture.
+    const title = stemOf(manifest.shockTextureName) && stemOf(manifest.shockTextureName) !== "NULL" ? podPathTitle(manifest.shockTextureName).toUpperCase() : null;
+    if (title && !(title in textures)) { const image = await loadEvoTexture(view, title); if (image) textures[title] = image; }
+    const b = body.bounds;
+    const own = title && textures[title] ? evoOwnSuspension(manifest.specs, anchors, tireFt.widthFt, b && { width: b.max[0] - b.min[0], length: b.max[2] - b.min[2] }) : null;
+    if (own) evoSuspension = { shockTexture: title, own };
   }
   return {
     name: manifest.truckName, parts, textures, anchors,

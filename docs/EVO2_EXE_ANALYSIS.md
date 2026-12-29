@@ -533,8 +533,29 @@ mode (it is `drive_type`).
   - a driveshaft model stretched from `driveshaftPos` to each axle (`0x601510`), not drawn by the
     port.
 
-OpenMTM2 (`game/evo-suspension.js`, `worker/foreign-truck-build.js`) draws all of these but the
-driveshaft. JSTruckViewer drew the axle groups where the model file puts them.
+- **The game's own suspension** (`0x5fdad0`, drawn by `0x6006d0` and `0x601220`), for every other
+  vehicle of version 3 or more: the 149 others of the stock TRUCK.POD and HumEVsRE.POD's. It is made in code; no
+  model or part file holds it. The `.TRK` chooses the parts: `frontSuspType` and `rearSuspType` 0
+  independent, 1 a solid axle; `frontSuspSpringType` and `rearSuspSpringType` 2 leaf springs
+  (`slipDiffType` has no part in it). All of it is drawn with `shockTextureName` (`susp.raw`,
+  a kind of part a quarter). In body axes, `y` and `z` the axle's centre, c and s its roll:
+  - **independent**: a shaft a side from the housing (x 1.0, the tire's static y + 0.8) to the tire's inner face,
+    half-width 0.11; a control arm of four strips of half-width 0.13 round it, 0.48 above to 0.032
+    below and 0.32 either way at the housing, 0.15 at the wheel; and on the body the housing, a box of half-width 1.0
+    (1.4 at its top, y 0.5);
+  - **always**: a shock a wheel, half-width 0.12, from (1.7c + 0.07s, y + 1.7s + 0.07c), 0.15 ft behind
+    the front axle's centre or ahead of the rear's, to (1.4, 1.0) at the front axle's z,
+    or 0.6 ft ahead of the rear's;
+  - **leaf springs**: 0.36 ft wide at x 1.4, four flat pieces of 0.85 ft, y 0.4 at both ends, 0.12 ft under the
+    axle at the middle and 0.6 of that height between;
+  - **solid rear axle**: the driveshaft, a strip of half-width 0.14 from (0, 0.2, 1.0) to the axle;
+  - a `truckClass` with "RACE" in it: a floor, y 0.3 to 1.4, of `truckWidth` / 2 - 1.4 by
+    `truckLength` / 2 - 1.2.
+  A strip is wide within one plane of the body and does not turn to the eye; it is lit toward the
+  viewer. Whether its back is drawn was **not traced** (the renderer's DLL sets it): the ports draw both.
+
+OpenMTM2 (`game/evo-suspension.js`, `worker/foreign-truck-build.js`) draws all of these but AMT's
+driveshaft model. JSTruckViewer drew the axle groups where the model file puts them.
 
 ### 6.5 What moves, and what collides
 

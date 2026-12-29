@@ -11,7 +11,7 @@ import * as mtm2Sim from "../vendor/openphotex/sim/mtm2/index.js";
 import { smoothNormals } from "../shared/smooth-normals.js";
 import { crushVertices, hingeMatrix, samePartsState } from "../game/truck-parts.js";
 import { BAR_HALF_WIDTH_FT, SHOCK_HALF_WIDTH_FT, ribbonCorners, ribbonNormal, suspensionParts } from "../game/suspension.js";
-import { EVO_BAR_HALF_FT, EVO_SHOCK_HALF_FT, evoSuspensionParts, stripCorners } from "../game/evo-suspension.js";
+import { EVO_BAR_HALF_FT, EVO_SHOCK_HALF_FT, evoOwnParts, evoSuspensionParts, quadSide, stripCorners } from "../game/evo-suspension.js";
 import { BRAKE_ON, EVO_LAMP_PASSES, beamShows, blinkOn, beaconLamps, coloredBeamChannel, dedicatedLampArt, filteredHeadlightPixels, evoLampFacing, evoLampLevel, evoLampLights, freshKnock, knockLamp, lampPhase, lampPlace, lampTone, lensStrength, throwsBeam } from "../game/truck-lights.js";
 import { TRUCK_GLASS_ORDER, createModelLibrary, dataTexture } from "./track-scene.js";
 import { lightingScales, stretchedBeam } from "../game/lighting-settings.js";
@@ -186,14 +186,15 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
   const suspension = truck.suspension;
   // 4x4 Evolution 2's bars and shocks: flat strips, not ribbons that face the viewer.
   const evoSuspension = !suspension ? truck.evoSuspension ?? null : null;
-  const ribbons = (name, count, half) => {
+  const ownParts = evoSuspension?.own ?? null;
+  const ribbons = (name, count, half, uvs = null) => {
     const data = truck.textures[name];
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 12), 3).setUsage(THREE.DynamicDrawUsage));
     // Lit as the rods they stand for (game/suspension.js `ribbonNormal`). Without a normal the light's sum is not a number,
     // which no fog can veil: the ribbons then stand black under a truck at any distance.
     geometry.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from({ length: count * 12 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3).setUsage(THREE.DynamicDrawUsage));
-    geometry.setAttribute("uv", new THREE.BufferAttribute(Float32Array.from({ length: count * 8 }, (_, i) => [0, 0, 1, 0, 1, 1, 0, 1][i % 8]), 2));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(uvs ?? Float32Array.from({ length: count * 8 }, (_, i) => [0, 0, 1, 0, 1, 1, 0, 1][i % 8]), 2));
     geometry.setIndex(Array.from({ length: count }, (_, q) => [q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3]).flat());
     const material = new THREE.MeshLambertMaterial({ map: data ? dataTexture(data, look) : null, color: data ? 0xffffff : 0x606060, side: THREE.DoubleSide });
     const mesh = new THREE.Mesh(geometry, material);
@@ -201,8 +202,10 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
     root.add(mesh);
     return { mesh, half, count };
   };
-  const bars = suspension ? ribbons(suspension.barTexture, 4, BAR_HALF_WIDTH_FT) : evoSuspension ? ribbons(evoSuspension.barTexture, 4, EVO_BAR_HALF_FT) : null;
-  const shocks = suspension ? ribbons(suspension.shockTexture, 8, SHOCK_HALF_WIDTH_FT) : evoSuspension ? ribbons(evoSuspension.shockTexture, 8, EVO_SHOCK_HALF_FT) : null;
+  const bars = suspension ? ribbons(suspension.barTexture, 4, BAR_HALF_WIDTH_FT) : evoSuspension && !ownParts ? ribbons(evoSuspension.barTexture, 4, EVO_BAR_HALF_FT) : null;
+  // Every other 4x4 Evolution truck's: one mesh of quads (game/evo-suspension.js `evoOwnParts`).
+  const ownUvs = ownParts ? evoOwnParts({ axles: [0, 2].map((i) => ({ z: tires[i].hub[2], travel: tires[i].hub[1], articulation: 0 })), own: ownParts }).flatMap((q) => q.uv) : null;
+  const shocks = suspension ? ribbons(suspension.shockTexture, 8, SHOCK_HALF_WIDTH_FT) : ownParts ? ribbons(evoSuspension.shockTexture, ownUvs.length / 8, 0, new Float32Array(ownUvs)) : evoSuspension ? ribbons(evoSuspension.shockTexture, 8, EVO_SHOCK_HALF_FT) : null;
   const shafts = suspension && truck.parts.driveshaft ? [0, 1].map(() => { const g = meshesOf(library, truck.parts.driveshaft, joined); root.add(g); return g; }) : [];
   // Its flags (render/truck-flags.js), in the body's frame; not drawn from as far off as the truck is one still piece.
   const flags = createTruckFlags(truck, look, scale);
@@ -596,6 +599,22 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
       evoGlow?.update(lampState, env.clockMs ?? 0, viewerLocal);
       if ((!suspension && !evoSuspension) || !fine) return;
       const axleNow = [0, 1].map((k) => ({ z: tires[k * 2].hub[2], travel: pose.axles[k].travel, articulation: pose.axles[k].articulation }));
+      if (ownParts) {
+        const position = shocks.mesh.geometry.getAttribute("position"), normal = shocks.mesh.geometry.getAttribute("normal");
+        evoOwnParts({ axles: axleNow, own: ownParts }).forEach((quad, q) => {
+          // A lost axle's are folded to nothing.
+          if (quad.axle !== null && axleGone[quad.axle]) { position.array.fill(0, q * 12, q * 12 + 12); return; }
+          const side = quadSide(quad.corners, viewerLocal);
+          const n = (quad.normal ?? ribbonNormal(quad.along[0], quad.along[1], viewerLocal)).map((v) => v * side);
+          quad.corners.forEach((c, k) => {
+            position.array.set([c[0], c[1], -c[2]], (q * 4 + k) * 3);
+            normal.array.set([n[0], n[1], -n[2]], (q * 4 + k) * 3);
+          });
+        });
+        position.needsUpdate = true;
+        normal.needsUpdate = true;
+        return;
+      }
       const parts = suspension
         ? suspensionParts({ axles: axleNow, axlebar: suspension.axlebar, driveshaft: suspension.driveshaft })
         : { ...evoSuspensionParts({ axles: axleNow, ...evoSuspension }), shafts: [] };
@@ -606,8 +625,10 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
         list.forEach(([a, b], q) => {
           // The parts come axle by axle, front first: a lost axle's are folded to nothing.
           if (axleGone[q < list.length / 2 ? 0 : 1]) { array.fill(0, q * 12, q * 12 + 12); return; }
-          (suspension ? ribbonCorners(a, b, half, viewer) : stripCorners(a, b, half, plane)).forEach((c, k) => array.set([c[0], c[1], -c[2]], (q * 4 + k) * 3));
-          const n = ribbonNormal(a, b, viewer);
+          const corners = suspension ? ribbonCorners(a, b, half, viewer) : stripCorners(a, b, half, plane);
+          corners.forEach((c, k) => array.set([c[0], c[1], -c[2]], (q * 4 + k) * 3));
+          const side = suspension ? 1 : quadSide(corners, viewer);
+          const n = ribbonNormal(a, b, viewer).map((v) => v * side);
           for (let k = 0; k < 4; k++) normals.set([n[0], n[1], -n[2]], (q * 4 + k) * 3);
         });
         mesh.geometry.getAttribute("position").needsUpdate = true;

@@ -25,6 +25,7 @@ addresses (`FUN_...` or bare hex) and globals are for this exact build. World co
 | Beta 0.54 hotfix 2 build (section 19) | `monster.exe`, 15,322,624 bytes, MD5 `1f7a1ecc8481b0aa71e967bdd079e8ae`, built Nov 29 2026, from `Beta0.54_hotfix2.zip` as downloaded 2026-12-01; renderers `trid3d11.dll` 1,991,168 bytes and `trivk.dll` 3,462,656 bytes |
 | Beta 0.55 build (sections 22 to 24) | `monster.exe`, 17,660,928 bytes, MD5 `c664eb04b27c05d140c42a236fc35165`, "Version 2.0.52.6", from `Beta0.55.zip` as downloaded 2026-12-15 (needs CP3 and beta 0.52); renderers `trid3d11.dll` 2,391,040 bytes and `trivk.dll` 4,504,576 bytes; with `mtm2pack.exe` 1,639,936 bytes, MD5 `6271c2bea29a49495e0cb098dac598ae` (MTM2 Pack v1.0.0, GPLv3) and `MTM2_LevelCacher.exe` |
 | Beta 0.55 hotfix 3 build (section 25) | `monster.exe`, 18,811,392 bytes, MD5 `71315a77b05051de74e3d57b8725c489`, from `Beta0.55_hotfix3.zip` (forum.mtm2.com t=7580); holds hotfixes 1 and 2 |
+| Beta 0.56 hotfix 2 build ([CP4_056_FEATURES.md](CP4_056_FEATURES.md)) | `monster.exe`, 21,515,264 bytes, MD5 `947b811b738c4ae84bbf98581102bb4a`, built Dec 29 2026, "Version 2.0.53.4", join version 0x3504, from `Beta0.56hotfix2.zip` (forum.mtm2.com t=7586); holds hotfix 1; renderers `trid3d11.dll` 2,726,400 bytes and `trivk.dll` 8,536,576 bytes; described in its own file |
 | Beta 0.54 hotfix 4 build (section 21) | `monster.exe`, 15,336,960 bytes, MD5 `ba2dee474bddb109ca055c61b972b9e4`, built Dec 1 2026, from `Beta0.54_hotfix4.zip` (forum.mtm2.com t=7573, 2026-12-02); renderers `trid3d11.dll` 1,991,168 bytes (MD5 `8d286d5b039f6aa6a875beb44ca081ff`) and `trivk.dll` 3,462,656 bytes (MD5 `1dac4bceea9735a1120baa177d0000c0`), the sizes of hotfix 2's; `MTM2_LevelCacher.exe` 356,352 bytes; supersedes hotfix 3 (not analysed separately); decompiled with `tools/re/decompile.sh cp4b7`, hotfix 2 with `cp4b6` |
 
 ---
@@ -3645,3 +3646,20 @@ the cab, nine reads). The number of reads and the offsets are the port's own.
 
 Packet 3 announces **0x3406** ((build << 8) | revision, 2.0.52.6) from beta 0.55 on, hotfix 3 included. The packets' layouts, the results
 barrier and the 0x18 sender are those of 0.54 hotfix 4.
+
+### 25.6 Texture cycles: their clock and their glow (`140050730`, `140278150`, `trid3d11.dll`)
+
+- **Clock.** A `MRGL_TEXTURECYCLE` part shows frame = (the clock / the record's time a frame) mod its frames. The clock is one
+  for the whole game, in real seconds (16.16), moved once a frame, so neither the frame rate nor the number of copies on
+  screen changes the rate. Frame-by-frame counts of two videos of ZooN MooN under CP4 agree: the track lights change every 0.496 s
+  (the file's 0.4959), the lightning every 0.248 s, the static every 0.0496 s.
+- **Glow.** A part with a cycle and no `MRGL_MATERIAL` record (opcode 0x40) is drawn full bright: ambient 1, no weather
+  dimming, no night lights, Pitch Black included. The rule is the part's, not the model's: a light tower's lamps glow and
+  its post does not. A keyframed model without a cycle does not glow, nor does a still sign (ZooN MooN's blue arrows).
+
+MTM2 2.00.42 differs in both. It moves a record's own clock at every draw of it (`0x4f0f50`), so a cycle runs faster with
+more copies in view. A tester's picture of it on ZooN MooN shows the keyframed satellite dish bright in Pitch Black and
+the animated textures dark; the cause was **not traced**.
+
+The ports follow CP4 (`render/track-scene.js` `cycleTexture`, `glowingCycles`), for a track's scenery only: the
+helicopter's rotors, trucks and cockpits keep their light.

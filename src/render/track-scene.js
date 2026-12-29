@@ -557,7 +557,7 @@ export function setNormalMapStrength(percent) {
 }
 const cp3NormalScale = (mesh, own = 1) => (mesh.normalScaleY === 1 ? own : own * normalMapStrength);
 
-function modelMaterial(mesh, map, normalMap, aoMap = null, look = "enhanced") {
+function modelMaterial(mesh, map, normalMap, aoMap = null, look = "enhanced", fullBright = false) {
   const record = mesh.material;
   const flags = record?.flags ?? 0;
   const F = { LIT: 0x0001, BLEND: 0x0004, ALPHATEST: 0x0008, ADDITIVE: 0x0010, TWOSIDED: 0x0080, NOZWRITE: 0x0100, EMISSIVE: 0x0200, TINT: 0x0400, ALPHAREF: 0x0800, TEXSOLID: 0x2000 };
@@ -567,6 +567,12 @@ function modelMaterial(mesh, map, normalMap, aoMap = null, look = "enhanced") {
     const Material = shiny ? THREE.MeshPhongMaterial : THREE.MeshLambertMaterial;
     // A part drawn at an opacity (the helicopter's rotors) blends by it; its keyed texels, at none, are left out by that alone.
     const faint = (mesh.opacity ?? 1) < 1;
+    // At its own brightness in every weather (`createModelLibrary` `glowingCycles`).
+    if (fullBright && !faint) {
+      return new THREE.MeshBasicMaterial({
+        map, transparent: !!mesh.blended, alphaTest: mesh.cutout ? 0.5 : 0, side: mesh.doubleSided ? THREE.DoubleSide : THREE.FrontSide, depthWrite: !mesh.blended,
+      });
+    }
     const material = new Material({
       // Occlusion darkens the ambient light only, never the sun (AUTHORING_HD_ART.md 5b), which is how three.js applies it.
       map, normalMap, aoMap, color: map ? 0xffffff : new THREE.Color((mesh.color ?? 0x808080) & 0xffffff),
@@ -650,9 +656,11 @@ export const TRUCK_GLASS_ORDER = 4;
 /**
  * One geometry and material set per model, shared by every object that uses it. `cleanEdges`
  * ("Natural light", docs/VISUALS.md) rids cut-out pictures of their dark outline and draws their
- * edges soft where the picture is antialiased.
+ * edges soft where the picture is antialiased. `glowingCycles` (a track's scenery): a part whose texture runs through a
+ * cycle and that has no material record glows, as Community Patch 4 draws it (CP4_EXE_ANALYSIS.md 25.6), pitch black
+ * included; the part alone, not its model.
  */
-export function createModelLibrary(models, modelTextures, look, { cleanEdges = false } = {}) {
+export function createModelLibrary(models, modelTextures, look, { cleanEdges = false, glowingCycles = false } = {}) {
   const textures = new Map();
   // The textures some face cuts out, known before any is made: their see-through texels take the picture's colour.
   const cutouts = new Set();
@@ -703,7 +711,7 @@ export function createModelLibrary(models, modelTextures, look, { cleanEdges = f
       const cycleKey = frames.length > 1 ? `cycle:${mesh.textureFrames.join(",")}:${mesh.textureFrameSeconds ?? 0}` : null;
       if (cycleKey && !textures.has(cycleKey)) textures.set(cycleKey, cycleTexture(frames, look, true, mesh.textureFrameSeconds));
       const map = cycleKey ? textures.get(cycleKey) : mesh.textureName ? textureFor(mesh.textureName) : null;
-      const material = liftOverlay(modelMaterial(mesh, map, normalFor(mesh), normalFor(mesh, "_AO"), look), layers[meshIndex]);
+      const material = liftOverlay(modelMaterial(mesh, map, normalFor(mesh), normalFor(mesh, "_AO"), look, glowingCycles && frames.length > 1), layers[meshIndex]);
       // A cut-out's edge is spread over the samples of an antialiased picture instead of being a stair of whole pixels.
       if (cleanEdges && material.alphaTest > 0) material.alphaToCoverage = true;
       material.userData.textureName = mesh.textureName?.toUpperCase() ?? null;
@@ -2179,7 +2187,7 @@ export function createTrackWorld(build, look, { backdrops: showBackdrops = false
     : null;
   if (boxes) tile.add(boxes);
   if (build.road) tile.add(createRoad(build.road, look));
-  const library = createModelLibrary(build.models, build.modelTextures, look, { cleanEdges: naturalLight });
+  const library = createModelLibrary(build.models, build.modelTextures, look, { cleanEdges: naturalLight, glowingCycles: true });
   const animated = placeAnimatedObjects(library, build.objects);
   if (animated) tile.add(animated);
   const water = createWater(build.waterLevelFt, build.noWrap ? 5 : 1, worldFt);

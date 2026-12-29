@@ -2816,5 +2816,7 @@ Frame times in the files at hand: `TERYL.BIN` 0.25 s (four frames, a flap a seco
 **In OpenMTM2:** `src/shared/keyframe-spline.js` (the weights), used by `render/track-scene.js` for placed models and
 `render/heli-object.js` for the pterodactyl; the frames are morph targets. The port had blended two frames linearly at
 a fixed half second a frame (an eighth for the pterodactyl). A `MRGL_TEXTURECYCLE` face's record gives its seconds a frame
-(the helicopter's rotors 1/64); the port uses them, and 1/15 where there are none. **Not traced:** which clock the original
-counts them on, and the in-record `MRGL_KEYFRAME` opcode, which no stock model uses.
+(the helicopter's rotors 1/64); the port uses them, and 1/15 where there are none. The original adds the
+frame's time to the record's own clock at every draw of it (`0x4f0f50`), so a cycle runs faster with more copies in view; the port
+counts real seconds, as Community Patch 4 does (CP4_EXE_ANALYSIS.md 25.6). **Not traced:** the in-record `MRGL_KEYFRAME`
+opcode, which no stock model uses.

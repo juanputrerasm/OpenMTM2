@@ -52,7 +52,9 @@ test("two equal faces in one plane: the later part is over, and a ring of parts 
 test("the model library offsets an overlay part's depth, and joining parts keeps it apart", () => {
   const scene = readFileSync(new URL("../src/render/track-scene.js", import.meta.url), "utf8");
   assert.match(scene, /const layers = overlayLayers\(\(model\.dentedFrom \?\? model\.meshes\)\.map\(\(mesh\) => mesh\.positions\)\);/);
-  assert.match(scene, /liftOverlay\(modelMaterial\(mesh, map, normalFor\(mesh\), normalFor\(mesh, "_AO"\), look\), layers\[meshIndex\]\)/);
+  assert.match(scene, /liftOverlay\(modelMaterial\(mesh, map, normalFor\(mesh\), normalFor\(mesh, "_AO"\), look, glowingCycles && frames\.length > 1\), layers\[meshIndex\]\)/);
+  // A track's parts with a texture cycle glow (CP4_EXE_ANALYSIS.md 25.6); trucks and the helicopter do not ask for it.
+  assert.match(scene, /createModelLibrary\(build\.models, build\.modelTextures, look, \{ cleanEdges: naturalLight, glowingCycles: true \}\)/);
   assert.match(scene, /material\.polygonOffset = true;/);
   const merge = readFileSync(new URL("../src/render/part-merge.js", import.meta.url), "utf8");
   assert.match(merge, /m\.polygonOffset \? `\$\{m\.polygonOffsetFactor\},\$\{m\.polygonOffsetUnits\}` : 0/);

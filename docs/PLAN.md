@@ -61,7 +61,6 @@ behaviour the port adds is named as an addition, never passed off as the game's.
   read, while OpenPhotex `collide/ramp.js` already pushes wheels and hull points out of the sides: check the code
   against the exe.
 - The `/h` and `/j <ip>` command-line switches.
-- Community Patch 3's texture cycle rate (the port uses 15 frames a second).
 
 ### To test in the browser
 
