@@ -136,3 +136,20 @@ test("CommPatch4: a truck rests on a prop's triangles, and with classic boxes on
   assert.equal(box.tires[0].supportSource, 2, "held up by the box");
   assert.ok(tri.pos[1] > 110 && Math.abs(tri.pos[1] - box.pos[1]) < 0.05, `${tri.pos[1]} vs ${box.pos[1]}`);
 });
+
+test("Accurate hit spin is a choice for the CommPatch4 and OpenMTM2 physics, and a prop takes its model's weight", () => {
+  const session = (extra) => {
+    const init = deckInit({ cp4HitSpin: true, ...extra });
+    init.boxes = [{ ...init.boxes[0], mass: 20, physics: { centerFt: [5, 0, 0], spin: 2 } }];
+    return createSession(init);
+  };
+  const on = (extra) => session(extra).ground.rules.hitSpin === true;
+  assert.equal(on({ rules: "cp4" }), true);
+  assert.equal(on({ rules: "omtm2" }), true);
+  assert.equal(on({ rules: "cp4", cp4Collision: "classic" }), false);
+  assert.equal(on({ rules: "mtm2" }), false);
+  assert.equal(on({ rules: "mtm1" }), false);
+  assert.equal(on({ rules: "omtm2", cp4HitSpin: false }), false);
+  assert.deepEqual(session({ rules: "cp4" }).levelBoxes[0].massPoint, { at: [5, 0, 0], spin: 2 });
+  assert.equal(DEFAULT_SETTINGS.cp4HitSpin, false);
+});

@@ -42,6 +42,9 @@ export const CAPS = Object.freeze({
   ROOM_RACE: "room-race/1",
 });
 
+/** The server's feature for drag weekends: `settings.weekend`, `start.racers`, a computer truck's `owner`, `profile.lane` and the `pass` and `progress` race events. */
+export const WEEKEND_FEATURE = "dragWeekend/1";
+
 /** Whether a client races only over the relay (declared `cp3-relay/1` and not `room-race/1`): relay rooms only. */
 export const relayOnly = (caps) => caps.has(CAPS.CP3_RELAY) && !caps.has(CAPS.ROOM_RACE);
 /** How many capabilities `hello.caps` may hold, and how long each may be. */
@@ -55,7 +58,7 @@ export const CLOSE = Object.freeze({ PROTOCOL: 4000, BANNED: 4003, KICKED: 4004,
 export const ROOM_STATE = Object.freeze({ LOBBY: "lobby", LOADING: "loading", RACING: "racing" });
 
 /** Race events a client may send in `{ type: "race", e }`, relayed to the room as `{ type: "race", from, e }`. */
-export const RACE_EVENTS = Object.freeze(["positions", "go", "split", "damage", "lights", "horn", "yeehaw", "gone", "mode", "modeTruck", "wheels"]);
+export const RACE_EVENTS = Object.freeze(["positions", "go", "split", "damage", "lights", "horn", "yeehaw", "gone", "mode", "modeTruck", "wheels", "progress", "pass"]);
 
 /** Room codes: six characters from an alphabet without look-alikes. */
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -95,7 +98,7 @@ export const CLIENT_MESSAGES = Object.freeze({
   join: { room: str(1, 16), password: str(0, LIMITS.password, OPT) },
   leave: {},
   profile: {
-    truck: str(0, LIMITS.truck, OPT), skill: int(0, 2, OPT), location: int(0, 99, OPT), ready: bool(OPT), team: int(0, 15, OPT),
+    truck: str(0, LIMITS.truck, OPT), skill: int(0, 2, OPT), location: int(0, 99, OPT), ready: bool(OPT), team: int(0, 15, OPT), lane: int(-1, 1, OPT),
     latency: int(0, 60000, OPT), content: obj({ sit: str(1, LIMITS.sit), crc: int(-1, 0xffffffff) }, OPT),
     // The checksum of the POD that holds `truck`, as the track's (CRC-32/MPEG-2 over the whole archive); -1 unknown.
     truckCrc: int(-1, 0xffffffff, OPT),
@@ -110,9 +113,13 @@ export const CLIENT_MESSAGES = Object.freeze({
     // OpenMTM2's host rules (0.4.0): the physics model, the computer trucks' behaviour, the extension's settings and
     // the other game rules, as one flat object the server keeps whole and hands to every member (`rulesObj`).
     rules: rulesObj(OPT),
+    // OpenMTM2's drag weekend (docs/PROTOCOL.md "Drag weekends"): the owner's, kept whole; `{}` is none.
+    weekend: freeObj(OPT),
   },
   kick: { member: int(1, 0x7fffffff) },
-  start: { weather: int(0, 15), computers: list(obj({ name: str(1, LIMITS.playerName), truck: str(0, LIMITS.truck), truckCrc: int(-1, 0xffffffff, OPT) }), LIMITS.computers, OPT) },
+  start: { weather: int(0, 15), computers: list(obj({ name: str(1, LIMITS.playerName), truck: str(0, LIMITS.truck), truckCrc: int(-1, 0xffffffff, OPT), owner: int(1, 0x7fffffff, OPT) }), LIMITS.computers, OPT),
+    // A drag weekend's round: the members who race, in the order of their vehicle numbers; the others stay in the room.
+    racers: list(int(1, 0x7fffffff), LIMITS.maxPlayers, OPT) },
   loaded: {},
   // A relay room's owner ends its race: the room is back in the lobby (relay rooms run their own results).
   finish: {},
@@ -212,6 +219,10 @@ const RACE_EVENT_FIELDS = {
   horn: { vehicle: int(1, LIMITS.maxPlayers) },
   yeehaw: { vehicle: int(1, LIMITS.maxPlayers) },
   gone: { vehicle: int(1, LIMITS.maxPlayers) },
+  // A drag lane as the machine that drives its truck judges it (OpenMTM2 docs/MULTIPLAYER.md "Drag weekends").
+  progress: { vehicle: int(1, LIMITS.maxPlayers), segments: int(0, 1000), total: num(0, 1e6) },
+  // What a truck made of its pass: its elapsed time or the code it is out with, its lane, and in qualifying the pace truck's time.
+  pass: { vehicle: int(1, LIMITS.maxPlayers), et: num(0, 1e4, OPT), code: int(1, 1000, OPT), lane: int(0, 1, OPT), pace: num(0, 1e4, OPT) },
   // An extension mode's state, from the room owner (docs/PROTOCOL.md "Extension modes"); its shape is the mode's.
   mode: { data: freeObj() },
   // An extension mode's state for the trucks one client drives (its player's, and the owner's computer trucks), sent

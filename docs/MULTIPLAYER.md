@@ -341,6 +341,45 @@ OpenMTM2 Server folder and two browsers (or two computers) at `localhost` or the
 4. A player leaving mid-race; the owner leaving (another owns the room, the computer trucks
    drive themselves); the owner removing a player; stopping the server (everyone is told).
 
+### Drag weekends
+
+A room whose track is a drag strip can hold a whole drag weekend: qualifying, then the bracket, with computer trucks
+in it. It needs a server that says `dragWeekend/1` in its features, and an ordinary room (no classic or CP4 room).
+OpenMTM2 and OpenMetalCrush players share it. The idea is Community Patch 4 beta 0.56's (CP4_056_FEATURES.md 8.1; its
+author provided no source code); the way it is run is our own and does not play with CP4.
+
+How it goes:
+
+1. The owner chooses **Drag weekend** in the lobby's info box: people only, or trucks up to 4, 8 or 16. GO draws the
+   field, and everybody goes to the Drag Weekend screen (`ui/screens/net-weekend.js`).
+2. **Qualifying.** Everybody runs one pass at the same time, each alone on their own screen, in the lane they like. With
+   computer drivers in the field a pace truck runs beside each player, on that player's machine only. The first one that
+   sets a time gives the baseline their times come from.
+3. **The bracket.** All the pairings of a round are run at once. You see your own pass. Who does not race picks one to
+   watch, or nothing. The better seed picks the lane. Two computer drivers are simulated, as offline.
+4. A dead heat, a double disqualification or a re-run is run again with the next start; the round's other pairings stand.
+5. Who leaves the room is out and their rival goes on. If both leave, the better seed does. The owner may leave too: the
+   next owner carries on.
+
+Who does what:
+
+- **The state is in the room's settings** (`settings.weekend`, `game/events/net-weekend.js`): the event, the member id of
+  each driver, and the round being run. Only the owner changes it. Its numbers have four places, so a full field stays
+  under the 8192 characters a text frame holds.
+- **A round is one race of the room.** The owner's `start` names the `racers` and the computer trucks with the `owner`
+  each is driven by: the person it races, whose screen then shows it without delay.
+- **Each machine has its own Christmas tree** (`net.pass`): no `go` is sent. A lane is judged by the machine that drives
+  it and told with `progress` events. A rival who leaves counts as timed out, so the tree does not wait.
+- At the end of its pass a machine sends a `pass` event for each truck it drove. When all are in or gone, the racers send
+  `result`, the server closes the race, and the owner puts the times into the bracket.
+
+To test (two browsers, or a browser and OpenMetalCrush, on a server with the feature):
+
+1. Two people, people only: qualifying together, then the final, each in their lane; the same times on both sides.
+2. Two people with 4 and 8 trucks: each races a computer truck in the first round; one out, watching the other.
+3. The owner leaving between rounds, and in one; a player leaving in a pass; a false start; a dead heat if it comes.
+4. End weekend, and a new one in the same room.
+
 ### The owner's rules (0.6.6, server 0.4.0)
 
 With the start the owner sends the room's `rules` setting (`game/host-rules.js` `hostRules`): the physics model, how

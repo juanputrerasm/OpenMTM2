@@ -179,7 +179,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   fpsLimit: false,            // hold the frame rate to `fpsLimitValue`
   fpsLimitValue: 60,
   opponentFps: 30,            // the frame rate the computer trucks drive as if the game ran at (the 1998 game's is about 30)
-  aiSpeed: 100,               // CP3's AI Speed (game/ai-speed.js): the computer trucks' speed and torque, 70 to 130 %
+  aiSpeed: 100,               // CP3's AI Speed (game/ai-speed.js): the computer trucks' speed and torque, 50 to 130 %
+  aiSpeedDrag: null,          // the same in drag races, null as `aiSpeed`
+  aiSpeedRumble: null,        // and in Summit Rumbles
+  trackAiSpeeds: {},          // and on the tracks it was set for (Computer Opponents), by track key
   timingHud: true,            // the times, laps and place in the corner (the Timing display key, O, switches them in every view)
   fpsCounter: false,          // the frames per second in the corner (the FPS counter key switches it)
   shortViewCycle: false,      // the Camera key steps through `shortViews` only
@@ -208,11 +211,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   cameraTiltSwap: false,
   chaseMirror: false,         // Community Patch 3's mirror in the external views (on in CP3; off here unless chosen)
   chaseMirrorSize: "original", // the chase mirror's size: "original" (CP3's 25 % of the width) or "small" (game/cameras.js CHASE_MIRROR_SMALL)
-  cockpit3d: true,            // Community Patch 4's 3D cockpit where the install has it (cockpit.pod; ini cockpit3d), else the 2D one
-  cockpitShadows: true,       // Community Patch 4 beta 0.55 hotfix 3's cockpit shadows (ini cockpitShadows, on there too): the 3D cab throws the sun's shadow on itself (render/cockpit-shadows.js)
   mirrorOn: false,            // the cockpit's rear-view mirror, its own key (Toggle Rearview Mirror); kept as CP4 keeps monster.ini mirrorOn
   cockpitLook: false,         // Community Patch 4's "Smooth Cockpit Look" ([Control] cockpitLook); no longer read: the head's look is always on (OpenMetalCrush PR #4)
   cp4Collision: "triangles",  // the CommPatch4 physics' collisions ([Game] collisionMode): "triangles" (1, props by their shapes) or "classic" (0, boxes)
+  cp4HitSpin: false,          // Community Patch 4 beta 0.56's Accurate Hit Spin ([Game] hitSpin, off there too): props turn as where they were hit says, under the OpenMTM2 and CommPatch4 physics (host rule online)
   cp4SubstepsOffline: false,  // the CommPatch4 physics splits its 40 ms tick into 10 ms steps offline too ([Game] simSubstepOffline)
   cp4ShadowShells: true,      // Community Patch 4 beta 0.53's shadow shells: under a big roofed building the sun's shadows leave its roof out (game/shadow-shells.js)
   cp4Waterfalls: true,        // Community Patch 4 beta 0.53's waterfalls ([Graphics] waterfalls): a track's .WFL is read and its falls drawn (render/waterfalls.js)
@@ -266,7 +268,6 @@ export const DEFAULT_SETTINGS = Object.freeze({
   defaultSummitMinutes: 5,
   startPlace: 0,              // the player's grid place in a single-player race: 0 at random (the game's), 1 the pole to 8
   renderScale: 1,             // the share of the screen's points a race is drawn at, each way: 1, 0.85, 0.75, 0.66 or 0.5 (game/graphics.js `drawnPixelRatio`)
-  occlusionCulling: true,    // leave out of the picture what is wholly behind something else (render/occlusion.js)
   textureSize: 2048,          // the largest side HD art keeps, 2048 (full, CP4 2.0.52.4), 1024, 512 or 256: for low-memory graphics (worker/art-texture.js)
   drawCells: 128,             // terrain cells (32 ft each): how far the world is drawn (the camera's far plane and the fog)
   backdrops: false,           // the SIT's backdrop models behind the world (off by default)
@@ -554,6 +555,7 @@ const NO_MTM1 = Object.freeze({
 /** Community Patch 4 beta 0.55's race rules all off: the MTM2 Classic preset is the 1998 game's rules. */
 export const NO_CP4_RULES = Object.freeze({
   cp4DragNoHeli: false, cp4DragStayCrashed: false, cp4DragSidewaysDq: false, cp4HeliSegmentStart: false, cp4CpuSelfRight: false, cp4LowSpeedNeutral: false,
+  cp4HitSpin: false,
 });
 
 /**

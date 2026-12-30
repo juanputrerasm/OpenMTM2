@@ -95,6 +95,8 @@ export function solveHullContacts(s, inertia, ground, external, mass, weight, dt
         const a = Math.abs(dot(u, sub(q, c1.world)));
         const b = Math.abs(len(sub(c2.world, c1.world)) - a);
         shares = a + b === 0 ? [0.5, 0.5] : [a / (a + b), b / (a + b)];
+        if (s.cogOn)
+            shares.reverse();
     }
     else if (k >= 3) {
         const q = originOnPlane(pos, c1.world, planeN);
@@ -193,9 +195,8 @@ export function solveHullContacts(s, inertia, ground, external, mass, weight, dt
         const u = add(vt, v);
         // The game samples the surface at the truck position plus the unrotated body point.
         const type = surfaceType(ground.surface(pos[0] + c.body[0], pos[1] + c.body[1], pos[2] + c.body[2]));
-        let limit = friction
-            ? N[i] * friction.factor * friction.mu(type) * weather
-            : N[i] * 0.5 * surfaceMu(type) * weather;
+        out.mu = friction ? friction.mu(type) : surfaceMu(type);
+        let limit = N[i] * (friction ? friction.factor : 0.5) * out.mu * weather;
         if (limit < 0)
             limit = 0;
         const sp = len(u);

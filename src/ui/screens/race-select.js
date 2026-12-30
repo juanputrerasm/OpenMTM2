@@ -3,6 +3,7 @@
   list: the track's own race, driving alone (Free Roam), a camera-only visit (Fly-by), or a mode
   supplied by the extension loader.
 */
+import { AI_SPEED, trackAiSpeed } from "../../game/ai-speed.js";
 import { rosterSlot, startDragWeekend } from "../../app/drag-weekend.js";
 import { CPU_NAME_MAX, START_PLACES, cpuNames, ordinal } from "../../game/race-setup.js";
 import { MAX_FIELD, MIN_FIELD } from "../../game/events/drag-event.js";
@@ -462,7 +463,7 @@ export default async function mount(container, context) {
     // A drag strip has two lanes, the other tracks a grid of eight.
     // A team mode (Hockey, Soccer, Race & Rumble) also picks each truck's team, and its role where the mode has roles.
     const picker = onDragStrip() ? null : teamPickerFor(settings, gameMode);
-    const picked = await chooseOpponents(trucks, driver.lastTruck, opponentsNow(), onDragStrip() ? 2 : 8, spectator, settings, t, picker ? { id: gameMode, picker } : null);
+    const picked = await chooseOpponents(trucks, driver.lastTruck, opponentsNow(), onDragStrip() ? 2 : 8, spectator, settings, t, picker ? { id: gameMode, picker } : null, track);
     if (onDragStrip()) dragOpponents = picked.files; else selectedOpponents = picked.files;
     spectator = picked.spectator;
     remember();
@@ -674,9 +675,10 @@ async function chooseField(t, { trucks, settings, playerName, playerTruck }) {
  * the player's own truck is still among them). The default number of opponents (Options, Game) is set here too, and
  * Fill tops the list up to it with trucks at random. In a team mode, `team` (`{ id, picker }`, game/extensions/loader.js
  * `teamPickerFor`) lists the player and each picked truck with a team colour and a role to choose, each "Auto" to leave
- * it to the mode; the picks are kept in `settings.teamPicks`. Returns `{ files, spectator }`.
+ * it to the mode; the picks are kept in `settings.teamPicks`. AI Speed here is the one of `track`, remembered for it
+ * once moved (CP4 beta 0.56). Returns `{ files, spectator }`.
  */
-async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching = false, settings = {}, t = (text) => text, team = null) {
+async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching = false, settings = {}, t = (text) => text, team = null, track = null) {
   return new Promise((resolve) => {
     let selected = [...initial], spectator = !!watching, cancelled = false;
     const before = { selected: [...initial], spectator };
@@ -779,6 +781,19 @@ async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching 
       while (selected.length < want && pool.length) selected.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
       draw();
     };
+    // AI Speed on this track (game/ai-speed.js `trackAiSpeed`): Options' until it is moved here.
+    const aiSpeedNow = track ? trackAiSpeed(settings, track.raceType, trackKey(track)) : null;
+    const aiSpeedOut = el("output", { class: "opt-value" }, `${aiSpeedNow}%`);
+    const aiSpeedRow = track ? el("label", { class: "form-row", title: t("How fast the computer trucks drive on this track. Once moved it is remembered for the track; the other tracks keep the one in Options, Game") },
+      `${t("AI Speed on this track")} `, el("input", {
+        type: "range", min: AI_SPEED.min, max: AI_SPEED.max, step: AI_SPEED.step, value: aiSpeedNow, "aria-label": t("AI Speed on this track"),
+        oninput: (event) => {
+          const v = Number(event.target.value);
+          aiSpeedOut.textContent = `${v}%`;
+          settings.trackAiSpeeds = { ...settings.trackAiSpeeds, [trackKey(track)]: v };
+          saveSettings(settings);
+        },
+      }), aiSpeedOut) : null;
     const dialog = el("dialog", { class: "opponents-modal", "aria-label": t("Computer Opponents") },
       el("h1", {}, t("Computer Opponents")),
       el("div", { class: "opponent-lists" },
@@ -793,6 +808,7 @@ async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching 
         el("label", {}, selectedHead, selectedList)),
       el("label", { class: "form-row" }, `${t("Default computer opponents")} `, defaultCount),
       el("label", { class: "form-row", title: t("Your place on the starting grid in a single-player race; Random leaves it to chance, as the game does") }, `${t("Start position")} `, startPlace),
+      aiSpeedRow,
       el("label", { class: "form-row opponent-spectator" }, spectatorBox, ` ${t("Spectator mode")}`),
       note,
       teamsPanel,

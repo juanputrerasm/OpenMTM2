@@ -121,7 +121,7 @@ export function createTruckObject(truck, hubs, look, { richLamps = false, grime 
   const bodyGroup = meshesOf(library, truck.parts.body, joined);
   // How strongly each part shines with "Glossy paint" (render/gloss.js): the body's paint in full.
   bodyGroup.userData.gloss = GLOSS.body;
-  // The body, which "MTM2 Truck reflections" draws again (render/truck-reflection.js).
+  // The body, which "MTM2 Classic truck reflections" draws again (render/truck-reflection.js).
   bodyGroup.userData.body = true;
   root.add(bodyGroup);
   // A destructible truck's parts (game/truck-parts.js), each a body of its own in the body's frame.

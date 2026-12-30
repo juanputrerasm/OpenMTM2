@@ -17,7 +17,7 @@ callers = collections.defaultdict(set)
 for _start, name, text in decompiled_blocks():
     if name.startswith("thunk_"):
         continue
-    for callee in set(re.findall(r"\b(?:thunk_)?(FUN_[0-9a-f]{8})\s*\(", text)):
+    for callee in set(re.findall(r"\b(?:thunk_)?(FUN_[0-9a-f]{8,9})\s*\(", text)):
         if callee != name:
             calls[name].add(callee)
             callers[callee].add(name)

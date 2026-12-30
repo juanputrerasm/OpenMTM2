@@ -5,6 +5,7 @@
 
   Rule names are the settings' keys; an extension's settings travel as `ext.<extension id>.<key>`.
 */
+import { trackAiSpeed } from "./ai-speed.js";
 import { EXTENSIONS, settingsForExtension } from "./extensions/loader.js";
 
 /** The settings the owner decides for the room. */
@@ -14,17 +15,23 @@ export const HOST_RULE_KEYS = Object.freeze([
   "cp4Collision",
   // Community Patch 4 beta 0.55's race rules (docs/CP4_EXE_ANALYSIS.md 24).
   "cp4DragNoHeli", "cp4DragStayCrashed", "cp4DragSidewaysDq", "cp4HeliSegmentStart", "cp4CpuSelfRight", "cp4LowSpeedNeutral",
+  // Beta 0.56's Accurate Hit Spin (docs/CP4_056_FEATURES.md 5.2, 8.2).
+  "cp4HitSpin",
 ]);
 
 const ruleValue = (v) => (typeof v === "boolean" || typeof v === "string" || (typeof v === "number" && Number.isFinite(v)) ? v : undefined);
 
-/** The owner's rules from their settings, with the chosen extension's settings (`extensionId`, or none). */
-export function hostRules(settings, extensionId = null) {
+/**
+ * The owner's rules from their settings, with the chosen extension's settings (`extensionId`, or none) and the AI Speed
+ * they have for the room's `track` (`{ key, raceType }`, or none).
+ */
+export function hostRules(settings, extensionId = null, track = null) {
   const out = {};
   for (const key of HOST_RULE_KEYS) {
     const v = ruleValue(settings?.[key]);
     if (v !== undefined) out[key] = v;
   }
+  if (track) out.aiSpeed = trackAiSpeed(settings, track.raceType, track.key);
   const extension = extensionId ? EXTENSIONS.find((e) => e.id === extensionId) : null;
   if (extension) {
     for (const [key, value] of Object.entries(settingsForExtension(settings, extension))) {

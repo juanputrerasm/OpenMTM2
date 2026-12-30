@@ -65,13 +65,16 @@ export function chaseRpm(rpm, target, dt, capAtLimit) {
 }
 /** Engine torque delivered at this rpm and throttle, with the driver gains, lb ft. */
 export function deliveredTorque(rpm, throttle, driver) {
-    let torque = throttle * engineTorque(rpm);
+    let curve = engineTorque(rpm);
+    if (driver.floorRpm !== undefined)
+        curve = Math.max(curve, engineTorque(driver.floorRpm));
+    let torque = throttle * curve;
     if (!driver.human && driver.difficulty === DIFFICULTY.PROFESSIONAL && driver.sonicTrack)
         torque *= 1.1;
     if (!driver.human && driver.aiSpeed !== undefined && driver.aiSpeed !== 1)
         torque *= driver.aiSpeed;
     if (driver.human && driver.autoShift)
-        torque *= 0.9;
+        torque *= driver.autoShiftTorque ?? 0.9;
     return torque;
 }
 /** Drive force at one tire, lbf: half of its axle's share of the torque at the contact. */

@@ -14,6 +14,7 @@
 import { decodeRawTexture, rawTextureSide } from "../vendor/openphotex/texture/raw.js";
 import { loadTextureSource } from "./level-load.js";
 import { DETAIL_MAX_DIM, decodeTrueColorTexture, hdDimensionRefusal } from "./image-decoder.js";
+import { decodePngSamples } from "../vendor/openphotex/texture/png.js";
 import { readFile } from "../shared/opfs.js";
 import { INSTALL_DIR } from "./install-store.js";
 
@@ -26,12 +27,12 @@ export const hdTextureLimit = () => hdLimit;
 
 export const artStem = (name) => String(name ?? "").toUpperCase().replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "");
 
-async function hdImage(vfs, stem) {
+async function hdImage(vfs, stem, decode = decodeTrueColorTexture) {
   for (const extension of ["PNG", "TGA"]) {
     const bytes = await vfs.read(`ART\\${stem}.${extension}`);
     if (!bytes) continue;
     try {
-      const image = await decodeTrueColorTexture(bytes, `${stem}.${extension}`, extension);
+      const image = await decode(bytes, `${stem}.${extension}`, extension);
       if (hdDimensionRefusal(`${stem}.${extension}`, image.width, image.height)) continue;
       const loaded = { width: image.width, height: image.height, rgba: new Uint8ClampedArray(image.rgba), source: extension };
       return loaded.width > hdLimit || loaded.height > hdLimit ? shrinkImage(loaded, hdLimit) : loaded;
@@ -129,10 +130,25 @@ export async function loadAoMap(vfs, name) {
   return stem ? hdImage(vfs, `${stem}_AO`) : null;
 }
 
+/**
+ * A picture whose alpha is data, not cover: a normal map's shine mask. The browser hands a picture over through a canvas,
+ * which keeps no colour where the alpha is 0 and little where it is low, and the normals there would be lost; an RGBA PNG
+ * is read here as it is stored instead.
+ */
+export async function decodeDataTexture(bytes, name, extension) {
+  if (extension === "PNG" && bytes[24] === 8 && bytes[25] === 6) {
+    try {
+      const { width, height, samples } = decodePngSamples(bytes);
+      return { name, width, height, rgba: Uint8ClampedArray.from(samples), sourceFormat: "PNG" };
+    } catch { /* interlaced: the browser's */ }
+  }
+  return decodeTrueColorTexture(bytes, name, extension);
+}
+
 /** The normal map of a texture (`<stem>_N`), or null. */
 export async function loadNormalMap(vfs, name) {
   const stem = artStem(name);
-  return stem ? hdImage(vfs, `${stem}_N`) : null;
+  return stem ? hdImage(vfs, `${stem}_N`, decodeDataTexture) : null;
 }
 
 /** An image scaled down by box filtering until its side is at most `maxSide` (power-of-two sides halve exactly). */

@@ -345,6 +345,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .race-caption { position: absolute; z-index: 4; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; pointer-events: none; image-rendering: pixelated; }
 .race-caption[hidden] { display: none; }
 .replay-controls { position: absolute; z-index: 5; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; background: rgba(8, 10, 8, 0.78); color: #e8e8e8; font: 600 13px system-ui, sans-serif; }
+.replay-controls[hidden] { display: none; }
 .replay-controls button, .replay-controls select { font: inherit; padding: 3px 8px; }
 .replay-toggle { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
 .replay-toggle input { margin: 0; }
@@ -714,6 +715,14 @@ input.race-off { background: #777; color: #222; }
 .net-game-info { font-size: 11px; line-height: 1.4; text-shadow: 0 1px 2px #000; }
 .net-lobby:not(.stage-modern) .net-game-info { line-height: 13px; }
 .net-lobby .stage-panel-info { background: rgba(0, 0, 0, 0.55); padding: 3px 6px; }
+.stage-panel.net-region:has(> .net-missing[hidden]) { pointer-events: none; }
+.net-missing { display: flex; align-items: center; gap: 6px; height: 100%; padding: 0 3px 0 6px; box-sizing: border-box; background: rgba(0, 0, 0, 0.7); font-size: 11px; }
+.net-missing[hidden] { display: none; }
+.net-missing-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #f2c14e; }
+.net-region .net-missing button { flex: none; width: auto; height: 20px; padding: 0 8px; }
+.pod-manager.net-missing-dialog { width: min(720px, calc(100vw - 32px)); }
+.net-missing-dialog td:nth-child(1) { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.net-missing-dialog td:nth-child(3) { white-space: normal; }
 .net-go { font-weight: 800; }
 .net-go.blocked { opacity: 0.6; }
 .stage-panel.net-radio-cover { padding: 0; border: 0; border-radius: 0; overflow: hidden; background-color: transparent; background-repeat: no-repeat; pointer-events: none; }

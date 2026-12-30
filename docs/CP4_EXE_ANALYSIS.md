@@ -3434,6 +3434,8 @@ Each item:
 |---|---|
 | `id` | the item's number within its kind |
 | `kind` | `"track"` or `"truck"` |
+| `files` | the `.SIT` or `.TRK` names the item installs; added after the first reading, on every item by 2026-12-29 |
+| `podcrc` | the checksum the game works out for the item's POD, the one rooms compare tracks by; added with `files`. 14 of 16 local PODs gave the same value, the other two are other versions |
 | `name`, `maker`, `type`, `date`, `year`, `description` | the listing; `type` is the site's category ("Circuit", "Drag", "Rumble", "Rally"... for tracks, "Custom", "Replica", "Repaint"... for trucks) |
 | `dl` | the download count |
 | `minbuild` | what the item needs: 0 any game (most items), 1 MTM2 2.1 packs, 2 Community Patch 3 and 4x4 Evolution 2 conversions, 3 Community Patch 4 (version 6 worlds). INFERRED from the items marked |
@@ -3639,7 +3641,7 @@ A standard season (not a drags-only one) may hold Summit Rumbles. The round's la
 wheel and shifter. Each point of it takes the darker of the world's shadow and the cab's own, sixteen compared reads on a disc round
 the point, offset along the face's normal by more at a grazing sun. Faces lit by the headlights switch are drawn out of it.
 
-The port: `cockpitShadows`, on by default, Enhanced look only (`render/cockpit-shadows.js`, a 2048 map over the sphere round
+The port: always on, with no option, Enhanced look only (`render/cockpit-shadows.js`, a 2048 map over the sphere round
 the cab, nine reads). The number of reads and the offsets are the port's own.
 
 ### 25.5 Network version

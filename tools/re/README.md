@@ -36,8 +36,9 @@ default `~/Downloads/Beta0.53_hotfix3`) and its `trid3d11.dll` `cp4b3dll` (into 
 (`CP4B6_DIR`, default `~/Downloads/Beta0.54_hotfix2`; the binary is kept in `re/cp4b6/ghidra/`) and its hotfix 4 `cp4b7`
 (`CP4B7_DIR`, default `~/Downloads/Beta0.54_hotfix4`, `docs/CP4_EXE_ANALYSIS.md` 21); `FDIFF=cp4b6:cp4b7`. Beta 0.55 is `cp4b8`
 (`CP4B8_DIR`, default `~/Downloads/Beta0.55`, sections 22 to 24) and its hotfix 3 `cp4b9` (`CP4B9_DIR`, default
-`~/Downloads/Beta0.55_hotfix3`, section 25); `FDIFF=cp4b8:cp4b9`. None has published source.
-Every helper below reads MTM2 unless `RE_TARGET` is `mtm1`, `evo1`, `evo2`, `cpr`, `cp3`, `cp4`, `cp4b2`, `cp4b2dll`, `cp4b3`, `cp4b3dll`, `cp4b4`, `cp4b4dll`, `cp4b5`, `cp4b6`, `cp4b7`, `cp4b8` or `cp4b9`;
+`~/Downloads/Beta0.55_hotfix3`, section 25); `FDIFF=cp4b8:cp4b9`. Beta 0.56 hotfix 2 is `cp4b10` (`CP4B10_DIR`, default `~/Downloads/Beta0.56hotfix2`,
+`docs/CP4_056_FEATURES.md`); `FDIFF=cp4b9:cp4b10`. None has published source.
+Every helper below reads MTM2 unless `RE_TARGET` is `mtm1`, `evo1`, `evo2`, `cpr`, `cp3`, `cp4`, `cp4b2`, `cp4b2dll`, `cp4b3`, `cp4b3dll`, `cp4b4`, `cp4b4dll`, `cp4b5`, `cp4b6`, `cp4b7`, `cp4b8`, `cp4b9` or `cp4b10`;
 `fdiff.py` takes `FDIFF=evo1:evo2` and `match.py` `MATCH=cpr:mtm1` (any two targets).
 
 This analyses `MONSTER.EXE` from the install, exports every function decompiled to

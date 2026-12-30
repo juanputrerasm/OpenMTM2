@@ -1181,6 +1181,28 @@ with no textures of their own), and a deck on the course is as clear as the road
 Before, such a deck lay under the open ground's snow, a white bridge on a clear road. Each
 point of the boxes is given its share of the snow as the scene is made.
 
+### Snow on props
+
+With Snow cover, snow also settles on the track's objects: the placed ones, the ones that animate and the ones the trucks
+have knocked away (`src/game/prop-snow.js`, `src/render/prop-snow.js`). The rule is Community Patch 4's, beta 0.56
+([CP4_056_FEATURES.md](CP4_056_FEATURES.md) 4.2; its developer provided no source code).
+
+- **On what faces up.** A face steeper than about 63 degrees holds none, one flatter than about 30 all it can: 0.9 of it is
+  covered, or 0.55 along the course.
+- **Not under a roof.** What lies 1.5 ft under one has all of its snow, 4 ft under it none. What stands over a prop is read
+  from the cover map ("Under cover" below), at four points about it, so one at a roof's edge has some. The model's own roof
+  is worked out when the track loads: each vertex is told how open to the sky it is, from a raster of the model's highest
+  faces.
+- **Thin at first.** It comes down with the ground's, in patches that follow a noise fixed to the model, and greyer while it
+  is thin.
+- **A knocked prop sheds it**, and has it back after 240 seconds of lying still.
+
+Left out: scenery that turns to the camera, plants and trees with their own fades, parts that give off light, and the trucks.
+A model that animates has no roof of its own worked out. The snow lies under the light, so shadows fall on it as on the
+object, and it is dull, whatever it lies on.
+
+It costs no draw and no texture: a few lines in the objects' own shader, a number a vertex and two a placement.
+
 ### Under cover
 
 Some tracks build bridges and tunnels of models, and rain and snow fall out of the sky. Built
@@ -1890,6 +1912,11 @@ the roof is down (MTM2_PHYSICS.md 7.6), and that is what the option off draws. T
 
 A replay works the dents out again from the film's trucks and crush. The fly-by shows the cars whole.
 
+**Vehicles with a crushed shape of their own** (Community Patch 4's `MCRU` record, CommPatch4 and OMTM2 physics;
+`src/game/model-crush.js`) go from their model's shape to the author's, each vertex by how low it was pressed there. They
+dent with the option off too, as nothing else shows them crushed; the option then only leaves out what flies off. See
+[CP4_056_FEATURES.md](CP4_056_FEATURES.md#51-crushable-vehicles-mcru).
+
 ## Tracks
 
 `src/render/tire-tracks.js`, with "Rich particles" and Options, Effects, Tire tracks. A track
@@ -2132,13 +2159,13 @@ the weather gave them, and no tail lamp brakes.
 The game's two (MONSTER_EXE_ANALYSIS.md "Reflections"), each a switch on the Display page, for
 the game's own picture and the enhanced one alike:
 
-- **MTM2 Water reflections** (Options, Advanced; `src/render/water-mirror.js`): with the eye above the water the world is
+- **MTM2 Classic water reflections** (Options, Advanced; `src/render/water-mirror.js`): with the eye above the water the world is
   drawn mirrored in the water's plane into a picture of its own, half the screen's size, cut at
   the plane, without the water and the trucks' reflections; the game's water is laid over it at
   its own opacity. The game draws the mirrored world first and its frame over it; this is the same
   picture. Only on the game's water: "Reflective water" mirrors in its own way. None in Snow,
   where the water is ice.
-- **MTM2 Truck reflections** (Options, Advanced; `src/render/truck-reflection.js`): each body face that faces the eye drawn
+- **MTM2 Classic truck reflections** (Options, Advanced; `src/render/truck-reflection.js`): each body face that faces the eye drawn
   again in CLOUDENV at half opacity, its texel from the view, as the game works it out; the sky's
   sixteen colours in Rain, Dusk and Night (`src/worker/env-map.js`), none in Foggy, Dense Fog and
   Pitch Black. The game draws them only with the water's switch on as well; here they are apart.
@@ -2271,7 +2298,7 @@ game's.
 ## The 3D cockpit (Community Patch 4)
 
 Not the port's own: Community Patch 4's modelled cockpit, drawn as its engine draws it
-(CP4_EXE_ANALYSIS.md 6), with "3D cockpit" (Options, Advanced, CP4; on by default, CP4's ini
+(CP4_EXE_ANALYSIS.md 6), wherever a mounted archive has it (no option; CP4's ini has
 `cockpit3d`). It needs CP4's `cockpit.pod`, which holds the 2D cockpit's art as well and so
 takes the place of the retail `COCKPIT.POD`; without its `DATA\_DEFAULT_CP.CPT` and that
 layout's cab model every truck keeps the 2D cockpit.
@@ -2335,7 +2362,7 @@ engine's rules (CP4_EXE_ANALYSIS.md 2, 3, 4 and, for beta 0.53's waterfalls, 12)
   plane (the track's water, else the lowest lake), as the engine shares that pass
   (`waterLakeOwnPass`, game/lakes.js `lakeReflectionPlan`). A higher lake would have a pass of
   its own (two at most, `waterMirrorExtra`); the port draws none, and such a lake, or one the
-  file marks not reflective, mirrors the sky alone. MTM2's own reflections ("Water reflections",
+  file marks not reflective, mirrors the sky alone. MTM2's own reflections ("MTM2 Classic water reflections",
   the classic mirror) stay on the track's water.
 - In Snow a lake freezes as the track's water does: the ice of "Reflective water", or the game's
   opacity for the frames. The game's ice overlay (`SNOW0-3`) lies on the track's water only. The

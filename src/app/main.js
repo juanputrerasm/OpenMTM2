@@ -37,6 +37,7 @@ const screens = {
   options: () => import("../ui/screens/options.js"),
   results: () => import("../ui/screens/results.js"),
   "drag-event": () => import("../ui/screens/drag-event.js"),
+  "net-weekend": () => import("../ui/screens/net-weekend.js"),
   "fly-by": () => import("../ui/screens/fly-by.js"),
   "tournament": () => import("../ui/screens/tournament.js"),
   replay: () => import("../ui/screens/replay.js"),

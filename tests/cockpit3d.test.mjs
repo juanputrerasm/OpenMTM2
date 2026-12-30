@@ -1,5 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { deflateSync } from "node:zlib";
+import { decodeDataTexture } from "../src/worker/art-texture.js";
+import { prepareAtlasCockpit } from "../src/worker/cockpit-atlas.js";
 import { parseCpt } from "../src/vendor/openphotex/mtm/cpt.js";
 import { MRGL } from "../src/vendor/openphotex/model/bin.js";
 import { writeBin } from "../src/vendor/openphotex/model/bin-write.js";
@@ -293,4 +296,52 @@ test("the low bit of the vertices is kept only where it is asked for", () => {
 test("the default cab's printed gear plate is marked, no other cab's nor another picture", () => {
   const plate = (name, side) => prepareCab({ name, meshes: [cabMesh("CPD_SHIFT.RAW", [[[0, 0, 0], [0, 0]]])] }, { "CPD_SHIFT.RAW": { width: side, height: side } }).model.meshes[0].gearSelector ?? false;
   assert.deepEqual([plate("_DEFAULT_CP.BIN", 512), plate("_DEFAULT_CP.BIN", 256), plate("MINE.BIN", 512)], [true, false, false]);
+});
+
+/** An atlas cockpit in small: a dash with one needle and one other face, a wheel with its rim, and one gear's lamp. */
+const picture = (texel) => ({ width: 32, height: 32, rgba: Uint8ClampedArray.from({ length: 32 * 32 * 4 }, (_, i) => texel[i % 4]) });
+function atlasCockpit(gripAlpha) {
+  const rim = { textureName: "_DEFAULTW.RAW", normals: new Float32Array(9), uvs: new Float32Array(6).fill(0.5), positions: new Float32Array([2, 0, 0, 0, 2, 0, -2, 0, 0]) };
+  return {
+    layout: { gearLamps: [{ model: "_DEFAULT_CPLP.BIN" }, { model: "MINE.BIN" }, null, null, null, null] },
+    models: {
+      "_DEFAULT_CP.BIN": { name: "_DEFAULT_CP.BIN", meshes: [cabMesh("_DEFAULT1.RAW", [[[3.27, 1.9, -4.82], [0, 0]], [[0, 1, -4], [0, 0]]]), cabMesh("_DEFAULTD.RAW", [[[3.27, 1.9, -4.82], [0, 0]]])] },
+      "_DEFAULT_CPW.BIN": { meshes: [rim] },
+      "_DEFAULT_CPLP.BIN": { meshes: [cabMesh("_DEFAULTL.RAW", [[[2.5, 0.85, -4.5], [0, 0.8]]])] },
+      "MINE.BIN": { meshes: [cabMesh("_DEFAULTL.RAW", [[[2.5, 0.85, -4.5], [0, 0.8]]])] },
+    },
+    textures: { "_DEFAULTL.RAW": picture([200, 70, 30, 255]), "_DEFAULTW_N": picture([1, 2, 3, gripAlpha]), "_DEFAULT1_N": picture([1, 2, 3, 200]), "OTHER_N": picture([1, 2, 3, 200]) },
+  };
+}
+
+test("a cockpit baked into atlases: its small needles are a mesh of their own and a lamp shows its letter without its colour", () => {
+  const { layout, models, textures } = atlasCockpit(0);
+  const out = prepareAtlasCockpit(layout, models, textures);
+  assert.deepEqual(out.models["_DEFAULT_CP.BIN"].meshes.map((m) => [m.textureName, !!m.auxiliaryNeedle, m.positions.length / 9]), [["_DEFAULT1.RAW", false, 1], ["_DEFAULT1.RAW", true, 1], ["_DEFAULTD.RAW", false, 1]]);
+  const [lamp] = out.models["_DEFAULT_CPLP.BIN"].meshes;
+  assert.ok(lamp.printedLamp);
+  assert.deepEqual([...out.textures[lamp.textureName].rgba.slice(0, 4)], [200, 200, 200, 255]);
+  assert.equal(out.models["MINE.BIN"], models["MINE.BIN"], "another lamp is drawn as before");
+  assert.deepEqual([...textures["_DEFAULTL.RAW"].rgba.slice(0, 4)], [200, 70, 30, 255], "the picture the shift light uses stays");
+});
+
+test("a cockpit baked into atlases: a shine mask the wrong way round is turned over, told by the wheel's grip", () => {
+  const alpha = (grip, name) => { const { layout, models, textures } = atlasCockpit(grip); return prepareAtlasCockpit(layout, models, textures).textures[name].rgba[3]; };
+  assert.deepEqual([alpha(0, "_DEFAULTW_N"), alpha(0, "_DEFAULT1_N"), alpha(0, "OTHER_N")], [255, 55, 200]);
+  assert.deepEqual([alpha(255, "_DEFAULTW_N"), alpha(255, "_DEFAULT1_N")], [255, 200], "a file with the engine's sense stays");
+});
+
+test("a cockpit that is not baked into atlases is left as it is", () => {
+  const { layout, models, textures } = atlasCockpit(0);
+  models["_DEFAULT_CP.BIN"].meshes.shift();
+  const out = prepareAtlasCockpit(layout, models, textures);
+  assert.ok(out.models === models && out.textures === textures);
+});
+
+test("a normal map is read as it is stored: its colour stays where its alpha is 0", async () => {
+  const chunk = (type, data) => { const b = Buffer.alloc(data.length + 12); b.writeUInt32BE(data.length, 0); b.write(type, 4, "latin1"); data.copy(b, 8); return b; };
+  const head = Buffer.alloc(13); head.writeUInt32BE(1, 0); head.writeUInt32BE(1, 4); head[8] = 8; head[9] = 6;
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(Buffer.from([0, 120, 130, 250, 0]))), chunk("IEND", Buffer.alloc(0))]);
+  const { rgba } = await decodeDataTexture(new Uint8Array(png), "A_N.PNG", "PNG");
+  assert.deepEqual([...rgba], [120, 130, 250, 0]);
 });

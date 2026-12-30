@@ -299,6 +299,7 @@ const DEFAULT_TRACK_WIDTH_FT = 32;
 
 const RAMP_TYPE = 99;
 const CPR_TREE_TYPE = 3;
+const VEHICLE_BOX = 5;
 const CHECKPOINT_TYPE = 6;
 const OLD_MTM_LEVEL = 4;
 
@@ -582,6 +583,9 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     const body = car?.modelName ? (await loadModel(car.modelName))?.bounds : null, cab = models[cabName]?.bounds;
     return crushMost(body ? tall(body) : car?.sizeFt?.[2] ?? 0, cab ? tall(cab) : car?.size2Ft?.[2] ?? 0);
   };
+  // The vehicles that crush by their model's own record (type 5 with an MCRU record; docs/CP4_056_FEATURES.md 5.1), by SIT
+  // index: each one's number among the simulation's crush cars, after the SIT's own top-crush cars.
+  const recordCars = new Map();
   // MTM1 draws its ramps' models, where MTM2 leaves them unseen; its checkpoint banners it draws as an old MTM level's.
   const mtm1Track = sit.origin === "MTM1";
   const objects = [];
@@ -594,6 +598,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
     if (!name || !drawnBox(box)) continue;
     if (!(name in models)) await loadModel(name);
     if (!models[name] || !box.positionFt) continue;
+    if (box.type === VEHICLE_BOX && !cpr && models[name].crush && mtm2Sim.levelBoxCollides(box, detailLevel)) recordCars.set(sitIndex, (sit.topCrush?.length ?? 0) + recordCars.size);
     const m = mtm2Sim.eulerToMatrix(box.theta, box.phi, box.psi, new Array(9));
     // CPR's trees (type 3) are flat cards that face the camera, as JSTrackViewer draws them.
     const billboard = box.type === 8 || box.type === 9 || (cpr && box.type === CPR_TREE_TYPE);
@@ -608,6 +613,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       // `crushMost` is the most of its height it can lose. The body is known by its car too, for the port's own dents.
       ...(box.crushRole === "cab" ? { crushCar: box.crushGroup, crushMost: await cabCrushMost(box.crushGroup, name) } : {}),
       ...(box.crushRole === "body" ? { crushBody: box.crushGroup } : {}),
+      ...(recordCars.has(sitIndex) ? { crushRecord: recordCars.get(sitIndex) } : {}),
       // A box nothing meets (type 6 or 7, MTM2_PHYSICS.md 14.15) never moves: drawn by chunks around the camera, as 4x4
       // Evolution's trees are (render/track-scene.js `createForest`), once each and culled. Over every copy of the world
       // (`placeObjects`) they were drawn nine times and never culled: an Evo 2 conversion's 3,759 trees and props (TD's
@@ -621,7 +627,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   if (detailLevel >= 1 && !cpr && !mtm1Track) {
     const candidates = objects.flatMap((o, i) => {
       const box = sit.boxes[o.sitIndex];
-      if (o.billboard || o.crushCar !== undefined || !box || box.bvel || box.mass > 0 || !models[o.model]?.meshes?.length) return [];
+      if (o.billboard || o.crushCar !== undefined || o.crushRecord !== undefined || !box || box.bvel || box.mass > 0 || !models[o.model]?.meshes?.length) return [];
       return [{ i, meshes: models[o.model].meshes, matrix: mtm2Sim.eulerToMatrix(box.theta, box.phi, box.psi, new Array(9)), pos: box.positionFt, priority: box.priority ?? 0 }];
     });
     const hidden = twinPropsHidden(candidates);
@@ -681,6 +687,9 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
       // Type 10 trains and Community Patch 3's type 13 movers travel along their bvel.
       bvel: (box.type === 10 || box.type === BOX_MOVING) && box.bvel ? [...box.bvel] : null,
       hitSound: box.hitSound ?? null, modelName: name,
+      // Under the CommPatch4 and OpenMTM2 physics it is no box but a crush car, `car` its number (worker/sim-worker.js).
+      ...(recordCars.has(sitIndex) ? { crush: { car: recordCars.get(sitIndex), sinkFt: models[name].crush.sinkFt } } : {}),
+      ...(box.mass > 0 && models[name]?.physics ? { physics: models[name].physics } : {}),
     });
   }
 

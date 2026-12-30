@@ -7,7 +7,8 @@
     https://mtm2.com/api/catalog-trucks.json    { schema, kind: "truck", ... }
 
   An item: id, kind, name, maker, type, date, year, dl (downloads), minbuild, size, description, format ("zip", "m2pod",
-  "rar", "exe"), url, page, thumb, pic, sha256, pods (the POD names it installs), m2mode, m2hint.
+  "rar", "exe"), url, page, thumb, pic, sha256, pods (the POD names it installs), files (the .SIT and .TRK files in them),
+  podcrc (each POD's checksum, as the game's packet 0x25 has it), m2mode, m2hint.
 */
 import { msg } from "./strings.js";
 
@@ -61,6 +62,9 @@ export function normaliseItem(raw, kind) {
     description: text(raw.description), format: text(raw.format).toLowerCase(), url: text(raw.url), page: text(raw.page),
     thumb: text(raw.thumb), pic: text(raw.pic), sha256: text(raw.sha256).toLowerCase(),
     pods: Array.isArray(raw.pods) ? raw.pods.map((p) => text(p).trim()).filter(Boolean) : [],
+    // The `.SIT` and `.TRK` files its PODs hold, and each POD's checksum as players exchange it (null when not known).
+    files: Array.isArray(raw.files) ? raw.files.map((f) => text(f).replace(/^.*[\\/]/, "").trim().toUpperCase()).filter(Boolean) : [],
+    podcrc: Array.isArray(raw.podcrc) ? raw.podcrc.map((c) => (Number.isInteger(c) && c >= 0 ? c : null)) : [],
     m2mode: raw.m2mode ?? null, m2hint: raw.m2hint ?? null,
   };
 }

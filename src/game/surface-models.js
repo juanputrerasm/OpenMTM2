@@ -8,8 +8,10 @@
   segment query, the nearest face either side as a share of the way.
 */
 import { createMeshGround } from "./mesh-ground.js";
+import { LINE_GROUND } from "./line-ground.js";
 import { buildCollShape } from "../vendor/openphotex/sim/cp4/coll-shape.js";
 import { createLevelBox } from "../vendor/openphotex/sim/mtm2/collide/box.js";
+import { loopPlatesHit } from "../vendor/openphotex/sim/cp4/box-loops.js";
 
 /**
  * The surface models of a race as a mesh: the track build's boxes at `indices` (the session's `surfaceBoxes` reply,
@@ -31,6 +33,24 @@ export function surfaceModelsFromBuild(build, indices, { terrainHeight, wrapDelt
     boxes.push(box);
   }
   return createMeshGround(boxes, { terrainHeight, wrapDelta, worldFt });
+}
+
+/**
+ * The flat boxes of a race that make loops (CP4 beta 0.56, docs/CP4_056_FEATURES.md 5.3): the track build's boxes at
+ * `indices` (the session's `loopBoxes` reply). The chase cameras meet them as they do the surface models; the racing line
+ * does not, which has the ground boxes of its own (game/line-ground.js).
+ */
+export function loopPlatesFromBuild(build, indices) {
+  return (indices ?? []).map((i) => build?.sim?.boxes?.[i]).filter(Boolean).map((b) => createLevelBox(b, b.bounds)).filter(Boolean);
+}
+
+/** What stops a chase camera's line of sight, `(from, to) => share` of the way or null: the surface models and the loops' boxes, or null without either. */
+export function cameraSight(surfaceSight, loopPlates, worldFt = undefined) {
+  if (!loopPlates?.length) return surfaceSight ?? null;
+  return (from, to) => {
+    const a = surfaceSight?.(from, to) ?? null, b = loopPlatesHit(loopPlates, from, to, worldFt);
+    return a === null ? b : b === null ? a : Math.min(a, b);
+  };
 }
 
 /** 21.3: the line of sight starts this far over the watched truck, and a camera stops this far short of a face, feet. */
@@ -99,16 +119,18 @@ export const RACE_LINE_SURFACE = Object.freeze({ lineUpFt: 6, lineDownFt: 24, la
 /**
  * 21.5: a sampler of the racing line's heights, `(x, z, c) => height`, `c` the line's own height there, with the
  * running state the game keeps along the line. `ground(x, z)` is the ground; `blocked` the surface models'
- * `segmentHit`, or null (then every sample is the ground and the state is not touched).
+ * `segmentHit`, or null (then every sample is the ground and the state is not touched). `boxes` is the ground with its
+ * boxes and ramps (game/line-ground.js, CP4 beta 0.56), or null; the samples then take `dist`, the feet from the one
+ * before, and without surface models `footing()` tells what each stands on (null with them: no gap is bridged).
  */
-export function createLineHeights(ground, blocked, T = RACE_LINE_SURFACE) {
+export function createLineHeights(ground, blocked, boxes = null, T = RACE_LINE_SURFACE) {
   let prev = 0, has = false;
   const surface = (x, z, top, bottom) => {
     const f = blocked([x, top, z], [x, bottom, z]);
     return f === null ? null : top + (bottom - top) * f;
   };
-  return (x, z, c) => {
-    const g = ground(x, z);
+  const height = (x, z, c, dist = 0) => {
+    const g = boxes ? boxes.step(x, z, dist) : ground(x, z);
     if (!blocked) return g;
     const a = surface(x, z, c + T.lineUpFt, c - T.lineDownFt);
     const b = has ? surface(x, z, prev + T.lastUpFt, prev - T.lastDownFt) : null;
@@ -117,6 +139,9 @@ export function createLineHeights(ground, blocked, T = RACE_LINE_SURFACE) {
     else if (a !== null) r = has && Math.abs(a - prev) > T.jumpFt && Math.abs(a - prev) > Math.abs(g - prev) ? g : a;
     else r = has && prev - g > T.dropFt ? prev : g;
     prev = r; has = true;
+    if (boxes && r > g + LINE_GROUND.surfaceFt) boxes.lift(r);
     return r;
   };
+  height.footing = () => (boxes && !blocked ? boxes.footing() : null);
+  return height;
 }

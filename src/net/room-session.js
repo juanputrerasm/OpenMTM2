@@ -17,6 +17,7 @@
 */
 import { createEmitter } from "./transport.js";
 import { LOCATION } from "./legacy-session.js";
+import { WEEKEND_FEATURE } from "./vendor/mtmnet/room-messages.js";
 import { MTM2_NET_VERSION } from "./vendor/mtmnet/mtm2-packets.js";
 
 /** The lobby measures its round trip every 5 s; the Latency column changes when it moves by more than this. */
@@ -32,7 +33,9 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   const self = server.info.you.id;
   let snapshot = room;
   const members = new Map();
-  const local = { truck: me.truck ?? "", skill: me.skill ?? 1, location: LOCATION.MULTIPLAYER, ready: false, team: 0 };
+  const local = { truck: me.truck ?? "", skill: me.skill ?? 1, location: LOCATION.MULTIPLAYER, ready: false, team: 0, lane: -1 };
+  // A drag weekend's round being run (game/events/net-weekend.js): its vehicles, each one's pass and those that left.
+  let round = null;
   // `ownLatency`: this player's last measured round trip to the server, ms.
   let closed = false, race = null, lastPing = 0, sentLatency = null, ownLatency = null;
   /** The track we last reported having (`sit:crc`), so a change is answered once. */
@@ -76,6 +79,12 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
       if (t.crc !== -1 && crc !== -1 && crc !== t.crc) notice("trackVersion", `Your copy of ${t.name || t.sit} is a different version from the owner's.`);
     }).catch(() => {});
   }
+  /** Archives changed: say so when we have the room's track now. */
+  function recheckTrack() {
+    if (closed || !settings().track || !hasTrack(settings().track.sit)) return;
+    checkedTrack = null;
+    checkTrack();
+  }
   /** What another member's track report says, once. */
   function contentNotice(before, m) {
     const t = settings().track;
@@ -116,15 +125,29 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
     server.on("starting", ({ race: r }) => startRace(r)),
     server.on("waiting", (m) => race?.waiting(m)),
     server.on("synced", (m) => race?.synced(m)),
-    server.on("race", ({ from, e }) => race?.event(from, e)),
-    server.on("results", (m) => race?.results(m)),
+    server.on("race", ({ from, e }) => { roundEvent(e); race?.event(from, e); }),
+    server.on("results", (m) => {
+      race?.results(m);
+      if (!round) return;
+      // The race is over for those who only watched it, or did not, too.
+      const over = round;
+      round = race = null;
+      events.emit("roundOver", { id: over.id, passes: over.passes });
+      changed();
+    }),
     server.on("state", (s) => race?.state(s)),
   ];
 
   // ---- What this player does ----
 
   function setLocation(location) { local.location = location; profile({ location }); changed(); }
-  function setReady(ready) { local.ready = !!ready; profile({ ready: local.ready }); changed(); }
+  /** `lane`: the lane this player picks for their next pass of a drag weekend (0 left, 1 right), -1 none. */
+  function setReady(ready, lane = -1) {
+    local.ready = !!ready;
+    local.lane = lane;
+    profile(canWeekend() ? { ready: local.ready, lane } : { ready: local.ready });
+    changed();
+  }
   function setTruck(truck) { local.truck = truck; profile({ truck }); changed(); }
   function setSkill(skill) { local.skill = skill; profile({ skill }); changed(); }
   // Room protocol v1 carries plain text and recipients only.
@@ -158,6 +181,30 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   const setComputers = (computers) => { requireHost(); putSettings({ computers }); };
   /** An extension mode by its id (game/extensions/loader.js), or "" for a plain race. */
   const setMode = (mode) => { requireHost(); putSettings({ mode }); };
+  /** Whether the server runs drag weekends (OpenMTM2 Server's `dragWeekend/1`), in a room of OpenMTM2's own races. */
+  const canWeekend = () => !!server.info?.features?.includes?.(WEEKEND_FEATURE) && !snapshot.classic;
+  /** The room's drag weekend (game/events/net-weekend.js), or null for none. */
+  const setWeekend = (weekend) => { requireHost(); return putSettings({ weekend: weekend ?? {} }); };
+  /** Run a weekend's round: its state with the round in it, then the room's start with those who race. */
+  async function startRound(weekend, { racers, computers, weather = 0, rules = null }) {
+    requireHost();
+    try {
+      await server.request("settings", { weekend, ...(rules ? { rules } : {}) });
+      await server.request("start", { weather, racers, computers });
+    } catch (err) { notice("error", err.message); }
+  }
+  /** What the round's vehicles made of it. Once all are in (or gone), a racer tells the server the race is over for them. */
+  function roundEvent(e) {
+    if (!round) return;
+    if (e.kind === "pass") round.passes.set(e.vehicle, { et: e.et ?? null, code: e.code ?? null, lane: e.lane, pace: e.pace ?? null });
+    else if (e.kind === "gone") round.gone.add(e.vehicle);
+    else return;
+    if (!round.told && round.mine && (round.passes.has(round.mine) || round.gone.has(round.mine)) && round.vehicles.every((v) => round.passes.has(v) || round.gone.has(v))) {
+      round.told = true;
+      server.send("result", { laps: 0, total: 0, best: 0, lapsLed: 0 });
+    }
+    changed();
+  }
   const kick = (id) => { requireHost(); server.request("kick", { member: id }).catch((err) => notice("error", err.message)); };
   /** Whether the owner may start: a track every member has (none reported lacking it), and everyone else ready. */
   const canStart = () => {
@@ -181,14 +228,18 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   // ---- The race ----
 
   function startRace(r) {
-    local.location = LOCATION.RACING;
+    const weekend = settings().weekend?.heat ? settings().weekend : null;
+    const seat = r.entrants.find((e) => e.member === self)?.vehicle ?? null;
+    round = weekend ? { id: weekend.heat.id, vehicles: r.entrants.map((e) => e.vehicle), mine: seat, passes: new Map(), gone: new Set(), told: false } : null;
+    // Who does not race in a weekend's round stays where they are, or watches.
+    if (!weekend || seat) local.location = LOCATION.RACING;
     local.ready = false;
     const entrants = r.entrants.map((e) => ({
       dpid: e.computer ? computerId(e.vehicle) : e.member, vehicle: e.vehicle, name: e.name, truck: e.truck,
       computer: e.computer, local: e.member === self,
     }));
     race = createRaceLink(entrants, r);
-    events.emit("start", { sit: r.sit, track: r.track, laps: r.laps, weather: r.weather, mode: r.mode, entrants, host: isHost() });
+    events.emit("start", { sit: r.sit, track: r.track, laps: r.laps, weather: r.weather, mode: r.mode, entrants, host: isHost(), weekend });
     changed();
   }
 
@@ -219,8 +270,9 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
           server.sendState({ ...e, seq: e.seq ?? seq, time: now() });
           return;
         }
+        const { segments, total } = e;
         const { kind, vehicle, next, split, code, lamps, data, lost, axles, wear, repairs, pits, parts, hanging } = e;
-        const fields = { kind, vehicle, next, split, code, lamps, data, lost, axles, wear, repairs, pits, parts, hanging };
+        const fields = { segments, total, kind, vehicle, next, split, code, lamps, data, lost, axles, wear, repairs, pits, parts, hanging };
         for (const k of Object.keys(fields)) if (fields[k] === undefined) delete fields[k];
         server.send("race", { e: fields });
       },
@@ -235,6 +287,15 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
         const got = await answer;
         resultWait = null;
         return new Map(Object.entries(got?.results ?? {}).map(([v, x]) => [Number(v), x]));
+      },
+      /** A drag weekend's pass is over here: `{ vehicle, et, code, lane, pace }` for each truck this machine drove. */
+      passes(list) {
+        for (const p of list) {
+          const e = { kind: "pass", vehicle: p.vehicle };
+          for (const k of ["et", "code", "lane", "pace"]) if (p[k] !== null && p[k] !== undefined) e[k] = p[k];
+          server.send("race", { e });
+          roundEvent(e);
+        }
       },
       leave() { if (mine) server.send("race", { e: { kind: "gone", vehicle: mine.vehicle } }); },
       finish() {
@@ -291,7 +352,7 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
       const mineNow = m.id === self;
       return {
         dpid: m.id, name: m.name, truck: mineNow ? local.truck : m.truck, skill: mineNow ? local.skill : m.skill,
-        location: mineNow ? local.location : m.location, ready: mineNow ? local.ready : m.ready, team: m.team,
+        location: mineNow ? local.location : m.location, ready: mineNow ? local.ready : m.ready, team: m.team, lane: mineNow ? local.lane : m.lane ?? -1,
         version: MTM2_NET_VERSION, latency: mineNow ? ownLatency ?? 0 : m.latency, local: mineNow, computer: false, isHost: m.id === snapshot.owner,
         missingTrack: !!t && m.content?.sit === t.sit && m.content.crc === -1,
         otherVersion: !!t && t.crc !== -1 && m.content?.sit === t.sit && m.content.crc !== -1 && m.content.crc !== t.crc,
@@ -308,6 +369,9 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
         rules: s.rules && typeof s.rules === "object" ? s.rules : null,
       },
       room: { code: snapshot.code, name: snapshot.name, locked: snapshot.locked, maxPlayers: snapshot.maxPlayers, public: snapshot.public, classic: !!snapshot.classic },
+      // The room's drag weekend, whether the server knows them, and the round being run: who is done with it.
+      weekend: Number.isInteger(s.weekend?.fill) ? s.weekend : null, canWeekend: canWeekend(),
+      round: round ? { id: round.id, done: [...round.passes.keys(), ...round.gone] } : null,
       players, racing: !!race, canStart: canStart(),
     };
   }
@@ -322,7 +386,7 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   return {
     on: events.on, state, update, leave,
     setLocation, setReady, setTruck, setSkill, chat, teamChat, canTeamChat, quick, ridicule: () => {}, horn: () => {}, yeehaw: () => {}, joinTeam,
-    setTrack, setLaps, setWeather, setTeamPlay: () => {}, setComputers, setMode, kick, addComputer: () => null, removeComputer: () => {},
+    setTrack, recheckTrack, setLaps, setWeather, setTeamPlay: () => {}, setComputers, setMode, setWeekend, startRound, kick, addComputer: () => null, removeComputer: () => {},
     canStart, start,
     raceLink: () => race,
     isHost,

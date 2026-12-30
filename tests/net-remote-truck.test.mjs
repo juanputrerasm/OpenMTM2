@@ -170,3 +170,25 @@ test("cp4: our truck pushing a remote copy sends the copy's impulse (0x27), at m
   for (let k = 1; k < sent.length; k++) assert.ok(sent[k].wall - sent[k - 1].wall >= 0.4 - 1e-9);
   assert.ok(Math.hypot(...sent[0].linear) > 0);
 });
+
+// ---- A drag weekend's pass in a room (docs/MULTIPLAYER.md "Drag weekends"): `net.pass` ----
+
+test("a weekend's pass: the rival's lane is judged by their machine, and a rival who leaves is out", { skip: skipWithoutStock("POD.INI") }, async () => {
+  const build = await buildTrackRender(stockVfs(), "WORLD\\TPARK.SIT");
+  const truck = build.truckModels[build.sim.start.file];
+  const model = { anchors: truck.anchors, scrapePoints: truck.scrapePoints };
+  const start = { pos: build.sim.start.pos, heading: build.sim.start.heading };
+  const other = { pos: [start.pos[0] + 30, start.pos[1], start.pos[2]], heading: start.heading };
+  const make = (net) => createSession({
+    heights: build.heights.buffer, clr: build.sim.clr.buffer, textureValues: build.sim.textureValues.buffer,
+    waterLevelFt: build.waterLevelFt, weather: 0, difficulty: 1, net,
+    trucks: [{ truck: model, start, lane: 1 }, { truck: model, start: other, lane: 0, remote: true }],
+    race: { checkpoints: build.sim.checkpoints, laps: 1, mode: "drag" },
+  });
+  const session = make({ policy: "smooth", pass: true });
+  assert.ok(session.raceView().drag, "a drag race");
+  assert.equal(session.command("progress", { truck: 1, segments: 2, total: 0 }), true);
+  assert.equal(session.command("handOver", 1), true);
+  session.advance(0.2, {});
+  assert.equal(session.raceView().trucks[1].dq, "timeout");
+});

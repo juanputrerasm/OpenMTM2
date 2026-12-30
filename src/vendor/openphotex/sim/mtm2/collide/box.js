@@ -44,6 +44,24 @@ export function levelBoxCollides(box, detailLevel = 2) {
 export function listedByComputerTruck(type, hasModel, networkDrivers = 0) {
     return networkDrivers >= 1 || (type !== 11 && hasModel);
 }
+/** How much of the box's half size its centre of gravity may be off the centre. */
+const MASS_POINT_REACH = 0.95;
+/**
+ * Where a pushable box's model puts its weight (Community Patch 4 beta 0.56, 0x14031ad20): from the middle of the model's
+ * bounds, inside the box. Null without a record or a model, for a box with no mass, and for types 10, 13 and 14.
+ */
+function massPointOf(box, bounds, half) {
+    if (!box.physics || !bounds || !(box.mass > 0) || box.type === 10 || box.type === 13 || box.type === 14)
+        return null;
+    const c = box.physics.centerFt;
+    const at = [0, 1, 2].map((k) => {
+        if (!c)
+            return 0;
+        const reach = half[k] * MASS_POINT_REACH;
+        return Math.max(-reach, Math.min(c[k] - (bounds.min[k] + bounds.max[k]) * 0.5, reach));
+    });
+    return { at, spin: box.physics.spin ?? 1 };
+}
 /**
  * A level box as a collision object (§14.15): centred on its position, rotated by its angles,
  * sized by its model's vertex bounds when it has a model (else the SIT's sizes). Camera-facing
@@ -67,6 +85,9 @@ export function createLevelBox(box, bounds = null) {
     }
     const out = createBox(box.positionFt, [width, height, length], box.mass, [box.theta, box.phi, box.psi]);
     out.type = box.type;
+    const massPoint = massPointOf(box, bounds, out.half);
+    if (massPoint)
+        out.massPoint = massPoint;
     return out;
 }
 /** For a truck of `truckMass` slugs, a box is pushable only when 0 < mass < truckMass (§7.3). */

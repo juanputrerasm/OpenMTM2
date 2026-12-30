@@ -5,13 +5,13 @@
 */
 import { el } from "../dom.js";
 import { frame } from "../frame.js";
-import { canSimulate, chooseLane, currentPairing, finalOrder, roundName, simulateOthers, simulatePairing, winOdds } from "../../game/events/drag-event.js";
+import { canSimulate, chooseLane, currentPairing, roundName, simulateOthers, simulatePairing, winOdds } from "../../game/events/drag-event.js";
 import { LEFT, RIGHT, runPass, takePass } from "../../app/drag-weekend.js";
 import { abandonTournament, takeDragWeekend } from "../../app/tournament.js";
+import { bracketTable, driversTable, seconds } from "../drag-tables.js";
 import { msg } from "../../game/strings.js";
 import { showConfirm } from "../dialogs.js";
 
-const seconds = (value) => (value === null || value === undefined ? "" : value.toFixed(2));
 const LANES = [msg("left"), msg("right")];
 
 export default async function mount(container, context, { pass = null } = {}) {
@@ -53,35 +53,6 @@ export default async function mount(container, context, { pass = null } = {}) {
       : t("<<1>>: <<2>> beat <<3>>, <<4>>.", which, name(last.drivers[w]), name(loser), how);
   };
 
-  /** The drivers in their order: seed, qualifying time, best pass, and where they stand. */
-  const table = () => {
-    const truckName = (file) => weekend.trucks.find((t) => t.file === file)?.name ?? file;
-    const standing = (i) => (i === event.winner ? t("Winner") : event.drivers[i].out !== null ? t("Out: <<1>>", round(event.drivers[i].out)) : "");
-    return el("table", { class: "results drag-event-table" },
-      el("thead", {}, el("tr", {}, ...["", msg("Driver"), msg("Truck"), msg("Seed"), msg("Qualify"), msg("Best"), ""].map((h) => el("th", {}, h && t(h))))),
-      el("tbody", {}, ...finalOrder(event).map((i, k) => {
-        const d = event.drivers[i];
-        return el("tr", { class: d.player ? "player" : null },
-          ...[String(k + 1), d.name, truckName(d.truck), String(d.seed), d.qualify === null ? t("no time") : seconds(d.qualify), seconds(d.best), standing(i)]
-            .map((cell) => el("td", {}, cell)));
-      })));
-  };
-
-  /** The bracket: a column a round, each pairing its two drivers with their seeds and times. */
-  const bracket = () => {
-    const now = currentPairing(event);
-    const line = (entry, slot) => {
-      const driver = entry.drivers[slot];
-      const time = entry.how === "bye" ? "" : entry.dq[slot] ? "DQ" : seconds(entry.times[slot]);
-      return el("div", { class: `drag-pair-line${entry.over && entry.winner === slot ? " won" : ""}${driver !== null && event.drivers[driver].player ? " player" : ""}` },
-        el("span", {}, driver === null ? (entry.how === "bye" ? t("bye") : "") : `${event.drivers[driver].seed}. ${name(driver)}`), el("span", {}, time));
-    };
-    const columns = event.bracket.map((entries, r) => el("div", { class: "drag-round" },
-      el("h2", {}, round(r)),
-      ...entries.map((entry, p) => el("div", { class: `drag-pair${now && now.round === r && now.pair === p ? " current" : ""}` }, line(entry, 0), line(entry, 1)))));
-    return el("div", { class: "drag-bracket" }, ...columns);
-  };
-
   const head = el("p", { class: "drag-event-head" });
   const note = el("p", { class: "drag-event-note" });
   const body = el("div", { class: "drag-event-body" });
@@ -98,7 +69,7 @@ export default async function mount(container, context, { pass = null } = {}) {
       actions.replaceChildren(button(t("Qualify: left lane"), () => runPass(context, LEFT), "primary"), button(t("Qualify: right lane"), () => runPass(context, RIGHT), "primary"), cancel);
       return;
     }
-    body.replaceChildren(table(), bracket());
+    body.replaceChildren(driversTable(event, weekend.trucks, t), bracketTable(event, t, { current: currentPairing(event) }));
     if (event.phase === "done") {
       head.textContent = t("<<1>>: <<2>> wins the drag weekend", event.strip.name, name(event.winner));
       // A tournament's drag event (app/tournament.js): its points go to the tournament, which shows what is next.

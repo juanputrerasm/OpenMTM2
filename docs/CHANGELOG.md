@@ -38,6 +38,14 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **TXV6 sky and fog settings** (Options, Advanced, OMTM2): Track sky colors, Track sky image and Track fog, each on by
   default, switch a version 6 track's own sky and haze on or off (`txvSky`, `txvSkyImage`, `txvFog`). They apply from
   the next race. The track's light tint has no switch.
+- **Options tidied up:**
+  - "3D cockpit" and "Cockpit shadows" are gone from Advanced, CP4. The cockpit is the one the mounted archives hold, 2D or
+    3D, and a 3D one always has its shadows. A choice stored as off no longer counts.
+  - "Skip hidden scenery" is gone from Advanced, OMTM2: hidden scenery is never drawn.
+  - Course map, Checkpoints on the map, Map line thickness and Map transparency have their own section, "Minimap", in
+    Advanced, OMTM2. "Race rule walls" moved from MTM1 to CP4.
+  - Renamed: "MTM2 Classic water reflections", "MTM2 Classic truck reflections", "Default Circuit laps", "Default Rally
+    laps", "Default Summit rumble minutes" and "CPR user skill level".
 - **A track's sky picture is drawn at any size.** Only square ones were, so most were left out without a word. One at
   least 6 times as wide as high goes once round the horizon; any other covers a quarter, four times round. Without sky
   colours it lies over the level's own sky.
@@ -48,6 +56,48 @@ as it stood when it was written, and the plan's open items list is the one kept 
   each as the truck's `.TRK` asks. The game makes them in code, so no model file holds them, and trucks without a solid
   axle (the race trucks, HumEVsRE.POD's Hummer) stood on nothing. AMT's bars and shocks are no longer dark from one side.
   (`game/evo-suspension.js` `evoOwnParts`; both reports from OpenMetalCrush)
+- **From Community Patch 4 beta 0.56** (read from its EXE; its author provided no source code), in both games:
+  - **CommPatch4 and OMTM2 physics:** the automatic gearbox no longer costs 10 % of the torque, Reverse pulls while the
+    truck still rolls forward, and a pushed prop comes out of the ground as it travels instead of popping out. The MTM2
+    and MTM1 physics are unchanged. (`worker/sim-worker.js` `OMTM2_EXTRAS`, OpenPhotex `autoShiftTorque`, `reverseTorqueRpm`, `sunkProps`)
+  - **Accurate hit spin** (Options, Advanced, CP4; off by default), for the same two physics: a prop hit off its center
+    spins, moves less for it, and slows by the ground's friction. A prop whose model has Community Patch 4's `MPHY`
+    record turns about its own center of gravity. An online room uses its owner's choice. (OpenPhotex `sim/cp4/hit-spin.js`, `worker/sim-worker.js`)
+  - **Loops built of flat boxes hold a truck**, for the same two physics (not with Classic collision), and the chase
+    cameras follow it round, in replays too. An edge of a crushable car met at a glancing angle no longer throws a wheel
+    further than two tire radii.
+  - **Modern ramps:** a truck whose rear wheels still touch a box or ramp level with the lip gets the ramp's launch too;
+    one standing on end is neither turned nor launched; and the slope is right where an axle stands on a box or the ramp's
+    foot is off the ground. (OpenPhotex `sim/cp4/box-loops.ts`,
+    `modern-ramp.ts`, `edgeDepthRadii`; `game/surface-models.js` `cameraSight`)
+  - **Vehicles that crush where they are pressed**, for the same two physics: a vehicle box whose model has Community
+    Patch 4's `MCRU` record dents under the tires and the truck's body toward the crushed shape its author made, and
+    trucks drive over it and over rows of them without hanging between two. With the MTM2 and MTM1 physics it stays a solid
+    box. "Realistic car crushing" adds the glass, dust and sparks. Replays show the dents, the fly-by does not. (OpenPhotex
+    `sim/cp4/crush-car.ts`, `game/model-crush.js`)
+  - **AI Speed** goes from 50 to 130 %, with its own value for drag races and for Summit Rumbles (Options, Game), and
+    one remembered for each track, set in Computer Opponents. An online room uses its owner's. (`game/ai-speed.js`)
+  - **Hide** in the replay's controls, or H, puts the bar away; H brings it back. (`ui/screens/replay.js`)
+  - **The racing line lies on ground boxes and ramps**, and crosses short gaps between them. (`game/line-ground.js`)
+    See [CP4_056_FEATURES.md](CP4_056_FEATURES.md).
+- **The lobby says what you don't have.** A track or truck in the room that is not installed is named under the list, and
+  "Get them" opens a window with each one, where it is on mtm2.com and a place to drop its ZIP. It is mounted without
+  leaving the room. mtm2.com does not let other sites read its list or its files yet, so the browser game links to the
+  site; the download works by itself if that changes. (`game/lobby-missing.js`, `ui/missing-dialog.js`)
+  Where several of mtm2.com's items hold the file, a track with the host's own checksum comes first, then the newest.
+- **Snow on props.** With Snow cover, snow settles on the track's objects as it does on the ground: on what faces up, less
+  along the course, none under a roof. A prop that is knocked away sheds its snow and has it back after four minutes.
+  See [VISUALS.md](VISUALS.md#snow-on-props). (`game/prop-snow.js`, `render/prop-snow.js`)
+- **Drag weekends in online rooms**, with computer trucks: on a drag strip the room's owner fills the field to 4, 8 or 16
+  trucks or leaves it to the people. Everybody qualifies at once, a round's pairings are run at once, and who is out
+  watches. A computer truck is driven by the machine of the person it races. Rooms are shared with OpenMetalCrush. Needs a
+  room server with `dragWeekend/1`. (`game/events/net-weekend.js`, [MULTIPLAYER.md](MULTIPLAYER.md#drag-weekends))
+- **Community Patch 4 beta 0.56's new 3D cockpits** (cockpit_hipol.pod, cockpit_lopol.pod), mounted above cockpit.pod: the
+  shifter shows the gear by its lamp's own letter, in the gear's color, at any resolution; the six small needles are lit
+  with the headlights (where they are is from OpenMetalCrush PR #48 by och-dx); rubber and padding are dull and the metal
+  shines, as the files' reversed shine masks mean it. (`worker/cockpit-atlas.js`)
+- **Normal maps are read exactly** (`worker/art-texture.js` `decodeDataTexture`). The browser's own decoder loses a
+  picture's color where its alpha is 0, which in a normal map means "shiny": those texels had a wrong normal, on trucks too.
 
 ## v0.8.2, update of 2026-12-25
 

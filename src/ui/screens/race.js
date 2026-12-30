@@ -17,7 +17,7 @@
 */
 import { evoHoodEye } from "../../game/evo-hood.js";
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
-import { createLineHeights, surfaceModelsFromBuild } from "../../game/surface-models.js";
+import { cameraSight, createLineHeights, loopPlatesFromBuild, surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { createSpawnGround } from "../../game/spawn-ground.js";
 import { createMtm1Particles } from "../../render/mtm1-particles.js";
 import { createEvoEngine, evoEngineFigures, stepEvoEngine } from "../../game/evo-engine.js";
@@ -113,6 +113,7 @@ import { courseLoop, createCourseMap } from "../../render/minimap.js";
 import { createOpenMap } from "../../render/open-map.js";
 import { mapCourse } from "../../game/course-map-gates.js";
 import { countedFrameMs, limitIntervalMs } from "../../render/frame-limit.js";
+import { createLineGround } from "../../game/line-ground.js";
 import { createBoxSolid, createCoverTest, groundBoxGrids } from "../../game/ground-boxes.js";
 import { createCameraDecks } from "../../game/camera-decks.js";
 import { createSummitSounds } from "../../game/summit-sounds.js";
@@ -151,7 +152,7 @@ import { createExtensionScene } from "../../render/extensions/loader.js";
 import { GRASS_RADII, grassLevel } from "../../render/evo-grass.js";
 import { createNetRace } from "../../net/net-race.js";
 import { showPrompt } from "../dialogs.js";
-import { effectiveAiSpeed } from "../../game/ai-speed.js";
+import { effectiveAiSpeed, trackAiSpeed } from "../../game/ai-speed.js";
 import { withHostRules } from "../../game/host-rules.js";
 import { listedTruck, truckStem } from "../../shared/truck-files.js";
 import { createLooseParts } from "../../render/loose-parts.js";
@@ -318,7 +319,7 @@ async function mountRace(container, context, params, owned = []) {
   /** Time Attack's End Race: the laps driven bank to the Hall of Fame (set once the session exists). */
   let bankTimeAttack = null;
   /** Where leaving the race goes: back to the weekend, or the Races screen. */
-  const leave = () => (bankTimeAttack?.(), net ? (net.link.leave(), net.link.finish(), context.router.go("multiplayer", {}, { replace: true }))
+  const leave = () => (bankTimeAttack?.(), net ? (net.link.leave(), net.link.finish(), context.router.go(net.pass ? "net-weekend" : "multiplayer", {}, { replace: true }))
     : params.tournament ? context.router.go("tournament", {}, { replace: true }) : eventPass
     ? context.router.go("drag-event", {}, { replace: true })
     : context.router.go("race-select", { mode: track?.raceType }, { replace: true }));
@@ -416,8 +417,8 @@ async function mountRace(container, context, params, owned = []) {
   });
   // Awaited below; marked as handled now, so a failure while the fonts load is not reported as unhandled first.
   buildRequest.catch(() => {});
-  // Community Patch 4's 3D cockpit for the player's truck (worker/cockpit3d.js), where the install has it and Options wants it.
-  const cockpit3dRequest = context.settings.cockpit3d !== false && playerTruck
+  // Community Patch 4's 3D cockpit for the player's truck (worker/cockpit3d.js), where a mounted archive has it.
+  const cockpit3dRequest = playerTruck
     ? context.assets.call("cockpit3d", { truck: playerTruck }).catch(() => null) : Promise.resolve(null);
   // The HUD is drawn with the game's own fonts (ART\FNT1_480 for rows, FNT2_480 for messages).
   const [hudFont, messageFont, lcdFont, needle, cockpitArt, effectsArt] = await Promise.all([
@@ -611,6 +612,7 @@ async function mountRace(container, context, params, owned = []) {
     terrainDetail: context.settings.terrainDetail !== false, reflections: context.settings.reflections !== false,
     grass: GRASS_RADII[grassLevel(context.settings)], groundBoxDetail: context.settings.cp4GroundBoxDetail === true,
     crushedCars: context.settings.realisticCrush !== false,
+    crushModels: true,
   });
   scene.add(world);
   // 4x4 Evolution's trees by id, and the leans under way (game/falling-trees.js).
@@ -896,7 +898,7 @@ async function mountRace(container, context, params, owned = []) {
   /** Truck `i`'s 3D cockpit: null for the 2D one, undefined while it is read (asked for the first time, it is read now). */
   const cockpit3dOf = (i) => {
     const file = entrants[i]?.file;
-    if (!file || context.settings.cockpit3d === false) return null;
+    if (!file) return null;
     if (cockpits3d.has(file)) return cockpits3d.get(file);
     cockpits3d.set(file, undefined);
     context.assets.call("cockpit3d", { truck: file }).catch(() => null).then((built) => addCockpit3d(file, built));
@@ -941,8 +943,10 @@ async function mountRace(container, context, params, owned = []) {
     looseWheels,
     // The Crash Damage switch: destructible trucks' parts come off with it.
     crashDamage: crash.enabled,
-    // AI Speed (game/ai-speed.js): a tournament's or drag weekend's own value, else Options.
-    aiSpeed: effectiveAiSpeed({ setting: raceRules.aiSpeed, tournament: params.aiSpeed ?? null }).percent,
+    // AI Speed (game/ai-speed.js): a tournament's or drag weekend's own value, the room's, else this track's or Options'.
+    aiSpeed: effectiveAiSpeed({
+      setting: trackAiSpeed(context.settings, track.raceType, trackKey(track)), tournament: params.aiSpeed ?? null, room: net?.rules?.aiSpeed ?? null,
+    }).percent,
     // CART Precision Racing's Skill Level: the player's aids under its physics (game/cpr-driver.js `cprAids`).
     cprSkill: context.settings.cprSkill ?? "rookie",
     clr: build.sim.clr.buffer,
@@ -977,6 +981,7 @@ async function mountRace(container, context, params, owned = []) {
     // triangles from the track build, and whether the 40 ms tick is split into 10 ms steps offline too.
     cp4Collision: raceRules.cp4Collision === "classic" ? "classic" : "triangles",
     cp4SubstepsOffline: !!context.settings.cp4SubstepsOffline,
+    cp4HitSpin: !!raceRules.cp4HitSpin,
     collisionSoups: physics === "cp4" || cp4TrackTriangles || surfaceTriangles ? build.sim.collisionSoups ?? null : null,
     // CP4 beta 0.54 hotfix 2's keyframed shapes (docs/CP4_EXE_ANALYSIS.md 20): the CommPatch4 physics with CP4 collisions only.
     keyframedSoups: physics === "cp4" && raceRules.cp4Collision !== "classic" ? build.sim.keyframedSoups ?? null : null,
@@ -1047,7 +1052,7 @@ async function mountRace(container, context, params, owned = []) {
     extension: extensionRace?.simulation ?? null,
     // A network race: how remote trucks follow their updates.
     // In a room an extension's state is decided on the owner's machine and followed elsewhere (docs/EXTENSIONS.md).
-    net: net ? { policy: net.policy, authority: extensionRace && !classicNet ? (net.host ? "owner" : "follower") : null } : null,
+    net: net ? { policy: net.policy, authority: extensionRace && !classicNet ? (net.host ? "owner" : "follower") : null, pass: !!net.pass } : null,
   };
   // Where the player's truck starts, for the frames before the simulation's first reply.
   // The terrain's buffers are the payload's own copies (shared/build-terrain.js): handed over, not copied again.
@@ -1060,6 +1065,9 @@ async function mountRace(container, context, params, owned = []) {
     terrainHeight: (x, z) => ground(x, z), wrapDelta: (d) => d - worldFt * Math.round(d / worldFt), worldFt,
   });
   const surfaceSight = surfaceModels ? (from, to) => surfaceModels.segmentHit(from, to) : null;
+  // The flat boxes that make loops (CP4 beta 0.56): the chase cameras follow a truck round them too.
+  const loopBoxes = await sim.call("loopBoxes").catch(() => []);
+  const chaseSight = cameraSight(surfaceSight, loopPlatesFromBuild(build, loopBoxes), worldFt);
   // The bridges Hill Following's Advanced reads (game/camera-decks.js), made the first time a view asks.
   let cameraDecks = null;
   const deckAt = (x, z, ceiling) => (cameraDecks ??= createCameraDecks({
@@ -1096,7 +1104,8 @@ async function mountRace(container, context, params, owned = []) {
     // A CP4 room: a departed player's truck is the host's to drive, and a new host takes them over (net-race.js).
     const cp4Room = net.policy === "cp4";
     netRace = createNetRace({
-      entrants: entrants.map((e) => ({ vehicle: e.vehicle, owned: !e.remote })), rateHz: net.rateHz, mode: modeWire,
+      // An online weekend's pace truck (vehicle 0) is this machine's alone: never sent.
+      entrants: entrants.map((e) => ({ vehicle: e.vehicle, owned: !e.remote && e.vehicle > 0 })), rateHz: net.rateHz, mode: modeWire, pass: !!net.pass,
       departed: cp4Room ? "host" : null, isHost: () => net.link.isHost?.() ?? !!net.host,
     });
     if (cp4Room) cleanups.push(net.link.on("becameHost", () => netRace.becameHost()));
@@ -1348,7 +1357,7 @@ async function mountRace(container, context, params, owned = []) {
   let replaying = null;
   async function showInstantReplay() {
     if (replaying) return;
-    const replay = Object.assign(recorder.build({ lastSeconds: INSTANT_REPLAY_S }), { extension: extensionDress, truckScale, surfaceBoxes, track: trackKey(track) });
+    const replay = Object.assign(recorder.build({ lastSeconds: INSTANT_REPLAY_S }), { extension: extensionDress, truckScale, surfaceBoxes, loopBoxes, track: trackKey(track) });
     const overlay = el("div", { class: "race-replay-overlay" });
     view.append(overlay);
     const close = () => {
@@ -1731,11 +1740,9 @@ async function mountRace(container, context, params, owned = []) {
   const effectsMesh = viewMesh ?? surfaceModels;
   const meshFloor = effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, (y ?? viewRefY) + 3, z, 40) ?? (scenery.floorAt ? scenery.floorAt(x, z, y) : ground(x, z)) : null;
   // What is wholly behind something else is left out of the race's own picture (render/occlusion.js). Not in a headset.
-  const occlusion = context.settings.occlusionCulling !== false ? createOcclusion({ renderer, scene, camera }) : null;
-  if (occlusion) {
-    for (const { mesh, box } of occludees(world)) occlusion.watch(mesh, box);
-    cleanups.push(() => occlusion.dispose());
-  }
+  const occlusion = createOcclusion({ renderer, scene, camera });
+  for (const { mesh, box } of occludees(world)) occlusion.watch(mesh, box);
+  cleanups.push(() => occlusion.dispose());
   let drawTally = null;
   const tireFx = createTireEffects({ scene, art: effectsArt, ground, floor: meshFloor ?? scenery.floorAt, mesh: effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, y + 3, z, 40) : null, count: entrants.length, rich: scenery.particles, greyDust: !!context.settings.greyDust, dark: !!WEATHER_LOOK[weatherId]?.headlights });
   cleanups.push(() => tireFx.dispose());
@@ -1784,9 +1791,11 @@ async function mountRace(container, context, params, owned = []) {
   const boxSolid = createBoxSolid(groundBoxGrids(build.sim, build.worldCells ?? 256));
   const straights = raceCourse, centroid = courseCentroid(straights);
   // Community Patch 3's racing line (Options, Cameras, "Racing line"; render/race-line.js): in a Circuit or a Rally, on
-  // the surface models as CP4 beta 0.54 hotfix 4 lays it (game/surface-models.js `createLineHeights`).
+  // the surface models as CP4 beta 0.54 hotfix 4 lays it (game/surface-models.js `createLineHeights`), and on ground
+  // boxes and ramps as beta 0.56 does (game/line-ground.js).
   const raceLine = context.settings.raceLine && !net && (track.raceType === "circuit" || track.raceType === "rally") && straights?.length
-    ? createRaceLine(straights, createLineHeights((x, z) => ground(x, z), surfaceSight)) : null;
+    ? createRaceLine(straights, createLineHeights((x, z) => ground(x, z), surfaceSight,
+      createLineGround((x, z) => ground(x, z), groundBoxGrids(build.sim, build.worldCells ?? 256), build.sim.ramps))) : null;
   if (raceLine) { world.add(raceLine.object); cleanups.push(() => { raceLine.object.removeFromParent(); raceLine.dispose(); }); }
   // A drag strip's beams on the ground (render/drag-beams.js; Options, Drag beam lines). Built on every drag strip, so
   // the Drag beam lines key can show and hide them mid-race.
@@ -1922,7 +1931,7 @@ async function mountRace(container, context, params, owned = []) {
     const v = splitChase.update(viewMode, splitPose.pos, splitPose.euler[2], viewGround, dt, {
       speedFt: latest?.poses[other]?.current.speed ?? 0,
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: surfaceSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
+      surfaces: chaseSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     splitCamera.position.set(v.position[0], v.position[1], -v.position[2]);
     splitCamera.lookAt(v.target[0], v.target[1], -v.target[2]);
@@ -2415,7 +2424,7 @@ async function mountRace(container, context, params, owned = []) {
       turn: turnBy, speedFt: latest?.poses[cameraTarget]?.current.speed ?? latest?.poses[0]?.current.speed ?? 0,
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0,
       look: { yaw: lookYaw, pitch: mouseLook.pitch }, scale: mouseLook.zoom(mode), solid: boxSolid, blocked: viewSight,
-      inertiaLens: !!context.settings.inertiaLens, surfaces: surfaceSight, matrix: p.matrix,
+      inertiaLens: !!context.settings.inertiaLens, surfaces: chaseSight, matrix: p.matrix,
       followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     // Game feet to the scene: z is mirrored.
@@ -2574,8 +2583,8 @@ async function mountRace(container, context, params, owned = []) {
     const race = await sim.call("finish").finally(offFinish);
     board.stepTo(LOADING_BAR.finishSteps);
     if (disposed) return;
-    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress, truckScale, surfaceBoxes, track: trackKey(track) });
-    if (net) {
+    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress, truckScale, surfaceBoxes, loopBoxes, track: trackKey(track) });
+    if (net && !net.pass) {
       // The results barrier: every machine's own times for its players (0x18); the instant replay is off (14.4).
       context.lastReplay = entrants.filter((e) => !e.computer).length > 1 ? null : context.lastReplay;
       const syncing = t("Synchronizing scores");
@@ -2614,6 +2623,14 @@ async function mountRace(container, context, params, owned = []) {
         et: row.finished && !row.dq && !row.rerun ? row.raceTime + (row.penaltyMs ?? 0) / 1000 : null,
         code: row.rerun ? OUT.RERUN : row.dq ? DQ_CODE[row.dq] : row.finished ? null : OUT.TIMEOUT,
       }));
+      if (net) {
+        // An online weekend's pass: what this machine's trucks made of it, with the pace truck's time in qualifying.
+        const pace = results.find((_, i) => !entrants[i].vehicle)?.et ?? null;
+        net.link.passes(results.flatMap((r, i) => (entrants[i].remote || !entrants[i].vehicle ? [] : [{ vehicle: entrants[i].vehicle, et: r.et, code: r.code, lane: r.lane, pace }])));
+        net.link.finish();
+        context.router.go("net-weekend", {}, { replace: true });
+        return;
+      }
       context.router.go("drag-event", { pass: { kind: eventPass.kind, results } }, { replace: true });
       return;
     }
@@ -3131,7 +3148,7 @@ async function mountRace(container, context, params, owned = []) {
     if (crushedCars && shownPoses) {
       const thrown = crushedCars.frame({
         dt: (paused || raceHeld) ? 0 : dt, shares: latest?.crush ?? null,
-        trucks: shownPoses.map((p, i) => (p && drawn[i] ? { hubs: p.tires.map((_, k) => drawn[i].tireHub(k)), radius: seats[i].radius, width: STOCK_TIRE.widthFt * seats[i].tread } : null)),
+        trucks: shownPoses.map((p, i) => (p && drawn[i] ? { hubs: p.tires.map((_, k) => drawn[i].tireHub(k)), radius: seats[i].radius, width: STOCK_TIRE.widthFt * seats[i].tread, points: crushedCars.points ? hullPointsOf(drawn[i]) : null } : null)),
         near: (pos) => nearestCopy(pos, shownPoses[cameraTarget]?.pos ?? pos, worldFt), floorAt: tireFloor,
       }, weatherScene.lightLevel());
       for (const s of thrown.sparks) tireFx.touch(s.truck, s.pos, s.steps, s.force, s.speed, effectFlags(), true);
@@ -3233,7 +3250,7 @@ async function mountRace(container, context, params, owned = []) {
     }
     // The 3D cockpit's own sun shadows (render/cockpit-shadows.js), as strong as the track's.
     if (shadows && !host.presenting && cockpit3dShown()) {
-      seatCockpit3d().drawShadows(renderer, cabToSun.copy(sun.position).normalize(), context.settings.cockpitShadows !== false ? scenery.lightRig?.rig?.shadow ?? 1 : 0);
+      seatCockpit3d().drawShadows(renderer, cabToSun.copy(sun.position).normalize(), scenery.lightRig?.rig?.shadow ?? 1);
     }
     if (flare) {
       // A headset has no frame to draw the flare over: it stands in the scene instead.

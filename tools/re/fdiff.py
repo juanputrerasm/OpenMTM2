@@ -32,6 +32,7 @@ TARGETS = {
     "cp4b7": ("cp4b7/out", "~/dev/OpenMTM2/re/cp4b7/ghidra", "monster.exe"),
     "cp4b8": ("cp4b8/out", "~/dev/OpenMTM2/re/cp4b8/ghidra", "monster.exe"),
     "cp4b9": ("cp4b9/out", "~/dev/OpenMTM2/re/cp4b9/ghidra", "monster.exe"),
+    "cp4b10": ("cp4b10/out", "~/dev/OpenMTM2/re/cp4b10/ghidra", "monster.exe"),
 }
 n1, n2 = os.environ.get("FDIFF", "mtm1:mtm2").split(":")
 

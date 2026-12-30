@@ -621,7 +621,7 @@ brake law, the steering gains on straights and arcs, the following limit and the
 road's width at the car is the `.TRK` centreline's (OpenPhotex `cprCentreline`) in place of `0x4b5920`; the arc's
 understeer term (word 0x555) is left out; the pass is a shift of the whole line by 0.75 of the room rather than
 `0x467f00`'s refitted circle; the pits are not driven. The player's car takes the aids of 14.3 from Options, Advanced,
-"CPR skill level" (Rookie, Intermediate, Professional, with each level's aids switched on).
+"CPR user skill level" (Rookie, Intermediate, Professional, with each level's aids switched on).
 
 The plan as first written:
 

@@ -44,6 +44,8 @@ export function crushCorners(part) {
     const { a, b, bottom: lo, top: hi } = part;
     return [[-a, lo, b], [a, lo, b], [-a, hi, b], [a, hi, b], [-a, hi, -b], [a, hi, -b], [-a, lo, -b], [a, lo, -b]];
 }
+/** How far over the body's top the cab's roof stops (§14.27.5). */
+export const ROOF_GAP = 0.25;
 // Faces: 0 left (-x), 1 right (+x), 2 bottom, 3 top, 4 front (+z), 5 back (-z).
 const HULL_ORDER = [2, 3, 4, 5, 0, 1];
 const WHEEL_ORDER = [0, 1, 2, 3, 4, 5];
@@ -54,12 +56,12 @@ function bounds(part) {
     return { lo: [-part.a, part.bottom, -part.b], hi: [part.a, part.top, part.b] };
 }
 /** The face a ray crosses first (at most two crossings counted; later faces win ties), or -1. */
-function nearestFace(part, origin, dir, directional, order) {
+function nearestFace(part, origin, dir, directional, order, joined = 0) {
     const { lo, hi } = bounds(part);
     let best = 999999, face = -1, crossings = 0;
     for (const f of order) {
         const axis = AXIS[f], sign = OUT[f][axis];
-        if (dir[axis] === 0 || crossings >= 2)
+        if (dir[axis] === 0 || crossings >= 2 || joined & (1 << f))
             continue;
         const plane = sign > 0 ? hi[axis] : lo[axis];
         const t = (plane - origin[axis]) / dir[axis];
@@ -151,7 +153,7 @@ export function collideTruckTopCrush(car, s, p, ctx) {
         const u = unit(sub(Q, Rf));
         for (const cab of [false, true]) {
             const part = cab ? car.cab : car.body;
-            const face = nearestFace(part, Rf, u, true, HULL_ORDER);
+            const face = nearestFace(part, Rf, u, true, HULL_ORDER, car.joined);
             if (face < 0)
                 continue;
             let depth = depthInside(part, Q, face);
@@ -208,7 +210,7 @@ function wheelOnPart(car, part, cab, C, s, p, i, side, ctx) {
     const ca = Math.sin(art), sa = Math.cos(art);
     const o = toWorld(Mt, [ca * r + sa * side * w / 2, ca * side * w / 2 - sa * r, 0]);
     const Rf = toBody(M, add(sub(S, C), o));
-    const face = nearestFace(part, Rf, u, false, WHEEL_ORDER);
+    const face = nearestFace(part, Rf, u, false, WHEEL_ORDER, car.joined);
     if (face < 0)
         return;
     const nIn = scale(OUT[face], -1);
@@ -242,7 +244,7 @@ function tirePointOnPart(car, part, cab, C, s, p, i, ctx) {
     const ray = toBody(M, sub(add(s.pos, H), S));
     if (ray[0] === 0 && ray[1] === 0 && ray[2] === 0)
         return;
-    const face = nearestFace(part, Rf, unit(ray), false, WHEEL_ORDER);
+    const face = nearestFace(part, Rf, unit(ray), false, WHEEL_ORDER, car.joined);
     if (face < 0)
         return;
     const nw = toWorld(M, scale(OUT[face], -1));

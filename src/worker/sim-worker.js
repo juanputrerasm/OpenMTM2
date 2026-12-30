@@ -509,6 +509,13 @@ function nearestStraight(course, pos, heading) {
 }
 
 /**
+ * What the OpenMTM2 physics take over from Community Patch 4 beta 0.56 (docs/CP4_056_FEATURES.md 5.3, 5.6): no torque
+ * lost to the automatic gearbox, Reverse that pulls while the truck still rolls forward, pushed props that come out of the
+ * ground as they travel, loops built of flat boxes that hold a truck, and a limit on how far an edge throws a wheel. The CommPatch4 physics have them as their own; the MTM2 physics stay the 1998 game's.
+ */
+export const OMTM2_EXTRAS = Object.freeze({ autoShiftTorque: 1, reverseTorqueRpm: 800, sunkProps: true, boxLoops: true, edgeDepthRadii: 2 });
+
+/**
  * `imported` is the imported mutators' runtime (imported-mutators.js `startMutators`), or null: the wheel hooks and
  * physics numbers of the extensions the player has on.
  */
@@ -543,9 +550,13 @@ export function createSession(init, imported = null) {
   const extensionPayload = init.extension && init.race ? init.extension : null;
   // An extension may change the model's handling (Freestyle's Trick physics, OpenPhotex `Mtm2Rules`).
   const modeRules = extensionSimRules(extensionPayload, evoModel ? E.evoRules(init.rules) : cprModel ? Cp.CPR_RULES
-    : cp4Model ? C4.cp4Rules(init.cp4Collision) : S.simRules(init.rules));
+    : cp4Model ? C4.cp4Rules(init.cp4Collision) : init.rules === "omtm2" ? { ...S.simRules(init.rules), ...OMTM2_EXTRAS } : S.simRules(init.rules));
+  // Accurate hit spin (Options, Advanced, CP4; docs/CP4_056_FEATURES.md 5.2): a choice for the CommPatch4 physics with
+  // its triangle collision, and for the OpenMTM2 physics.
+  const hitSpin = !!init.cp4HitSpin && (init.rules === "omtm2" || (cp4Model && init.cp4Collision !== "classic"));
+  const spinRules = hitSpin ? { ...modeRules, hitSpin: true } : modeRules;
   // An imported mutator's numbers over them (game/extensions/format.js `RULE_RANGES`).
-  const baseRules = imported && Object.keys(imported.rules).length ? { ...modeRules, ...imported.rules } : modeRules;
+  const baseRules = imported && Object.keys(imported.rules).length ? { ...spinRules, ...imported.rules } : spinRules;
   // A track made for CP4 under the OpenMTM2 physics (ui/screens/race.js `cp4TrackTriangles`): MTM2's step, with CP4's
   // triangle collision for its placed models (its [Collision] defaults) and its reading of a tire's surface where the
   // tire touches (`surfaceAtPoint`; MTM2 reads it from 100 ft over the hub, past the .SRF faces under the tire, so a
@@ -736,8 +747,14 @@ export function createSession(init, imported = null) {
   // other drivers (MONSTER_EXE_ANALYSIS.md 16), so 1 in a network race.
   const networkDrivers = init.net ? 1 : 0;
   let boxSource = -1;
+  /** Where each level box is in `init.boxes`. */
+  const levelSources = new Map();
+  // Vehicles that crush by their model's own record (Community Patch 4 beta 0.56, docs/CP4_056_FEATURES.md 5.1; OpenPhotex
+  // sim/cp4/crush-car.ts): under the CommPatch4 and OpenMTM2 physics they are crush cars and no boxes; elsewhere solid boxes.
+  const recordCrush = cp4Model || init.rules === "omtm2", recordCars = [];
   for (const b0 of init.boxes ?? []) {
     boxSource++;
+    if (recordCrush && b0.crush && b0.bounds) { recordCars.push(b0); continue; }
     const type = footprintGates.length && !b0.checkpointPole ? S.checkpointFootprintType(b0, footprintGates) : b0.type;
     const b = type === b0.type ? b0 : { ...b0, type };
     const box = S.createLevelBox(b, b.mass > 0 ? solidBounds(b.bounds) : b.bounds);
@@ -776,6 +793,7 @@ export function createSession(init, imported = null) {
       // `ghost` is moved but met by nothing (its class does not collide).
       if (b.pathRoot !== undefined) { box.pathRoot = b.pathRoot; box.attach = b.attach ?? null; box.ghost = !!b.ghost; }
       levelBoxes.push(box);
+      levelSources.set(box, boxSource);
     }
     if (box && b.bvel) { movingObjects.push({ box, bvel: b.bvel }); movingBoxes.add(box); }
   }
@@ -786,6 +804,11 @@ export function createSession(init, imported = null) {
     to move.
   */
   for (const box of levelBoxes) box.inert = box.mass === 0 && !box.dynamic && !movingBoxes.has(box) && box.pathRoot === undefined;
+  // Loops built of flat boxes with no model (Community Patch 4 beta 0.56, docs/CP4_056_FEATURES.md 5.3; OpenPhotex
+  // sim/cp4/box-loops.ts): their inner sides hold a tire with its whole load, and the page's chase cameras meet them.
+  const loopBoxSources = rules.boxLoops
+    ? C4.markBoxLoops(levelBoxes.filter((b) => b.inert && !b.hasModel)).map((b) => levelSources.get(b))
+    : [];
   // Every surface box counts (CP4's executable takes the first 64, CP4_ENGINE_UPDATES.md 5: a limit of that program,
   // not kept here; converted cities carry hundreds).
   if (surfaceBoxes.length) for (const g of new Set([ground, extensionGround])) C4.withSurfaceMeshes(g, surfaceBoxes, { limit: Infinity });
@@ -1043,7 +1066,8 @@ export function createSession(init, imported = null) {
   // A CP4 room (18.1): only a truck's own machine counts its passes, and only it judges its drag lane; the others take
   // them from its 0x0b and 0x26.
   if (race && init.net?.policy === "cp4") race.trucks.forEach((rt, i) => { if (trucks[i].remote) rt.passesFromOwner = true; });
-  if (drag && init.net?.policy === "cp4") trucks.forEach((t) => { if (t.remote && drag.lanes[t.lane]) drag.lanes[t.lane].remote = true; });
+  // An online drag weekend's pass (`net.pass`, game/events/net-weekend.js) is judged the same way in OpenMTM2's own rooms.
+  if (drag && (init.net?.policy === "cp4" || init.net?.pass)) trucks.forEach((t) => { if (t.remote && drag.lanes[t.lane]) drag.lanes[t.lane].remote = true; });
   // A Parallel race runs until every truck has finished (each its laps), or the time-out; the walls cost time.
   if (race && parallel) race.allFinish = true;
   const cpxWalls = cpxRules?.walls?.length ? wallGrid(wallPieces(cpxRules.walls), { worldFt }) : null;
@@ -1600,7 +1624,12 @@ export function createSession(init, imported = null) {
     if (at < 0) fallen.push(hit); else if (hit.speed > fallen[at].speed) fallen[at] = hit;
   }
   const crushCars = (init.topCrush ?? []).map((car) => S.createTopCrush(car, car.bodyBounds ?? null, car.cabBounds ?? null, worldFt));
-  const crushCtx = { groundNormal: (x, z) => ground.normal(x, z, [0, 0, 0]), dt: STEP, edges: S.createEdgeState() };
+  // Those made by a model's record come after the SIT's own, in the track build's order (`crush.car`).
+  const seated = recordCars.sort((a, b) => a.crush.car - b.crush.car).map((b) => C4.createCrushCar(b, b.bounds, b.crush.sinkFt, worldFt));
+  crushCars.push(...seated);
+  // The sides that stand against each other are not met; CP4 does so only with its triangle collision.
+  if (seated.length && !(cp4Model && init.cp4Collision === "classic")) C4.joinCrushCars(seated, levelBoxes.filter((b) => b.inert && b.type === C4.VEHICLE_BOX), worldFt);
+  const crushCtx = { groundNormal: (x, z) => ground.normal(x, z, [0, 0, 0]), dt: STEP, maxDepthRadii: rules.edgeDepthRadii, edges: S.createEdgeState() };
   /** The pair tests (14.14, 14.17, 14.19, 14.20, 14.21), trucks first in list order. */
   /** When each pair of trucks last pushed on each other (its step count), for the crash sound's new meetings. */
   const pairMet = new Map();
@@ -2091,6 +2120,9 @@ export function createSession(init, imported = null) {
       const t = trucks[value];
       if (!t?.remote) return false;
       t.remote = false;
+      // A rival who left an online weekend's pass: nobody judges its lane any more, so it is out and the tree does not wait.
+      const lane = init.net?.pass && drag ? drag.lanes[t.lane] : null;
+      if (lane && lane.et === null && !lane.dq && !lane.rerun) lane.dq = "timeout";
       // An extension drives its own computer trucks without a course (Hockey, Tag).
       if ((!course.length && !extensionPayload) || race?.summit) return true;
       t.autopilot = true;
@@ -2942,6 +2974,7 @@ export function createSession(init, imported = null) {
       t.snd.splash = t.snd.splash || t.state.splash;
     }
     for (const box of stirring) S.stepBox(box, ground, STEP);
+    for (const car of seated) C4.seatOnCrushCar(car, trucks, worldFt);
     pairTests();
     // A truck whose state has blown up (a contact it was deep inside of threw it with a force no step can follow) is put
     // back as it last stood, at rest. The game has no such guard; without one a broken number spreads and the race
@@ -3367,7 +3400,7 @@ export function createSession(init, imported = null) {
       net: init.net ? (sendStates ? trucks.flatMap((t, i) => (t.remote ? [] : [netState(i)])) : []) : null,
       // A CP4 room: the hits this machine's trucks dealt (0x27) and each owned truck's progress (0x26), by local index.
       netHits: hits?.length ? hits : null,
-      netProgress: cp4Net ? progressOut() : null,
+      netProgress: cp4Net || init.net?.pass ? progressOut() : null,
       modeNet: netRole.authority === "owner" ? extensionSession?.netState?.() ?? null : null,
       // A mode that judges each truck where it is driven (Combat): this machine's trucks' state, from every machine.
       modeOwn: init.net && extensionSession?.netOwn ? extensionSession.netOwn() : null,
@@ -3381,6 +3414,8 @@ export function createSession(init, imported = null) {
     extension: extensionSession?.debug ?? null,
     step, advance, raceView, finishRace, command, gold, now: () => time, snapshot: () => snapshot(player.state), netState,
     helicopterDrop, helicopterPath,
+    /** The indices in `init.boxes` of the boxes that make loops (game/surface-models.js `loopPlatesFromBuild`). */
+    loopBoxSources: () => loopBoxSources,
     /** The indices in `init.boxes` of the boxes registered as CP4 surface boxes (.SRF models), in their order. */
     surfaceBoxSources: () => surfaceBoxSources.filter((_, i) => surfaceBoxes[i].surfaceBox),
   };
@@ -3409,6 +3444,11 @@ if (typeof self !== "undefined" && typeof self.postMessage === "function" && typ
     surfaceBoxes() {
       if (!session) throw new Error("No session.");
       return session.surfaceBoxSources();
+    },
+    /** The boxes with no model that the session found to make loops, as indices in the init's `boxes`. */
+    loopBoxes() {
+      if (!session) throw new Error("No session.");
+      return session.loopBoxSources();
     },
     /** Pause: the wall clock keeps running, so restart the catch-up from the next tick. */
     resume() {

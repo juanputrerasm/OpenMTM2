@@ -8,6 +8,8 @@
   Classic games go through the desktop helper (context.netHelper), online rooms through a room
   server (context.netRooms); either connection outlives the game, so the player can pick another.
 */
+import { createLobbyMissing } from "./lobby-missing.js";
+import { catalogHasTruck } from "../game/net-catalog.js";
 import { connectBridge } from "../net/bridge-transport.js";
 import { createLegacySession, LOCATION } from "../net/legacy-session.js";
 import { connectRooms } from "../net/room-transport.js";
@@ -15,6 +17,8 @@ import { createRoomSession } from "../net/room-session.js";
 import { createRelayTransport } from "../net/relay-transport.js";
 import { PROFILES } from "../net/vendor/mtmnet/mtm2-packets.js";
 import { CAPS } from "../net/vendor/mtmnet/room-messages.js";
+import { beginWeekend, followWeekend, weekendRace } from "./net-weekend.js";
+import { weekendField } from "../game/events/net-weekend.js";
 import { cpuNames } from "../game/race-setup.js";
 import { resolveGameMode } from "./flow.js";
 import { extensionById, soloExtension } from "../game/extensions/loader.js";
@@ -26,7 +30,7 @@ import { createStrings, msg } from "../game/strings.js";
 import { showAlert } from "../ui/dialogs.js";
 import { chatSettings, isMuted } from "../game/chat.js";
 import { listedTruck } from "../shared/truck-files.js";
-import { trackByKey, trackByTitle } from "../shared/track-files.js";
+import { trackByKey, trackByTitle, trackKey } from "../shared/track-files.js";
 
 /** The chat pane keeps this many lines (the game's in-race buffer holds 20). */
 export const LOG_LINES = 60;
@@ -157,7 +161,6 @@ export async function joinRoom(context, code, password = "") {
 
 function attachRoom(context, server, room, me) {
   leaveNet(context);
-  const tracks = trackLookup(me);
   if (room.relay) {
     // A CP4 relay room: the game's own lobby and race protocol inside the relay, in CP4's layouts (docs/MULTIPLAYER.md
     // "Relay rooms"), as with a CP3/CP4 host over direct connect. Leaving tells the server too.
@@ -166,7 +169,7 @@ function attachRoom(context, server, room, me) {
     transport.close = () => { close(); server.request("leave").catch(() => {}); };
     const session = createLegacySession({
       transport, me, profile: PROFILES.cp4,
-      hasTrack: (sit) => tracks.has(String(sit).toUpperCase()),
+      hasTrack: hasTrackIn(me),
       trackCrc: (sit) => context.assets.call("trackChecksum", { sit }),
     });
     const net = attach(context, "rooms", session, transport, me);
@@ -178,7 +181,7 @@ function attachRoom(context, server, room, me) {
   }
   const session = createRoomSession({
     server, room, me,
-    hasTrack: (sit) => tracks.has(String(sit).toUpperCase()),
+    hasTrack: hasTrackIn(me),
     trackCrc: (sit) => context.assets.call("trackChecksum", { sit }),
   });
   return attach(context, "rooms", session, { name: room.name, close: () => {} }, me);
@@ -211,14 +214,14 @@ export function pickComputers(context, n) {
 
 // ---- Either kind ----
 
-const trackLookup = (me) => new Map(me.catalog.tracks.map((t) => [t.file.toUpperCase(), t]));
+/** Whether this install has a track, by the catalogue as it is now (`net.refreshCatalog`). */
+const hasTrackIn = (me) => (sit) => me.catalog.tracks.some((t) => t.file.toUpperCase() === String(sit).toUpperCase());
 
 function attachClassic(context, transport, me) {
   leaveNet(context);
-  const tracks = trackLookup(me);
   const session = createLegacySession({
     transport, me,
-    hasTrack: (sit) => tracks.has(String(sit).toUpperCase()),
+    hasTrack: hasTrackIn(me),
     trackCrc: (sit) => context.assets.call("trackChecksum", { sit }),
   });
   return attach(context, "classic", session, transport, me);
@@ -244,6 +247,7 @@ function attach(context, kind, session, transport, me) {
   session.on("left", async ({ reason }) => {
     if (context.net !== net) return;
     context.net = null;
+    net.stop();
     const text = reason === "removed" ? msg("You have been removed from the game.") : reason === "closed" ? msg("The room was closed.")
       : reason === "version" ? msg("The host runs a version of the game this one cannot play with.")
       : reason === "left" ? null : msg("The connection to the game was lost.");
@@ -251,8 +255,24 @@ function attach(context, kind, session, transport, me) {
     if (reason !== "left") context.router.go(kind === "rooms" && context.netRooms ? "rooms" : "net-connect", {}, { replace: true });
   });
   const pinger = setInterval(() => session.update(), 1000);
-  net.stop = () => clearInterval(pinger);
+  // Archives were added or removed during the game: the list read again, and the others told whether we have the track now.
+  net.refreshCatalog = async () => {
+    me.catalog = net.catalog = await context.assets.call("catalog");
+    session.recheckTrack();
+    net.missing?.update();
+  };
+  // A download of the lobby's: the page's pictures and sounds are read again too, but not under a race.
+  const racing = () => ["race", "replay"].includes(context.router?.stack.at(-1)?.name);
+  let refreshDue = false;
+  const refreshPage = async () => {
+    refreshDue = racing();
+    if (!refreshDue) await (await import("../ui/pod-refresh.js")).refreshAfterPodChange(context, { stay: "multiplayer" });
+  };
+  session.on("change", () => { if (refreshDue && !racing()) refreshPage().catch((err) => console.warn(err)); });
+  net.missing = createLobbyMissing(context, net, { afterInstall: async () => { await net.refreshCatalog(); await refreshPage(); } });
+  net.stop = () => { clearInterval(pinger); net.missing.dispose(); };
   context.net = net;
+  if (session.setWeekend) followWeekend(context, net);
   return net;
 }
 
@@ -311,7 +331,7 @@ export { LOCATION };
  * @param {ReturnType<ReturnType<typeof createRoomSession>["state"]>} st the session's state
  * @param {{ hasTruck?: (file: string) => boolean, allowMissingTrucks?: boolean }} [options]
  */
-export function startProblem(st, { hasTruck = () => true, allowMissingTrucks = false } = {}) {
+export function startProblem(st, { hasTruck = () => true, allowMissingTrucks = false, drag = true } = {}) {
   if (!st.game.track) return { text: msg("Choose a track on the Races screen first."), args: [] };
   const guests = st.players.filter((p) => !p.local && !p.computer);
   const lacking = guests.filter((p) => p.missingTrack);
@@ -319,6 +339,12 @@ export function startProblem(st, { hasTruck = () => true, allowMissingTrucks = f
   if (!allowMissingTrucks) {
     const odd = guests.filter((p) => p.truck && !hasTruck(p.truck));
     if (odd.length) return { text: msg("Trucks not installed here: <<1>>. They must choose another, or Options, Multiplayer can allow it."), args: [odd.map((p) => `${p.name} (${p.truck})`).join(", ")] };
+  }
+  // A drag weekend chosen for the room (game/events/net-weekend.js).
+  if (st.weekend) {
+    if (!drag) return { text: msg("A drag weekend needs a drag strip."), args: [] };
+    if (weekendField(st.players.length, st.weekend.fill) < 2) return { text: msg("A drag weekend needs two trucks at least: wait for players or add computer trucks."), args: [] };
+    return st.canStart ? null : { text: msg("Every player must be Ready."), args: [] };
   }
   // A mode that needs more trucks (Tag, Hockey: two at least) waits for players or computer trucks, as offline.
   const extension = extensionById(st.game.mode);
@@ -333,8 +359,10 @@ export function startProblem(st, { hasTruck = () => true, allowMissingTrucks = f
 /** A `startProblem` said in the player's language: an argument `{ tag }` is a string to translate (a mode's name). */
 export const problemText = (t, problem) => t(problem.text, ...problem.args.map((a) => (a && typeof a === "object" ? t(a.tag) : a)));
 
-/** Whether `file` is one of this install's trucks (the catalogue's, hidden ones left out; the other one of a `.TRK` and `.TR2` pair counts). */
-export const catalogHasTruck = (catalog, file) => !!listedTruck((catalog?.trucks ?? []).filter((t) => !t.hidden), file);
+export { catalogHasTruck };
+
+/** Whether the room's track is a drag strip, where a drag weekend can be held. */
+export const roomDragStrip = (net, st) => trackByTitle(net.catalog.tracks, st.game.track?.sit, st.game.track?.name)?.raceType === "drag";
 
 export function netGo(context) {
   const net = context.net;
@@ -342,8 +370,9 @@ export function netGo(context) {
   const s = net.session;
   if (!s.isHost()) { s.setReady(!s.state().players.find((p) => p.local).ready); return null; }
   const st = s.state();
-  const problem = startProblem(st, { hasTruck: (file) => catalogHasTruck(net.catalog, file), allowMissingTrucks: !!context.settings.net?.allowMissingTrucks });
+  const problem = startProblem(st, { hasTruck: (file) => catalogHasTruck(net.catalog, file), allowMissingTrucks: !!context.settings.net?.allowMissingTrucks, drag: roomDragStrip(net, st) });
   if (problem) return problemText(context.t ?? createStrings(), problem);
+  if (st.weekend) { beginWeekend(context); return null; }
   // Community Patch 4 2.0.52.4's Original Physics (packet 0x2a): the host's "CP4 collisions: Classic boxes", sent just
   // before the start (and to late joiners) by a session that speaks its layouts.
   s.setOriginalPhysics?.(context.settings.cp4Collision === "classic");
@@ -353,7 +382,7 @@ export function netGo(context) {
     // The owner's Wheels damage for the whole room (game/extensions/loader.js `looseWheelsFor`); a classic session has no such rule.
     wheels: net.kind === "rooms" ? { on: !!context.settings.looseWheels && context.settings.crashDamage !== false, repairS: Number(context.settings.looseWheelsRepairS ?? 8) } : null,
     // The owner's game rules for everyone (game/host-rules.js): physics, computer trucks, the mode's settings.
-    rules: net.kind === "rooms" && !st.room?.classic ? hostRules(context.settings, st.game.mode || null) : null,
+    rules: net.kind === "rooms" && !st.room?.classic ? hostRules(context.settings, st.game.mode || null, track ? { key: trackKey(track), raceType: track.raceType } : null) : null,
   });
   return null;
 }
@@ -366,6 +395,12 @@ async function startNetRace(context, net, e) {
     const t = context.t ?? createStrings();
     await showAlert(t, t("You do not have this track: <<1>>.", e.track?.name ?? e.sit));
     net.session.raceLink()?.leave();
+    return;
+  }
+  // A drag weekend's round: this machine's own pass of it, the one it watches, or nothing.
+  if (e.weekend) {
+    const params = await weekendRace(context, net, e, track);
+    if (params) context.router.go("race", params, { replace: true });
     return;
   }
   const trucks = catalog.trucks.filter((t) => !t.hidden);

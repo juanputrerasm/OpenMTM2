@@ -38,83 +38,84 @@ Limits of the EXE are recorded as facts, not as things to port.
 - **Affects**: L look, P physics, A computer trucks, O online, F files, G game and menus.
 - **Ports today**: OpenMTM2 and OpenMetalCrush (OMC), both on `develop` at 0.8.3. One entry means both are alike.
 - **Size**: S about a small change in one area, M several files, L a project of its own. These are estimates per port.
-- **Port?** is yours to fill in.
+- **Port?** is the choice made on 29 Dec 2026; empty means not decided. "Ports today" is as it stood before any of it was ported.
+- The physics choices are for the CommPatch4 and OMTM2 physics. The MTM2 physics stay the 1998 game's.
 
 ### Trucks
 
 | # | Feature | In EXE | Default | Affects | Ports today | Size | Depends on | Port? |
 |---|---|---|---|---|---|---|---|---|
-| T1 | Own models and positions for bars, shocks and driveshafts per axle ([3.1](#31-new-truck-keys)) | yes | when the `.TRK` has the keys | L F | no; keys not in OpenPhotex | M | OpenPhotex reader and writer | |
-| T2 | Third axle, "6 axis" trucks ([3.1](#31-new-truck-keys)) | yes | when the `.TRK` has the keys | L F | no | M | T1 | |
+| T1 | Own models and positions for bars, shocks and driveshafts per axle ([3.1](#31-new-truck-keys)) | yes | when the `.TRK` has the keys | L F | no; keys not in OpenPhotex | M | OpenPhotex reader and writer | wait for MTM2.2 |
+| T2 | Third axle, "6 axis" trucks ([3.1](#31-new-truck-keys)) | yes | when the `.TRK` has the keys | L F | no | M | T1 | wait for MTM2.2 |
 | T3 | Bars and shocks always 3D, no sprites ([3.1](#31-new-truck-keys)) | partly | on | L | no: ribbons that face the viewer | S | | |
-| T4 | `.TR2` trucks ([3.2](#32-tr2-trucks)) | yes | on | L F | **yes, this is our format** | none | | |
-| T5 | Cloth flags on `.TR2` trucks ([3.2](#32-tr2-trucks)) | yes | on | L | **yes** | none | | |
+| T4 | `.TR2` trucks ([3.2](#32-tr2-trucks)) | yes | on | L F | **yes, this is our format** | none | | have it |
+| T5 | Cloth flags on `.TR2` trucks ([3.2](#32-tr2-trucks)) | yes | on | L | **yes** | none | | have it |
 | T6 | Visual wheelspin ([3.3](#33-visual-wheelspin)) | not found | unknown | L | only in the MTM Drivetrain extension | S | | |
-| T7 | Dirty Trucks ([3.4](#34-dirty-trucks)) | yes | **off** | L | yes, our own (`truckGrime`, on) | S to compare | | |
+| T7 | Dirty Trucks ([3.4](#34-dirty-trucks)) | yes | **off** | L | yes, our own (`truckGrime`, on) | S to compare | | have it |
 
 ### Weather
 
 | # | Feature | In EXE | Default | Affects | Ports today | Size | Depends on | Port? |
 |---|---|---|---|---|---|---|---|---|
-| W1 | Time of day separate from weather ([4.1](#41-time-of-day-and-weather)) | yes | day, clear | L P O F G | no: one list, 0 to 8 | M | room protocol, saved races, replays | |
-| W2 | Advanced Snow: ground, relief, sparkle, flakes ([4.2](#42-advanced-snow)) | yes | **off** | L | own snow cover and volumetric snow | M | | |
-| W3 | Snow trails and puffs on snow textures in any weather ([4.2](#42-advanced-snow)) | yes | unknown | L | tire tracks, but not this rule | S to M | | |
-| W4 | Snow on props ([4.2](#42-advanced-snow)) | yes | with W2 (INFERRED) | L | not checked | S to M | W2 | |
+| W1 | Time of day separate from weather ([4.1](#41-time-of-day-and-weather)) | yes | day, clear | L P O F G | no: one list, 0 to 8 | M | room protocol, saved races, replays | own session: a day that passes |
+| W2 | Advanced Snow: ground, relief, sparkle, flakes ([4.2](#42-advanced-snow)) | yes | **off** | L | own snow cover and volumetric snow | M | | have most |
+| W3 | Snow trails and puffs on snow textures in any weather ([4.2](#42-advanced-snow)) | yes | unknown | L | **yes**: ground of type Snow takes snow trails and puffs in any weather | none | | have it |
+| W4 | Snow on props ([4.2](#42-advanced-snow)) | yes | with W2 (INFERRED) | L | no: snow on the ground and on ground boxes only | S to M | W2 | **done** |
 
 ### Objects and physics
 
 | # | Feature | In EXE | Default | Affects | Ports today | Size | Depends on | Port? |
 |---|---|---|---|---|---|---|---|---|
-| P1 | Vehicle crush from a `MCRU` record ([5.1](#51-crushable-vehicles-mcru)) | yes | when model and object ask for it | L P F | no; own crush for top-crush cars only | L | OpenPhotex, BinEdit files | |
-| P2 | Own center of gravity from a `MPHY` record ([5.2](#52-center-of-gravity-and-accurate-hit-spin-mphy)) | yes | when the model has one | P F | no | M | OpenPhotex | |
-| P3 | Accurate Hit Spin ([5.2](#52-center-of-gravity-and-accurate-hit-spin-mphy)) | yes | **off** | P O | no | M | P2, host rule | |
-| P4 | Pushed props stay grounded ([5.3](#53-props-ramps-and-loops)) | yes | on | P | no | S to M | | |
-| P5 | Loops made of ground boxes ([5.3](#53-props-ramps-and-loops)) | yes | on | P | only loops of surface models | M | | |
-| P6 | Fixes for modern ramps ([5.3](#53-props-ramps-and-loops)) | partly | on | P | not checked | unknown | | |
-| P7 | Reverse fix ([5.4](#54-engine-and-gearbox)) | yes | on | P | no | S | | |
-| P8 | No automatic gearbox penalty ([5.4](#54-engine-and-gearbox)) | yes | on | P | no: retail's x0.9 is still applied | S | | |
+| P1 | Vehicle crush from a `MCRU` record ([5.1](#51-crushable-vehicles-mcru)) | yes | when model and object ask for it | L P F | no; own crush for top-crush cars only | L | OpenPhotex, BinEdit files | **done** |
+| P2 | Own center of gravity from a `MPHY` record ([5.2](#52-center-of-gravity-and-accurate-hit-spin-mphy)) | yes | when the model has one | P F | no | M | OpenPhotex | **done** |
+| P3 | Accurate Hit Spin ([5.2](#52-center-of-gravity-and-accurate-hit-spin-mphy)) | yes | **off** | P O | no | M | P2, host rule | **done** |
+| P4 | Pushed props stay grounded ([5.3](#53-props-ramps-and-loops)) | yes | on | P | no: a sunk prop is lifted out on the first hit, as in retail | S to M | | **done** |
+| P5 | Loops made of ground boxes ([5.3](#53-props-ramps-and-loops)) | yes | on | P | only loops of surface models | M | | **done** |
+| P6 | Fixes for modern ramps ([5.3](#53-props-ramps-and-loops)) | partly | on | P | the pass of beta 0.55 | S | | **done** |
+| P7 | Reverse fix ([5.4](#54-engine-and-gearbox)) | yes | on | P | no | S | | **done** |
+| P8 | No automatic gearbox penalty ([5.4](#54-engine-and-gearbox)) | yes | on | P | no: retail's x0.9 is still applied | S | | **done** |
 | P9 | Faster code for trucks hitting objects (speed only) | not found | on | none | does not apply | none | | |
 
 ### Computer trucks and handling
 
 | # | Feature | In EXE | Default | Affects | Ports today | Size | Depends on | Port? |
 |---|---|---|---|---|---|---|---|---|
-| A1 | New race AI ([6.2](#62-race-ai)) | yes | **on**, Garage switch | A | own additions to retail's autopilot | L | | |
-| A2 | AI personalities ([6.3](#63-personalities)) | yes | on, offline only | A | no | M | A1 | |
-| A3 | New drag AI ([6.4](#64-drag-ai)) | yes | on, no switch | A | own drag driver | L | modern drags | |
-| A4 | New rumble AI ([6.5](#65-rumble-ai)) | yes | on, no switch | A | own rumble driver | L | | |
-| A5 | AI speed 50 to 130 %, with a default per race type ([6.1](#61-the-ai-speed-slider)) | yes | 100 / 100 / 100 | A G | one value, 70 to 130 % | S | | |
-| A6 | AI speed remembered per race ([6.1](#61-the-ai-speed-slider)) | yes | on | A G F | no | S | A5 | |
-| A7 | Rookie, Intermediate, Professional handling for the human truck only ([6.6](#66-handling-levels)) | yes | Professional | P G O | one `difficulty` for the race, Intermediate | M | | |
+| A1 | New race AI ([6.2](#62-race-ai)) | yes | **on**, Garage switch | A | own additions to retail's autopilot | L | | no |
+| A2 | AI personalities ([6.3](#63-personalities)) | yes | on, offline only | A | no | M | A1 | no |
+| A3 | New drag AI ([6.4](#64-drag-ai)) | yes | on, no switch | A | own drag driver | L | modern drags | no |
+| A4 | New rumble AI ([6.5](#65-rumble-ai)) | yes | on, no switch | A | own rumble driver | L | | no |
+| A5 | AI speed 50 to 130 %, with a default per race type ([6.1](#61-the-ai-speed-slider)) | yes | 100 / 100 / 100 | A G | one value, 70 to 130 % | S | | **done** |
+| A6 | AI speed remembered per race ([6.1](#61-the-ai-speed-slider)) | yes | on | A G F | no | S | A5 | **done** |
+| A7 | Rookie, Intermediate, Professional handling for the human truck only ([6.6](#66-handling-levels)) | yes | Professional | P G O | one `difficulty` for the race, Intermediate | M | | no |
 
 ### Game
 
 | # | Feature | In EXE | Default | Affects | Ports today | Size | Depends on | Port? |
 |---|---|---|---|---|---|---|---|---|
-| G1 | Instant Restart ([7.1](#71-instant-restart)) | yes | on | G | no | M | every sim state must be restorable | |
+| G1 | Instant Restart ([7.1](#71-instant-restart)) | yes | on | G | no | M | every sim state must be restorable | **no**, dropped 2026-12-29 |
 | G2 | Camera FOV and Cockpit/Hood FOV ([7.2](#72-field-of-view)) | yes | 100 % / 100 % | L G | outside views only (`chaseFov`) | S | | |
-| G3 | Own music from a folder, shuffle ([7.3](#73-music)) | yes | off | G | jukebox plays mounted music only | M web, S OMC | folder access in the browser | |
+| G3 | Own music from a folder, shuffle ([7.3](#73-music)) | yes | off | G | jukebox plays mounted music only | M web, S OMC | folder access in the browser | **no**, dropped 2026-12-29 |
 | G4 | MTM1 CD music and changing CD songs ([7.3](#73-music)) | yes | song keys on | G F | jukebox yes, MTM1 track mapping not found | S | the music POD | |
-| G5 | Hide the replay bar with Hide and Tab ([7.4](#74-replay)) | yes | shown | G | Tab changes the watched truck in ours | S | another key | |
+| G5 | Hide the replay bar with Hide and Tab ([7.4](#74-replay)) | yes | shown | G | Tab changes the watched truck in ours | S | another key | **done** |
 | G6 | Evo Inertia Cam rework ([7.5](#75-cameras)) | yes | choice | L | own Inertia view | S | | |
 | G7 | Camera Follows Slope rework ([7.5](#75-cameras)) | yes | choice | L | not found | S to M | | |
-| G8 | New 3D cockpit, with low and high detail PODs ([7.6](#76-cockpits)) | partly | on | L F | own 3D cockpit code | content only | permission for the art | |
+| G8 | New 3D cockpit, with low and high detail PODs ([7.6](#76-cockpits)) | partly | on | L F | both PODs draw ([7.6](#76-cockpits)) | content only | permission for the art | **done** (support; the PODs are not ours to ship) |
 
 ### Online
 
 | # | Feature | In EXE | Default | Affects | Ports today | Size | Depends on | Port? |
 |---|---|---|---|---|---|---|---|---|
-| O1 | Drag weekends online ([8.1](#81-drag-weekends-online)) | yes | host's choice | O | offline only | L | server, both ports | |
-| O2 | AI trucks in an online weekend ([8.1](#81-drag-weekends-online)) | yes | host's choice | O A | no | L | O1 | |
-| O3 | Host sets Accurate Hit Spin and AI speed ([8.2](#82-rules-the-host-sets)) | yes | on | O | host rules exist for our own settings | S | P3, A5 | |
-| O4 | Pod Manager in the lobby ([8.3](#83-missing-files-in-the-lobby)) | yes | on | O G | downloads exist; lobby only says "no track" or "not installed" | M | | |
-| O5 | Network version 0x3504 and its packets ([8.4](#84-packets)) | yes | | O | we announce 0x3406 | M to L | W1, P3, O1 | |
+| O1 | Drag weekends online ([8.1](#81-drag-weekends-online)) | yes | host's choice | O | offline only | L | server, both ports | **done** |
+| O2 | AI trucks in an online weekend ([8.1](#81-drag-weekends-online)) | yes | host's choice | O A | no | L | O1 | **done** |
+| O3 | Host sets Accurate Hit Spin and AI speed ([8.2](#82-rules-the-host-sets)) | yes | on | O | host rules exist for our own settings | S | P3, A5 | **done** |
+| O4 | Pod Manager in the lobby ([8.3](#83-missing-files-in-the-lobby)) | yes | on | O G | downloads exist; lobby only says "no track" or "not installed" | M | | **done** |
+| O5 | Network version 0x3504 and its packets ([8.4](#84-packets)) | yes | | O | we announce 0x3406 | M to L | W1, P3, O1 | no |
 
 ### Graphics
 
 | # | Feature | In EXE | Default | Affects | Ports today | Size | Depends on | Port? |
 |---|---|---|---|---|---|---|---|---|
-| R1 | Racing line on ground boxes and over short gaps ([9](#9-rendering)) | not traced | on | L | on ground boxes: not checked | S | | |
+| R1 | Racing line on ground boxes and over short gaps ([9.1](#91-the-racing-line-on-ground-boxes)) | yes | on | L | no: follows the ground and surface models only | S | | **done** |
 | R2 | TAB map fixes ([9](#9-rendering)) | not traced | | L | does not apply | none | | |
 | R3 | Headlights on world meshes ([9](#9-rendering)) | not traced | | L | not checked | unknown | | |
 | R4 | Cockpit 50 % brighter in shadow ([9](#9-rendering)) | not traced | with cockpit shadow | L | own cockpit lighting | S | | |
@@ -232,6 +233,16 @@ Ini `[Graphics] advancedSnow`, default 0 (CONFIRMED). The figures are from the s
 **Snow textures in dry weather** also take ruts (a separate ruts-only mode in the shader). Whether that mode needs
 `advancedSnow` is UNKNOWN. The snow puffs there are POST ONLY.
 
+**Snow on props**, the rule (CONFIRMED, `trid3d11.dll` shader text):
+
+- A face holds snow by the y of its normal, turned to the eye: none at 0.45 or less, all of it from 0.87 up.
+- It covers at most 0.90 of a face in the open and 0.55 on the road. Thin snow is broken up by noise and greyer, and what
+  shows through it loses its colour.
+- None under a roof: it goes from whole to nothing between 1.5 and 4 ft under what stands over it, and thins over the 14 ft
+  at the roof's edge. A model's own roof counts, by a share of open sky kept on each vertex.
+- None on what turns to the camera, on full-bright parts or on plants that are fading.
+- A prop that is moved loses its snow and has it back after 240 seconds.
+
 ## 5. Objects and physics
 
 ### 5.1 Crushable vehicles (`MCRU`)
@@ -239,28 +250,47 @@ Ini `[Graphics] advancedSnow`, default 0 (CONFIRMED). The figures are from the s
 The new alternative to top-crush: a car that dents where the tires press it. CONFIRMED unless marked.
 
 **When it applies** (`14091bf30`, `1406cc800`)
-- The object is a box of type 5 (vehicle), with the crush side enabled in Traxx. The box field was found; that it is
-  Traxx's option is INFERRED.
+- The object is a box of type 5 (vehicle) and not a ground box, with a named model.
 - Its model has a `MCRU` record.
-- The car then stops being a solid ground box.
-
-**How it behaves** (`14091cf40`, `14091e450`)
-- Every vertex has its own amount from 0 (intact) to 1 (crushed) and moves between its two positions.
-- The amounts grow each tick from the points of the trucks that press on it. Up to 10 trucks are handled.
-- Replays show the dents.
+- The box then stops being solid and joins the track's top-crush cars.
 
 **The record** (parser `140311b30`, loader `1403116b0`), at the end of the `.BIN`, before `MPHY` if both exist:
 
 | Part | Content |
 |---|---|
-| Header, 0x20 bytes of i32 | [0] version, above 0. [2] a parameter, probably how far a tire sinks in (INFERRED). [7] vertex count, equal to the model's and above 2 |
-| One entry per vertex, 16 bytes | crushed x, y, z as i32 in model units, then a fourth i32 (UNKNOWN) |
-| End | i32 0, the tag `MCRU`, the record's size |
+| Header, 0x20 bytes of i32 | [0] version, above 0. [2] the height the car sinks to, a y word like the vertices'. [7] vertex count, equal to the model's and above 2 |
+| One entry per vertex, 16 bytes | crushed x, y, z, in the same units and axes as the model's own vertex words, then a fourth i32 (UNKNOWN, not read) |
+| End | i32 0, the record's size, the tag `MCRU`, i32 0 |
+
+**The car made of it** (`140920080`)
+- It stops falling at the higher of the record's height and a tenth of the car's own, never above its top.
+- Its body is that height less 0.25 ft, 0.1 ft at least; the cab is the whole box. It never moves when hit.
+
+**Cars in a row** (`14093b2a0`, `1409205b0`, `1409342b0`; switch `DAT_1413dcacc`, with triangle collision only)
+- A side that touches another crush car or a still vehicle box stops neither tires nor the truck's body. This is what keeps
+  trucks from hanging between parked cars, the changelog's "further tweaks" (INFERRED).
+
+**The roof** (`14091c430`), once a tick before the contacts
+- It gives way by 0.8 of what a tire is deeper than 0.2 ft, for tires less than 4 ft deep.
+- In a row, a tire well under the roof brings it down to 1 ft over the tire's foot.
+
+**The dents** (`14091e450`, `1403133f0`, `14091f810`, `140314280`, `140315650`)
+- Every vertex has its own amount from 0 (intact) to 1 (crushed) and moves between its two positions.
+- The model is split to edges of 1.5 ft, 4,000 triangles at most. A map of cells of about 1 ft keeps what tires and 12
+  points of the hull have pressed, smoothed over its neighbours. Up to 10 trucks are handled.
+- Replays show the dents.
 
 EXE limit, as a fact: crushable cars and top-crush objects share 100 places.
 Debug keys: `crushStep` 1, `crushFlat` 1.
 
-Further tweaks to stop trucks hanging on crushed cars: POST ONLY, not told apart from the rest of the crush code.
+**In the ports** (both games, CommPatch4 and OMTM2 physics): OpenPhotex `sim/cp4/crush-car.ts` and `model/bin.ts`; here
+`worker/track-build.js`, `worker/sim-worker.js` and `game/model-crush.js`.
+- With the MTM2 or MTM1 physics the box stays solid and is never dented.
+- Cars in a row work with OMTM2, and with CommPatch4 unless its collision is Classic.
+- There is no limit on cars or trucks.
+- Not ported: the EXE also skips the sides between ordinary solid vehicle boxes that touch (`14007f1c0`, `140082b30`,
+  switch `DAT_1413dcad0`).
+- No model with the record was at hand: the tests use made-up ones.
 
 ### 5.2 Center of gravity and Accurate Hit Spin (`MPHY`)
 
@@ -280,8 +310,12 @@ The record's size (at least 0x20, a multiple of 4) is 8 bytes before the end and
   `1400dba10`, `1400e0070`). The spin factor scales the object's resistance to turning.
 - Always off in classic collision mode (`1403451d0`).
 - The host decides online ([8.2](#82-rules-the-host-sets)).
-- The code reads as acting on objects with a `MPHY` record. The post says Graveyard's gates spin. Whether those stock gates
-  get a default record is UNKNOWN, and it decides whether this does anything on stock tracks.
+- It acts on every pushable object, with or without a `MPHY` record, so stock props such as Graveyard's gates react
+  (CONFIRMED, `1408e73b0`, `1408cd2c0`). Without a record the object turns about its middle with a spin factor of 1.
+- An off-center hit pushes less and turns more: the push is divided by 1 + mass x how easily the object turns about that
+  point (`1408e73b0`).
+- The turn about the vertical is held to 8 radians a second, and friction with the ground slows it (`1408cd2c0`).
+- The record's own center of gravity is used only while Accurate Hit Spin is on (`1408ccbc0`).
 
 ### 5.3 Props, ramps and loops
 
@@ -290,14 +324,31 @@ The record's size (at least 0x20, a multiple of 4) is 8 bytes before the end and
 - That allowance shrinks by half of the distance the corner travels, so a hit prop comes out of the ground gradually.
 - Ground friction for props: 1.0 dry, 0.8 rain, 0.6 snow (`14007c2e0`).
 
-**Loops** (CONFIRMED, `140918850`, `1406c9350`). Ini `[Collision] boxLoops` 1.
-- At load, plain ground boxes (no model, no movement, no mass) are searched for chains that form a loop.
-- Each member keeps the loop's axis, which the wheels then use.
-- Not in classic collision mode.
+**Loops** (CONFIRMED, `140918850`, `1406c9350`, `140919100`, `1409191e0`). Ini `[Collision] boxLoops` 1; not in classic
+collision mode.
+- At load, still boxes with no model, no mass and a plain type (not 6, 7, 8, 10, 12, 13 or 14) are looked at. A plate is one
+  whose two other sides are at least 3 times its thickness.
+- Two plates are joined when they turn 1 to 35 degrees from each other, each stands on the inner side of the other, and they
+  touch within half a foot. A chain is a loop when it has a side facing down (up component -0.9 or less) and one facing up
+  (0.5 or more). The inner side of each of its boxes is marked.
+- A tire on a marked side gets the full support of beta 0.54 hotfix 4's surface loops, and the box is not recorded as a prop,
+  so nothing bottoms out on it.
+- The loop chase view and the camera's line of sight meet the marked boxes as well as the surface models.
 - The post names Lupin Express as the track this fixes. Loops on tracks other than Kmaster's are still open: POST ONLY.
 
-**Ramps.** New code pushes trucks out of ramps and has its own debug output (`rampPushDiag`, `rampspush_diag.txt`,
-`rampsedge_diag.txt`). The rule itself was not traced.
+**Ramps** (CONFIRMED, `140301200` with its helpers, against 0.55's `14021c700`; `1408d2d90` against `1406cfaf0`).
+- The modern ramp pass is now a routine of its own that a second caller (`14008f2e0`) runs on a truck of its own state. Four of
+  its rules changed:
+  - A rear axle still on something counts as in the air when the front one is, and its tires' bottom is no more than 2 ft under
+    the lip. Such a truck leaves the ramp with the launch only if the ramp's values are not 100, 100, 100.
+  - A truck standing steeper than 60 degrees (the axles' arms less than half the wheelbase apart) is neither turned nor launched.
+  - The slope under the axles: an axle off the ramp's plan whose tires' bottom is more than 0.6 ft over the ground is as high as
+    that bottom when it stands on something. In the air it is so only when the ramp's own foot is more than 2 ft off the ground,
+    and then no higher than the foot.
+- The push of an edge on a wheel is held to 2 tire radii either way. Every edge has this, a crushable car's too.
+- The push out of a ramp's sides (`1408f5ed0`) only gained debug output (`rampPushDiag`, `rampspush_diag.txt`,
+  `rampsedge_diag.txt`).
+- Neither port has ramp edges against trucks today, so there the limit acts on crushable cars.
 
 ### 5.4 Engine and gearbox
 
@@ -467,6 +518,16 @@ CONFIRMED: menu `1402b64e0`, scanner `14020b5a0`, player `14020e090`, `14020e3b0
 POST ONLY: the new default cockpit has 57,000 vertices and is in `cockpit.pod` (about 80 MB, required). Lighter and heavier
 versions are separate PODs mounted above it. A truck's own cockpit still wins. This is content, not an engine feature.
 
+**In the ports** (from the files of 2026-12-26, `cockpit_hipol.pod` with 99,000 triangles in the cab and
+`cockpit_lopol.pod` with 27,000; `worker/cockpit-atlas.js`, OMC `cockpit_atlas.rs`):
+
+- The cab is baked into the pictures `_DEFAULT0` to `_DEFAULT5`, the wheel into `_DEFAULTW`, the shifter into `_DEFAULTS`, the
+  dials into `_DEFAULTD` (the layout's BACKLIT). The layout file is the same in both.
+- Their normal maps' alpha is 255 on chrome and 0 on rubber and foam. The engine reads it the other way round (0 keeps the
+  shine, [CP3_EXE_ANALYSIS.md](CP3_EXE_ANALYSIS.md) 6), so the masks look reversed in the files. The ports turn them over,
+  told by the wheel's grip, so a corrected export would be left as it is.
+- The gear letters are drawn from the lamps' own picture `_DEFAULTL`, the small needles are lit with the headlights.
+
 ## 8. Online
 
 ### 8.1 Drag weekends online
@@ -479,6 +540,15 @@ CONFIRMED unless marked: start checks `140333fb0`, state `140335d60`.
 - The host's AI speed applies to all.
 - Restarting no longer swaps the AI trucks: POST ONLY.
 
+**In the ports** (OpenMTM2's online rooms, [MULTIPLAYER.md](MULTIPLAYER.md#drag-weekends)): the same choices of field,
+the same rule for who drives an AI truck, and the owner's AI speed for all. Our own way of running it, so it does not play
+with CP4:
+
+- 2 to 16 drivers, with no other cap on people than the room's.
+- All the pairings of a round are run at once. Each player sees their own pass, and who is out picks one to watch.
+- The weekend's state is in the room, so it goes on when the owner leaves.
+- Two AI trucks against each other are simulated.
+
 ### 8.2 Rules the host sets
 
 - **Accurate Hit Spin**: clients see "(host sets)". It lasts for the session and does not change the player's own setting
@@ -488,8 +558,21 @@ CONFIRMED unless marked: start checks `140333fb0`, state `140335d60`.
 
 ### 8.3 Missing files in the lobby
 
-CONFIRMED: panel `1402a6fa0`, status texts `1402a9cc0`. The lobby shows which track or trucks are missing and downloads them
-through the Pod Manager. The Pod Manager also accepts `.m2pod` format version 3 (it was 2).
+CONFIRMED: panel `1402a6fa0` ("You don't have:"), status texts `1402a9cc0`, controller `1402a4540`. The lobby shows which
+track or trucks are missing and downloads them through the Pod Manager.
+
+How it picks one of mtm2.com's items (look `1402a69f0`, chooser `1404c9190` and `1404c8d20`, catalog parser `1404c6df0`):
+
+1. The item's `files` hold the missing name. A `.TR2` that no item has falls back to its `.TRK`.
+2. Among several: one that can be installed, then one whose `podcrc` is the host's track checksum, then the newest, then the
+   highest id.
+3. The missing thing's own kind is searched first (tracks for a track). The other kind only counts when it alone can be
+   installed.
+
+The ports follow this rule. The browser game cannot read mtm2.com (no CORS header), so it names what is missing, links to
+the site and takes a dropped ZIP.
+
+The Pod Manager also accepts `.m2pod` format version 3 (it was 2).
 
 ### 8.4 Packets
 
@@ -518,9 +601,22 @@ The fields inside 0x2d, 0x2e and 0x2f were not mapped. That is needed before a p
 
 **Vulkan** received fixes only, as far as strings show. The flicker on collision is POST ONLY.
 
-These changelog lines were **not traced**, so they are POST ONLY: racing line on ground boxes and over gaps, TAB map fixes,
+These changelog lines were **not traced**, so they are POST ONLY: TAB map fixes,
 headlights on world meshes, brighter cockpit in shadow, sun glare on tires in shade, ground boxes drawn on large maps, and the
 fixes for Kmaster's conversions.
+
+### 9.1 The racing line on ground boxes
+
+CONFIRMED: `140354ab0` (the line), `14035cae0` (what is under a sample), `14035cfd0` (the rule), `14035ce40` (surface models, as in 0.54 hotfix 4).
+
+The ground under the line is no longer the terrain alone. The line is followed as if something drove along it at 90 ft/s.
+
+- **Candidates** at a sample: the terrain, the top of the cell's ground box, and every ramp the point lies on.
+- **Which one**: the highest that is no more than 12 ft over the line's height. So the line climbs onto a deck and stays under a bridge it passes below.
+- **Climb**: the line keeps the rate at which it rises, at most 36 ft/s. Stepping up on or off a box, landing and the start give it none.
+- **In the air**: where the ground falls away faster than gravity (32 ft/s2) would take the line down, it flies until it meets ground again.
+- **Gaps**: if it goes from one deck to the next without landing on terrain, every sample more than 1 ft below both decks is put on the straight line between them.
+- **With surface models** on the level, the 0.54 hotfix 4 rule still has the last word: a surface more than 1 ft above this ground takes the line, and no gap is bridged.
 
 ## 10. The changelog against the EXE
 
@@ -583,10 +679,7 @@ All POST ONLY, from the thread up to Dec 29 2026.
 
 | Question | Matters for |
 |---|---|
-| Do stock props without a `MPHY` record react to Accurate Hit Spin? | P3 |
-| Fourth value per vertex and parameter [2] of `MCRU` | P1 |
-| Fields of packets 0x2d, 0x2e and 0x2f | O1, O2, O5 |
+| Fields of packets 0x2d, 0x2e and 0x2f | O5 |
 | Full driving rules and constants of the three AIs | A1, A3, A4 |
-| The ramp rule | P6 |
 | What BinEdit writes as the first line of an "MTM2.2" `.TRK` | T1, T2 |
 | Do snow ruts on snow textures need Advanced Snow? | W3 |

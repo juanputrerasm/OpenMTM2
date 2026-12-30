@@ -80,6 +80,23 @@ test("track checks: we report our copy; others' missing or different copies are 
   assert.equal(s.state().players.find((p) => p.dpid === 1).missingTrack, true);
 });
 
+test("a track installed during the lobby: the room is told we have it now", async () => {
+  const server = fakeServer(2), have = new Set();
+  const track = { sit: "TPARK.SIT", name: "Farm Road 29", crc: 0x1234 };
+  const s = createRoomSession({
+    server, room: room({ settings: { ...room().settings, track }, members: [room().members[0], { id: 2, name: "Ben", content: null }] }), me: { name: "Ben" },
+    hasTrack: (sit) => have.has(sit), trackCrc: async () => 0x1234,
+  });
+  assert.ok(server.sent.some((m) => m.content?.crc === -1));
+  const count = server.sent.length;
+  s.recheckTrack();
+  assert.equal(server.sent.length, count, "still not here: nothing said again");
+  have.add("TPARK.SIT");
+  s.recheckTrack();
+  await tick();
+  assert.deepEqual(server.sent.at(-1), { type: "profile", content: { sit: "TPARK.SIT", crc: 0x1234 } });
+});
+
 test("a race: seating, the loading barrier, state frames, events, results, back to the lobby", async () => {
   const server = fakeServer(1);
   const s = createRoomSession({ server, room: room(), me: { name: "Ann", truck: "BIGFOOT.TRK" } });

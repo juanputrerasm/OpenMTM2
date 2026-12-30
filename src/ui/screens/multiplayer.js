@@ -13,8 +13,9 @@
 import { el } from "../dom.js";
 import { playMenuSound } from "../../audio/menu-sounds.js";
 import { buttonArt, setButtonArt, frame, uiImageUrl } from "../frame.js";
-import { applyRaceConfig, catalogHasTruck, problemText, inviteLink, leaveNet, netGo, netLocation, netRoom, startProblem, LOCATION } from "../../app/net.js";
+import { applyRaceConfig, catalogHasTruck, problemText, inviteLink, leaveNet, netGo, netLocation, netRoom, roomDragStrip, startProblem, LOCATION } from "../../app/net.js";
 import { statusText, latencyMs, latencyText, skillText, versionText } from "../../net/legacy-session.js";
+import { WEEKEND_FILLS } from "../../game/events/net-weekend.js";
 import { weatherName } from "../../game/weather.js";
 import { extensionById } from "../../game/extensions/loader.js";
 import { msg } from "../../game/strings.js";
@@ -55,6 +56,10 @@ export default async function mount(container, context) {
   });
   const computers = el("select", { class: "net-small", "aria-label": t("Computer opponents") }, ...Array.from({ length: 8 }, (_, n) => el("option", { value: n }, String(n))));
   computers.addEventListener("change", () => session.setComputers(Number(computers.value)));
+  // The owner's drag weekend for the room, on a drag strip (game/events/net-weekend.js).
+  const fillText = (fill) => (fill ? t("<<1>> trucks", fill) : t("people only"));
+  const weekend = el("select", { class: "net-small", "aria-label": t("Drag weekend") }, el("option", { value: "" }, t("Off")), ...WEEKEND_FILLS.map((n) => el("option", { value: n }, fillText(n))));
+  weekend.addEventListener("change", () => session.setWeekend(weekend.value === "" ? null : { fill: Number(weekend.value) }));
   const kickButton = (p) => {
     const b = el("button", { class: "net-kick", title: t("Remove <<1>> from the game", p.name), "aria-label": t("Remove <<1>>", p.name) }, "✕");
     b.addEventListener("click", async (e) => {
@@ -63,6 +68,18 @@ export default async function mount(container, context) {
     });
     return b;
   };
+
+  // The track and trucks of this game that are not here, and what mtm2.com has of them (app/lobby-missing.js).
+  const missingText = el("span", { class: "net-missing-text" });
+  const missingButton = el("button", { onclick: async () => (await import("../missing-dialog.js")).openMissingDialog(context, net.missing) }, t("Get them"));
+  const missingLine = el("div", { class: "net-missing", hidden: true }, missingText, missingButton);
+  function showMissing() {
+    const rows = net.missing?.rows() ?? [];
+    missingLine.hidden = !rows.length;
+    const names = rows.map((row) => row.item?.name ?? row.name).join(", ");
+    missingText.textContent = rows.length ? t("You don't have: <<1>>", names) : "";
+    missingText.title = names;
+  }
 
   /** Mute or unmute a player's lines, here and in the race (game/chat.js); kept in the settings. */
   const muteButton = (p) => {
@@ -99,18 +116,21 @@ export default async function mount(container, context) {
       ...st.players.filter((p) => !p.local && !p.computer).map((p) => el("option", { value: p.dpid, selected: String(p.dpid) === chosen }, p.name)));
     const g = st.game;
     if (roomSession) computers.value = String(g.computers ?? 0);
+    const strip = !!st.canWeekend && (roomDragStrip(net, st) || !!st.weekend);
+    weekend.value = st.weekend ? String(st.weekend.fill) : "";
     const room = netRoom(net);
     info.replaceChildren(
       room ? el("div", {}, el("strong", {}, `${t("Room")} `), room.code, room.locked ? " 🔒" : "", room.classic ? ` (${t("Classic")})` : "", " ", inviteButton) : "",
       el("div", {}, el("strong", {}, `${t("Track")}: `), g.track?.name ?? (st.isHost ? t("choose one on the Races screen") : t("not chosen yet"))),
       el("div", {}, el("strong", {}, `${t(g.mode ? extensionById(g.mode)?.length?.label ?? "Length" : "Laps")}: `), String(g.laps), "  ", el("strong", {}, `${t("Weather")}: `), g.weather < 0 ? t("Random") : t(weatherName(g.weather))),
       g.mode ? el("div", {}, el("strong", {}, `${t("Mode")}: `), t(extensionById(g.mode)?.name ?? g.mode)) : "",
-      roomSession && !st.room.classic ? el("div", {}, el("strong", {}, `${t("Computers")}: `), st.isHost ? computers : String(g.computers ?? 0)) : "",
+      strip && (st.isHost || st.weekend) ? el("div", {}, el("strong", {}, `${t("Drag weekend")}: `), st.isHost ? weekend : fillText(st.weekend.fill)) : "",
+      roomSession && !st.room.classic && !st.weekend ? el("div", {}, el("strong", {}, `${t("Computers")}: `), st.isHost ? computers : String(g.computers ?? 0)) : "",
     );
     const me = st.players.find((p) => p.local);
     goButton.textContent = st.isHost ? t("GO") : me?.ready ? t("Not Ready") : t("Ready");
     // What stops the start, said on the button (app/net.js `startProblem`): a missing track or truck, or a player not Ready.
-    const problem = st.isHost ? startProblem(st, { hasTruck: (file) => catalogHasTruck(net.catalog, file), allowMissingTrucks: !!context.settings.net?.allowMissingTrucks }) : null;
+    const problem = st.isHost ? startProblem(st, { hasTruck: (file) => catalogHasTruck(net.catalog, file), allowMissingTrucks: !!context.settings.net?.allowMissingTrucks, drag: roomDragStrip(net, st) }) : null;
     goButton.title = st.isHost ? (problem ? problemText(t, problem) : t("Start the race")) : "";
     goButton.classList.toggle("blocked", st.isHost && !!problem);
     if (ui?.art) {
@@ -151,17 +171,18 @@ export default async function mount(container, context) {
     context.router.go(rooms && context.netRooms?.server.alive ? "rooms" : "net-connect", {}, { replace: true });
   });
   const off = session.on("change", showPlayers);
+  const offMissing = net.missing?.subscribe(() => { showMissing(); showPlayers(); });
 
   const ui = await frame(container, context, {
     title: net.name || msg("Multiplayer"), backdrop: "NETWORK", bar: "net", current: "multi",
     regions: {
       // The game's CB Radio (voice chat) is not offered: `radioCover` hides the button its art paints.
-      players: [33, 116, 573, 66], info: [380, 53, 226, 46], radioCover: [30, 189, 96, 26], connect: [432, 192, 87, 20], disconnect: [520, 192, 87, 20],
+      players: [33, 116, 573, 66], info: [380, 53, 226, 46], radioCover: [30, 189, 96, 26], missing: [30, 189, 396, 26], connect: [432, 192, 87, 20], disconnect: [520, 192, 87, 20],
       messages: [33, 236, 573, 94], sendTo: [33, 372, 150, 20], private: [188, 373, 20, 20], entry: [211, 372, 334, 20], send: [551, 373, 55, 20],
       go: [508, 410, 115, 40],
     },
     modernRegions: {
-      players: [24, 64, 592, 120], info: [24, 190, 592, 40], connect: [400, 236, 100, 26], disconnect: [506, 236, 110, 26],
+      players: [24, 64, 592, 120], info: [24, 190, 592, 40], missing: [24, 236, 370, 26], connect: [400, 236, 100, 26], disconnect: [506, 236, 110, 26],
       // The send row ends where Races' last row does (y 376), as every screen's content (OpenMetalCrush's, user 2026-12-14).
       messages: [24, 268, 592, 74], sendTo: [24, 348, 150, 28], private: [178, 348, 28, 28], entry: [210, 348, 330, 28], send: [544, 348, 72, 28],
       go: [520, 408, 96, 44],
@@ -192,15 +213,17 @@ export default async function mount(container, context) {
     Object.assign(cover.style, { backgroundImage: `url(${art})`, backgroundSize: "640px 480px", backgroundPosition: "-130px -189px" });
     cover.classList.add("net-radio-cover");
   } else cover.hidden = true;
-  for (const [region, node] of [["players", playerList], ["info", info], ["connect", connect], ["disconnect", disconnect], ["messages", messages], ["sendTo", sendTo], ["private", priorityBox], ["entry", entry], ["send", sendButton], ["go", goButton]]) {
+  for (const [region, node] of [["players", playerList], ["info", info], ["missing", missingLine], ["connect", connect], ["disconnect", disconnect], ["messages", messages], ["sendTo", sendTo], ["private", priorityBox], ["entry", entry], ["send", sendButton], ["go", goButton]]) {
     ui.regions[region].classList.add("net-region");
     ui.regions[region].append(node);
   }
   container.querySelector(".stage")?.classList.add("net-lobby");
   showPlayers();
+  showMissing();
   return {
     unmount() {
       off();
+      offMissing?.();
       if (net.onLine === addLine) net.onLine = null;
       ui.unmount?.();
     },

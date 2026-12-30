@@ -41,6 +41,7 @@ import { PUDDLE_FILL_DROP_FT, WATER_RIPPLES } from "../game/water.js";
 import { WEATHER_LOOK } from "../game/weather.js";
 import { atmosphere } from "./atmosphere.js";
 import { SHARED_NOISE_GLSL, sharedNoiseUniforms } from "./noise-textures.js";
+import { createPropSnow } from "./prop-snow.js";
 import { addShaderHook } from "./shader-hooks.js";
 import { RAIN_RINGS_GLSL, mirrorSky, skyAlongGlsl } from "./water-common.js";
 
@@ -387,9 +388,10 @@ const SHINE = /* glsl */ `
  *   ridges; `ripples` the waves the trucks stir (render/water-ripples.js), which a puddle shows,
  *   and `puddleMap` the puddle map itself, which says how deep a puddle is where a wheel stands. Whether the snow has depth is read off the terrain itself: its mesh has `snowDepth`
  *   when the track was built for a race in Snow. `groundTone` is the ground's own colour taken broadly (linear), which a
- *   puddle's silt has.
+ *   puddle's silt has. `cover` (the cover map) and `courseShareAt` say how much of the snow the track's objects hold
+ *   (render/prop-snow.js).
  */
-export function createGroundSurface({ world, puddleTexture = null, shelterTexture = null, puddles = true, snow = true, sun = null, ripples = null, puddleMap = null, groundTone = [0.2, 0.16, 0.12] }) {
+export function createGroundSurface({ world, puddleTexture = null, shelterTexture = null, puddles = true, snow = true, sun = null, ripples = null, puddleMap = null, groundTone = [0.2, 0.16, 0.12], cover = null, courseShareAt = null }) {
   const uniforms = {
     ...(ripples?.uniforms ?? {}),
     ...sharedNoiseUniforms(), uGfx: { value: new THREE.Vector4() }, uGfxLight: { value: 1 }, uGfxSun: { value: new THREE.Vector4(0, 1, 0, 0) },
@@ -441,6 +443,8 @@ export function createGroundSurface({ world, puddleTexture = null, shelterTextur
     if (object.name === "groundBoxes" && object.material) dress(object.material, { pools: false, shelter: false, share: !!object.geometry?.attributes.snowShare });
   });
 
+  const props = snow ? createPropSnow({ world, gfx: uniforms.uGfx, cover, courseShareAt }) : null;
+
   let weather = 0, wet = 0, filled = 0, down = 0, rainSeconds = 0, snowSeconds = 0, snowStart = 0;
   const horizon = new THREE.Color();
   return {
@@ -477,6 +481,7 @@ export function createGroundSurface({ world, puddleTexture = null, shelterTextur
       }
       if (snow && weather === SNOW) { snowSeconds += dt; down = snowDown(snowSeconds, snowStart); } else down = Math.max(0, down - dt / MELT_SECONDS);
       uniforms.uGfx.value.set(wet, wet > 0 ? filled : 0, down, (uniforms.uGfx.value.w + dt) % 4096);
+      props?.update(dt);
       // The puddles, while there is water in them, for the trucks to stir.
       ripples?.puddles(puddles && wet > 0 && filled > 0 ? (1 - filled) * FILL_DROP_FT : null);
       uniforms.uGfxLight.value = light;

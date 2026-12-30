@@ -21,8 +21,8 @@ export async function readGameContent(context) {
   return content;
 }
 
-/** Read again after the mounted archives changed, with no page reload. */
-export async function refreshAfterPodChange(context) {
+/** Read again after the mounted archives changed, with no page reload. `stay`: a screen that shows the change itself, and is not made again. */
+export async function refreshAfterPodChange(context, { stay = null } = {}) {
   clearUiImageCache();
   clearTruckPreviewCache();
   clearFontCache();
@@ -30,6 +30,8 @@ export async function refreshAfterPodChange(context) {
   context.menuMusic?.reload?.();
   context.jukebox?.reload?.();
   await Promise.all([loadStrings(context), readGameContent(context)]);
+  // In a network game: its list, and the others told when the track is here now (app/net.js).
+  await context.net?.refreshCatalog?.();
   const top = context.router?.stack.at(-1);
-  if (top) await context.router.go(top.name, top.params, { replace: true });
+  if (top && top.name !== stay) await context.router.go(top.name, top.params, { replace: true });
 }

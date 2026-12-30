@@ -58,6 +58,9 @@ export function decodeModel(bytes, name, unitScale = 1, { lowBit = false } = {})
     for (let k = 0; k < 3; k++) { if (g[k] < lo[k]) lo[k] = g[k]; if (g[k] > hi[k]) hi[k] = g[k]; }
   }
 
+  // Where each vertex is once the vehicle is driven flat (Community Patch 4 beta 0.56's MCRU, OpenPhotex docs/BIN.md).
+  const crushed = bin.crush && bin.crush.vertices.length === w.length ? Float32Array.from(bin.crush.vertices, (v, i) => (i % 3 === 2 ? -feet(v) : feet(v))) : null;
+
   const groups = new Map();
   const textureNames = new Set();
   for (const face of bin.faces) {
@@ -83,7 +86,7 @@ export function decodeModel(bytes, name, unitScale = 1, { lowBit = false } = {})
         textureName: flat ? "" : textureName, textureFrames: frames, color: flat ? (face.solidColor ?? 0) >>> 0 : null,
         cutout, blended, shiny, frameSeconds, sheet, opacity, material: face.material === null || face.material === undefined ? null : bin.materials[face.material],
         material2: face.material2 === null || face.material2 === undefined ? null : bin.materials2?.[face.material2] ?? null,
-        positions: [], normals: [], uvs: [],
+        positions: [], normals: [], uvs: [], crushed: [],
       };
       groups.set(key, g);
       if (!flat) for (const n of frames ?? [textureName]) textureNames.add(n);
@@ -101,6 +104,7 @@ export function decodeModel(bytes, name, unitScale = 1, { lowBit = false } = {})
         const n = tri[j];
         g.positions.push(vx[n], vy[n], vz[n]);
         g.normals.push(nx, ny, nz);
+        if (crushed) g.crushed.push(crushed[n * 3], crushed[n * 3 + 1], crushed[n * 3 + 2]);
         g.uvs.push((face.u?.[k[j]] ?? 0) / BIN_UV_SCALE, (face.v?.[k[j]] ?? 0) / BIN_UV_SCALE);
       }
     }
@@ -115,11 +119,16 @@ export function decodeModel(bytes, name, unitScale = 1, { lowBit = false } = {})
     material: g.material ? { ...g.material, tint: g.material.tint ? [...g.material.tint] : null } : null,
     normalStrength: g.material2 && g.material2.flags2 & 1 ? g.material2.normalStrength : 1,
     positions: new Float32Array(g.positions), normals: new Float32Array(g.normals), uvs: new Float32Array(g.uvs),
+    ...(crushed ? { crushed: new Float32Array(g.crushed) } : {}),
   }));
   return {
     name, meshes, textureNames: [...textureNames], frameNames: null,
     // Game-frame extents in feet (the game sizes boxes from these, MONSTER.EXE 0x5495e0).
     bounds: count ? { min: lo, max: hi } : null,
+    // Where a pushed prop of this model has its weight, and how hard it is to turn (Community Patch 4 beta 0.56's MPHY).
+    ...(bin.physics ? { physics: bin.physics } : {}),
+    // The height its hard part has when crushed, feet over its origin; its meshes have the crushed places (`crushed`).
+    ...(crushed ? { crush: { sinkFt: bin.crush.sink * scale * 0.5 } } : {}),
   };
 }
 

@@ -1612,16 +1612,16 @@
   "text": "El cielo plano de Monster Truck Madness 1 en todas las pistas: el propio en una pista de MTM1 y EARTHSKY en las demás, en los climas sin cielo propio. Requiere montar los archivos de cielo de MTM1 (EARTHSKY.ACT y ALIENSKY.RAW, en el GAME.POD de MTM1). Desde la próxima carrera"
  },
  {
-  "tag": "MTM2 Water reflections",
-  "text": "Reflejos en el agua de MTM2"
+  "tag": "MTM2 Classic water reflections",
+  "text": "Reflejos clásicos en el agua de MTM2"
  },
  {
   "tag": "MTM2's: the world mirrored in the game's water (\"Reflective water\" has its own). From the next race",
   "text": "Los de MTM2: el mundo reflejado en el agua del juego (\"Agua reflectante\" tiene los suyos). Desde la próxima carrera"
  },
  {
-  "tag": "MTM2 Truck reflections",
-  "text": "Reflejos de MTM2"
+  "tag": "MTM2 Classic truck reflections",
+  "text": "Reflejos clásicos en los camiones de MTM2"
  },
  {
   "tag": "MTM2's: the clouds mirrored on the trucks' bodies, or the sky in Rain, Dusk and Night; none in fog or Pitch Black. From the next race",
@@ -3014,7 +3014,8 @@
  {
   "tag": "Esc: pause menu",
   "text": "Esc: menú de pausa"
- }, {
+ },
+ {
   "tag": "Missing",
   "text": "Falta"
  },
@@ -4271,8 +4272,8 @@
   "text": "Vuela la cámara libremente, como un espectador (B)"
  },
  {
-  "tag": "CPR skill level",
-  "text": "Nivel de habilidad CPR"
+  "tag": "CPR user skill level",
+  "text": "Nivel de habilidad del usuario en CPR"
  },
  {
   "tag": "Under the CART Precision Racing physics, how much the game helps the player's car, as its Driving Aids. Rookie: full grip, Auto-Brake, Stay on track, anti-lock brakes, traction control and Spin Correction. Intermediate: four fifths of the grip, with Stay on track, anti-lock brakes, traction control and Spin Correction. Professional: four fifths of the grip, less still on grass, dirt and rocks, and no aids",
@@ -6615,10 +6616,6 @@
   "text": "Nada que reparar"
  },
  {
-  "tag": "Community Patch 3's AI Speed: how fast the computer trucks drive, from 70 to 130 percent; 100 is the standard. A tournament keeps the value it started with",
-  "text": "La velocidad de la IA del Community Patch 3: qué tan rápido manejan los camiones de la computadora, de 70 a 130 por ciento; 100 es lo estándar. Un torneo conserva el valor con que empezó"
- },
- {
   "tag": "AI Speed",
   "text": "Velocidad de la IA"
  },
@@ -7243,6 +7240,10 @@
   "text": "No hay otros jugadores en esta carrera."
  },
  {
+  "tag": "Minimap",
+  "text": "Minimapa"
+ },
+ {
   "tag": "Course map",
   "text": "Mapa del recorrido"
  },
@@ -7507,10 +7508,6 @@
   "text": "CP4"
  },
  {
-  "tag": "3D cockpit",
-  "text": "Cabina 3D"
- },
- {
   "tag": "Smooth cockpit look",
   "text": "Mirada suave en la cabina"
  },
@@ -7597,14 +7594,6 @@
  {
   "tag": "Puddles, snow, paint, lamps and rich dust. No smoothed ground, reflective water, volumetric weather, ground detail, natural light or lens.",
   "text": "Los charcos, la nieve, la pintura, las luces y el polvo detallado. Sin terreno suavizado, agua reflectante, clima volumétrico, detalle del suelo, luz natural ni efectos de lente."
- },
- {
-  "tag": "Skip hidden scenery",
-  "text": "Omitir el escenario oculto"
- },
- {
-  "tag": "Do not draw buildings, objects and ground that are wholly behind something else. Faster on city tracks; turn it off if scenery appears late as you come round a corner. From the next race",
-  "text": "No dibuja los edificios, objetos y terreno que están completamente detrás de otra cosa. Más rápido en pistas de ciudad; desactívalo si el escenario aparece tarde al doblar una esquina. Desde la próxima carrera"
  },
  {
   "tag": "Waterfalls",
@@ -7947,24 +7936,24 @@
   "text": "A <<1>> le falta: <<2>>"
  },
  {
-  "tag": "Circuit laps",
-  "text": "Vueltas en circuito"
+  "tag": "Default Circuit laps",
+  "text": "Vueltas de Circuito predeterminadas"
  },
  {
   "tag": "On: every Circuit starts with this many laps on the Races screen, in place of the track's own count. Off: the track's own",
   "text": "Activado: cada circuito empieza con estas vueltas en la pantalla Carreras, en lugar de las de la pista. Desactivado: las de la pista"
  },
  {
-  "tag": "Rally laps",
-  "text": "Vueltas en rally"
+  "tag": "Default Rally laps",
+  "text": "Vueltas de Rally predeterminadas"
  },
  {
   "tag": "On: every Rally starts with this many laps on the Races screen, in place of one. Off: one lap, as the game has it",
   "text": "Activado: cada rally empieza con estas vueltas en la pantalla Carreras, en lugar de una. Desactivado: una vuelta, como en el juego"
  },
  {
-  "tag": "Summit Rumble minutes",
-  "text": "Minutos de Summit Rumble"
+  "tag": "Default Summit rumble minutes",
+  "text": "Minutos de Summit Rumble predeterminados"
  },
  {
   "tag": "On: every Summit Rumble starts with this many minutes on the Races screen, in place of five. Off: five minutes, as the game has it",
@@ -8735,14 +8724,6 @@
   "text": "Los menús clásicos necesitan el UI.POD de Monster Truck Madness 2, de sus parches oficiales o de su demo. Los archivos montados no tienen esas imágenes"
  },
  {
-  "tag": "Community Patch 4's 3D cockpit in the cockpit view: a modelled cab with moving needles, wheel and shifter, gear lamps and a rear-view mirror. A truck gets it if its TRK names a cockpit or its instrument cluster is powerbig or richford; the others keep the 2D cockpit. From the next race",
-  "text": "La cabina 3D de Community Patch 4 en la vista de cabina: una cabina modelada con agujas, volante y palanca que se mueven, luces de marcha y un espejo retrovisor. Un camión la tiene si su TRK nombra una cabina o si su tablero es powerbig o richford; los demás conservan la cabina 2D. Desde la próxima carrera"
- },
- {
-  "tag": "Needs a 3D cockpit among the mounted archives: Community Patch 4's cockpit.pod, or the free pack's",
-  "text": "Necesita una cabina 3D entre los archivos montados: el cockpit.pod de Community Patch 4 o el del paquete gratuito"
- },
- {
   "tag": "Mounted archives, first mounted first: among archives of one game, a file is taken from the first that has it. Drag a row to move it.",
   "text": "Archivos montados, el primero montado primero: entre los archivos de un mismo juego, cada archivo interno se toma del primero que lo tenga. Arrastra una fila para moverla."
  },
@@ -8785,5 +8766,189 @@
  {
   "tag": "The color and distances a version 6 track's .TXV gives the haze (fogColor, fogStartFt, fogEndFt), in Clear weather. Off, the haze is a clear day's. From the next race",
   "text": "El color y las distancias que el .TXV de una pista de versión 6 da a la bruma (fogColor, fogStartFt, fogEndFt), con clima Despejado. Desactivado, la bruma es la de un día despejado. Desde la próxima carrera"
+ },
+ {
+  "tag": "Community Patch 3's AI Speed: how fast the computer trucks drive, from 50 to 130 percent; 100 is the standard. A tournament keeps the value it started with, and a track the one set for it in Computer Opponents",
+  "text": "La velocidad de la IA del Community Patch 3: qué tan rápido manejan los camiones de la computadora, de 50 a 130 por ciento; 100 es lo estándar. Un torneo conserva el valor con que empezó, y una pista el que se le dio en Oponentes (Bots)"
+ },
+ {
+  "tag": "AI Speed in drag races",
+  "text": "Velocidad de la IA en carreras de aceleración"
+ },
+ {
+  "tag": "The same for drag races. It follows AI Speed until it is changed",
+  "text": "Lo mismo para las carreras de aceleración. Sigue a Velocidad de la IA hasta que se cambia"
+ },
+ {
+  "tag": "AI Speed in Summit Rumbles",
+  "text": "Velocidad de la IA en Summit Rumble"
+ },
+ {
+  "tag": "The same for Summit Rumbles. It follows AI Speed until it is changed",
+  "text": "Lo mismo para Summit Rumble. Sigue a Velocidad de la IA hasta que se cambia"
+ },
+ {
+  "tag": "AI Speed on this track",
+  "text": "Velocidad de la IA en esta pista"
+ },
+ {
+  "tag": "How fast the computer trucks drive on this track. Once moved it is remembered for the track; the other tracks keep the one in Options, Game",
+  "text": "Qué tan rápido manejan los camiones de la computadora en esta pista. Una vez movida, se recuerda para la pista; las demás conservan la de Opciones, Juego"
+ },
+ {
+  "tag": "Hide",
+  "text": "Ocultar"
+ },
+ {
+  "tag": "Hide this bar (H); H shows it again",
+  "text": "Oculta esta barra (H); H la muestra de nuevo"
+ },
+ {
+  "tag": "Press H to show the controls",
+  "text": "Presiona H para mostrar los controles"
+ },
+ {
+  "tag": "Accurate hit spin",
+  "text": "Giro exacto al golpear"
+ },
+ {
+  "tag": "Community Patch 4 beta 0.56: a prop the truck hits off its center spins, and moves less for it; a prop whose model gives its own center of gravity turns about that. Under the OpenMTM2 and CommPatch4 physics, but not with Classic boxes under CommPatch4. The host decides online. From the next race",
+  "text": "Beta 0.56 de Community Patch 4: un objeto que el camión golpea fuera de su centro gira, y por eso se desplaza menos; si su modelo indica su propio centro de gravedad, gira en torno a él. Con la física de OpenMTM2 y de CommPatch4, pero no con Cajas clásicas en CommPatch4. En línea decide el anfitrión. Desde la próxima carrera"
+ },
+ {
+  "tag": "Looking on mtm2.com...",
+  "text": "Buscando en mtm2.com..."
+ },
+ {
+  "tag": "<<1>> - may be a different version",
+  "text": "<<1>> - puede ser otra versión"
+ },
+ {
+  "tag": "Not on mtm2.com",
+  "text": "No está en mtm2.com"
+ },
+ {
+  "tag": "Can't reach mtm2.com from here",
+  "text": "No se puede acceder a mtm2.com desde aquí"
+ },
+ {
+  "tag": "You have a different file with that name - use the POD manager",
+  "text": "Tienes otro archivo con ese nombre: usa el Administrador de PODs"
+ },
+ {
+  "tag": "Queued",
+  "text": "En cola"
+ },
+ {
+  "tag": "Downloading <<1>>%",
+  "text": "Descargando <<1>>%"
+ },
+ {
+  "tag": "Installing",
+  "text": "Instalando"
+ },
+ {
+  "tag": "You don't have",
+  "text": "No tienes"
+ },
+ {
+  "tag": "You don't have: <<1>>",
+  "text": "No tienes: <<1>>"
+ },
+ {
+  "tag": "Get them",
+  "text": "Obtener"
+ },
+ {
+  "tag": "Downloaded it yourself? Drop the ZIP or POD file here.",
+  "text": "¿Lo descargaste tú? Suelta aquí el archivo ZIP o POD."
+ },
+ {
+  "tag": "Open mtm2.com",
+  "text": "Abrir mtm2.com"
+ },
+ {
+  "tag": "Retry",
+  "text": "Reintentar"
+ },
+ {
+  "tag": "Everybody runs one pass at the same time, alone, in the lane they like. The elapsed times are the seeding for the bracket.",
+  "text": "Todos corren una pasada a la vez, cada uno solo y en el carril que prefiera. Los tiempos definen el orden de las eliminatorias."
+ },
+ {
+  "tag": "Leave the room? You are then out of the drag weekend.",
+  "text": "¿Salir de la sala? Quedarás fuera del fin de semana de aceleración."
+ },
+ {
+  "tag": "End weekend",
+  "text": "Terminar el fin de semana"
+ },
+ {
+  "tag": "End the drag weekend for everyone?",
+  "text": "¿Terminar el fin de semana de aceleración para todos?"
+ },
+ {
+  "tag": "On the strip: <<1>>",
+  "text": "En la pista: <<1>>"
+ },
+ {
+  "tag": "You race <<1>>.",
+  "text": "Corres contra <<1>>."
+ },
+ {
+  "tag": "Your lane: <<1>>.",
+  "text": "Tu carril: <<1>>."
+ },
+ {
+  "tag": "Your rival picks the lane.",
+  "text": "Tu rival elige el carril."
+ },
+ {
+  "tag": "Your best pass: <<1>> s.",
+  "text": "Tu mejor pasada: <<1>> s."
+ },
+ {
+  "tag": "Not ready: <<1>>.",
+  "text": "Faltan por estar listos: <<1>>."
+ },
+ {
+  "tag": "Start: left lane",
+  "text": "Empezar: carril izquierdo"
+ },
+ {
+  "tag": "Start: right lane",
+  "text": "Empezar: carril derecho"
+ },
+ {
+  "tag": "Start the round",
+  "text": "Empezar la ronda"
+ },
+ {
+  "tag": "Ready: left lane",
+  "text": "Listo: carril izquierdo"
+ },
+ {
+  "tag": "Ready: right lane",
+  "text": "Listo: carril derecho"
+ },
+ {
+  "tag": "Watch nothing",
+  "text": "No mirar nada"
+ },
+ {
+  "tag": "Watch <<1>> against <<2>>",
+  "text": "Mirar a <<1>> contra <<2>>"
+ },
+ {
+  "tag": "people only",
+  "text": "solo personas"
+ },
+ {
+  "tag": "A drag weekend needs a drag strip.",
+  "text": "Un fin de semana de aceleración necesita una pista de aceleración."
+ },
+ {
+  "tag": "A drag weekend needs two trucks at least: wait for players or add computer trucks.",
+  "text": "Un fin de semana de aceleración necesita al menos dos camiones: espera a más jugadores o agrega camiones de la computadora."
  }
 ]

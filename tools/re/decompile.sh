@@ -20,6 +20,7 @@
 #   CP4B7_DIR=~/Downloads/Beta0.54_hotfix4 tools/re/decompile.sh cp4b7  (beta 0.54 hotfix 4, x64, into re/cp4b7/)
 #   CP4B8_DIR=<Beta0.55.zip unpacked> tools/re/decompile.sh cp4b8          (beta 0.55, x64, into re/cp4b8/)
 #   CP4B9_DIR=<Beta0.55_hotfix3.zip unpacked> tools/re/decompile.sh cp4b9  (beta 0.55 hotfix 3, x64, into re/cp4b9/)
+#   CP4B10_DIR=<Beta0.56hotfix2.zip unpacked> tools/re/decompile.sh cp4b10  (beta 0.56 hotfix 2, x64, into re/cp4b10/)
 # Needs Ghidra (brew install ghidra) and Python 3. Takes a few minutes.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -117,6 +118,13 @@ elif [ "$TARGET" = cp4b8 ] || [ "$TARGET" = cp4b9 ]; then
   # CP4_EXE_ANALYSIS.md 25), which holds hotfixes 1 and 2. No source.
   if [ "$TARGET" = cp4b8 ]; then GAME_DIR=${CP4B8_DIR:-$HOME/Downloads/Beta0.55}; else GAME_DIR=${CP4B9_DIR:-$HOME/Downloads/Beta0.55_hotfix3}; fi
   WORK="$REPO/re/$TARGET"
+  EXE=monster.exe
+  SCRIPTS="-postScript FindFuncs.java -postScript ExportAll.java"
+elif [ "$TARGET" = cp4b10 ]; then
+  # Community Patch 4 beta 0.56 hotfix 2 (monster.exe 2.0.53.4, Dec 29 2026, docs/CP4_056_FEATURES.md), which holds
+  # hotfix 1. No source.
+  GAME_DIR=${CP4B10_DIR:-$HOME/Downloads/Beta0.56hotfix2}
+  WORK="$REPO/re/cp4b10"
   EXE=monster.exe
   SCRIPTS="-postScript FindFuncs.java -postScript ExportAll.java"
 elif [ "$TARGET" = cp4b4dll ]; then

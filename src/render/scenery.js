@@ -109,7 +109,7 @@ export function createScenery({ scene, camera, world, sun, build, settings, grou
   // The ground's own colour taken broadly: the silt that clouds stirred water, in the lake and in a puddle.
   const groundTone = build.terrain?.atlas ? meanTone(build.terrain.atlas) : [...DEFAULT_GROUND];
   const groundSurface = on.puddles || on.snow
-    ? createGroundSurface({ world, puddleTexture, shelterTexture, puddles: on.puddles, snow: on.snow, sun, ripples, puddleMap: build.puddles ?? null, groundTone }) : null;
+    ? createGroundSurface({ world, puddleTexture, shelterTexture, puddles: on.puddles, snow: on.snow, sun, ripples, puddleMap: build.puddles ?? null, groundTone, cover: build.cover ?? null, courseShareAt: settled ? (x, z) => settled.courseShareAt(x, z) : null }) : null;
   const groundDetail = on.detail && renderer && build.terrain?.atlas
     ? createGroundDetail({ world, atlas: build.terrain.atlas, textureValues: build.terrain.atlas.slotValues ?? build.sim?.textureValues ?? null, cells: drawnTileGrid(build), renderer, sun, look, boxes: settings.groundBoxGrain !== false }) : null;
   // Without the detail the ground is still mipmapped, in either picture: its tiles from a stack, each filtered down by itself.

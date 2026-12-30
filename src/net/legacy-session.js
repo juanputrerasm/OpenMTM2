@@ -257,6 +257,8 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
         who.missingTrack = true;
         break;
       case "checksum":
+        // A player who lacked the track has installed it since.
+        who.missingTrack = false;
         if (game.crc !== null && p.crc !== game.crc) notice("trackVersion", `${who.name} has a different version of ${p.name}.`);
         who.trackCrc = p.crc;
         break;
@@ -406,6 +408,17 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     for (const p of players.values()) { p.missingTrack = false; p.trackCrc = undefined; }
     send(null, "track", game.track);
     changed();
+  }
+  /** Archives changed: a guest looks for the host's track again and says when it has it now (0x25). */
+  function recheckTrack() {
+    const track = game.track, h = players.get(hostId);
+    if (!track || isHost() || !h || game.crc !== null || !hasTrack(track.sit)) return;
+    trackCrc(track.sit).then((crc) => {
+      if (game.track !== track) return;
+      game.crc = crc;
+      send(h.dpid, "checksum", { sit: track.sit, name: track.name, crc });
+      changed();
+    }).catch(() => {});
   }
   function setLaps(laps) {
     requireHost();
@@ -757,7 +770,7 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
   return {
     on: events.on, state, update, leave,
     setLocation, setReady, setTruck, setSkill, chat, quick, canTeamChat: () => false, teamChat: () => {}, ridicule, horn, yeehaw, joinTeam,
-    setTrack, setLaps, setWeather, setTeamPlay, kick, addComputer: () => null, removeComputer: () => {}, canStart, start,
+    setTrack, recheckTrack, setLaps, setWeather, setTeamPlay, kick, addComputer: () => null, removeComputer: () => {}, canStart, start,
     setOriginalPhysics, sendPenalty, penalties: () => new Map(penalties),
     raceLink: () => race,
     isHost,

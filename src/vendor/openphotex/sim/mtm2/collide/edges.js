@@ -147,7 +147,10 @@ function edgeAgainstTire(E0, E1, o, s, p, i, t, es, ctx) {
     const dR = r - len(rad);
     const tR = dR / len(vrad);
     const N = unit(vperp);
-    const depth = kk / Math.abs(vD) > tR ? dR / dot(unit(rad), N) : kk / Math.abs(dot(N, D));
+    let depth = kk / Math.abs(vD) > tR ? dR / dot(unit(rad), N) : kk / Math.abs(dot(N, D));
+    // An edge crossed at a glancing angle asks for a push of any length.
+    if (ctx.maxDepthRadii !== undefined)
+        depth = Math.max(-ctx.maxDepthRadii * r, Math.min(depth, ctx.maxDepthRadii * r));
     // The response: back along the motion across the edge.
     const nn = scale(N, -1);
     const C = sub(P, scale(nn, depth));

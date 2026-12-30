@@ -1411,7 +1411,10 @@ export function moveObjects(world, moves) {
     // its shadow reaches (a deathmatch's objects settle and are knocked again all race long).
     const loose = parts.loose.get(sitIndex) ?? (parts.byName.get(slot[0])?.[0]?.userData.facing ? null : loosen(world, parts, sitIndex, slot, touched, spheres));
     if (loose) {
-      loose.matrix.copy(placement(matrix, NO_OFFSET, false));
+      const place = placement(matrix, NO_OFFSET, false);
+      // What a prop is moved by sheds its snow (render/prop-snow.js); one listed where it already rests keeps what it has.
+      if (world.userData.propSnow && place.elements.some((v, i) => Math.abs(v - loose.matrix.elements[i]) > 0.01)) world.userData.propSnow.moved(loose);
+      loose.matrix.copy(place);
       loose.matrixWorldNeedsUpdate = true;
       continue;
     }
@@ -1463,6 +1466,7 @@ function loosen(world, parts, sitIndex, slot, touched, spheres) {
     instanced.instanceMatrix.needsUpdate = true;
     touched.add(instanced);
     const mesh = new THREE.Mesh(instanced.geometry, instanced.material);
+    world.userData.propSnow?.loosen(mesh, slot[1]);
     if (instanced.customDepthMaterial) mesh.customDepthMaterial = instanced.customDepthMaterial;
     if (world.userData.fadesToBackdrop) solidWhenNear(mesh);
     mesh.castShadow = instanced.castShadow;
@@ -2159,12 +2163,13 @@ export function createRoad(road, look) {
  * `options.backdrops` draws the SIT's backdrop models (off unless asked), `options.drawDistance` the world's reach in feet
  * (the sky dome stays inside it), `options.naturalLight` lights camera-facing scenery as round things (docs/VISUALS.md, "Light").
  * `options.terrainDetail` and `options.reflections` are Community Patch 3's extras (the enhanced look only).
- * `options.crushedCars` gives the top-crush cars split models of their own (render/crushed-cars.js), in `world.userData.crushCars`.
+ * `options.crushedCars` gives the top-crush cars split models of their own (render/crushed-cars.js), in `world.userData.crushCars`;
+ * `options.crushModels` the vehicles that crush by their model's record theirs, whatever that option says.
  */
-export function createTrackWorld(build, look, { backdrops: showBackdrops = false, drawDistance = 20000, naturalLight = false, terrainDetail = true, reflections = true, grass: grassRadius = 16, groundBoxDetail = false, crushedCars = false } = {}) {
+export function createTrackWorld(build, look, { backdrops: showBackdrops = false, drawDistance = 20000, naturalLight = false, terrainDetail = true, reflections = true, grass: grassRadius = 16, groundBoxDetail = false, crushedCars = false, crushModels = false } = {}) {
   const world = new THREE.Group();
-  if (crushedCars) {
-    const split = splitCrushCars(build);
+  if (crushedCars || crushModels) {
+    const split = splitCrushCars(build, crushedCars);
     build = split.build;
     world.userData.crushCars = split.cars;
   }

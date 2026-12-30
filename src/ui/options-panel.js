@@ -34,7 +34,7 @@ import { FPS_LIMITS } from "../render/frame-limit.js";
 import { MAP_LINE_MAX, MAP_LINE_MIN, MAP_TRANSPARENCY_MAX, mapLineScale, mapTransparency } from "../render/minimap.js";
 import { NAME_TRANSPARENCY_MAX, nameTransparency } from "../render/name-tag-style.js";
 import { HUD_TEXT_SIZE, hudTextScale, useSystemFont } from "../render/bitmap-text.js";
-import { AI_SPEED, aiSpeedPercent, effectiveAiSpeed } from "../game/ai-speed.js";
+import { AI_SPEED, defaultAiSpeed, effectiveAiSpeed } from "../game/ai-speed.js";
 
 /*
   The controls edit a draft. Save puts it to use and stores it; Close warns first when the draft differs from what is
@@ -517,14 +517,25 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
   };
   function showSoloChat() { if (soloChatInput) { soloChatInput.disabled = !!settings.captionBar; soloChatInput.checked = soloChatOn(settings); } }
   // AI Speed (Community Patch 3, game/ai-speed.js). A running tournament keeps its own value: shown, locked.
-  const aiSpeedTitle = msg("Community Patch 3's AI Speed: how fast the computer trucks drive, from 70 to 130 percent; 100 is the standard. A tournament keeps the value it started with");
-  const aiSpeedRow = () => {
+  const aiSpeedTitle = msg("Community Patch 3's AI Speed: how fast the computer trucks drive, from 50 to 130 percent; 100 is the standard. A tournament keeps the value it started with, and a track the one set for it in Computer Opponents");
+  const aiSpeedRows = () => {
     const held = effectiveAiSpeed({ setting: settings.aiSpeed, tournament: context.tournament?.aiSpeed ?? null });
-    if (held.locked) return row(msg("AI Speed"), el("output", { class: "opt-value", "data-opt": "AI Speed" }, t("<<1>>% (locked)", held.percent)), aiSpeedTitle);
-    return slider(msg("AI Speed"), {
-      min: AI_SPEED.min, max: AI_SPEED.max, step: AI_SPEED.step, value: aiSpeedPercent(settings.aiSpeed), format: (v) => `${v}%`,
-      set: (v) => { settings.aiSpeed = v; save(); }, title: aiSpeedTitle,
+    if (held.locked) return [row(msg("AI Speed"), el("output", { class: "opt-value", "data-opt": "AI Speed" }, t("<<1>>% (locked)", held.percent)), aiSpeedTitle)];
+    const one = (label, raceType, set, title) => slider(label, {
+      min: AI_SPEED.min, max: AI_SPEED.max, step: AI_SPEED.step, value: defaultAiSpeed(settings, raceType), format: (v) => `${v}%`, set, title,
     });
+    const drag = one(msg("AI Speed in drag races"), "drag", (v) => { settings.aiSpeedDrag = v; save(); }, msg("The same for drag races. It follows AI Speed until it is changed"));
+    const rumble = one(msg("AI Speed in Summit Rumbles"), "summit", (v) => { settings.aiSpeedRumble = v; save(); }, msg("The same for Summit Rumbles. It follows AI Speed until it is changed"));
+    // Those not set follow the races' as it moves.
+    const follow = (line, own, v) => {
+      if (own !== null && own !== undefined) return;
+      line.querySelector("input").value = String(v);
+      line.querySelector("output").textContent = `${v}%`;
+    };
+    return [one(msg("AI Speed"), "circuit", (v) => {
+      settings.aiSpeed = v; save();
+      follow(drag, settings.aiSpeedDrag, v); follow(rumble, settings.aiSpeedRumble, v);
+    }, aiSpeedTitle), drag, rumble];
   };
   const sound = (label, key) => slider(label, {
     min: 0, max: 1, step: 0.05, value: settings.sound[key], format: percent,
@@ -831,11 +842,6 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
     }
   };
 
-  // The 3D cockpit where one is mounted (install/game-content.js); without it every truck has the 2D one.
-  const cockpit3dSwitch = toggle(msg("3D cockpit"), "cockpit3d", context.features?.cockpit3d
-    ? msg("Community Patch 4's 3D cockpit in the cockpit view: a modelled cab with moving needles, wheel and shifter, gear lamps and a rear-view mirror. A truck gets it if its TRK names a cockpit or its instrument cluster is powerbig or richford; the others keep the 2D cockpit. From the next race")
-    : msg("Needs a 3D cockpit among the mounted archives: Community Patch 4's cockpit.pod, or the free pack's"));
-  cockpit3dSwitch.querySelector("input").disabled = !context.features?.cockpit3d;
   const introVideosSwitch = toggle(msg("Play intro videos"), "introVideos", msg("The game's start videos at launch. Needs the videos copied (below)"));
   const resultVideosSwitch = toggle(msg("Play win / lose videos"), "resultVideos", msg("A video after each race for your place: first, last or between. Needs the videos copied (below)"));
   context.assets.call("videoLists").then(({ files }) => {
@@ -1173,12 +1179,11 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Keep MTM1 trucks apart"), "mtm1TrucksApart", msg("Monster Truck Madness 1 trucks named like MTM2's (BIGFOOT.TRK and the rest) are listed too, as \"Bigfoot (MTM1)\", and drawn from MTM1's own files. Off, a name goes to the archive mounted first, MTM2's, as in the game")),
       row(msg("Drag beam lines"), el("input", { type: "checkbox", class: "opt-switch", checked: settings.dragBeams !== false, "aria-label": t("Drag beam lines"), "data-opt": "Drag beam lines", onchange: (event) => { settings.dragBeams = event.target.checked; save(); } }),
         msg("The drag strip's lines as Monster Truck Madness 1 draws them: the prestage, stage, start and finish beams across the strip and the lane lines down it, so you can see where to stage. The Drag beam lines key (I) shows and hides them in a race")),
-      toggle(msg("Race rule walls"), "cpxWalls", msg("The walls of a track's race rules (a Community Patch 4 .CPX: a drag's lanes, a Parallel race's dividers) drawn see-through in red. The trucks meet them whether they are drawn or not. From the next race")),
       sub(msg("MTM2")),
       toggle(msg("Original backdrops"), "originalBackdrops", msg("The game's own backdrops in place of HD ones (Community Patch 3's backdropsHD.pod), wherever an archive still has the original. From the next race")),
       // MTM2's own two (MONSTER.INI reflectionFlag and truckReflectionFlag), for the game's water and every truck.
-      toggle(msg("MTM2 Water reflections"), "waterReflections", msg("MTM2's: the world mirrored in the game's water (\"Reflective water\" has its own). From the next race")),
-      toggle(msg("MTM2 Truck reflections"), "truckReflections", msg("MTM2's: the clouds mirrored on the trucks' bodies, or the sky in Rain, Dusk and Night; none in fog or Pitch Black. From the next race")),
+      toggle(msg("MTM2 Classic water reflections"), "waterReflections", msg("MTM2's: the world mirrored in the game's water (\"Reflective water\" has its own). From the next race")),
+      toggle(msg("MTM2 Classic truck reflections"), "truckReflections", msg("MTM2's: the clouds mirrored on the trucks' bodies, or the sky in Rain, Dusk and Night; none in fog or Pitch Black. From the next race")),
       toggle(msg("MTM2 classic dust"), "greyDust", msg("Wheels' dust and collisions' smoke in the game's own grey puff colour, as MTM2 draws them, in place of the port's earth-coloured dust and dark smoke. From the next race")),
       toggle(msg("MTM2 Blimp"), "mtm2Blimp", msg("MTM2's blimp flying the course on Circuit and Rally tracks at High detail, with its engine's hum. Off, it is not there. From the next race")),
       toggle(msg("Commentary truck names"), "commentaryTruckNames", msg("The text commentary names the trucks, as the game's does, in place of their drivers. From the next race")),
@@ -1190,9 +1195,9 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Full Autopilot"), "fullAutopilot", msg("The truck drives itself")),
       toggle(msg("Show hidden tracks"), "showHiddenTracks"),
       toggle(msg("Kooky horn"), "kookyHorn", msg("Three horns instead of one")),
-      toggleNumber(msg("Circuit laps"), "defaultCircuitLapsOn", "defaultCircuitLaps", 3, msg("On: every Circuit starts with this many laps on the Races screen, in place of the track's own count. Off: the track's own")),
-      toggleNumber(msg("Rally laps"), "defaultRallyLapsOn", "defaultRallyLaps", 1, msg("On: every Rally starts with this many laps on the Races screen, in place of one. Off: one lap, as the game has it")),
-      toggleNumber(msg("Summit Rumble minutes"), "defaultSummitMinutesOn", "defaultSummitMinutes", 5, msg("On: every Summit Rumble starts with this many minutes on the Races screen, in place of five. Off: five minutes, as the game has it")),
+      toggleNumber(msg("Default Circuit laps"), "defaultCircuitLapsOn", "defaultCircuitLaps", 3, msg("On: every Circuit starts with this many laps on the Races screen, in place of the track's own count. Off: the track's own")),
+      toggleNumber(msg("Default Rally laps"), "defaultRallyLapsOn", "defaultRallyLaps", 1, msg("On: every Rally starts with this many laps on the Races screen, in place of one. Off: one lap, as the game has it")),
+      toggleNumber(msg("Default Summit rumble minutes"), "defaultSummitMinutesOn", "defaultSummitMinutes", 5, msg("On: every Summit Rumble starts with this many minutes on the Races screen, in place of five. Off: five minutes, as the game has it")),
       copyVideosRow,
       sub(msg("CP3")),
       toggle(msg("CP3 voice commentary"), "cp3Commentary", msg("Community Patch 3's announcer: many more lines, calls for the final lap, the weather, road signs, trains, the Summit Rumble and drag passes, and shorter pauses between lines. The drag calls need Community Patch 3's Sound.POD. From the next race")),
@@ -1205,10 +1210,9 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Racing line"), "raceLine", msg("Community Patch 3's racing line: the course the computer trucks follow, drawn on the ground ahead in a race")),
       toggle(msg("Drag split screen"), "dragSplitScreen", msg("Community Patch 3's drag split screen: in a drag race against a truck, both lanes at once, side by side, in the same chase view")),
       sub(msg("CP4")),
-      cockpit3dSwitch,
-      toggle(msg("Cockpit shadows"), "cockpitShadows", msg("Community Patch 4's cockpit shadows: in the 3D cockpit the roof and pillars throw the sun's shadow on the dash, and the cab goes dark under a bridge. Enhanced look only")),
       choose(msg("CP4 collisions"), "cp4Collision", [msg("Triangles"), msg("Classic boxes")], ["triangles", "classic"],
         msg("Under the CommPatch4 physics: props meet the trucks by their own shapes, as Community Patch 4 does, or by the boxes round them, as Monster Truck Madness 2 does. From the next race")),
+      toggle(msg("Accurate hit spin"), "cp4HitSpin", msg("Community Patch 4 beta 0.56: a prop the truck hits off its center spins, and moves less for it; a prop whose model gives its own center of gravity turns about that. Under the OpenMTM2 and CommPatch4 physics, but not with Classic boxes under CommPatch4. The host decides online. From the next race")),
       toggle(msg("CP4 substeps offline"), "cp4SubstepsOffline", msg("Under the CommPatch4 physics: each 40 ms tick runs as four 10 ms steps offline too, as Community Patch 4 always does online. From the next race")),
       toggle(msg("Roofed arenas lit as outdoors"), "cp4ShadowShells", msg("Community Patch 4 beta 0.53's outside light: with Smooth textures, while the camera is inside a big roofed building (500 ft or more across, its roof covering 70% of it), the building casts no sun shadow, so the trucks and the floor under it are lit as in the open. The building is still drawn. From the next race")),
       toggle(msg("Waterfalls"), "cp4Waterfalls", msg("Community Patch 4 beta 0.53's waterfalls: the falls a track's .WFL places are drawn, with their mist and their sound. Off, the file is not read. From the next race")),
@@ -1240,6 +1244,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       toggle(msg("Helicopter to the segment start"), "cp4HeliSegmentStart", msg("Community Patch 4 beta 0.55: the Helicopter key sets your truck down near the start of the stretch of course it is on, as in the original game's computer trucks, not at the nearest point of the course. Helicopter to the last checkpoint (EVO) wins when both are on. From the next race")),
       toggle(msg("Computer trucks right themselves"), "cp4CpuSelfRight", msg("Community Patch 4 beta 0.55: a computer truck lying over flips back onto its wheels and drives on; it calls the helicopter only when that does not free it. From the next race")),
       toggle(msg("Neutral from 1st only when slow"), "cp4LowSpeedNeutral", msg("Community Patch 4 beta 0.55's shifting: in 1st gear and rolling forward, Neutral and Reverse can be picked only at 30 mph or slower. From the next race")),
+      toggle(msg("Race rule walls"), "cpxWalls", msg("The walls of a track's race rules (a Community Patch 4 .CPX: a drag's lanes, a Parallel race's dividers) drawn see-through in red. The trucks meet them whether they are drawn or not. From the next race")),
       sub(msg("OMTM2")),
       row(msg("Terrain overlap"), el("input", { type: "checkbox", class: "opt-switch", checked: settings.terrainOverlap !== false, "aria-label": t("Terrain overlap"), "data-opt": "Terrain overlap", onchange: (event) => { settings.terrainOverlap = event.target.checked; save(); } }),
         msg("The ground tiles overlap by two pixels, as Monster Truck Madness 2 draws them. Off, they meet edge to edge, as MTM1 draws them. Some HD texture packs need it on. From the next race")),
@@ -1254,6 +1259,13 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         title: msg("How big the race's text is: the timing board (lap, best, clock, back, place), the gauges' figures, the drive mode and the loading board. 100% is the game's. The version mark keeps its size. Not in the games"),
       }),
       soloChatRow(),
+      slider(msg("Name transparency"), {
+        min: 0, max: NAME_TRANSPARENCY_MAX, step: 0.1, value: nameTransparency(settings.nameTransparency), format: percent,
+        set: (v) => { settings.nameTransparency = v; save(); },
+        title: msg("How see-through the names over the trucks (the Names key) and on the course map are: 0% is the game's"),
+      }),
+      toggle(msg("Ground box grain"), "groundBoxGrain", msg("With Ground detail on: its grain on the ground boxes too, the walls, buildings and signs built of them. Off, they keep their textures plain. From the next race")),
+      el("h3", {}, t("Minimap")),
       choose(msg("Course map"), "mapStyle", [msg("OpenMTM2 map"), msg("MTM2 classic map")], ["openmtm2", "classic"]),
       el("p", { class: "muted" }, t("OpenMTM2 map: a strip on the right of the screen that turns smoothly with the truck, the other trucks as white dots and yours as a yellow chevron. The Map key (Tab) cycles no names, driver names and truck names, each with its place, then turns it off; ] and [ zoom it. MTM2 classic map: the game's own map over the whole screen, which the Map key turns off, or shows with places, truck names or driver names. From the next race")),
       toggle(msg("Checkpoints on the map"), "mapCheckpoint", msg("The course map marks every checkpoint with a bar across the road, the next one in yellow and kept at the map's edge when it is farther away. Not in the games")),
@@ -1267,13 +1279,6 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         set: (v) => { settings.mapTransparency = v; save(); },
         title: msg("How see-through the course map is over the race: 0% is the game's"),
       }),
-      slider(msg("Name transparency"), {
-        min: 0, max: NAME_TRANSPARENCY_MAX, step: 0.1, value: nameTransparency(settings.nameTransparency), format: percent,
-        set: (v) => { settings.nameTransparency = v; save(); },
-        title: msg("How see-through the names over the trucks (the Names key) and on the course map are: 0% is the game's"),
-      }),
-      toggle(msg("Skip hidden scenery"), "occlusionCulling", msg("Do not draw buildings, objects and ground that are wholly behind something else. Faster on city tracks; turn it off if scenery appears late as you come round a corner. From the next race")),
-      toggle(msg("Ground box grain"), "groundBoxGrain", msg("With Ground detail on: its grain on the ground boxes too, the walls, buildings and signs built of them. Off, they keep their textures plain. From the next race")),
       el("h3", {}, t("TXV6 Sky and fog settings")),
       toggle(msg("Track sky colors"), "txvSky", msg("The colors a version 6 track's .TXV gives its sky (skyTopColor, skyBottomColor), in Clear weather. Off, the level's own sky is drawn. From the next race")),
       toggle(msg("Track sky image"), "txvSkyImage", msg("The picture a version 6 track's .TXV puts round the horizon (skyImage), in Clear weather. From the next race")),
@@ -1295,11 +1300,11 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         ...[15, 20, 24, 30, 45, 60].map((n) => el("option", { value: n, selected: n === (settings.opponentFps ?? 30) }, `${n} FPS`))),
       msg("The frame rate the computer trucks drive as if the game ran at: they steer by the frame, so it changes how they handle. 30 is the standard")),
       toggle(msg("Sonic trucks"), "sonicTrucks", msg("Professional only: the computer trucks drive as on a Sonic track, on every track")),
-      aiSpeedRow(),
+      ...aiSpeedRows(),
       row(msg("Computer drivers"), button(msg("Names..."), () => editDriverNames()), "The names of the computer drivers"),
       sub(msg("CPR")),
       // CART Precision Racing's Skill Level (docs/CPR_PHYSICS.md 14.3; game/cpr-driver.js `cprAids`).
-      row(msg("CPR skill level"), el("select", { "aria-label": t("CPR skill level"), "data-opt": "CPR skill level", onchange: (event) => { settings.cprSkill = event.target.value; save(); } },
+      row(msg("CPR user skill level"), el("select", { "aria-label": t("CPR user skill level"), "data-opt": "CPR user skill level", onchange: (event) => { settings.cprSkill = event.target.value; save(); } },
         ...[["rookie", msg("Rookie")], ["intermediate", msg("Intermediate")], ["professional", msg("Professional")]]
           .map(([value, label]) => el("option", { value, selected: (settings.cprSkill ?? "rookie") === value }, t(label)))),
       msg("Under the CART Precision Racing physics, how much the game helps the player's car, as its Driving Aids. Rookie: full grip, Auto-Brake, Stay on track, anti-lock brakes, traction control and Spin Correction. Intermediate: four fifths of the grip, with Stay on track, anti-lock brakes, traction control and Spin Correction. Professional: four fifths of the grip, less still on grass, dirt and rocks, and no aids")),

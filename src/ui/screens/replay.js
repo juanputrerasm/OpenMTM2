@@ -5,7 +5,7 @@
   The camera is any of the ten views on any truck. Damage is replayed from the damage codes.
 */
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
-import { surfaceModelsFromBuild } from "../../game/surface-models.js";
+import { cameraSight, loopPlatesFromBuild, surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { scaleTire } from "../../game/truck-scale.js";
 import { STOCK_TIRE, dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
 import { terrainOfBuild } from "../../shared/build-terrain.js";
@@ -141,6 +141,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     terrainDetail: context.settings.terrainDetail !== false, reflections: context.settings.reflections !== false,
     grass: GRASS_RADII[grassLevel(context.settings)], groundBoxDetail: context.settings.cp4GroundBoxDetail === true,
     crushedCars: context.settings.realisticCrush !== false,
+    crushModels: true,
   });
   scene.add(world);
   const extensionScene = createExtensionScene(scene, world, replay.extension);
@@ -252,6 +253,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     terrainHeight: (x, z) => ground(x, z), wrapDelta: (d) => d - worldFt * Math.round(d / worldFt), worldFt,
   });
   const surfaceSight = surfaceModels ? (from, to) => surfaceModels.segmentHit(from, to) : null;
+  const chaseSight = cameraSight(surfaceSight, loopPlatesFromBuild(build, replay.loopBoxes), worldFt);
   // The bridges Hill Following's Advanced reads (game/camera-decks.js), made the first time a view asks.
   let cameraDecks = null;
   const deckAt = (x, z, ceiling) => (cameraDecks ??= createCameraDecks({
@@ -447,8 +449,16 @@ export default async function mount(container, context, { replay, namesMode: sta
     freeLookToggle,
     button(t("Save"), msg("Save the whole replay as a .rpl file with OpenMTM2's extra detail: OpenMTM2 and Community Patch 3 play it all back; Monster Truck Madness 2 itself cannot load one this long"), () => save(false)),
     button(t("Save to classic MTM2"), msg("Save the last 2240 records as a .rpl file, as much as Monster Truck Madness 2 itself plays back"), () => save(true)),
+    button(t("Hide"), msg("Hide this bar (H); H shows it again"), () => showControls(false)),
     button(t("Close"), msg("Back (Esc)"), back));
+  // The bar hidden, for a clean picture (CP4 beta 0.56's Hide; its key there, Tab, changes the truck here).
+  const showControls = (on) => {
+    controls.hidden = !on;
+    if (!on) say(t("Press H to show the controls"));
+  };
   view.append(controls);
+  // Without a keyboard, a touch on the picture brings the bar back.
+  canvas.addEventListener("pointerdown", (e) => { if (controls.hidden && e.pointerType === "touch") showControls(true); });
   refreshButtons();
   // The version mark sits over the controls' bar, not under it.
   const controlsSize = new ResizeObserver(() => liftWatermark(controls.offsetHeight));
@@ -462,6 +472,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     if (e.code === LOOK_BACK_KEY) e.preventDefault();
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.code === "KeyB" && !e.repeat) { setFlying(!flyer.enabled); return; }
+    if (e.code === "KeyH" && !e.repeat) { showControls(controls.hidden); return; }
     if (e.code === "Escape") back();
     else if (e.code === "Space") { e.preventDefault(); toggle(); }
     else if (e.code === "Comma") stepFrame(-1);
@@ -573,7 +584,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     const result = special ?? chase.update(viewMode, pose.pos, yaw, viewGround, dt, {
       speedFt: pose.speed ?? 0, turn, scale: zoom * mouseLook.zoom(viewMode), look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch },
       clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: surfaceSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
+      surfaces: chaseSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     if (special) {
       const fov = zoomToFov(special.zoom, fovBase(context.settings));
@@ -704,7 +715,7 @@ export default async function mount(container, context, { replay, namesMode: sta
       crushClock = clock;
       const thrown = crushedCars.frame({
         dt: filmDt, shares: state.crush ?? null,
-        trucks: state.trucks.map((pose, i) => (pose && drawn[i] ? { hubs: pose.tires.map((_, k) => drawn[i].tireHub(k)), radius: drawn[i].tireRadius, width: STOCK_TIRE.widthFt * drawn[i].tread } : null)),
+        trucks: state.trucks.map((pose, i) => (pose && drawn[i] ? { hubs: pose.tires.map((_, k) => drawn[i].tireHub(k)), radius: drawn[i].tireRadius, width: STOCK_TIRE.widthFt * drawn[i].tread, points: crushedCars.points ? hullPointsOf(drawn[i]) : null } : null)),
         near: (pos) => nearestCopy(pos, drawAnchor ?? pos, worldFt), floorAt: (x, z, y) => standOn(x, z, y),
       }, weatherScene.lightLevel());
       for (const s of thrown.sparks) tireFx?.touch(s.truck, s.pos, s.steps, s.force, s.speed, flags, true);

@@ -215,7 +215,7 @@ function nextRound(event, random) {
 }
 
 /** The better seed of a pairing, as a slot. */
-const chooserOf = (event, entry) => (event.drivers[entry.drivers[0]].seed <= event.drivers[entry.drivers[1]].seed ? 0 : 1);
+export const chooserOf = (event, entry) => (event.drivers[entry.drivers[0]].seed <= event.drivers[entry.drivers[1]].seed ? 0 : 1);
 
 /**
  * Roll what a pairing is run with, once, so that watching it and simulating it are the same
@@ -250,19 +250,19 @@ export function currentPairing(event) {
 }
 
 /** The better seed's lane, when a player has the choice: the other driver takes what is left. */
-export function chooseLane(event, lane) {
-  const pairing = currentPairing(event);
-  pairing.entry.lanes = pairing.chooser === 0 ? [lane, 1 - lane] : [1 - lane, lane];
+export function chooseLane(event, lane, pair = currentPairing(event).pair) {
+  const entry = event.bracket[event.round][pair];
+  entry.lanes = chooserOf(event, entry) === 0 ? [lane, 1 - lane] : [1 - lane, lane];
 }
 
 /**
  * A pass was run. `results[slot]` is what each driver made of it: `{ et, code }` (`code` the
  * pass's code from 95 up, or null), or null for a truck that was not on the strip. `how` is
- * "driven" or "watched". Returns the outcome: "settled", or "dead heat", "double dq", "rerun" or
+ * "driven" or "watched"; `pair` the pairing, when several of a round are run at once (game/events/net-weekend.js). Returns the outcome: "settled", or "dead heat", "double dq", "rerun" or
  * "no result", after which the whole pairing is run again (its times stay on show).
  */
-export function recordPass(event, results, random = Math.random, how = "driven") {
-  const { entry, round, pair } = currentPairing(event);
+export function recordPass(event, results, random = Math.random, how = "driven", pair = currentPairing(event).pair) {
+  const round = event.round, entry = event.bracket[round][pair];
   const read = results.map((r) => ({
     et: r && !r.code && plausible(r.et) ? hundredths(r.et) : null, dq: !r || (r.code ?? 0) > RERUN, rerun: r?.code === RERUN,
   }));
@@ -294,6 +294,14 @@ export function simulateOthers(event, random = Math.random) {
     if (entry.over || entry.drivers.some((i) => event.drivers[i].player)) return;
     for (let tries = 0; tries < 50 && !entry.over && event.round === round; tries++) simulatePairing(event, random, pair);
   });
+}
+
+/**
+ * A pairing whose player left the event: the driver in slot `winner` goes on without a pass.
+ */
+export function forfeitPairing(event, pair, winner, random = Math.random) {
+  const round = event.round;
+  return settle(event, round, pair, [0, 1].map((slot) => ({ et: null, dq: slot !== winner, rerun: false })), "forfeit", random);
 }
 
 /** Whether the round has a pairing of two computer drivers left to simulate. */

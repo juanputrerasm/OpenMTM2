@@ -102,6 +102,24 @@ test("a joiner without the track says so; a different track version is noticed",
   assert.ok(!annNotices.includes("trackVersion"), "same checksum");
 });
 
+test("a joiner who installs the track in the lobby is no longer without it", async () => {
+  let here = false;
+  const { sessions: [host, ann], flush } = lobby(["Host", "Ann"], { hasTrack: () => here });
+  const lacks = () => host.state().players.some((p) => p.missingTrack);
+  await host.setTrack({ sit: "TPARK.SIT", name: "Farm Road 29" });
+  flush();
+  assert.equal(lacks(), true);
+  ann.recheckTrack();
+  await tick();
+  flush();
+  assert.equal(lacks(), true, "still not here");
+  here = true;
+  ann.recheckTrack();
+  await tick();
+  flush();
+  assert.equal(lacks(), false);
+});
+
 test("start: every player gets a slot, the start packet carries the resolved weather", () => {
   const { sessions, flush } = lobby(["Host", "Ann", "Ben"]);
   const [host, ann, ben] = sessions;

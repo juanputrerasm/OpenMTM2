@@ -14,6 +14,7 @@ import { parseCpt } from "../vendor/openphotex/mtm/cpt.js";
 import { parseTruckManifest } from "../vendor/openphotex/truck/manifest.js";
 import { DEFAULT_CPT, checkLayout, layoutModels, resolveCockpit, trkCockpitName } from "../game/cockpit3d.js";
 import { isDefaultCab, prepareCab } from "./cockpit-cab.js";
+import { prepareAtlasCockpit } from "./cockpit-atlas.js";
 import { decodeModel } from "./models.js";
 import { artStem, hdTextureLimit, loadAoMap, loadArtTexture, loadNormalMap } from "./art-texture.js";
 import { parseForeignTruckId } from "./foreign-truck-build.js";
@@ -96,5 +97,5 @@ export async function buildCockpit3d(vfs, trkName, paletteResolver) {
     if (ao) textures[`${artStem(name)}_AO`] = ao;
   });
   if (models[layout.cab]) models[layout.cab] = prepareCab(models[layout.cab], textures, hdTextureLimit()).model;
-  return { layout, reason, models, textures };
+  return { layout, reason, ...prepareAtlasCockpit(layout, models, textures) };
 }

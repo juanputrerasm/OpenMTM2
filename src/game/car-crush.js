@@ -40,17 +40,20 @@ export function crushMost(bodyHeight, cabHeight) {
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-/** A mesh's vertices once each with its triangles' `indices`: a decoded model's are loose triangles, without any. */
-function indexed({ positions, normals, uvs, indices = null }) {
-  if (indices) return { pos: Array.from(positions), nor: Array.from(normals), uv: Array.from(uvs), tris: Array.from(indices) };
-  const pos = [], nor = [], uv = [], tris = [], known = new Map();
+/**
+ * A mesh's vertices once each with its triangles' `indices`: a decoded model's are loose triangles, without any. `flat`
+ * is where each vertex is once the car is crushed, of a model that says so (`crushed`; game/model-crush.js).
+ */
+function indexed({ positions, normals, uvs, crushed = null, indices = null }) {
+  if (indices) return { pos: Array.from(positions), nor: Array.from(normals), uv: Array.from(uvs), flat: crushed && Array.from(crushed), tris: Array.from(indices) };
+  const pos = [], nor = [], uv = [], flat = crushed && [], tris = [], known = new Map();
   for (let v = 0; v < positions.length / 3; v++) {
     const at = [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]], n = [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]], t = [uvs[v * 2], uvs[v * 2 + 1]];
-    const key = `${at}|${n}|${t}`;
-    if (!known.has(key)) { known.set(key, pos.length / 3); pos.push(...at); nor.push(...n); uv.push(...t); }
+    const c = crushed ? [crushed[v * 3], crushed[v * 3 + 1], crushed[v * 3 + 2]] : null, key = `${at}|${n}|${t}|${c}`;
+    if (!known.has(key)) { known.set(key, pos.length / 3); pos.push(...at); nor.push(...n); uv.push(...t); flat?.push(...c); }
     tris.push(known.get(key));
   }
-  return { pos, nor, uv, tris };
+  return { pos, nor, uv, flat, tris };
 }
 
 /**
@@ -60,7 +63,7 @@ function indexed({ positions, normals, uvs, indices = null }) {
 export function refineMeshes(meshes, edge) {
   const long = edge * edge;
   return meshes.map((mesh) => {
-    const { pos, nor, uv, tris: whole } = indexed(mesh);
+    const { pos, nor, uv, flat, tris: whole } = indexed(mesh);
     let tris = whole;
     const far = (a, b) => (pos[a * 3] - pos[b * 3]) ** 2 + (pos[a * 3 + 1] - pos[b * 3 + 1]) ** 2 + (pos[a * 3 + 2] - pos[b * 3 + 2]) ** 2 > long;
     for (let pass = 0; pass < 12; pass++) {
@@ -72,6 +75,7 @@ export function refineMeshes(meshes, edge) {
           m = pos.length / 3;
           // Kept as single floats, as the vertices are: a middle is the same number whichever triangle asks for it.
           for (let k = 0; k < 3; k++) { pos.push(Math.fround((pos[a * 3 + k] + pos[b * 3 + k]) / 2)); nor.push((nor[a * 3 + k] + nor[b * 3 + k]) / 2); }
+          if (flat) for (let k = 0; k < 3; k++) flat.push(Math.fround((flat[a * 3 + k] + flat[b * 3 + k]) / 2));
           for (let k = 0; k < 2; k++) uv.push((uv[a * 2 + k] + uv[b * 2 + k]) / 2);
           middles.set(key, m);
         }
@@ -99,7 +103,7 @@ export function refineMeshes(meshes, edge) {
       tris = next;
       if (!middles.size) break;
     }
-    return { positions: Float32Array.from(pos), normals: Float32Array.from(nor), uvs: Float32Array.from(uv), indices: Uint32Array.from(tris) };
+    return { positions: Float32Array.from(pos), normals: Float32Array.from(nor), uvs: Float32Array.from(uv), ...(flat ? { crushed: Float32Array.from(flat) } : {}), indices: Uint32Array.from(tris) };
   });
 }
 
@@ -137,6 +141,41 @@ function boundsOf(meshes, offset) {
     if (v > max[i % 3]) max[i % 3] = v;
   }
   return { min, max };
+}
+
+/**
+ * A mesh whose vertices are about to move, `place` the place each is at (vertices at one place move together): call what
+ * it returns after they have, and the mesh's `normals` are rewritten, each turned as the faces round it turned. Where
+ * nothing moved it is the model's own.
+ */
+export function normalTurner(mesh, place) {
+  const { positions, normals } = mesh, first = normals.slice();
+  // The vertices whose normals are one: at one place, facing one way.
+  const facing = new Uint32Array(place.length), facings = new Map();
+  for (let v = 0; v < place.length; v++) {
+    const face = `${place[v]}|${[0, 1, 2].map((k) => Math.round(first[v * 3 + k] * 32)).join()}`;
+    if (!facings.has(face)) facings.set(face, facings.size);
+    facing[v] = facings.get(face);
+  }
+  const sum = (from) => {
+    const out = new Float64Array(facings.size * 3), idx = mesh.indices;
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+      const ux = from[b] - from[a], uy = from[b + 1] - from[a + 1], uz = from[b + 2] - from[a + 2], vx = from[c] - from[a], vy = from[c + 1] - from[a + 1], vz = from[c + 2] - from[a + 2];
+      const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+      for (let k = 0; k < 3; k++) { const f = facing[idx[t + k]] * 3; out[f] += n[0]; out[f + 1] += n[1]; out[f + 2] += n[2]; }
+    }
+    for (let f = 0; f < out.length; f += 3) { const l = Math.hypot(out[f], out[f + 1], out[f + 2]) || 1; out[f] /= l; out[f + 1] /= l; out[f + 2] /= l; }
+    return out;
+  };
+  const flat = sum(positions);
+  return () => {
+    const now = sum(positions);
+    for (let v = 0; v < place.length; v++) {
+      const f = facing[v] * 3, n = [0, 1, 2].map((k) => first[v * 3 + k] + now[f + k] - flat[f + k]), l = Math.hypot(n[0], n[1], n[2]);
+      for (let k = 0; k < 3; k++) normals[v * 3 + k] = l > 1e-6 ? n[k] / l : first[v * 3 + k];
+    }
+  };
 }
 
 /**
@@ -212,9 +251,7 @@ export function createCarCrush({ body = null, cab = null, cabOffset = [0, 0, 0] 
   const parts = [[body, [0, 0, 0], false], [cab, cabOffset, true]].filter(([meshes]) => meshes).map(([meshes, offset, isCab]) => {
     const places = [], known = new Map();
     const perMesh = meshes.map((mesh) => {
-      const { positions, normals } = mesh, first = positions.slice(), firstNormals = normals.slice(), place = new Uint32Array(first.length / 3);
-      // The vertices whose normals are one: at one place, facing one way.
-      const facing = new Uint32Array(place.length), facings = new Map();
+      const { positions, normals: firstNormals } = mesh, first = positions.slice(), place = new Uint32Array(first.length / 3);
       for (let v = 0; v < place.length; v++) {
         const x = first[v * 3], y = first[v * 3 + 1], z = first[v * 3 + 2];
         const key = `${Math.round(x * 512)},${Math.round(y * 512)},${Math.round(z * 512)}`;
@@ -223,22 +260,8 @@ export function createCarCrush({ body = null, cab = null, cabOffset = [0, 0, 0] 
         place[v] = p;
         places[p].ox += firstNormals[v * 3];
         places[p].oz += firstNormals[v * 3 + 2];
-        const face = `${p}|${[0, 1, 2].map((k) => Math.round(firstNormals[v * 3 + k] * 32)).join()}`;
-        if (!facings.has(face)) facings.set(face, facings.size);
-        facing[v] = facings.get(face);
       }
-      const sum = (from) => {
-        const out = new Float64Array(facings.size * 3), idx = mesh.indices;
-        for (let t = 0; t < idx.length; t += 3) {
-          const a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
-          const ux = from[b] - from[a], uy = from[b + 1] - from[a + 1], uz = from[b + 2] - from[a + 2], vx = from[c] - from[a], vy = from[c + 1] - from[a + 1], vz = from[c + 2] - from[a + 2];
-          const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-          for (let k = 0; k < 3; k++) { const f = facing[idx[t + k]] * 3; out[f] += n[0]; out[f + 1] += n[1]; out[f + 2] += n[2]; }
-        }
-        for (let f = 0; f < out.length; f += 3) { const l = Math.hypot(out[f], out[f + 1], out[f + 2]) || 1; out[f] /= l; out[f + 1] /= l; out[f + 2] /= l; }
-        return out;
-      };
-      return { mesh, first, firstNormals, place, facing, sum, flat: sum(first) };
+      return { mesh, first, place, turn: normalTurner(mesh, place) };
     });
     for (const p of places) { const l = Math.hypot(p.ox, p.oz); if (l > 1e-3) { p.ox /= l; p.oz /= l; } else p.ox = p.oz = 0; }
     return { isCab, offset, places, moved: new Float64Array(places.length * 3), perMesh };
@@ -296,15 +319,9 @@ export function createCarCrush({ body = null, cab = null, cabOffset = [0, 0, 0] 
         }
         moved[p * 3] = x - o.x; moved[p * 3 + 1] = y - o.y; moved[p * 3 + 2] = z - o.z;
       }
-      for (const { mesh, first, firstNormals, place, facing, sum, flat: flatNormals } of part.perMesh) {
-        const { positions, normals } = mesh;
+      for (const { mesh: { positions }, first, place, turn } of part.perMesh) {
         for (let v = 0; v < place.length; v++) for (let k = 0; k < 3; k++) positions[v * 3 + k] = first[v * 3 + k] + moved[place[v] * 3 + k];
-        const now = sum(positions);
-        for (let v = 0; v < place.length; v++) {
-          // Turned as the faces round it turned: where nothing moved it is the model's own.
-          const f = facing[v] * 3, n = [0, 1, 2].map((k) => firstNormals[v * 3 + k] + now[f + k] - flatNormals[f + k]), l = Math.hypot(n[0], n[1], n[2]);
-          for (let k = 0; k < 3; k++) normals[v * 3 + k] = l > 1e-6 ? n[k] / l : firstNormals[v * 3 + k];
-        }
+        turn();
       }
     }
     cabLost = lostOf > 0 ? clamp01(lostNow / lostOf) : 0;

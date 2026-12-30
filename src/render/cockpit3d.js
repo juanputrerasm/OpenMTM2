@@ -105,11 +105,15 @@ function colourSelector(material, gear, colour) {
   });
 }
 
-/** A gear lamp of a cockpit without the printed plate (OMC `colored_gear_lamp`): each mesh once, flat in its gear's colour. */
-function flatGearLamp(group, meshCount, gear) {
+/**
+ * A gear lamp of a cockpit without the 512 plate (OMC `colored_gear_lamp`): each mesh once, flat in its gear's colour; one
+ * with its letter's picture (worker/cockpit-atlas.js `printedLamp`) keeps it.
+ */
+function flatGearLamp(group, meshes, gear) {
   for (const o of [...group.children]) {
-    if (o.userData.part >= meshCount) { group.remove(o); continue; }
-    o.material = new THREE.MeshBasicMaterial({ side: o.material.side, fog: o.material.fog, transparent: true, depthWrite: false });
+    if (o.userData.part >= meshes.length) { group.remove(o); continue; }
+    const map = meshes[o.userData.part].printedLamp ? o.material.map : null;
+    o.material = new THREE.MeshBasicMaterial({ map, side: o.material.side, fog: o.material.fog, transparent: true, depthWrite: false });
     o.material.color.setRGB(...gearColour(gear).map((c) => c / 255), THREE.SRGBColorSpace);
   }
   return group;
@@ -141,13 +145,15 @@ export function createCockpit3d(build, look) {
   root.add(cab);
   /*
     With the headlights on the gauges are lit (OpenMetalCrush PR #6 by och-dx): the textures the layout has shine
-    (BACKLIT; the speedometer's and tachometer's faces without it), the default cab's small dials (worker/cockpit-cab.js)
+    (BACKLIT; the speedometer's and tachometer's faces without it), the default cab's small dials and needles (worker/cockpit-cab.js,
+    cockpit-atlas.js)
     and the two needles take self-lit copies of their materials; the rest keeps its own, and with the lamps off all is as
     it was.
   */
   const cabMeshes = build.models[layout.cab]?.meshes ?? [];
   const backlit = (m) => (litGaugeTexture(m.userData?.textureName, layout.backlit) ? selfLitCopy(m, LIT_GAUGE_COLOUR) : null);
-  const litSwaps = withLitMaterials(cab, (m, part) => (cabMeshes[part]?.auxiliaryGauge ? selfLitCopy(m, LIT_GAUGE_COLOUR) : backlit(m)));
+  const litSwaps = withLitMaterials(cab, (m, part) => (cabMeshes[part]?.auxiliaryGauge ? selfLitCopy(m, LIT_GAUGE_COLOUR)
+    : cabMeshes[part]?.auxiliaryNeedle ? selfLitCopy(m, [255, 255, 255]) : backlit(m)));
   const pivots = {};
   for (const key of ["speedo", "tach", "wheel", "shifter"]) {
     const part = layout[key];
@@ -179,7 +185,7 @@ export function createCockpit3d(build, look) {
   // The lamps with a model; a quad lamp's colour is not known yet (CP4_EXE_ANALYSIS.md 6), so it is not drawn.
   const lamps = layout.gearLamps.map((lamp, i) => {
     if (!lamp?.model || hasPlate) return null;
-    const group = flatGearLamp(meshesOf(library, lamp.model), build.models[lamp.model]?.meshes?.length ?? 0, i + 1);
+    const group = flatGearLamp(meshesOf(library, lamp.model), build.models[lamp.model]?.meshes ?? [], i + 1);
     root.add(group);
     return group;
   });

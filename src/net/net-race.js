@@ -45,9 +45,10 @@ export const WHEEL_WEAR_HZ = 1;
  *   race goes on; only the host drives the truck (the autopilot) and sends its state, never its passes, progress or
  *   penalties, so its laps stay where they were; every other machine plays the host's states back. A machine that
  *   becomes host mid-race (`becameHost`) takes over every departed truck, the old host's included. `isHost()` says
- *   whether this machine is the host now. Without it every machine hands a departed truck to its own autopilot.
+ *   whether this machine is the host now. `pass`: a drag weekend's pass, one of several run at once in the room: each
+ *   machine has its own tree, so no GO is sent or taken. Without `departed` every machine hands a departed truck to its own autopilot.
  */
-export function createNetRace({ entrants, rateHz, mode = null, clock = () => performance.now(), departed = null, isHost = () => false }) {
+export function createNetRace({ entrants, rateHz, mode = null, clock = () => performance.now(), departed = null, isHost = () => false, pass = false }) {
   const localOf = new Map(entrants.map((e, i) => [e.vehicle, i]));
   const vehicleOf = entrants.map((e) => e.vehicle);
   const owned = entrants.map((e) => !!e.owned);
@@ -105,7 +106,7 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
         return true;
       }
       case "go":
-        if (started) return false;
+        if (started || pass) return false;
         started = true;
         command("raceStart", true);
         return true;
@@ -160,7 +161,7 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
     // The first machine whose countdown ends starts everyone's race (0x19); one that was told first stays quiet.
     if (race && !started && race.started) {
       started = true;
-      out.push({ kind: "go" });
+      if (!pass) out.push({ kind: "go" });
     }
     if (reply?.net && now >= nextSend) {
       nextSend = Math.max(now, nextSend + interval);
@@ -225,7 +226,7 @@ export function createNetRace({ entrants, rateHz, mode = null, clock = () => per
         out.push({ kind: "damage", vehicle: vehicleOf[i], code, ...(parts ? { parts: parts.off, hanging: parts.hanging } : {}) });
       }
     });
-    // A CP4 room: each owned truck's progress, after its split (0x0b then 0x26, as CP4 sends them), and the hits this
+    // A CP4 room, or a drag weekend's pass: each owned truck's progress, after its split (0x0b then 0x26, as CP4 sends them), and the hits this
     // machine's trucks dealt the others' copies.
     for (const p of reply?.netProgress ?? []) {
       if (owned[p.truck] && !gone.has(p.truck)) out.push({ kind: "progress", vehicle: vehicleOf[p.truck], segments: p.segments, total: p.total });

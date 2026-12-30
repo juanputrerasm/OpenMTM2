@@ -129,7 +129,7 @@ export function parseBin(input) {
     const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
     const model = {
         kind: "unknown", signature: null, magnify: null, magnifyRecords: [], vertexListValid: false,
-        vertices: new Int32Array(0), faces: [], materials: [], materials2: [], frameNames: [], frameSeconds: null,
+        vertices: new Int32Array(0), faces: [], materials: [], materials2: [], frameNames: [], frameSeconds: null, physics: null, crush: null,
         incomplete: false, stopReason: null, warnings: [],
     };
     if (bytes.length < 4)
@@ -152,7 +152,73 @@ export function parseBin(input) {
         return model;
     model.magnify = r.int();
     walk(r, model);
+    model.physics = readPhysics(bytes);
+    model.crush = readCrush(bytes);
     return model;
+}
+const TAG_MPHY = 0x5948504d;
+const MPHY_MIN_BYTES = 32;
+/** The bytes of the file's MPHY record, 0 without a sound one. */
+function physicsSize(bytes) {
+    const end = bytes.length;
+    if (end < MPHY_MIN_BYTES + 4)
+        return 0;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, end);
+    if (view.getInt32(end - 4, true) !== TAG_MPHY)
+        return 0;
+    const size = view.getInt32(end - 8, true);
+    if (size < MPHY_MIN_BYTES || size % 4 !== 0 || size > end - 4)
+        return 0;
+    return view.getInt32(end - size - 4, true) === 0 && view.getInt32(end - size, true) > 0 ? size : 0;
+}
+/**
+ * The MPHY record: the last thing in the file, found from its end. Before the tag is the record's size in bytes (the
+ * tag's and its own words in it), and before the record a zero word, MRGL_EOL where nothing else was appended.
+ */
+function readPhysics(bytes) {
+    const size = physicsSize(bytes);
+    if (!size)
+        return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length), at = bytes.length - size;
+    const word = (i) => view.getInt32(at + i * 4, true);
+    const flags = word(1);
+    return {
+        centerFt: flags & 1 ? [word(2) / 256, word(3) / 256, word(4) / 256] : null,
+        spin: flags & 2 ? Math.max(0.25, Math.min(word(5) / 65536, 4)) : null,
+    };
+}
+const TAG_MCRU = 0x5552434d;
+/** The record's words before its vertices and after them, in bytes, and a vertex's: x, y, z and a word nothing reads. */
+const MCRU_HEAD = 32, MCRU_TAIL = 12, MCRU_VERTEX = 16;
+/**
+ * The MCRU record: the last thing in the file but for an MPHY record. It ends with its size in bytes (from its first
+ * word to its last), its tag and a zero word, and a zero word stands before it. It counts only with a plain model of
+ * as many vertices as it has.
+ */
+function readCrush(bytes) {
+    const end = bytes.length - physicsSize(bytes);
+    if (end < MCRU_HEAD + MCRU_TAIL + 4)
+        return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    const word = (at) => view.getInt32(at, true);
+    if (word(end - 4) !== 0 || word(end - 8) !== TAG_MCRU)
+        return null;
+    const size = word(end - 12);
+    if (size % 4 !== 0 || size < MCRU_HEAD + MCRU_TAIL || size > end - 4)
+        return null;
+    const at = end - size, count = word(at + 28);
+    if (word(at - 4) !== 0 || word(at) <= 0)
+        return null;
+    if (count < 3 || count * MCRU_VERTEX + MCRU_HEAD + MCRU_TAIL > size)
+        return null;
+    // The model as the game takes it: MRGL_MAGNIFY, then the vertex list, all of it before the record.
+    if (word(0) !== MRGL.MAGNIFY || word(4) <= 0 || word(8) !== 2 || word(16) !== count || count * 12 + 20 >= at)
+        return null;
+    const vertices = new Int32Array(count * 3);
+    for (let i = 0; i < count; i++)
+        for (let k = 0; k < 3; k++)
+            vertices[i * 3 + k] = word(at + MCRU_HEAD + i * MCRU_VERTEX + k * 4);
+    return { sink: word(at + 8), vertices };
 }
 /*
   An ANIMATED_BIN is a keyframe CONTROL file: it names the frame models, each a separate .BIN

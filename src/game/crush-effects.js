@@ -6,6 +6,7 @@
   figures are the port's own. Pure: the screens draw `shards` and `puffs` and play and spark what `frame` returns.
 */
 import { createCarCrush } from "./car-crush.js";
+import { createModelCrush } from "./model-crush.js";
 import { seeded, stepShard } from "./extensions/combat-debris.js";
 
 /** The figures: feet, seconds, cubic feet of car lost. */
@@ -45,13 +46,15 @@ export function paintColour(image) {
 
 /**
  * `cars`: `{ crushCar, body, cab, cabOffset, matrix, colour }`: the car's number in the simulation's crush, its parts
- * as `createCarCrush` takes them, the body's matrix in the scene (column-major 4x4) and its paint.
+ * as `createCarCrush` takes them, the body's matrix in the scene (column-major 4x4) and its paint. A car with `record`
+ * is one mesh list that crushes as its model says (game/model-crush.js), and with `bare` only dents and crunches: the
+ * bits, dust and steam are the option's.
  */
 export function createCrushedCars(cars, { worldFt = 8192, seed = 1 } = {}, T = CRUSH_EFFECTS) {
   const rand = seeded(seed), shards = [], puffs = [];
-  const all = cars.map((car) => ({ ...car, shape: createCarCrush(car), glassOut: false, shardsDue: 0, puffsDue: 0, sinceCrunch: Infinity, sinceSparks: Infinity, steam: 0, sinceSteam: 0 }));
+  const all = cars.map((car) => ({ ...car, shape: car.record ? createModelCrush(car.body) : createCarCrush(car), glassOut: false, shardsDue: 0, puffsDue: 0, sinceCrunch: Infinity, sinceSparks: Infinity, steam: 0, sinceSteam: 0 }));
   const wrap = (d) => d - Math.round(d / worldFt) * worldFt;
-  let lastHubs = [];
+  let lastHubs = [], lastPoints = [];
 
   /** A game-frame difference (world feet) in the car's frame: the scene mirrors z, and the matrix is a rotation. */
   const intoCar = (m, d) => [0, 4, 8].map((c) => m[c] * d[0] + m[c + 1] * d[1] - m[c + 2] * d[2]);
@@ -83,10 +86,12 @@ export function createCrushedCars(cars, { worldFt = 8192, seed = 1 } = {}, T = C
       for (const car of all) { car.shape.reset(); car.glassOut = false; car.steam = 0; }
       shards.length = puffs.length = 0;
       lastHubs = [];
+      lastPoints = [];
     },
     /**
      * One frame of `dt` seconds (0 while nothing moves). `shares` is the simulation's crush by car (or null before the
-     * first); `trucks` the trucks as drawn: `{ hubs, radius, width }` or null, game feet (`speed`, feet a second, when it
+     * first; a car it does not name is a solid box there and is not dented); `trucks` the trucks as drawn:
+     * `{ hubs, radius, width }` or null, game feet, with `points` their hull points where a car has a record (`speed`, feet a second, when it
      * is known: else by how far they went); `near(pos)` the drawn
      * copy of a world place; `floorAt(x, z, y)` the ground. Returns the cars whose shapes changed, the sparks to throw
      * (`{ truck, pos, steps, force, speed }`) and the sounds to play (`{ name, gain, rate, pos }`).
@@ -95,6 +100,7 @@ export function createCrushedCars(cars, { worldFt = 8192, seed = 1 } = {}, T = C
       const out = { changed: [], sparks: [], sounds: [] };
       for (const car of all) {
         const m = car.matrix, shape = car.shape;
+        if (car.record && shares?.[car.crushCar] === undefined) continue;
         let on = -1, onSpeed = 0;
         trucks.forEach((truck, i) => {
           const hubs = truck?.hubs;
@@ -108,6 +114,10 @@ export function createCrushedCars(cars, { worldFt = 8192, seed = 1 } = {}, T = C
               hub: intoCar(m, d), axle: intoCar(m, a.map((v) => v / length)), radius: truck.radius, width: truck.width,
               from: last ? intoCar(m, [d[0] - wrap(hub[0] - last[0]), d[1] - (hub[1] - last[1]), d[2] - wrap(hub[2] - last[2])]) : null,
             });
+          });
+          if (car.record) truck.points?.forEach((p, k) => {
+            const d = [wrap(p[0] - m[12]), p[1] - m[13], wrap(p[2] + m[14])], last = lastPoints[i]?.[k];
+            shape.pressPoint(intoCar(m, d), last ? intoCar(m, [d[0] - wrap(p[0] - last[0]), d[1] - (p[1] - last[1]), d[2] - wrap(p[2] - last[2])]) : null);
           });
           const was = lastHubs[i]?.[0], went = was && dt > 0 ? Math.hypot(wrap(hubs[0][0] - was[0]), hubs[0][1] - was[1], wrap(hubs[0][2] - was[2])) / dt : 0;
           const speed = Math.abs(truck.speed ?? went);
@@ -123,19 +133,19 @@ export function createCrushedCars(cars, { worldFt = 8192, seed = 1 } = {}, T = C
         if (lost?.volume > 1e-3) {
           const hard = Math.min(1, lost.volume / dt / T.hardRate), place = near(intoWorld(m, lost.pos)), glassy = lost.cabVolume / lost.volume;
           const around = () => [Math.min(max[0], Math.max(min[0], lost.pos[0] + (rand() - 0.5) * 3)), lost.pos[1] + 0.2 + rand() * 0.3, Math.min(max[2], Math.max(min[2], lost.pos[2] + (rand() - 0.5) * 3))];
-          car.shardsDue += lost.volume * T.shardsPerFt3 * (0.4 + 0.6 * hard);
+          if (!car.bare) car.shardsDue += lost.volume * T.shardsPerFt3 * (0.4 + 0.6 * hard);
           for (let n = Math.min(T.mostAtOnce, Math.floor(car.shardsDue)); n > 0; n--) {
             const pick = rand();
             shard(car, near, around(), pick < 0.35 * glassy ? "glass" : pick < 0.65 ? "body" : "metal", hard);
           }
           car.shardsDue %= 1;
-          if (!car.glassOut && shape.cabLost >= T.glassAt) {
+          if (!car.bare && !car.glassOut && shape.cabLost >= T.glassAt) {
             car.glassOut = true;
             const middle = car.cabOffset ?? [0, 0, 0];
             for (let n = Math.round(T.glass * (1 + hard)); n > 0; n--) shard(car, near, [middle[0] + (rand() - 0.5) * 5, max[1] - 0.6, middle[2] + (rand() - 0.5) * 6], "glass", 0.3 + 0.7 * hard);
           }
           // Dust, out from under both sides.
-          car.puffsDue += lost.volume * T.puffsPerFt3;
+          if (!car.bare) car.puffsDue += lost.volume * T.puffsPerFt3;
           for (let n = Math.min(T.puffsAtOnce, Math.floor(car.puffsDue)); n > 0; n--) {
             const side = rand() < 0.5 ? -1 : 1, away = turned(m, [side * (2 + rand() * 4 + 4 * hard), 0, (rand() - 0.5) * 3]);
             puff({
@@ -144,7 +154,7 @@ export function createCrushedCars(cars, { worldFt = 8192, seed = 1 } = {}, T = C
             });
           }
           car.puffsDue %= 1;
-          if (on >= 0 && onSpeed > T.sparkSpeed && car.sinceSparks >= T.sparkEvery) {
+          if (!car.bare && on >= 0 && onSpeed > T.sparkSpeed && car.sinceSparks >= T.sparkEvery) {
             car.sinceSparks = 0;
             out.sparks.push({ truck: on, pos: place, steps: 1 + Math.round(4 * hard), force: 400 + 2000 * hard, speed: onSpeed });
           }
@@ -152,7 +162,7 @@ export function createCrushedCars(cars, { worldFt = 8192, seed = 1 } = {}, T = C
             car.sinceCrunch = 0;
             out.sounds.push({ name: CRUNCH_SOUND, gain: 0.35 + 0.65 * hard, rate: 0.85 + rand() * 0.3, pos: intoWorld(m, lost.pos) });
           }
-          if (car.steam === 0 && shape.cabLost >= T.steamAt) car.steam = T.steamS;
+          if (!car.bare && car.steam === 0 && shape.cabLost >= T.steamAt) car.steam = T.steamS;
         }
         // Steam from under the hood (the scene's -z is the front), thinner as it runs out; then never again.
         if (car.steam > 0) {
@@ -166,6 +176,7 @@ export function createCrushedCars(cars, { worldFt = 8192, seed = 1 } = {}, T = C
         }
       }
       lastHubs = trucks.map((truck) => truck?.hubs ?? null);
+      lastPoints = trucks.map((truck) => truck?.points ?? null);
       for (let k = shards.length - 1; k >= 0; k--) {
         const s = shards[k];
         stepShard(s, dt, s.still ? 0 : floorAt(s.pos[0], s.pos[2], s.pos[1]));

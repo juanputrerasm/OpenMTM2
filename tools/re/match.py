@@ -65,9 +65,9 @@ class Target:
         t = self.text.get(a, "")
         t = t.split("\n", 1)[1] if "\n" in t else t
         t = re.sub(r"/\*.*?\*/", "", t, flags=re.S)
-        t = re.sub(r"\b(thunk_)?FUN_[0-9a-f]{8}\b", "F", t)
-        t = re.sub(r"\b_?DAT_[0-9a-f]{8}(_\d+_)?(\._\d+_\d+_)?", "D", t)
-        t = re.sub(r"\b(LAB|s|PTR)_[0-9A-Za-z_]*[0-9a-f]{8}\b", "L", t)
+        t = re.sub(r"\b(thunk_)?FUN_[0-9a-f]{8,9}\b", "F", t)
+        t = re.sub(r"\b_?DAT_[0-9a-f]{8,9}(_\d+_)?(\._\d+_\d+_)?", "D", t)
+        t = re.sub(r"\b(LAB|s|PTR)_[0-9A-Za-z_]*[0-9a-f]{8,9}\b", "L", t)
         t = re.sub(r"\b[a-z]+Var\d+\b|\b(local|param|uStack|iStack|auStack|fStack|puStack|unaff|extraout|in)_\w+", "v", t)
         return [l.strip() for l in t.splitlines() if l.strip()]
 
@@ -91,6 +91,7 @@ TARGETS = {
     "cp4b7": ("cp4b7/out", "~/dev/OpenMTM2/re/cp4b7/ghidra", "monster.exe"),
     "cp4b8": ("cp4b8/out", "~/dev/OpenMTM2/re/cp4b8/ghidra", "monster.exe"),
     "cp4b9": ("cp4b9/out", "~/dev/OpenMTM2/re/cp4b9/ghidra", "monster.exe"),
+    "cp4b10": ("cp4b10/out", "~/dev/OpenMTM2/re/cp4b10/ghidra", "monster.exe"),
 }
 
 
