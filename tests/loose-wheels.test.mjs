@@ -132,11 +132,11 @@ test("the runtime: a lost wheel flies and its stub drags; the pit crew holds the
   session.afterTruckStep(trucks[0]);
   assert.equal(trucks[0].state.tires[1].grip, 0, "no grip on a lost wheel");
   assert.ok(trucks[0].state.bvel[2] < 30, "the stub drags");
-  assert.deepEqual(session.action("pit", 0), { pit: LOOSE_WHEELS.pitS });
+  assert.deepEqual(session.action("pit", 0), { pit: 8 }, "held as long as the wheels would take");
   session.afterTruckStep(trucks[0]);
   assert.equal(trucks[0].state.controls.throttle, 0);
   assert.equal(trucks[0].state.controls.brakeFront, 1);
-  race.clock += 2;
+  race.clock += 8;
   session.tick();
   assert.equal(session.view().trucks[0].wheels[1], 1, "back on");
   assert.equal(session.view().trucks[0].repairs, 1);
@@ -218,9 +218,16 @@ test("the runtime: a repair keeps the ground's lost-wheel list; the wait clears 
   assert.equal(session.view().trucks[0].pits, 0);
   wheelHit(wheels[0], front(LOOSE_WHEELS.popAt), race.clock - race.startTime);
   session.action("pit", 0);
-  race.clock += LOOSE_WHEELS.pitS;
+  race.clock += 7;
+  session.tick();
+  assert.equal(session.view().trucks[0].pits, 0);
+  race.clock += 1;
   session.tick();
   assert.equal(session.view().trucks[0].pits, 1);
+  // With the wheels never back by themselves, the crew takes its own time.
+  const never = machine({ mode: "loose-wheels", repairS: 0 });
+  wheelHit(never.wheels[0], front(LOOSE_WHEELS.popAt), 0);
+  assert.deepEqual(never.session.action("pit", 0), { pit: LOOSE_WHEELS.pitS });
 });
 
 test("online: a machine sends the wheels of the trucks it drives, and the others show them (rooms' wheels event)", () => {

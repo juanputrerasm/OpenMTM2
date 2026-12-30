@@ -5,16 +5,16 @@
 
       10 degrees x min(truck speed / 44 ft/s, 1) x (1 - min(k / 3, 1))
 
-  at 7 of the remaining a second; once the truck has left, back toward upright at 3 a second, and the tree is let go
-  (drawn in the forest again) under 1 degree. `k` is a figure of the tree's collision object that is not traced: the
-  port takes 0, the fullest lean. The lean is along the truck's velocity.
+  at 7 of the remaining a second (`k` half the trunk box's width, feet, so a thick tree leans less); once the truck has left, back toward upright at 3 a second, and the tree is let go
+  (drawn in the forest again) under 1 degree. The lean is along the truck's velocity.
 
   The port once had them fall flat; the game never did.
 
   Pure (no three.js): column-major 4x4 scene matrices in and out, as render/track-scene.js `moveObjects` takes them.
 */
-/** The traced lean: its most (radians), the speed that gives all of it (ft/s), and the two easing rates (per second). */
-export const LEAN_MAX = 0.174533, LEAN_FULL_SPEED_FT = 44, LEAN_RATE_IN = 7, LEAN_RATE_OUT = 3, LEAN_DONE = Math.PI / 180;
+/** The traced lean: its most (radians), the speed that gives all of it (ft/s), the half width of a trunk that
+ * does not lean (ft), and the two easing rates (per second). */
+export const LEAN_MAX = 0.174533, LEAN_FULL_SPEED_FT = 44, LEAN_STIFF_FT = 3, LEAN_RATE_IN = 7, LEAN_RATE_OUT = 3, LEAN_DONE = Math.PI / 180;
 const CONTACT_S = 0.1;
 
 /** The game's easing (`0x54d2d0`): `rate * dt` of the way from `now` to `target`, or all of it once that is 1 or more. */
@@ -25,10 +25,10 @@ export function createLean(id, matrix, base) {
   return { id, matrix: matrix.slice(), base: [base[0], base[1], -base[2]], axis: [0, 0, -1], angle: 0, target: 0, contact: 0, done: false };
 }
 
-/** A truck touches the leaning tree this frame: `dir` its velocity (x, z, game feet a second). */
-export function touchLean(lean, dir) {
+/** A truck touches the leaning tree this frame: `dir` its velocity (x, z, game feet a second), `half` the trunk's half width. */
+export function touchLean(lean, dir, half = 0) {
   const speed = Math.hypot(dir[0], dir[1]);
-  lean.target = LEAN_MAX * Math.min(speed / LEAN_FULL_SPEED_FT, 1);
+  lean.target = LEAN_MAX * Math.min(speed / LEAN_FULL_SPEED_FT, 1) * (1 - Math.min(half / LEAN_STIFF_FT, 1));
   if (speed > 1) {
     // The scene mirrors z: a game direction (x, z) is (x, -z) there; the axis is up x dir.
     const dx = dir[0] / speed, dz = -dir[1] / speed;

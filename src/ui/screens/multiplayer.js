@@ -122,7 +122,7 @@ export default async function mount(container, context) {
     info.replaceChildren(
       room ? el("div", {}, el("strong", {}, `${t("Room")} `), room.code, room.locked ? " 🔒" : "", room.classic ? ` (${t("Classic")})` : "", " ", inviteButton) : "",
       el("div", {}, el("strong", {}, `${t("Track")}: `), g.track?.name ?? (st.isHost ? t("choose one on the Races screen") : t("not chosen yet"))),
-      el("div", {}, el("strong", {}, `${t(g.mode ? extensionById(g.mode)?.length?.label ?? "Length" : "Laps")}: `), String(g.laps), "  ", el("strong", {}, `${t("Weather")}: `), g.weather < 0 ? t("Random") : t(weatherName(g.weather))),
+      el("div", {}, el("strong", {}, `${t(g.mode ? extensionById(g.mode)?.length?.label ?? "Length" : "Laps")}: `), String(g.laps), "  ", el("strong", {}, `${t("Weather")}: `), g.weather < 0 ? t("Random") : weatherName(g.weather, t)),
       g.mode ? el("div", {}, el("strong", {}, `${t("Mode")}: `), t(extensionById(g.mode)?.name ?? g.mode)) : "",
       strip && (st.isHost || st.weekend) ? el("div", {}, el("strong", {}, `${t("Drag weekend")}: `), st.isHost ? weekend : fillText(st.weekend.fill)) : "",
       roomSession && !st.room.classic && !st.weekend ? el("div", {}, el("strong", {}, `${t("Computers")}: `), st.isHost ? computers : String(g.computers ?? 0)) : "",

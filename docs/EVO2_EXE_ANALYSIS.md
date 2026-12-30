@@ -178,18 +178,27 @@ called from the truck-against-object code `0x535ce0`). When a truck overlaps one
   (`+0x44`) is eased by `0x54d2d0` (`now + (target - now) x rate x dt`, or the target once
   `rate x dt` reaches 1). In state 1 the target is `0.174533 (10 degrees) x min(|v| / 44, 1) x
   (1 - min(k / 3, 1))` at rate 7 (`0x679780`, `0x67978c`, `0x679790`, `0x679784`), `v` the stored
-  truck velocity in ft/s and `k` a figure of the tree's collision object (`+0x58`, from the object's
-  `+0x50` chain; **not traced**); the state then becomes 2. In state 2 the target is 0 at rate 3
+  truck velocity in ft/s and `k` half the width of the tree's trunk box in feet (`+0x58`, from the
+  object's `+0x50` chain, the box's greatest x), so a thick tree leans less; the state then becomes 2. In state 2 the target is 0 at rate 3
   (`0x679788`). The tree is turned by that angle about its base, the axis across the velocity's
   direction relative to the tree's yaw (`+0x28`, `+0x30`). In state 2 under 1 degree the object is
   freed (`0x5460d0`) and the tree stands in the grid again.
-- After the tree call the same routine (`0x535ce0`) carries on into the general truck-against-
-  object response, so the truck is pushed by the tree as by any collision object. **Not traced:**
-  the tree object's figures in that response (its mass), so how much a tree slows a truck.
+- The tree is touched when the truck's sphere, swept by this step's motion, reaches the trunk box
+  (the first test of `0x535ce0`), so a truck brushing past leans it too.
+- **The trunk is solid.** After the tree call the same routine carries on into the general truck-
+  against-object response, so the truck is stopped by the trunk as by any object that does not move.
+- **The trunk box** (`0x54ebf0`, once for each of the four tree models as drawn): the span of the
+  vertices less than 5 ft over the model's foot (`0x64a9db`), 0.65 of it wide and deep
+  (`0x64a9d3`), centred on it, and 0.3 of the model's height tall (`0x64a9d7`), moved by
+  `treeBiasY` and turned by the tree's yaw. Each step at most 128 trees round the trucks are made
+  into collision objects (`0x54f7d0`, `0x54f1d0`), a limit the port does not keep.
+- A hull point pressed deeper than before into a tree plays `foliage2.wav` or `foliage3.wav`, and
+  the hit `decay_tree.wav` or `stump.wav` by how hard it is (`0x5e9510`). Not in the port.
 
-OpenMTM2: `game/falling-trees.js` leans the drawn tree by these rules (k taken as 0); the truck
-does not feel the tree (the response's figures above are missing). The port's first version
-felled the trees, which the game never does.
+OpenMTM2: `worker/evo-track-build.js` `evoTrunkBox` measures the box, `worker/sim-worker.js`
+`knockTree` finds the touch before the truck meets the trunk as a wall, and `game/falling-trees.js`
+leans the drawn tree by these rules. The port's first version felled the trees, which the game never
+does, and its second let the trucks through them.
 
 ---
 
@@ -789,7 +798,7 @@ a real truck's from the engine speed, throttle, road speed, torque curve and the
 | Tree model slot `(value & 3)` | Index in sector `& 3` (2.2) |
 | Tree yaw `((value >> 4) & 15) * pi / 8` | `value * pi / 128` (2.2) |
 | Tree base on the terrain | Stored y plus `treeBiasY` (2.2) |
-| Trees are trunk boxes that stop trucks | A truck knocks a tree over and goes on (2.5; the truck's side and the fall are the port's) |
+| Trees are 2 ft trunk boxes that stop trucks | Trunk boxes of the game's own measure, which stop trucks and lean when touched (2.5) |
 | No trees on Evo 1 tracks | A generated forest from `vegClass` (2.3), with the level's own tree models ("Evo forest") |
 | Every tree drawn as its model at any distance | Models near the camera, the `.VEG`'s `treeTexture` cards farther (2.2; by 1024 ft chunks, models within 512 ft of a chunk's edge) |
 | No grass, `.RTD` or `.SDW` | Grass around the camera, pressed under trucks ("Evo grass"); shade at 0.35; shadow tiles swapped in, under a sun (2.4, 3.1, 3.2) |

@@ -19,7 +19,7 @@ const OWN_KEYS = { STARTIDL: "idle", "M1-2-M2": "run", ACCEL3B: "throttle", "2ND
 /** The rear tires (RR, RL): the only ones with skid voices. */
 const REAR = [2, 3];
 /** Trucks farther than this from the listener get no skid voice, and their one-shots are skipped, feet. */
-const AUDIBLE_FT = 900;
+export const AUDIBLE_FT = 900;
 
 /** How long a hull impact's level lingers as the bar the next knock must clear (it falls to a third in this time). */
 const IMPACT_FADE_S = 2;
@@ -140,8 +140,11 @@ export function createTruckAudio(audio, { count, player = 0, random = Math.rando
     }
   }
 
-  /** `listenerUnder`: the camera is under the water level (game/sound-model.js, "Sound under water"). */
-  function update(dt, poses, listener, clock, damaged = [], { listenerUnder = false } = {}) {
+  /**
+   * `listenerUnder`: the camera is under the water level (game/sound-model.js, "Sound under water"). `engines` is how loud
+   * each truck's engine is against its own (an imported mutator's `engineVolume`).
+   */
+  function update(dt, poses, listener, clock, damaged = [], { listenerUnder = false, engines = [] } = {}) {
     if (muted) return;
     setOwn(settings().truckEngineSounds !== false);
     poses.forEach((pose, i) => {
@@ -178,7 +181,7 @@ export function createTruckAudio(audio, { count, player = 0, random = Math.rando
         for (const [key] of ENGINE_LOOPS) {
           const voice = t.engine[key];
           if (!voice) continue;
-          voice.setGain(near ? v[key].gain : 0);
+          voice.setGain(near ? v[key].gain * (engines[i] ?? 1) : 0);
           voice.setRate(v[key].rate * pitch);
           if (i !== player) voice.setPosition(pos);
         }

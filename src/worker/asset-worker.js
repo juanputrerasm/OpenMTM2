@@ -12,7 +12,7 @@ import { readFile } from "../shared/opfs.js";
 import { parseVideoLists } from "../game/videos.js";
 import { addGameFolder, addPods, describeMounts, mountAll, reloadPodIni, removeAddons, removePod, setMountOrder } from "./addon-store.js";
 import { buildCatalog } from "./catalog.js";
-import { exportExtension, extensionCode, inspectExtensionFiles, installedExtensions } from "./extension-store.js";
+import { exportExtension, extensionCode, extensionSound, inspectExtensionFiles, installedExtensions } from "./extension-store.js";
 import { manifestWithDefaults } from "../game/extensions/format.js";
 import { buildJukeboxList } from "./jukebox-list.js";
 import { gameFeatures, missingRoles } from "../install/game-content.js";
@@ -487,6 +487,15 @@ const handlers = {
    * archive has plays OpenMTM2's stand-in (sound-file.js `songStandIn`).
    */
   async sound({ name, only = null }) {
+    // One of an imported extension's own (`EXT:<id>:<sound>`, worker/imported-mutators.js `effects`).
+    const own = /^EXT:([A-Z0-9-]+):([A-Z0-9-]+)$/i.exec(String(name));
+    if (own) {
+      const { mounts, records } = await mountedExtensions();
+      const bytes = await extensionSound(mounts, records, own[1].toLowerCase(), own[2].toLowerCase());
+      if (!bytes) return null;
+      const copy = ownBytes(bytes).buffer;
+      return withTransfer({ name, bytes: copy, format: "wav", sourceRate: null, klp: null }, [copy]);
+    }
     if (!/^[A-Za-z0-9_.-]+$/.test(String(name))) throw new Error(`Bad sound name "${name}"`);
     if (only !== null && !SOUND_EXTENSIONS.includes(only)) throw new Error(`Bad sound format "${only}"`);
     const stem = soundStem(name);

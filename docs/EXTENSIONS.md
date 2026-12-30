@@ -51,6 +51,14 @@ and what a host must do are specified once for OpenMTM2 and OpenMetalCrush, in t
 | Part of the format | State |
 |---|---|
 | Mutators with `beforeDrive` and `afterDrive`, and `rules` | run, in single races |
+| `setupTruck` and `driveline`, under the MTM and 4x4 Evolution physics models | run, in single races |
+| `truck.evo`: a 4x4 Evolution truck's own figures | run |
+| `hud`: drawing on the race screen | run, in single races; not in replays or a headset |
+| `maxTrucks` and `startPlace`: races of up to 32 trucks | run, in single races from a grid |
+| `sounds` and `effects`: sounds, puffs and the engine's volume | run, in single races; not in replays |
+| `contact`: two trucks meeting, as bodies with weights | run, in single races |
+| `perTruck` settings and `truck.settings` | run |
+| `truck.data`, `truck.index` and `truck.action` (the Extension Action key, E) | run |
 | Modes (`kind: "mode"`) | listed, but cannot be switched on |
 | The rest of the API (`tick`, `start`, `view`...) | a `MAIN.JS` that exports any of it is refused, by name |
 | Online rooms, the fingerprint | not yet: mutators are off online |
@@ -68,10 +76,16 @@ extension alone in a POD1, with the player's settings as its defaults if they wa
 
 - `src/game/extensions/format.js`: the manifest's rules, versions, settings and translations. Pure.
 - `src/game/extensions/mutators.js`: what is on, conflicts, and the mutators a race runs. Pure.
+- `src/game/extensions/start-places.js`: the course behind the grid, and the ground under a place of `startPlace`. Pure.
 - `src/worker/extension-store.js`: finds, reads and exports extensions, in the asset worker.
-- `src/app/extensions.js`: a race's mutators with their code, for the race's setup.
+- `src/app/extensions.js`: a race's mutators with their code, how many trucks it may have, and the places past the
+  track's own.
 - `src/worker/script-host.js`: one script in its box. `src/worker/imported-mutators.js`: a race's list of them, as
-  OpenPhotex's wheel hook. Both in the sim worker, loaded only when a race has a mutator.
+  OpenPhotex's wheel, driveline and contact hooks (its `docs/SIM_MTM2.md`), and what they show and sound. Both in the sim worker, loaded only when a race has a mutator.
+- `src/audio/extension-audio.js`: their sounds, asked of the asset worker as `EXT:<id>:<name>`. Their puffs go through
+  `src/render/tire-effects.js` `puff`.
+- `src/render/extension-hud.js`: what their `hud` draws, on a canvas over the race. The worker sends the marks with its
+  reply, the texts already in the player's language. The Timing display key hides it with the times.
 - `src/vendor/omc-script/`: the box itself, QuickJS as WebAssembly. It is OpenMetalCrush's `crates/omc-script`, so a
   script gives the same numbers in both games. Generated: never edit it.
 
@@ -79,8 +93,19 @@ extension alone in a POD1, with the player's settings as its defaults if they wa
 call, counted by the engine. A script that throws, runs on or gives a number that cannot be used is off for the rest of
 the race, with a message, and the failed call changes nothing.
 
-`tests/imported-extensions.test.mjs` runs MTM Drivetrain (`tests/fixtures/`). OpenMetalCrush checks the same race
-against a trace made from this repository (its `tools/extension-trace.mjs`).
+**Settings for each truck** are kept in `extensionTrucks`, by extension id, .TRK file in capitals and key, apart from the
+general ones in `extensions`.
+
+**More than eight trucks.** A computer truck on an added place starts on the course segment found by going back from the
+grid's own (`trailSpot`, `segmentBehind`), and that many segments behind in the race order. The nearest segment can be
+another part of the course. When the extension is switched off, the Races screen cuts the opponents picked back to seven. The Computer Opponents dialog, Default computer opponents there and Start position go up to
+the extension's number. Fill picks a truck again when there are fewer trucks than places, and the drivers' names come
+round again with a number. The Summit Rumble board shows 12 rows, the player's always among them. A saved race still
+holds seven opponents: that is Monster Truck Madness 2's own file.
+
+`tests/imported-extensions.test.mjs` runs the three samples of `tests/fixtures/`: MTM Drivetrain, Simulation Drivetrain
+and 32 Trucks. OpenMetalCrush checks the same races and places
+against traces made from this repository, a crash with its sounds and puffs, and a 4x4 Evolution truck with the wheel readout among them (its `tools/extension-trace.mjs`).
 
 ## Built-in extension pseudo-format
 
@@ -706,7 +731,7 @@ engine or gearbox wear, no wrecks, no credits.
   crew's hold when it is at work) (Options, "Wheels back on after": 5, 8, 12 s or never)
   every wheel and axle is restored with full pools. The computer trucks always get theirs back, after 8 s when the
   player's is set to never. The pit crew, the Crash Damage key (X): with a wheel off or worn, the truck is held still
-  (no throttle, full brakes) for `pitS` (2 s), then everything is restored and the body's dents taken out; the wait
+  (no throttle, full brakes) for the same `repairS` (`pitS`, 2 s, when that is never), then everything is restored and the body's dents taken out; the wait
   leaves the dents. With Wheels damage on, X is the pit crew; Crash damage is switched in Options. A repair refills the
   truck's arrays in place: the lost-wheel ground holds them.
 - **Hooks** (`session-loader.js` `createMutatorSession`): `groundFor`, `movableBoxes`, `touch`, `tick` (once the race has

@@ -33,7 +33,7 @@ export { stepMovingObject, groundBoxHeightAt } from "./collide/moving-object.js"
 export { collideTruckRamp, createRamp, insideRamp, rampEdges, rampHeightAt, rampSlopeNormal } from "./collide/ramp.js";
 export { createEdgeState, edgeAgainstTruck, lineDistance } from "./collide/edges.js";
 export { collideTruckTopCrush, createTopCrush, crushCorners } from "./collide/top-crush.js";
-export { collideTrucks, impactVelocity } from "./collide/truck-truck.js";
+export { collideTrucks, contactTrucks, impactVelocity } from "./collide/truck-truck.js";
 export { collideBoxes } from "./collide/box-box.js";
 export * from "./race/race.js";
 export * from "./race/summit.js";

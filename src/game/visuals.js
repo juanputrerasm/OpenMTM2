@@ -7,7 +7,7 @@
   Pure, so it runs under Node.
 */
 import { DEFAULT_WEATHER_LEVEL, WEATHER_LEVEL_NAMES, weatherLevel } from "./atmosphere.js";
-import { allowedWeathers } from "./weather.js";
+import { plainWeather, allowedWeathers } from "./weather.js";
 import { msg } from "./strings.js";
 
 /** The switches as the Options screen lists them: the setting's key, its name and what it does. */
@@ -62,11 +62,11 @@ export function visualSettings(settings = {}) {
 export function trackVisuals(settings, { weather = 0, weatherMask = null } = {}) {
   const on = visualSettings(settings);
   const allowed = allowedWeathers(weatherMask);
-  const puddles = on.puddles && (weather === RAIN || allowed.includes(RAIN));
+  const puddles = on.puddles && (plainWeather(weather) === RAIN || allowed.includes(RAIN));
   // What falls from the sky needs to know what stands over the ground: built where it may rain or snow, for whichever part draws that.
-  const falls = weather === RAIN || weather === SNOW || allowed.includes(RAIN) || allowed.includes(SNOW);
+  const falls = plainWeather(weather) === RAIN || plainWeather(weather) === SNOW || allowed.includes(RAIN) || allowed.includes(SNOW);
   return {
-    smoothing: on.smoothing, groundMap: on.water || on.weather || puddles, puddles, snow: on.snow && weather === SNOW,
+    smoothing: on.smoothing, groundMap: on.water || on.weather || puddles, puddles, snow: on.snow && plainWeather(weather) === SNOW,
     cover: falls,
   };
 }

@@ -8,7 +8,7 @@
   so either picks up where the other left off.
 */
 import { RACE_TYPE_NAMES, raceLengthLabel } from "../menu-data.js";
-import { WEATHER_NAMES, allowedWeathers } from "../weather.js";
+import { FIRST_PAIR, WEATHER_CODES, allowedWeathers, weatherAllowed, weatherName } from "../weather.js";
 import { createMenu, cycle } from "./menu.js";
 import { listedTruck } from "../../shared/truck-files.js";
 import { trackByKey } from "../../shared/track-files.js";
@@ -53,12 +53,14 @@ export function createLobby({ tracks, trucks, choices = {}, onStart, onLeave, tr
   let laps = track.defaultLaps;
   const most = Math.min(MAX_OPPONENTS, trucks.length - 1);
   let opponents = clampInt(Array.isArray(choices.opponents) ? choices.opponents.length : choices.opponents, 0, most, Math.min(3, most));
-  let weather = choices.weather === "random" ? "random" : clampInt(choices.weather, 0, WEATHER_NAMES.length - 1, 0);
+  let weather = choices.weather === "random" ? "random" : clampInt(choices.weather, 0, WEATHER_CODES - 1, 0);
 
   /** What the weather item steps through: the weathers the track allows, and a draw among them when there are several. */
   const weathers = () => {
     const allowed = allowedWeathers(track.weatherMask);
-    return allowed.length > 1 ? [...allowed, "random"] : allowed;
+    // With a weather at a time of its own among them once the Races screen chose one.
+    const own = weather >= FIRST_PAIR && weatherAllowed(weather, track.weatherMask) ? [weather] : [];
+    return allowed.length > 1 ? [...allowed, ...own, "random"] : [...allowed, ...own];
   };
   /** The stored weather, as far as this track allows it. */
   const fitWeather = () => { if (!weathers().includes(weather)) weather = weathers()[0]; };
@@ -87,7 +89,7 @@ export function createLobby({ tracks, trucks, choices = {}, onStart, onLeave, tr
       { label: translate("Truck"), value: () => truck.name, change(direction) { truck = cycle(trucks, truck, direction); } },
       { label: translate("Opponents"), value: () => opponents, change(direction) { opponents = clampInt(opponents + direction, 0, most, opponents); }, disabled: most === 0 },
       {
-        label: translate("Weather"), value: () => (weather === "random" ? translate("Random") : translate(WEATHER_NAMES[weather])),
+        label: translate("Weather"), value: () => (weather === "random" ? translate("Random") : weatherName(weather, translate)),
         change(direction) { weather = cycle(weathers(), weather, direction); },
       },
       {

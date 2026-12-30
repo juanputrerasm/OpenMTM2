@@ -30,7 +30,7 @@ const STICK_NAMES = Object.freeze({
 export const padButtonLabel = (i) => PAD_BUTTON_NAMES[i] ?? STICK_NAMES[i] ?? `${i + 1}`;
 
 /** The actions read by the driving input itself (game/input/gamepad.js), not as keys. */
-export const PAD_DRIVE_ACTIONS = Object.freeze(["shiftUp", "shiftDown", "handbrake", "zoomIn", "zoomOut"]);
+export const PAD_DRIVE_ACTIONS = Object.freeze(["shiftUp", "shiftDown", "handbrake", "extra", "zoomIn", "zoomOut"]);
 
 /**
  * The camera actions the race reads from the pad itself (ui/screens/race.js), so that the pad's camera buttons work

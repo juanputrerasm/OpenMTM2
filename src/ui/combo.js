@@ -180,7 +180,8 @@ export function captionedMenu({ caption, all, choices, value = null, onChange })
       });
       return item;
     }));
-    const stage = button.closest(".stage") ?? document.body;
+    // Inside an open dialog the list belongs to it: anything outside is under it.
+    const stage = button.closest("dialog") ?? button.closest(".stage") ?? document.body;
     const at = placeIn(stage, button);
     Object.assign(list.style, { left: `${at.x}px`, top: `${at.y + button.offsetHeight}px`, minWidth: `${Math.max(120, button.offsetWidth)}px` });
     if (button.classList.contains("track-type-box")) {

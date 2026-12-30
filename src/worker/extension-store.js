@@ -72,6 +72,13 @@ export async function extensionCode(mounts, records, id) {
   return readText(mount, fileIn(mount.archive, record.folder, "main.js"));
 }
 
+/** One of an extension's sounds by the name its manifest gives it: the WAV's bytes, or null. */
+export async function extensionSound(mounts, records, id, name) {
+  const { record, mount } = await used(mounts, records, id);
+  const file = Object.hasOwn(record.manifest.sounds, name) ? fileIn(mount.archive, record.folder, record.manifest.sounds[name].toLowerCase()) : null;
+  return file && file.length <= MOST_BYTES ? mount.readEntry(file) : null;
+}
+
 /** An extension alone in a POD1, with `manifestText` in place of its EXT.JSON when given: `{ name, bytes }`. */
 export async function exportExtension(mounts, records, id, withManifest = null) {
   const { record, mount } = await used(mounts, records, id);

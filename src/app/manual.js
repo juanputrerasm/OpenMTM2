@@ -52,6 +52,9 @@ export const MANUAL = Object.freeze([
           msg("With automatic shifting (Options, Game) the truck changes gear by itself: hold Brake to stop, and keep holding it to back up. Without it, shift up and down yourself, through reverse and neutral."),
           { keys: [["accelerate", msg("Accelerate")], ["brake", msg("Brake")], ["left", msg("Turn Left")], ["right", msg("Turn Right")], ["shiftUp", msg("Shift Up")], ["shiftDown", msg("Shift Down")]] },
           msg("A gamepad drives the same way: the left stick steers, the triggers (or the stick) are the pedals, RB and LB shift, Y calls the helicopter, X changes the camera, A the dashboard, B the map, Start pauses, D-pad up is Drive Mode and D-pad down the Emergency Brake. Options, Keys changes any key and any gamepad button."),
+          msg("Extension Action (E) is for imported extensions: it does what the extension says, such as nitrous while it is held."),
+          msg("The Timing display key (O) also hides what extensions draw on the screen."),
+          msg("An extension may keep settings for each truck: choose the truck in \"Settings for\" on its page (Options, Extensions)."),
           msg("Each action in Options, Keys can have several keys or buttons: + adds one, a click on one changes it, and its x takes it off. One already in use moves over from its old action, and a line tells you so. Ctrl can be a race key too, though the browser keeps some of its own Ctrl shortcuts."),
           msg("System, Replay, Free Camera and GOLD / Z-mode in Options, Keys list the keys that cannot be changed."),
         ],
@@ -142,6 +145,7 @@ export const MANUAL = Object.freeze([
         id: "weather", title: msg("Weather and time of day"),
         body: [
           msg("Each track lists the weather it allows: clear, cloudy, fog, dense fog, rain, snow, dusk, night and pitch black, or Random. Rain and snow make the ground slippery; the others change only what you can see. In the dark, switch your headlights on."),
+          msg("Custom... at the end of the weather list picks the weather and the time of day apart, such as rain at night."),
           msg("The Headlights key turns every lamp on and then off. On a truck with roof lamps or beacons it stops in between with the headlights alone. Options, Display, Lighting sets how far and how brightly the lamps shine."),
           msg("In the rain the cockpit has its own sound: the rain on the roof, out in the open."),
         ],

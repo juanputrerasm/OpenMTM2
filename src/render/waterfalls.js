@@ -19,6 +19,7 @@
   the water and the lakes and before the fog volumes. The water's mirror (render/water-mirror.js) draws the whole scene,
   so the falls are in it too, cut at the water's plane as everything is.
 */
+import { plainWeather } from "../game/weather.js";
 import * as THREE from "three";
 import { atmosphereUniforms } from "./atmosphere.js";
 import { mirrorSky } from "./water-common.js";
@@ -308,7 +309,7 @@ export function createWaterfalls(falls, { look = "enhanced", drawDistance = 2000
     update(camera, dt = 0) {
       seconds += dt;
       // The ripple holds still in Snow (12.8.1).
-      if (weather !== SNOW) rippleSeconds += dt;
+      if (plainWeather(weather) !== SNOW) rippleSeconds += dt;
       for (const t of textures) if (t.delay > 0) t.clock = advanceWaterfallClock(t.clock, dt, t.maps.length, t.delay);
       shared.uTime.value = waterfallShaderTime(seconds);
       readLights();

@@ -7,7 +7,7 @@ import { IMPACT, TOUCH_MEMORY_S, closingSpeed, engageShare, impactOf, ramShares,
 import { createLooseWheels, hitStep, recordTouch, stubStep, stubsOf, takesParts, worldVelocity, zoneWear } from "./loose-wheels-core.js";
 import { seeded } from "./combat-debris.js";
 import { lostWheelGround } from "./combat-ground.js";
-import { DEFAULT_REPAIR_S, LOOSE_WHEELS, callPit, createWheelState, dentsOf, repairDue, restoreWheels, wheelHit, wheelView } from "./loose-wheels.js";
+import { DEFAULT_REPAIR_S, callPit, createWheelState, dentsOf, looseWheelRules, repairDue, restoreWheels, wheelHit, wheelView } from "./loose-wheels.js";
 
 /** The impacts kept for the drawing's debris. */
 const HITS_KEPT = 24;
@@ -21,8 +21,8 @@ const ROLL_EASE_FT_S2 = 40;
  */
 export function createLooseWheelsRuntime(payload, env) {
   const { trucks, race, step } = env;
-  const T = LOOSE_WHEELS;
   const repairS = Number.isFinite(payload?.repairS) ? Math.max(0, payload.repairS) : DEFAULT_REPAIR_S;
+  const T = looseWheelRules(repairS);
   const clock = () => (race ? race.clock - race.startTime : env.now?.() ?? 0);
   const wheels = trucks.map(() => createWheelState(T.wheel));
   const per = trucks.map((_, i) => ({ prevVel: null, hit: null, met: null, rand: seeded(0x51ed27 ^ (i * 7919 + 3)), fast: 0, over: false }));

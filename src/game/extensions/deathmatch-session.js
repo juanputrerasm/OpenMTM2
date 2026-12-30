@@ -3,6 +3,7 @@
   shared combat core's (combat-core.js); this adds the round: the clock, the score (a wreck dealt, a wreck of its own),
   the respawn at a spawn spot with its hold and protection, the computer hunters (deathmatch-ai.js), and the places.
 */
+import { plainWeather } from "../weather.js";
 import * as S from "../../vendor/openphotex/sim/mtm2/index.js";
 import { adoptRules, revive, running, wheelsOn } from "./combat.js";
 import { createCombatCore } from "./combat-core.js";
@@ -60,7 +61,7 @@ export function createDeathmatchRuntime(payload, env) {
   const recoveryAtStart = trucks.map((t) => ({ autopilot: !!t.recovery?.autopilot, player: !!t.recovery?.player, racing: !!t.recovery?.racing }));
   const hunters = trucks.map(() => createHunter());
   trucks.forEach((t) => { t.tagDriver = createTagDriver(); });
-  const water = () => (weather() === S.WEATHER.SNOW ? null : ground.waterLevelFt);
+  const water = () => (plainWeather(weather()) === S.WEATHER.SNOW ? null : ground.waterLevelFt);
 
   const scores = () => c.trucks.map((t, i) => scoreOf(t.wrecks, selfWrecks[i]));
   const places = () => deathmatchPlaces(c.trucks.map((t, i) => ({ score: scoreOf(t.wrecks, selfWrecks[i]), dealt: t.dealt, deaths: deaths[i] })));

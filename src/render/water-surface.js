@@ -45,7 +45,7 @@ import { ICE, ICE_MARKS, ICE_SCRAPES, ICE_STARS, createIceMarks } from "../game/
 import { SNELL_WINDOW, WATER_BED, WATER_GLINT, WATER_INDEX, WATER_REFLECTION, WATER_RIPPLES, WATER_SCATTER, WATER_SILT, WATER_SILT_TONE, WATER_TAKES } from "../game/water.js";
 import { addShaderHook } from "./shader-hooks.js";
 import { SUN_REACHES_GLSL } from "./sun-shadows.js";
-import { WEATHER_LOOK, waterOffsetFt, waterOpacity } from "../game/weather.js";
+import { darkOf, plainWeather, WEATHER_LOOK, waterOffsetFt, waterOpacity } from "../game/weather.js";
 import { ATMOSPHERE_FRAGMENT_GLSL, atmosphere, atmosphereUniforms, screenColor } from "./atmosphere.js";
 import { WATER_WAVES, WATER_WAVE_LAYOUT, waveLoopSeconds } from "../game/water-waves.js";
 import { cloudNoise, waveFieldTexture, waveNoise } from "./noise-textures.js";
@@ -900,7 +900,7 @@ export function createWaterSystem({ world, groundTexture = null, lights = {}, ri
      * `background` the sky's colour, `levelFt` the water's level now, bob and all.
      */
     update(dt, weather, { sun = null, light = 1, sky = null, fog = null, background = null, levelFt = null } = {}) {
-      const look = WEATHER_LOOK[weather] ?? WEATHER_LOOK[0], frozen = weather === SNOW;
+      const look = WEATHER_LOOK[weather] ?? WEATHER_LOOK[0], frozen = plainWeather(weather) === SNOW;
       // The game holds the water still in Snow; so are the waves, and the bob.
       if (!frozen) clock = (clock + dt) % CLOCK_SECONDS;
       if (!frozen) detailClock = (detailClock + dt) % DETAIL_CLOCK_SECONDS;
@@ -926,9 +926,9 @@ export function createWaterSystem({ world, groundTexture = null, lights = {}, ri
       if (changed.marks) uniforms.uIceMarks.value.needsUpdate = true;
       if (changed.grid) uniforms.uIceGrid.value.needsUpdate = true;
       uniforms.uSnow.value = frozen ? snowDown(snowSeconds, snowStart) * ICE_SNOW_SHARE : 0;
-      uniforms.uRain.value = weather === RAIN ? 1 : 0;
+      uniforms.uRain.value = plainWeather(weather) === RAIN ? 1 : 0;
       // The waves: each size through its loop, the gusts running on with the wind (game/water-waves.js).
-      const wind = WATER_WAVE_LAYOUT.weather[weather] ?? 1, [wx, wz] = WATER_WAVE_LAYOUT.windWay;
+      const wind = WATER_WAVE_LAYOUT.weather[plainWeather(weather) || darkOf(weather)] ?? 1, [wx, wz] = WATER_WAVE_LAYOUT.windWay;
       if (!frozen) {
         WATER_WAVE_LAYOUT.sizesFt.forEach((size, i) => { waveLoop[i] = (waveLoop[i] + dt / waveLoopSeconds(size)) % 1; });
         gustAt = (gustAt + dt * WATER_WAVE_LAYOUT.gustFtPerS) % WATER_WAVE_LAYOUT.gustFt;
@@ -968,7 +968,7 @@ export function createWaterSystem({ world, groundTexture = null, lights = {}, ri
       if (uniforms.uSun.value.y <= 0) { uniforms.uSunColor.value.setScalar(0); uniforms.uSunGlint.value.setScalar(0); }
       uniforms.uDaylight.value.copy(daylight);
       // Stirred and silted in Rain.
-      uniforms.uScatter.value.setRGB(...WATER_SCATTER).lerp(part.setRGB(...WATER_SILT_TONE), weather === RAIN ? WATER_SILT : 0);
+      uniforms.uScatter.value.setRGB(...WATER_SCATTER).lerp(part.setRGB(...WATER_SILT_TONE), plainWeather(weather) === RAIN ? WATER_SILT : 0);
       // The sun's light coming down into the water, for its shafts there: only where the weather shows the sun clearly,
       // and none through ice.
       const clear = Math.min(1, Math.max(0, (look.sun - 0.45) / 0.45));

@@ -18,7 +18,7 @@ export function createKeyboardInput(target = window, saved = {}, claims = null) 
     if (BINDINGS && now === from) return;
     from = now;
     const bindings = all = mergeBindings(now);
-    BINDINGS = { accelerate: bindings.accelerate, brake: bindings.brake, left: bindings.left, right: bindings.right, handbrake: bindings.handbrake };
+    BINDINGS = { accelerate: bindings.accelerate, brake: bindings.brake, left: bindings.left, right: bindings.right, handbrake: bindings.handbrake, extra: bindings.extra };
     SHIFT_UP = bindings.shiftUp; SHIFT_DOWN = bindings.shiftDown; HELICOPTER = bindings.helicopter; AUTO_STAGE = bindings.autoStage;
     DRIVE_MODE = bindings.driveMode;
   };

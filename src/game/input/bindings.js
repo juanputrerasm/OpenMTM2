@@ -30,6 +30,8 @@ export const ACTIONS = Object.freeze([
   action("handbrake", msg("Emergency Brake"), "driving"),
   // 4x4 Evolution's own: the transfer case, 2WD, 4WD High, 4WD Low, round again (Evo physics, a four-wheel-drive vehicle).
   action("driveMode", msg("Drive Mode"), "driving"),
+  // Held, for the imported extensions (docs/EXTENSIONS.md, `truck.action`): what it does is theirs to say.
+  action("extra", msg("Extension Action"), "driving"),
 
   // The game's four View keys (MONSTER_EXE_ANALYSIS.md 11) as continuous camera rotation, apart from the forward and
   // backward view shortcuts, the recentre and the rear-view mirror (OpenMetalCrush PR #4 by och-dx): held, they swing a
@@ -84,6 +86,7 @@ export const DEFAULT_BINDINGS = Object.freeze({
   shiftDown: Object.freeze(["KeyZ", "PageDown"]),
   handbrake: Object.freeze(["KeyB"]),
   driveMode: Object.freeze(["KeyR"]),
+  extra: Object.freeze(["KeyE"]),
   helicopter: Object.freeze(["KeyH"]),
   // The game's own key is S, which is Brake here (WASD).
   autoStage: Object.freeze(["KeyT"]),
@@ -182,7 +185,7 @@ export function mergeBindings(saved) {
     if (ACTIONS.some(({ id }) => id !== "toggleMirror" && merged[id].includes("KeyM"))) merged.toggleMirror = [];
   }
   // Do not steal a custom key from an older control when adding the new defaults.
-  for (const id of ["viewForward", "viewBackward", "zoomIn", "zoomOut"]) {
+  for (const id of ["extra", "viewForward", "viewBackward", "zoomIn", "zoomOut"]) {
     if (has(id)) continue;
     merged[id] = merged[id].filter((code) => !ACTIONS.some((other) => other.id !== id && merged[other.id].includes(code)));
   }

@@ -23,6 +23,8 @@ export async function openOptionsModal(context, { tab = null, extension = null, 
     cleanup();
     dialog.remove();
     if (context.optionsDialog === dialog) context.optionsDialog = null;
+    // The screen under it may have to follow what was chosen (the Races screen: how many trucks a race takes).
+    context.optionsClosed?.();
   }, { once: true });
   dialog.addEventListener("click", (event) => { if (event.target === dialog) cleanup.requestClose(); });
   dialog.showModal();

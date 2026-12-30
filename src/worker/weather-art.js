@@ -10,6 +10,7 @@
 
   Like the other HD art a picture must be square and a power of two, here up to 2048 (the HD night sky is 2048 across).
 */
+import { plainWeather } from "../game/weather.js";
 import { readFile } from "../shared/opfs.js";
 import { INSTALL_DIR } from "./install-store.js";
 import { decodeTrueColorTexture } from "./image-decoder.js";
@@ -75,7 +76,7 @@ export async function loadWeatherArt(stem, { on = true, install = fromInstall, b
 export async function loadHdSky(vfs, stem, weather, { on = false, weatherArt = loadWeatherArt } = {}) {
   const hd = (await weatherArt(stem, { on })) ?? await loadArtTexture(vfs, `${stem}.PNG`, null, { hdOnly: true });
   if (!hd) return null;
-  if (weather === 1) for (let i = 0; i < hd.rgba.length; i += 4) {
+  if (plainWeather(weather) === 1) for (let i = 0; i < hd.rgba.length; i += 4) {
     const grey = Math.trunc((hd.rgba[i] + hd.rgba[i + 1] + hd.rgba[i + 2]) / 3);
     hd.rgba[i] = hd.rgba[i + 1] = hd.rgba[i + 2] = grey;
   }

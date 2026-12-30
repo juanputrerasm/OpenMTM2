@@ -115,7 +115,7 @@ export function nearestCourseSpot(course, pos, height, { around = null, back = W
 }
 
 /** A segment's length along the course, ft (in x and z). */
-function segmentLength(seg) {
+export function segmentLength(seg) {
   if (seg.ctype === 2) return Math.abs(wrapPi(seg.exitAngle - seg.entryAngle)) * seg.radius;
   return Math.hypot(seg.end[0] - seg.start[0], seg.end[2] - seg.start[2]);
 }

@@ -30,6 +30,7 @@
   - camera-facing scenery (SIT types 8 and 9, trees and the like) is instanced too and turned
     toward the camera in the vertex shader, instead of being hundreds of objects turned by hand.
 */
+import { darkOf } from "../game/weather.js";
 import * as THREE from "three";
 import { createEvoGrass, updateEvoGrass } from "./evo-grass.js";
 import { terrainOfBuild } from "../shared/build-terrain.js";
@@ -41,7 +42,7 @@ import { WORLD_FT, worldFtOf } from "../shared/scene-frame.js";
 import { skyTurns } from "../game/ambience.js";
 import { bleedCutout } from "../game/cutouts.js";
 import { fadesToBackdrop, installAtmosphere, screenColor, solidWhenNear, veilBackdropShader, veilSky } from "./atmosphere.js";
-import { BACKDROP_HAZED } from "../game/atmosphere.js";
+import { backdropHazed } from "../game/atmosphere.js";
 import { backdropShade, skyShade } from "../game/lighting.js";
 import { addShaderHook } from "./shader-hooks.js";
 import { sunShine } from "./sun-shine.js";
@@ -1700,14 +1701,14 @@ const _veil = new THREE.Color();
 export function setBackdropWeather(world, weather, veil = null) {
   const uniforms = world?.getObjectByName("backdrops")?.userData.uniforms;
   if (!uniforms) return;
-  const [tint, saturation] = BACKDROP_WEATHER[weather] ?? BACKDROP_WEATHER[0];
+  const [tint, saturation] = BACKDROP_WEATHER[weather] ?? BACKDROP_WEATHER[darkOf(weather)] ?? BACKDROP_WEATHER[0];
   // Dusk and Night shade it in linear light as OpenMetalCrush does (game/lighting.js `backdropShade`), in its colours,
   // so that the far hills and the far terrain read as one; the other weathers keep their tint.
   const shade = backdropShade(weather);
   if (shade) uniforms.backdropTint.value.setRGB(shade[0], shade[1], shade[2]);
   else uniforms.backdropTint.value.setHex(tint);
   uniforms.backdropSaturation.value = shade ? 1 : saturation;
-  uniforms.backdropHaze.value = BACKDROP_HAZED.has(weather) ? 1 : 0;
+  uniforms.backdropHaze.value = backdropHazed(weather) ? 1 : 0;
   // The veil is mixed in after the picture's colours are encoded for where they are going, so its colour is encoded the same way.
   if (veil) screenColor(veil.color, _veil);
   uniforms.backdropVeil.value.set(veil ? _veil.r : 0, veil ? _veil.g : 0, veil ? _veil.b : 0, veil?.amount ?? 0);

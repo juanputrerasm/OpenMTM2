@@ -46,6 +46,7 @@ export function evoSpecFromTrk(trk) {
         axleRatio: num(s["xm.axle_ratio"], 1) || 1,
         xfrLowRatio: num(s["xm.xfrLowRatio"], 1) || 1,
         redline: num(s["eng.redline"], 5600),
+        ...(num(s["eng.maxHP"], 0) > 0 ? { ratedHp: num(s["eng.maxHP"], 0) } : {}),
         upshiftRpm: num(s["eng.upshift_rpm"], 4500),
         dnshiftRpm: num(s["eng.dnshift_rpm"], 2000),
         torqueTable: list(s["eng.torqueTable[]"]),

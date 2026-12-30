@@ -54,7 +54,8 @@ import { LOOK_PITCH_MAX, cameraWheelAction, createCameraLook, createZoomReadout,
 import { WorkerClient } from "../../shared/worker-client.js";
 import { addDebugInfo, feet, graphicsRefused, onReport, reportError } from "../../shared/error-report.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "../../app/profile-store.js";
-import { raceMutators } from "../../app/extensions.js";
+import { fieldMutator, takesMoreTrucks } from "../../game/extensions/mutators.js";
+import { moreStartPlaces, raceMutators, settingsByTruck } from "../../app/extensions.js";
 import { addEntry } from "../../game/hall-of-fame.js";
 import { createKeyboardInput } from "../../game/input/keyboard.js";
 import { actionHeld, mergeBindings, raceKeyCombination, shiftFovUses } from "../../game/input/bindings.js";
@@ -81,9 +82,10 @@ import { pickVideo, raceVideoKey } from "../../game/videos.js";
 import { commentaryTables, createCommentaryQueue, createPhrasePicker, phraseText, textSeconds } from "../../game/commentary.js";
 import { createCommentaryWatcher } from "../../game/commentary-events.js";
 import { createTruckAudio } from "../../audio/truck-audio.js";
+import { createExtensionAudio } from "../../audio/extension-audio.js";
 import { createWorldAudio } from "../../audio/world-audio.js";
 import { createWeatherScene } from "../../render/weather-scene.js";
-import { WEATHER_LOOK, WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt } from "../../game/weather.js";
+import { plainWeather, WEATHER_LOOK, WEATHER_CODES, WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt, weatherByName, weatherName } from "../../game/weather.js";
 import { BRAKE_ON, POOL_STRENGTH, REAR_POOL, beaconLamps, beaconPools, beamAir, beamContrast, hasRoofLamps, headlightPool, lampsAtStart, nearestBeaconPools, poolLit, rearPools, roofPool, toggleLamps, weatherLamps } from "../../game/truck-lights.js";
 import { nightGlowShare } from "../../game/lighting-settings.js";
 import { nightScene } from "../../game/lighting.js";
@@ -97,6 +99,7 @@ import { createGamepadInput, padDeadZone } from "../../game/input/gamepad.js";
 import { createTouchControls } from "../touch-controls.js";
 import { createRumble } from "../../game/input/rumble.js";
 import { createRumbleReadout } from "../rumble-readout.js";
+import { createExtensionHud } from "../../render/extension-hud.js";
 import { createTextPanel, hudFontScale, hudTextScale, loadFont, useSystemFont } from "../../render/bitmap-text.js";
 import { createRaceGauges, gearLabel } from "../../render/race-gauges.js";
 import { createWaterEffects, createWaterSurface } from "../../render/water-effects.js";
@@ -393,6 +396,12 @@ async function mountRace(container, context, params, owned = []) {
   // The track is asked for first, so the worker builds it while the fonts and the cockpit's art come in. Who races is
   // drawn before it is built, for a full grid (game/race-setup.js `raceDrivers`), so the worker builds those trucks only
   // and not the whole catalogue; the grid's size trims the field once the track is in.
+  // The imported mutators the player has on (docs/EXTENSIONS.md, "Imported extensions"): single races only for now. Asked
+  // for here because one may make room for more trucks than the game's eight (`maxTrucks`).
+  const mutatorsOf = async (model) => (net || demo || params.tournament || eventPass ? [] : raceMutators(context, model));
+  const expectedPhysics = resolvePhysics(physicsModel(params.physics ?? raceRules.physics).id, playerTruck, track.game ?? null);
+  let mutators = await mutatorsOf(expectedPhysics);
+  const roomMaker = takesMoreTrucks(track) ? fieldMutator(mutators) : null;
   // A network race's drivers are the session's, this player first, each with the network's vehicle number.
   const drivers = eventPass ? null
     : net ? [...net.entrants].sort((a, b) => Number(b.local) - Number(a.local)).map((e) => ({
@@ -400,7 +409,7 @@ async function mountRace(container, context, params, owned = []) {
       // Who drives it in the session (a member id or DirectPlay id), for the chat's colours and teams.
       member: e.computer ? null : e.dpid ?? null,
     }))
-    : raceDrivers({ playerTruck, trucks: catalogTrucks, opponents, playerName: driver.name, spectator, names: cpuNames(context.settings.aiNames) });
+    : raceDrivers({ playerTruck, trucks: catalogTrucks, slots: roomMaker?.maxTrucks ?? 8, opponents, playerName: driver.name, spectator, names: cpuNames(context.settings.aiNames) });
   const raceTruckFiles = [...new Set([playerTruck, ...(eventPass ? eventPass.entrants : drivers).map((e) => e.file)])];
   // The track build's parts as they begin (worker/track-build.js), each a step of the bar.
   const offLoadProgress = context.assets.on("load-progress", ({ text }) => board.step(t(text)));
@@ -435,6 +444,8 @@ async function mountRace(container, context, params, owned = []) {
   const flyHud = createTextPanel(lcdFont ?? hudFont, { fit: true, scale, rowHeight: 15, labelColor: HUD_GREY, valueColor: HUD_GREY });
   flyHud.element.classList.add("race-fly-hud");
   flyHud.element.hidden = true;
+  // What imported mutators draw (their `hud`).
+  const extensionHud = createExtensionHud();
   // 4x4 Evolution's transfer case for an Evo vehicle (Evo physics): 2WD, 4WD High or 4WD Low, over the gear strip.
   const driveHud = createTextPanel(hudFont, { fit: true, scale, color: HUD_GREY });
   driveHud.element.classList.add("race-drive-hud");
@@ -491,7 +502,7 @@ async function mountRace(container, context, params, owned = []) {
   // A mode may say so in its manifest (`names: false`: Time Attack, the player alone).
   let namesMode = extension && extension.names !== false ? NAMES_DRIVERS : savedNames;
   const enterVr = vrButton(context, "race-vr");
-  const view = el("section", { class: "race-view" }, canvas, ...(cockpit ? [cockpit.dashboard, cockpit.mirror, cockpit.finder] : []), hud.element, flyHud.element, driveHud.element, ...engineHuds.map((p) => p.element), dragTree.element, fpsCounter.element, rumbleReadout.element, gauges.element, caption.element, enterVr.element, pauseMenu, loading);
+  const view = el("section", { class: "race-view" }, canvas, ...(cockpit ? [cockpit.dashboard, cockpit.mirror, cockpit.finder] : []), extensionHud.element, hud.element, flyHud.element, driveHud.element, ...engineHuds.map((p) => p.element), dragTree.element, fpsCounter.element, rumbleReadout.element, gauges.element, caption.element, enterVr.element, pauseMenu, loading);
   container.append(view);
 
   let disposed = false;
@@ -528,10 +539,16 @@ async function mountRace(container, context, params, owned = []) {
   const extensionTerrain = extension ? terrainOfBuild(build) : null;
   const extensionGround = (x, z) => mtm2Sim.groundHeightAt(extensionTerrain, x, z);
   // Where a party mode sets a truck down: the drivable surface (ground boxes, road and track meshes), not only the terrain.
-  const spawnGround = extension ? createSpawnGround(build, extensionTerrain) : null;
+  const spawnGround = extension ? createSpawnGround(build, extensionTerrain) : roomMaker && drivers.length > build.sim.grid.length ? createSpawnGround(build, terrainOfBuild(build)) : null;
   // A party mode on a track with too few start slots (a free roam level has one, or none) gets a grid round the first;
   // a room fills a full one, the same on every machine, since its vehicle numbers are the slots.
-  const grid = extension ? fillGrid(build.sim.grid, net ? 8 : Math.min(8, drivers?.length ?? 8), spawnGround, build.sim.start) : build.sim.grid;
+  let grid = extension ? fillGrid(build.sim.grid, net ? 8 : Math.min(8, drivers?.length ?? 8), spawnGround, build.sim.start) : build.sim.grid;
+  let roomProblem = null;
+  if (roomMaker && drivers.length > grid.length) {
+    const course = (Number(difficulty) === 2 && build.sim.proRaceCourse) || build.sim.raceCourse || build.sim.course;
+    ({ grid, problem: roomProblem } = await moreStartPlaces(roomMaker, { grid, count: drivers.length, course, closed: track.raceType === "circuit" && !build.sim.courseOpen, worldFt, heightAt: spawnGround }));
+    if (disposed) return { unmount };
+  }
   const entrants = eventPass
     ? eventPass.entrants.filter((e) => build.truckModels[e.file] && e.slot < grid.length)
     // A network race's slot is its vehicle number's grid place (the host's 0x87).
@@ -656,7 +673,7 @@ async function mountRace(container, context, params, owned = []) {
   /** Whether a sound at game `pos` starts under water (a lake's there, or the track's); Snow's water is ice. */
   const soundUnder = (pos) => {
     const level = waterLevelAt(build.lakes, pos[0], pos[2], waterLevelNow);
-    return weatherScene.weather !== 5 && level !== null && pos[1] < level;
+    return plainWeather(weatherScene.weather) !== 5 && level !== null && pos[1] < level;
   };
   const worldAudio = createWorldAudio(audio, {
     ambient: ambience, weather: weatherId, music: musicName, objects: build.soundObjects,
@@ -674,6 +691,9 @@ async function mountRace(container, context, params, owned = []) {
     onCrash: (pos, own) => worldAudio.crash(own ? null : pos, { sourceUnder: soundUnder(pos), echo: echoOf(pos) }),
     echoAt: (i, pos) => echoOf(pos),
   });
+  // The sounds imported mutators make (their `effects`), and how loud they leave the trucks' own engines.
+  const extensionAudio = createExtensionAudio(audio, { count: entrants.length });
+  let engineVolumes = [];
   // The announcer (game/commentary.js, MONSTER_EXE_ANALYSIS.md 12): the game's triggers about the player's truck and
   // the one the camera follows, its queue, and each phrase as one sound and, when asked for, a line of text.
   const voiceOn = !!context.settings.commentary, textOn = !!context.settings.textCommentary;
@@ -730,6 +750,7 @@ async function mountRace(container, context, params, owned = []) {
     unwatchJukebox();
     worldAudio.dispose();
     truckAudio.dispose();
+    extensionAudio.dispose();
     audio.stopAll?.();
     if (ownsAudio) sharedAudio.dispose();
     context.menuMusic?.start();
@@ -932,11 +953,12 @@ async function mountRace(container, context, params, owned = []) {
     cleanups.push(() => { shadows?.dispose?.(); flare?.dispose(); });
   }
 
-  // The imported mutators the player has on (docs/EXTENSIONS.md, "Imported extensions"): single races only for now.
-  const mutators = net || demo || params.tournament || eventPass ? [] : await raceMutators(context, physics);
+  // The track may have settled on another physics model than was expected of it before it was built.
+  if (physics !== expectedPhysics) mutators = await mutatorsOf(physics);
   if (mutators.length) showRaceInfo(physics, mutators);
   const init = {
-    mutators,
+    // Each with the settings of the trucks that have their own (Options, Extensions).
+    mutators: mutators.map((m) => ({ ...m, trucks: settingsByTruck(m, entrants.map((e) => e.file)), files: entrants.map((e) => String(e.file).toUpperCase()) })),
     ...simGroundOfBuild(build),
     startOnNearestSegment: !!build.sim.startOnNearestSegment,
     opponentFps: raceRules.opponentFps ?? 30,
@@ -1022,7 +1044,8 @@ async function mountRace(container, context, params, owned = []) {
         // A destructible truck's parts (game/truck-parts.js), without their models.
         parts: scaleParts(model.destructible?.map(({ box, pivot, hinge, zones }) => ({ box, pivot, hinge, zones })) ?? null, truckScale),
         start: extensionRace?.start(entrants.indexOf(e), { pos: grid[e.slot].pos, heading: grid[e.slot].heading })
-          ?? { pos: grid[e.slot].pos, heading: grid[e.slot].heading },
+          // `trail`: where on the course a place an extension added stands (game/extensions/start-places.js).
+          ?? { pos: grid[e.slot].pos, heading: grid[e.slot].heading, trail: grid[e.slot].trail ?? null },
         autopilot: !e.remote && (!e.player || !!context.settings.fullAutopilot || demo),
         // Driven by another machine's updates (worker/sim-worker.js `applyRemote`).
         remote: !!e.remote,
@@ -1078,6 +1101,7 @@ async function mountRace(container, context, params, owned = []) {
   if (disposed) return { unmount };
   if (spectator) say(t(SPECTATOR_CAPTION), 8);
   // What the track's loaders had to say (Community Patch 4 beta 0.53's waterfalls, worker/cp4-falls.js), as the engine shows it on screen.
+  if (roomProblem) say(t(...roomProblem), 8);
   if (build.notices?.length && !demo) say(build.notices.map((n) => t(n.text, ...(n.args ?? []).map((a) => (a?.tag ? t(a.tag) : a)))).join(" "), 8);
   // A truck built without some of the files it names (game/truck-missing.js): logged and told, once per truck.
   if (!demo) {
@@ -1203,6 +1227,7 @@ async function mountRace(container, context, params, owned = []) {
         if (pressed.shiftDown) held.shiftDown = true;
       }
     }
+    if (sampled?.extra) held.extra = true;
     const driving = held.accelerate || held.brake || held.left || held.right;
     // A gamepad at rest leaves the driving to the controllers in the player's hands.
     const stick = digital ? null : sampled;
@@ -1365,9 +1390,11 @@ async function mountRace(container, context, params, owned = []) {
       replaying = null;
       overlay.remove();
       truckAudio.setMuted(false);
+      extensionAudio.setMuted(false);
     };
     // The replay has sounds of its own: the race's trucks are hushed under it; its ambience and music play on.
     truckAudio.setMuted(true);
+    extensionAudio.setMuted(true);
     replaying = { screen: null, close };
     const { default: mountReplay } = await import("./replay.js");
     const inner = Object.create(context);
@@ -1713,7 +1740,7 @@ async function mountRace(container, context, params, owned = []) {
   if (contactShade) cleanups.push(() => contactShade.dispose());
   // Seated on the ground as its mesh is drawn (render/scenery.js `groundAt`), against the game's own ground under the wheel.
   const seat = relief ? { simAt: relief.simAt, simSlopeAt: relief.simSlopeAt, offsetAt: (x, z) => scenery.groundAt(x, z) - relief.simAt(x, z) } : null;
-  const seated = (pose, i) => (seat ? conformPose(pose, seat, seats[i].hubs, seats[i].radius, weatherScene.weather === 5 ? build.waterLevelFt ?? null : null) : pose);
+  const seated = (pose, i) => (seat ? conformPose(pose, seat, seats[i].hubs, seats[i].radius, plainWeather(weatherScene.weather) === 5 ? build.waterLevelFt ?? null : null) : pose);
   // Community Patch 3 track lights (box type 12), lit at night (render/track-lights.js).
   const trackLights = createTrackLights(scene, build.trackLights, ground, { shafts: richLamps, worldFt });
   if (trackLights) cleanups.push(() => trackLights.dispose());
@@ -1777,7 +1804,7 @@ async function mountRace(container, context, params, owned = []) {
   // MTM2's water reflections (Options, Advanced; render/water-mirror.js), on the game's own water: "Reflective water" has
   // its own. Not in Snow, where the water is ice.
   const waterMirror = context.settings.waterReflections && !scenery.water && waterSurface?.material && waters.length
-    ? createWaterMirror({ renderer, scene, levelAt: () => (weatherScene.weather === 5 ? null : waterLevelNow), hide: () => waters }) : null;
+    ? createWaterMirror({ renderer, scene, levelAt: () => (plainWeather(weatherScene.weather) === 5 ? null : waterLevelNow), hide: () => waters }) : null;
   if (waterMirror) { waterMirror.dress(waterSurface.material); cleanups.push(() => waterMirror.dispose()); }
   /** The water's level as it stands this frame, bob included, or null. */
   let waterLevelNow = build.waterLevelFt ?? null;
@@ -2500,6 +2527,8 @@ async function mountRace(container, context, params, owned = []) {
     const flying = !!flyer?.enabled;
     view.classList.toggle("race-flying", flying);
     flyHud.element.hidden = !flying || flyShows === 0;
+    // Put away with the times, and where the camera flies free.
+    extensionHud.show(context.settings.timingHud !== false && !flying && !finishing && !watching);
     if (flying && flyShows !== 0) {
       const leader = race.trucks.find((x) => x.place === 1) ?? race.trucks[0];
       flyHud.set(summit
@@ -2569,6 +2598,7 @@ async function mountRace(container, context, params, owned = []) {
     finishing = true;
     // The game leaves the race for a silent loading screen: every engine, loop and level sound stops here.
     truckAudio.dispose();
+    extensionAudio.dispose();
     worldAudio.dispose();
     audio.stopAll?.();
     // The game leaves the race for its loading screen while it works out the times; a headset keeps the message.
@@ -2761,7 +2791,7 @@ async function mountRace(container, context, params, owned = []) {
       ["Race", [gameMode ?? track.raceType, net ? "network" : null, spectator ? "spectator" : null, demo ? "demo" : null, freeRoam ? "free roam" : null].filter(Boolean).join(", ")],
       ["Truck", me ? `${truckName ?? me.name ?? "?"} (${me.file})` : null],
       ["Physics", physicsSetting],
-      ["Weather", `${WEATHER_NAMES[weatherScene.weather] ?? weatherScene.weather} (${weatherScene.weather})`],
+      ["Weather", `${weatherName(weatherScene.weather)} (${weatherScene.weather})`],
       ["Truck pos", feet(now?.pos)],
       ["Truck speed", now ? `${Math.round((now.speed ?? 0) * 0.6818)} mph` : null],
       ["Camera", `${view?.name ?? viewMode} (${viewMode})${flyer?.enabled ? ", free camera" : ""}, look yaw ${lookDeg(mouseLook.yaw)} pitch ${lookDeg(mouseLook.pitch)} deg, zoom ${fixed(mouseLook.zoom(viewMode), 2)}`],
@@ -2836,7 +2866,7 @@ async function mountRace(container, context, params, owned = []) {
               lean = { ...createLean(f.id, object.matrix, f.pos), drawn: drawnLean };
               falls.push(lean);
             }
-            touchLean(lean, f.dir);
+            touchLean(lean, f.dir, f.half);
           }
           // A 4x4 Evolution 2 track script's Message() (worker/sim-worker.js), in the caption.
           // Or an imported mutator that failed: a message and its arguments.
@@ -2952,7 +2982,7 @@ async function mountRace(container, context, params, owned = []) {
       shownPoses = shown;
       tireFx.update({
         dt: (paused || raceHeld) ? 0 : dt, listener: [camera.position.x, camera.position.y, -camera.position.z], flags: effectFlags(),
-        noDust: weatherScene.weather === 4 || weatherScene.weather === 5,
+        noDust: plainWeather(weatherScene.weather) === 4 || plainWeather(weatherScene.weather) === 5,
         // With the light as the weather has it, dust is as dim as the ground it rose from.
         light: scenery.lightRig ? Math.min(1, weatherScene.lightLevel() * 1.15) : 1,
         // For "Rich particles": what each wheel stands on follows the weather and the snow, and what is thrown takes the scene's lights.
@@ -2973,7 +3003,7 @@ async function mountRace(container, context, params, owned = []) {
         dt: (paused || raceHeld) ? 0 : dt, camera, pixelSize: Math.max(1, Math.round((host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height) / 480)),
         trucks: shown.map((p, i) => ({ object: drawn[i], pose: p, tires: latest.poses[i].sound?.tires ?? null, radius: seats[i].radius })),
       });
-      contactShade?.update(shown, scenery.lightRig?.rig?.shadow ?? 1, weatherScene.weather === 5 ? build.waterLevelFt ?? null : null);
+      contactShade?.update(shown, scenery.lightRig?.rig?.shadow ?? 1, plainWeather(weatherScene.weather) === 5 ? build.waterLevelFt ?? null : null);
       helicopters?.update(shown.map((p) => p.heli ?? null), (paused || raceHeld) ? 0 : dt);
       lampClockMs += (paused || raceHeld) ? 0 : dt * 1000;
       const night = !!WEATHER_LOOK[weatherScene.weather]?.headlights;
@@ -3010,8 +3040,22 @@ async function mountRace(container, context, params, owned = []) {
         // For the port's own lamps: what there is in the air to show a beam, and how light the day is.
         air: beamAir(lampWeather) * beamContrast(WEATHER_LOOK[lampWeather]?.light ?? 1), daylight: WEATHER_LOOK[lampWeather]?.light ?? 1,
       }));
+      const heardAt = [camera.position.x, camera.position.y, -camera.position.z];
       if (!latest.damageHandled) {
         latest.damageHandled = true;
+        if (latest.hud) extensionHud.draw(latest.hud);
+        if (latest.effects) {
+          engineVolumes = latest.effects.map((e) => e?.engine ?? 1);
+          if (!finishing) extensionAudio.take(latest.effects, shown.map((p) => p.pos), heardAt);
+          latest.effects.forEach((e, i) => {
+            const { matrix: m } = latest.poses[i].current, { pos } = shown[i];
+            const turned = (x, y, z) => [m[0] * x + m[1] * y + m[2] * z, m[3] * x + m[4] * y + m[5] * z, m[6] * x + m[7] * y + m[8] * z];
+            for (let k = 0; k < (e?.puffs.length ?? 0); k += 15) {
+              const p = e.puffs.slice(k, k + 15), at = turned(p[0], p[1], p[2]);
+              tireFx.puff([pos[0] + at[0], pos[1] + at[1], pos[2] + at[2]], turned(p[3], p[4], p[5]), p.slice(6));
+            }
+          });
+        }
         latest.poses.forEach((p, i) => {
           // A remote truck's damage is its owner's (packet 0x20); its contacts here only make sparks.
           // A frame's dents together: the body is smoothed once, not once a dent (render/truck-object.js `dents`).
@@ -3020,10 +3064,11 @@ async function mountRace(container, context, params, owned = []) {
           for (const d of p.damage ?? []) tireFx.hit(i, drawn[i], d.zone, d.steps, d.force, p.current.speed ?? 0, effectFlags());
         });
       }
-      const listener = [camera.position.x, camera.position.y, -camera.position.z];
+      const listener = heardAt;
+      extensionAudio.follow(shown.map((p) => p.pos));
       const raceNow = latest.race;
       const clock = raceNow ? (raceNow.started ? 3 + raceNow.clock : 3 - raceNow.countdown) : null;
-      if (!finishing) truckAudio.update(dt, latest.poses.map((p, i) => ({ ...p, current: shown[i] === undefined ? p.current : { ...p.current, pos: shown[i].pos } })), listener, clock, entrants.map((_, i) => crash.damaged(i)), { listenerUnder: listenerUnderwater });
+      if (!finishing) truckAudio.update(dt, latest.poses.map((p, i) => ({ ...p, current: shown[i] === undefined ? p.current : { ...p.current, pos: shown[i].pos } })), listener, clock, entrants.map((_, i) => crash.damaged(i)), { listenerUnder: listenerUnderwater, engines: engineVolumes });
       // The level's own sounds are placed in the simulation's world. The rain drums on the cab's roof in the cockpit under open sky.
       const heard = inWorld(listener);
       worldAudio.setListener({ underwater: listenerUnderwater, cockpit: viewMode === 0, covered: coveredAt(build.cover, heard[0], heard[1], heard[2]) });
@@ -3382,13 +3427,14 @@ async function mountRace(container, context, params, owned = []) {
       const lap = freeRoam || !latest?.race ? t("free roam") : extension?.fixedLaps ? t("Lap <<1>>", me?.lap ?? 1) : extension ? t(extension.name) : (summit ? "Rumble" : t("Lap <<1>>/<<2>>", me?.lap ?? 1, latest.race.laps));
       return [
         t("Track: <<1>> (<<2>>), Truck: <<3>> (<<4>>)", track.name, track.file, truckName(playerTruck), playerTruck),
-        t("Position X:<<1>> Y:<<2>> Z:<<3>>, <<4>>, Weather: <<5>>, Backdrop: <<6>>, Bots: <<7>>", Math.round(pos[0]), Math.round(pos[1]), Math.round(pos[2]), lap, t(WEATHER_NAMES[weatherNow()]), said(!!context.settings.backdrops), bots().length),
+        t("Position X:<<1>> Y:<<2>> Z:<<3>>, <<4>>, Weather: <<5>>, Backdrop: <<6>>, Bots: <<7>>", Math.round(pos[0]), Math.round(pos[1]), Math.round(pos[2]), lap, weatherName(weatherNow(), t), said(!!context.settings.backdrops), bots().length),
       ].join("\n");
     };
     const SKILLS = ["rookie", "intermediate", "professional", "sonic"];
     // `helipath`: 0 off, 1 the drop, 2 the whole route (render/heli-path.js).
     let heliPathMode = 0;
     const weatherNames = WEATHER_NAMES.map((n) => n.toLowerCase().replace(/\s+/g, ""));
+    const weatherNumber = (n) => `${n} ${weatherName(n).toLowerCase().replace(",", "")}`;
     const commands = {
       info: {
         help: msg("the track, the truck and the simulation, as they are now"),
@@ -3499,7 +3545,7 @@ async function mountRace(container, context, params, owned = []) {
         usage: "addbot [truck]", help: msg("adds a computer opponent (restarts the race)"), complete: truckNames,
         run: (args, rest) => {
           if (freeRoam) return t("Free roam has no opponents (freeroam 0 first).");
-          if (entrants.length >= Math.min(8, grid.length)) return t("The grid is full.");
+          if (entrants.length >= grid.length) return t("The grid is full.");
           const racing = new Set(entrants.map((e) => e.file));
           const pick = rest ? findTruck(rest) : catalogTrucks.find((item) => !racing.has(item.file)) ?? catalogTrucks[0];
           if (!pick) return t("No truck named <<1>>.", rest);
@@ -3541,12 +3587,12 @@ async function mountRace(container, context, params, owned = []) {
         run: async (args, rest) => (rest ? (await loadTrackByName(rest)) ?? t("Loading <<1>>.", rest) : usage("map <sit>", trackKey(track))),
       },
       weather: {
-        usage: "weather <n|name>", help: t("changes the weather: <<1>>", weatherNames.map((n, i) => `${i} ${n}`).join(", ")), complete: () => weatherNames,
-        run: async ([name]) => {
-          const index = /^\d+$/.test(name ?? "") ? Number(name) : weatherNames.findIndex((n) => n.startsWith((name ?? "").toLowerCase()));
-          if (!name || index < 0 || index >= WEATHER_NAMES.length) return usage(`weather <0-${WEATHER_NAMES.length - 1}|${weatherNames.join("|")}>`, `${weatherNow()} ${weatherNames[weatherNow()]}`);
+        usage: "weather <n|name> [dusk|night|pitchblack]", help: t("changes the weather: <<1>>", weatherNames.map((n, i) => `${i} ${n}`).join(", ")), complete: () => weatherNames,
+        run: async (args, rest) => {
+          const index = weatherByName(rest);
+          if (index < 0) return usage(`weather <0-${WEATHER_CODES - 1}|${weatherNames.join("|")}> [dusk|night|pitchblack]`, weatherNumber(weatherNow()));
           await setWeather(index);
-          return t("Weather: <<1>>.", t(WEATHER_NAMES[index]));
+          return t("Weather: <<1>>.", weatherName(index, t));
         },
       },
       skill: {

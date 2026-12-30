@@ -57,7 +57,7 @@ Limits of the EXE are recorded as facts, not as things to port.
 
 | # | Feature | In EXE | Default | Affects | Ports today | Size | Depends on | Port? |
 |---|---|---|---|---|---|---|---|---|
-| W1 | Time of day separate from weather ([4.1](#41-time-of-day-and-weather)) | yes | day, clear | L P O F G | no: one list, 0 to 8 | M | room protocol, saved races, replays | own session: a day that passes |
+| W1 | Time of day separate from weather ([4.1](#41-time-of-day-and-weather)) | yes | day, clear | L P O F G | **yes** since v0.9.0: "Custom..." in Time & Weather | M | room protocol, saved races, replays | done; a day that passes is not |
 | W2 | Advanced Snow: ground, relief, sparkle, flakes ([4.2](#42-advanced-snow)) | yes | **off** | L | own snow cover and volumetric snow | M | | have most |
 | W3 | Snow trails and puffs on snow textures in any weather ([4.2](#42-advanced-snow)) | yes | unknown | L | **yes**: ground of type Snow takes snow trails and puffs in any weather | none | | have it |
 | W4 | Snow on props ([4.2](#42-advanced-snow)) | yes | with W2 (INFERRED) | L | no: snow on the ground and on ground boxes only | S to M | W2 | **done** |

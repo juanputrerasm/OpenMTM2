@@ -15,6 +15,7 @@
   `state().room` (code, name, locked, maxPlayers), `setComputers(n)`, `start({ computers })`, and team lines
   (`teamChat(text, memberIds)`, where the server says it routes them: `canTeamChat()`).
 */
+import { FIRST_PAIR, SKY_COUNT, TIME_NAMES, plainWeather, timeOf, weatherCode } from "../game/weather.js";
 import { createEmitter } from "./transport.js";
 import { LOCATION } from "./legacy-session.js";
 import { WEEKEND_FEATURE } from "./vendor/mtmnet/room-messages.js";
@@ -177,7 +178,21 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
     await putSettings({ track: { sit: track.sit, name: track.name ?? "", crc: crc >= 0 ? crc >>> 0 : -1 } });
   }
   const setLaps = (laps) => { requireHost(); putSettings({ laps }); };
-  const setWeather = (weather) => { requireHost(); putSettings({ weather }); };
+  /**
+   * The room's weather. A server knows the game's own numbers: a weather at a time of day (game/weather.js) goes as the
+   * weather, and its time among the owner's rules, which the server keeps as they are.
+   */
+  const setWeather = (weather) => { requireHost(); putSettings({ weather: weather < 0 ? weather : sentWeather(weather), ...timeRule(weather) }); };
+  const roomWeather = (weather = settings().weather) => {
+    const time = settings().rules?.weatherTime;
+    return weather > 0 && weather < SKY_COUNT && Number.isInteger(time) && time > 0 && time < TIME_NAMES.length ? weatherCode(weather, time) : weather;
+  };
+  const sentWeather = (weather) => (weather >= FIRST_PAIR ? plainWeather(weather) : weather);
+  /** The rules with this weather's time in them, or none where nothing changes. */
+  const timeRule = (weather, rules = null) => {
+    const time = weather >= FIRST_PAIR && !snapshot.classic ? timeOf(weather) : 0, held = rules ?? settings().rules ?? {};
+    return rules || (held.weatherTime ?? 0) !== time ? { rules: { ...held, weatherTime: time } } : {};
+  };
   const setComputers = (computers) => { requireHost(); putSettings({ computers }); };
   /** An extension mode by its id (game/extensions/loader.js), or "" for a plain race. */
   const setMode = (mode) => { requireHost(); putSettings({ mode }); };
@@ -189,8 +204,8 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   async function startRound(weekend, { racers, computers, weather = 0, rules = null }) {
     requireHost();
     try {
-      await server.request("settings", { weekend, ...(rules ? { rules } : {}) });
-      await server.request("start", { weather, racers, computers });
+      await server.request("settings", { weekend, ...timeRule(weather, rules) });
+      await server.request("start", { weather: sentWeather(weather), racers, computers });
     } catch (err) { notice("error", err.message); }
   }
   /** What the round's vehicles made of it. Once all are in (or gone), a racer tells the server the race is over for them. */
@@ -216,13 +231,13 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
   /** `rules`: the owner's game rules (game/host-rules.js), put into the room's settings with the wheels before the start. */
   async function start({ resolveWeather = () => 0, computers = [], wheels = null, rules = null } = {}) {
     requireHost();
-    const w = settings().weather;
+    const w = roomWeather();
     const weather = w < 0 ? resolveWeather() : w;
     const fields = {};
     if (wheels) Object.assign(fields, { wheels: !!wheels.on, wheelsRepairS: Math.max(0, Math.min(600, Math.trunc(wheels.repairS ?? 8))) });
-    if (rules) fields.rules = rules;
+    Object.assign(fields, timeRule(weather, rules));
     if (Object.keys(fields).length) await putSettings(fields);
-    server.request("start", { weather, computers: computers.slice(0, settings().computers) }).catch((err) => notice("error", err.message));
+    server.request("start", { weather: sentWeather(weather), computers: computers.slice(0, settings().computers) }).catch((err) => notice("error", err.message));
   }
 
   // ---- The race ----
@@ -239,7 +254,7 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
       computer: e.computer, local: e.member === self,
     }));
     race = createRaceLink(entrants, r);
-    events.emit("start", { sit: r.sit, track: r.track, laps: r.laps, weather: r.weather, mode: r.mode, entrants, host: isHost(), weekend });
+    events.emit("start", { sit: r.sit, track: r.track, laps: r.laps, weather: roomWeather(r.weather), mode: r.mode, entrants, host: isHost(), weekend });
     changed();
   }
 
@@ -362,7 +377,7 @@ export function createRoomSession({ server, room, me, hasTrack = () => true, tra
     return {
       kind: "rooms", self, hostId: snapshot.owner, isHost: isHost(),
       game: {
-        track: t ? { sit: t.sit, name: t.name || t.sit } : null, laps: s.laps, weather: s.weather, teamPlay: false, crc: t?.crc ?? null, computers: s.computers, mode: s.mode,
+        track: t ? { sit: t.sit, name: t.name || t.sit } : null, laps: s.laps, weather: roomWeather(s.weather), teamPlay: false, crc: t?.crc ?? null, computers: s.computers, mode: s.mode,
         // Wheels damage, the owner's rule for the room (set as the race starts).
         wheels: !!s.wheels, wheelsRepairS: Number.isInteger(s.wheelsRepairS) ? s.wheelsRepairS : 8,
         // The owner's game rules (game/host-rules.js); a server before 0.4.0 keeps none.

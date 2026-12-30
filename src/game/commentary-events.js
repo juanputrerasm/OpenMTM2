@@ -16,6 +16,7 @@
   staging to the heat's winner.
   Pure, so it runs under Node.
 */
+import { darkOf, plainWeather } from "./weather.js";
 
 /** All four wheels this far over the ground: in the air (0x4262e0). */
 export const AIR_FT = 30;
@@ -51,9 +52,9 @@ export function cp3IntroGroup({ summit = false, sit = "", weather = 0, random = 
   if (summit) return "introSummit";
   const coin = () => Math.floor(random() * 2) === 1;
   if (/^snake\.sit$/i.test(String(sit).split(/[\\/]/).pop() ?? "") && coin()) return "introSnake";
-  if (CP3_INTRO_WEATHERS.has(weather) && coin()) {
-    if (DARK_WEATHERS.has(weather) && coin()) return "introNight";
-    if (weather === SNOW_WEATHER && coin()) return "introSnow";
+  if ((CP3_INTRO_WEATHERS.has(plainWeather(weather)) || CP3_INTRO_WEATHERS.has(darkOf(weather))) && coin()) {
+    if (DARK_WEATHERS.has(darkOf(weather)) && coin()) return "introNight";
+    if (plainWeather(weather) === SNOW_WEATHER && coin()) return "introSnow";
     return "introFog";
   }
   return "introRace";
@@ -258,7 +259,7 @@ export function createCommentaryWatcher({
         m.finished = !!rt.finished;
 
         // Driving with no lamps in the dark (0x41bbd0).
-        const dark = DARK_WEATHERS.has(frame.weather) && frame.lamps?.[i] === 0;
+        const dark = DARK_WEATHERS.has(darkOf(frame.weather)) && frame.lamps?.[i] === 0;
         if (dark && !m.stealth) say("stealth", [i]);
         m.stealth = dark;
       }

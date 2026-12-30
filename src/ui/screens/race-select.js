@@ -4,16 +4,18 @@
   supplied by the extension loader.
 */
 import { AI_SPEED, trackAiSpeed } from "../../game/ai-speed.js";
+import { fieldSize } from "../../app/extensions.js";
+import { fieldFor } from "../../game/extensions/mutators.js";
 import { rosterSlot, startDragWeekend } from "../../app/drag-weekend.js";
-import { CPU_NAME_MAX, START_PLACES, cpuNames, ordinal } from "../../game/race-setup.js";
+import { CPU_NAME_MAX, cpuNames, ordinal, startPlaces } from "../../game/race-setup.js";
 import { MAX_FIELD, MIN_FIELD } from "../../game/events/drag-event.js";
 import { el } from "../dom.js";
 import { currentDriver, getProfiles } from "../../app/profile-store.js";
 import { driverTruck } from "../../game/profile.js";
-import { raceLength, saveSettings } from "../../app/settings.js";
+import { raceLength, resolvePhysics, saveSettings } from "../../app/settings.js";
 import { setRaceConfig } from "../../app/flow.js";
-import { GAME_MODES, raceTypeName, shortPodPath, trackGroup, trackGroups, trackPreviewBmp, trackTypeLine, trackTypeText } from "../../game/menu-data.js";
-import { WEATHER_NAMES, allowedWeathers, resolveWeather } from "../../game/weather.js";
+import { GAME_MODES, raceTypeName, shortPodPath, trackGroup, trackGroups, trackPreviewBmp, trackTypeLine, trackTypeText, truckKind } from "../../game/menu-data.js";
+import { FIRST_PAIR, WEATHER_NAMES, allowedWeathers, resolveWeather, weatherName } from "../../game/weather.js";
 import {
   PLAYER_PICK, availableExtensions, entrantsShortfall, opponentsFor, soloExtension, extensionById, extensionLength, lengthLabel as extensionLengthLabel, optionsOf, setExtensionSetting,
   storedTeamPicks, teamPickerFor, trackForExtension,
@@ -22,6 +24,7 @@ import { playMenuSound } from "../../audio/menu-sounds.js";
 import { buttonArt, setButtonArt, cornerButtons, evoTrackPictureUrl, frame, trackPictureUrl, uiImageUrl } from "../frame.js";
 import { captionedMenu } from "../combo.js";
 import { openTrackDetails } from "../track-details.js";
+import { chooseWeather } from "../weather-dialog.js";
 import { msg } from "../../game/strings.js";
 import { trackByKey, trackKey } from "../../shared/track-files.js";
 
@@ -122,8 +125,10 @@ export default async function mount(container, context) {
   // picked, a full grid of eight at most.
   let spectator = !!settings.spectator;
   const allFiles = new Set(trucks.map((item) => item.file));
-  let selectedOpponents = (Array.isArray(settings.opponentTrucks) ? settings.opponentTrucks : [])
-    .filter((file, index, all) => (spectator ? allFiles : validOpponentFiles).has(file) && all.indexOf(file) === index).slice(0, spectator ? 8 : 7);
+  // An extension may make room for more (`maxTrucks`), on the tracks run from a grid.
+  const fieldNow = async (on = {}) => (context.net ? 8 : fieldSize(context, on, resolvePhysics(settings.physics, driver.lastTruck, on.game ?? null)));
+  let selectedOpponents = fieldFor((Array.isArray(settings.opponentTrucks) ? settings.opponentTrucks : [])
+    .filter((file) => (spectator ? allFiles : validOpponentFiles).has(file)), await fieldNow(), spectator);
   if (!Array.isArray(settings.opponentTrucks)) {
     const count = Number.isInteger(settings.defaultOpponents) ? settings.defaultOpponents : 3;
     selectedOpponents = trucks.filter((item) => item.file !== driver.lastTruck && (!item.game || item.game === "MTM")).slice(0, count).map((item) => item.file);
@@ -161,7 +166,7 @@ export default async function mount(container, context) {
   }, t("Settings"));
   const showModeOptions = () => { modeOptionsButton.hidden = !optionsOf(extensionById(gameMode)).length; };
   const lengthLabel = el("span", { class: "race-length-label" });
-  const weather = el("select", { "aria-label": t("Weather"), class: "race-weather" });
+  const weather = el("select", { "aria-label": t("Time & Weather"), class: "race-weather" });
   const tableBody = el("tbody");
   const table = el("table", { class: "race-track-table", role: "listbox", "aria-label": t("Tracks") }, tableBody);
   const preview = el("img", { class: "track-preview", alt: "" });
@@ -224,6 +229,9 @@ export default async function mount(container, context) {
       ...allowed.map((value) => el("option", {
         value, selected: settings.weather !== "random" && value === chosen,
       }, context.t(WEATHER_NAMES[value]))),
+      // A weather at a time of day of its own, once chosen, and the dialog that chooses one.
+      chosen >= FIRST_PAIR ? el("option", { value: chosen, selected: true }, weatherName(chosen, context.t)) : null,
+      el("option", { value: "custom" }, t("Custom...")),
     );
   };
   const showPreview = async () => {
@@ -459,11 +467,20 @@ export default async function mount(container, context) {
     else if (!ui.art) ui.regions.list.scrollTop = 0;
   };
 
+  // An extension that made room for more trucks may have been switched off since they were picked.
+  const trimField = async () => {
+    const fits = fieldFor(selectedOpponents, await fieldNow(), spectator);
+    if (fits.length === selectedOpponents.length) return;
+    selectedOpponents = fits;
+    remember();
+  };
+  context.optionsClosed = trimField;
   opponentsButton.addEventListener("click", async () => {
     // A drag strip has two lanes, the other tracks a grid of eight.
     // A team mode (Hockey, Soccer, Race & Rumble) also picks each truck's team, and its role where the mode has roles.
+    await trimField();
     const picker = onDragStrip() ? null : teamPickerFor(settings, gameMode);
-    const picked = await chooseOpponents(trucks, driver.lastTruck, opponentsNow(), onDragStrip() ? 2 : 8, spectator, settings, t, picker ? { id: gameMode, picker } : null, track);
+    const picked = await chooseOpponents(trucks, driver.lastTruck, opponentsNow(), onDragStrip() ? 2 : await fieldNow(track), spectator, settings, t, picker ? { id: gameMode, picker } : null, track);
     if (onDragStrip()) dragOpponents = picked.files; else selectedOpponents = picked.files;
     spectator = picked.spectator;
     remember();
@@ -515,7 +532,15 @@ export default async function mount(container, context) {
     }
     remember();
   });
-  weather.addEventListener("change", remember);
+  weather.addEventListener("change", async () => {
+    if (weather.value === "custom") {
+      const start = resolveWeather(settings.weather, track.weatherMask);
+      const picked = await chooseWeather(t, { mask: track.weatherMask, current: start });
+      if (picked !== null) settings.weather = picked;
+      fillWeather();
+    }
+    remember();
+  });
   goButton.addEventListener("click", () => {
     const chosen = remember();
     // Fly-by starts its visit from here and skips the Garage.
@@ -544,7 +569,7 @@ export default async function mount(container, context) {
     modernRegions: {
       tabPage: [24, 87, 276, 229], tabs: [24, 62, 276, 26], head: [29, 93, 266, 24], list: [29, 119, 266, 192], preview: [308, 64, 308, 252],
       modeLabel: [24, 323, 208, 17], mode: [24, 342, 208, 32], lengthLabel: [240, 323, 60, 17], length: [240, 342, 60, 32],
-      weatherLabel: [308, 323, 120, 17], weather: [308, 342, 120, 32], opponents: [436, 342, 180, 32],
+      weatherLabel: [308, 323, 148, 17], weather: [308, 342, 148, 32], opponents: [464, 342, 152, 32],
     },
   });
   if (!cornerButtons(ui, weekendButton, tourneyButton)) ui.regions.list.parentElement.append(weekendButton, tourneyButton);
@@ -582,11 +607,11 @@ export default async function mount(container, context) {
     ui.regions.head.append(listHead);
     ui.regions.list.append(table);
     ui.regions.preview.append(preview, info, detailsButton, plate, previewFoot);
-    ui.regions.weatherLabel.append(el("span", { class: "race-length-label" }, t("Weather")));
+    ui.regions.weatherLabel.append(el("span", { class: "race-length-label" }, t("Time & Weather")));
     if (!typeChoices().includes(typeMenu.value)) typeMenu.value = null;
   }
   show();
-  return { unmount() { icons.disconnect(); typeMenu.close(); ui.unmount?.(); } };
+  return { unmount() { if (context.optionsClosed === trimField) context.optionsClosed = null; icons.disconnect(); typeMenu.close(); ui.unmount?.(); } };
 }
 
 /**
@@ -672,7 +697,8 @@ async function chooseField(t, { trucks, settings, playerName, playerTruck }) {
  * The Computer Opponents dialog. `full` is the grid (eight; a drag strip's two lanes): the player drives against up to
  * `full - 1` trucks, or with Spectator mode ticked watches up to `full` of them, their own truck among them if picked.
  * Filling the grid ticks Spectator mode by itself, and taking a truck off a full grid of watched trucks unticks it (unless
- * the player's own truck is still among them). The default number of opponents (Options, Game) is set here too, and
+ * the player's own truck is still among them). With an extension's larger field Spectator mode is only ever ticked by hand,
+ * so the player's truck always counts among its `full`. The default number of opponents (Options, Game) is set here too, and
  * Fill tops the list up to it with trucks at random. In a team mode, `team` (`{ id, picker }`, game/extensions/loader.js
  * `teamPickerFor`) lists the player and each picked truck with a team colour and a role to choose, each "Auto" to leave
  * it to the mode; the picks are kept in `settings.teamPicks`. AI Speed here is the one of `track`, remembered for it
@@ -684,26 +710,33 @@ async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching 
     const before = { selected: [...initial], spectator };
     const spectatorBox = el("input", { type: "checkbox", checked: spectator });
     const note = el("p", { class: "muted" });
-    const limit = () => (spectator ? full : full - 1);
+    const limit = () => (spectator ? full : full - 1), large = full > 8;
     const availableList = el("select", { multiple: true, size: 10, "aria-label": t("Available trucks") });
     const selectedList = el("select", { multiple: true, size: 10, "aria-label": t("Selected opponents") });
     const availableHead = el("span", {}), selectedHead = el("span", {});
     // A filter over the available trucks: those whose name or file holds the text typed, any case.
+    let kind = null;
+    const kindMenu = captionedMenu({
+      caption: t("Type"), all: t("All"), choices: () => [...new Set(trucks.map(truckKind))].sort(),
+      onChange: (value) => { kind = value; draw(); },
+    });
     const filter = el("input", { type: "search", class: "opponent-filter", placeholder: t("Filter"), "aria-label": t("Filter available trucks") });
     const matches = (item) => {
       const text = filter.value.trim().toLowerCase();
-      return !text || String(item.name ?? "").toLowerCase().includes(text) || String(item.file ?? "").toLowerCase().includes(text);
+      return (!kind || truckKind(item) === kind)
+        && (!text || String(item.name ?? "").toLowerCase().includes(text) || String(item.file ?? "").toLowerCase().includes(text));
     };
     // The player's place on the grid (settings.startPlace, also on the Options' Game page); no place while watching.
     const startPlace = el("select", { "aria-label": t("Start position"), onchange: () => {
       settings.startPlace = Number(startPlace.value);
       saveSettings(settings);
-    } }, ...START_PLACES.map((n) => el("option", { value: n, selected: n === (Number(settings.startPlace) || 0) }, n ? t(ordinal(n)) : t("Random"))));
+    } }, ...startPlaces(Math.max(8, full)).map((n) => el("option", { value: n, selected: n === Math.min(Math.max(8, full), Number(settings.startPlace) || 0) }, n ? t(ordinal(n)) : t("Random"))));
     const draw = () => {
       const picked = new Set(selected);
       spectatorBox.checked = spectator;
       note.textContent = spectator
         ? (selected.length === 1 ? t("Spectator mode: this truck races and you watch. Up to <<1>>.", full) : t("Spectator mode: these trucks race and you watch. Up to <<1>>.", full))
+        : large ? t("You race against up to <<1>>: <<2>> trucks with yours. Tick Spectator mode to watch <<2>> race instead.", full - 1, full)
         : t("You race against up to <<1>>. Pick <<2>> to watch them race instead.", full - 1, full);
       startPlace.disabled = spectator;
       availableList.replaceChildren(...trucks.filter((item) => (spectator || item.file !== playerTruck) && !picked.has(item.file) && matches(item))
@@ -713,7 +746,7 @@ async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching 
         return el("option", { value: file }, item?.name ?? file);
       }));
       availableHead.textContent = t("Available trucks: <<1>>", availableList.options.length);
-      selectedHead.textContent = t("Selected opponents: <<1>>/<<2>>", selected.length, full);
+      selectedHead.textContent = t("Selected opponents: <<1>>/<<2>>", selected.length, large ? limit() : full);
       drawTeams();
     };
     // The team modes' picks, by the player's key or a truck's file; kept when the dialog closes, not when it is cancelled.
@@ -752,12 +785,12 @@ async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching 
       el("p", { class: "muted" }, t("Auto leaves the choice to the mode, which evens the teams out."))) : null;
     /** A full grid of watched trucks that loses one is a race to drive again, unless the player's own truck is still in it. */
     const afterRemove = (wasFull) => {
-      if (spectator && wasFull && selected.length < full && !selected.includes(playerTruck)) spectator = false;
+      if (!large && spectator && wasFull && selected.length < full && !selected.includes(playerTruck)) spectator = false;
     };
     const add = () => {
       for (const option of availableList.selectedOptions) {
         // The truck that fills the grid leaves no place for the player: the race is one to watch.
-        if (!spectator && selected.length === full - 1 && !selected.includes(option.value)) spectator = true;
+        if (!large && !spectator && selected.length === full - 1 && !selected.includes(option.value)) spectator = true;
         if (selected.length < limit() && !selected.includes(option.value)) selected.push(option.value);
       }
       draw();
@@ -773,12 +806,17 @@ async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching 
     const defaultCount = el("select", { "aria-label": t("Default computer opponents"), onchange: () => {
       settings.defaultOpponents = Number(defaultCount.value);
       saveSettings(settings);
-    } }, ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => el("option", { value: n, selected: n === (settings.defaultOpponents ?? 3) }, String(n))));
+    } }, ...startPlaces(Math.max(8, full) - 1).map((n) => el("option", { value: n, selected: n === Math.min(Math.max(8, full) - 1, settings.defaultOpponents ?? 3) }, String(n))));
     // Fill: random trucks added, the ones picked kept, until the list holds the default number (as many as the grid allows).
     const fill = () => {
       const want = Math.min(limit(), Number(defaultCount.value));
       const pool = trucks.filter((item) => (spectator || item.file !== playerTruck) && !selected.includes(item.file)).map((item) => item.file);
-      while (selected.length < want && pool.length) selected.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+      while (selected.length < want && pool.length) {
+        const [file] = pool.splice(Math.floor(Math.random() * pool.length), 1);
+        selected.push(file);
+        // A field larger than the game's may ask for more trucks than there are: they come round again.
+        if (!pool.length && full > 8) pool.push(...trucks.filter((item) => spectator || item.file !== playerTruck).map((item) => item.file));
+      }
       draw();
     };
     // AI Speed on this track (game/ai-speed.js `trackAiSpeed`): Options' until it is moved here.
@@ -797,7 +835,7 @@ async function chooseOpponents(trucks, playerTruck, initial, full = 8, watching 
     const dialog = el("dialog", { class: "opponents-modal", "aria-label": t("Computer Opponents") },
       el("h1", {}, t("Computer Opponents")),
       el("div", { class: "opponent-lists" },
-        el("label", { class: "opponent-available" }, availableHead, filter, availableList),
+        el("label", { class: "opponent-available" }, availableHead, el("div", { class: "opponent-filter-row" }, filter, kindMenu.element), availableList),
         el("div", { class: "opponent-moves" },
           el("div", { class: "opponent-moves-group" }, el("button", { onclick: add }, t("Add >")), el("button", { onclick: remove }, t("< Remove")),
             el("button", { onclick: () => { const wasFull = selected.length === full; selected = []; afterRemove(wasFull); draw(); } }, t("Remove all"))),

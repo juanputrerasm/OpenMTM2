@@ -2324,6 +2324,10 @@
   "text": "Corres contra un máximo de <<1>>. Elige <<2>> para mirarlos correr."
  },
  {
+  "tag": "You race against up to <<1>>: <<2>> trucks with yours. Tick Spectator mode to watch <<2>> race instead.",
+  "text": "Corres contra un máximo de <<1>>: <<2>> camiones con el tuyo. Marca el modo espectador para ver competir a <<2>>."
+ },
+ {
   "tag": "Available trucks: <<1>>",
   "text": "Camiones disponibles: <<1>>"
  },
@@ -6660,8 +6664,8 @@
   "text": "Daño de ruedas"
  },
  {
-  "tag": "Hard hits, bad landings and rolls wear the wheels and dent the body; a worn wheel or a violent crash knocks one off, a huge one a whole axle. The truck limps on until they come back on, or press X for the pit crew (two seconds standing still; it fixes the body too). The timing board's Wheels line shows what is left before a wheel comes off, and N shows every truck's. Needs Crash damage. Not in Combat (it has its own), online or under MTM1 physics. From the next race",
-  "text": "Los golpes fuertes, los malos aterrizajes y los vuelcos desgastan las ruedas y abollan la carrocería; una rueda gastada o un choque violento la arranca, y uno enorme se lleva un eje entero. El camión sigue cojeando hasta que vuelven a su sitio, o pulsa X para el equipo de boxes (dos segundos detenido; también arregla la carrocería). La línea Ruedas del tablero muestra lo que queda antes de perder una rueda, y N muestra la de cada camión. Necesita el daño por choques. No en Combate (tiene las suyas), en línea ni con la física de MTM1. Desde la próxima carrera"
+  "tag": "Hard hits, bad landings and rolls wear the wheels and dent the body; a worn wheel or a violent crash knocks one off, a huge one a whole axle. The truck limps on until they come back on, or press X for the pit crew (standing still for that same time; it fixes the body too). The timing board's Wheels line shows what is left before a wheel comes off, and N shows every truck's. Needs Crash damage. Not in Combat (it has its own), online or under MTM1 physics. From the next race",
+  "text": "Los golpes fuertes, los malos aterrizajes y los vuelcos desgastan las ruedas y abollan la carrocería; una rueda gastada o un choque violento la arranca, y uno enorme se lleva un eje entero. El camión sigue cojeando hasta que vuelven a su sitio, o pulsa X para el equipo de boxes (ese mismo tiempo detenido; también arregla la carrocería). La línea Ruedas del tablero muestra lo que queda antes de perder una rueda, y N muestra la de cada camión. Necesita el daño por choques. No en Combate (tiene las suyas), en línea ni con la física de MTM1. Desde la próxima carrera"
  },
  {
   "tag": "Save keeps the whole replay as a .rpl file with OpenMTM2's extra detail, which Community Patch 3 plays as well. Save to classic MTM2 keeps only the last 2240 records, as much as Monster Truck Madness 2 itself plays back. Options, Instant Replay opens a saved one, the game's included.",
@@ -6680,8 +6684,8 @@
   "text": "El camión de la carrera guardada no está instalado."
  },
  {
-  "tag": "Hard hits, bad landings and rolls wear the wheels and dent the body; a worn wheel or a violent crash knocks one off, a huge one a whole axle. The truck limps on until they come back on, or press X for the pit crew (two seconds standing still; it fixes the body too). The timing board's Wheels line shows what is left before a wheel comes off, and N shows every truck's. Needs Crash damage. Not in Combat (it has its own), a classic network game or under MTM1 physics. Online rooms race by the owner's setting. From the next race",
-  "text": "Los golpes fuertes, los malos aterrizajes y los vuelcos desgastan las ruedas y abollan la carrocería; una rueda gastada o un choque violento arranca una, uno enorme un eje entero. El camión sigue cojeando hasta que vuelven a su sitio, o pulsa X para el equipo de boxes (dos segundos quieto; también arregla la carrocería). La línea Ruedas del marcador muestra lo que queda antes de perder una rueda, y N muestra la de cada camión. Necesita Daños por choque. No en Combate (tiene las suyas), en una partida de red clásica ni con la física de MTM1. Las salas en línea corren con el ajuste del anfitrión. Desde la próxima carrera"
+  "tag": "Hard hits, bad landings and rolls wear the wheels and dent the body; a worn wheel or a violent crash knocks one off, a huge one a whole axle. The truck limps on until they come back on, or press X for the pit crew (standing still for that same time; it fixes the body too). The timing board's Wheels line shows what is left before a wheel comes off, and N shows every truck's. Needs Crash damage. Not in Combat (it has its own), a classic network game or under MTM1 physics. Online rooms race by the owner's setting. From the next race",
+  "text": "Los golpes fuertes, los malos aterrizajes y los vuelcos desgastan las ruedas y abollan la carrocería; una rueda gastada o un choque violento arranca una, uno enorme un eje entero. El camión sigue cojeando hasta que vuelven a su sitio, o pulsa X para el equipo de boxes (ese mismo tiempo quieto; también arregla la carrocería). La línea Ruedas del marcador muestra lo que queda antes de perder una rueda, y N muestra la de cada camión. Necesita Daños por choque. No en Combate (tiene las suyas), en una partida de red clásica ni con la física de MTM1. Las salas en línea corren con el ajuste del anfitrión. Desde la próxima carrera"
  },
  {
   "tag": "The race could not be loaded: <<1>>",
@@ -8950,5 +8954,157 @@
  {
   "tag": "A drag weekend needs two trucks at least: wait for players or add computer trucks.",
   "text": "Un fin de semana de aceleración necesita al menos dos camiones: espera a más jugadores o agrega camiones de la computadora."
+ },
+ {
+  "tag": "Time & Weather",
+  "text": "Hora y clima"
+ },
+ {
+  "tag": "Time of day",
+  "text": "Hora del día"
+ },
+ {
+  "tag": "Day",
+  "text": "Día"
+ },
+ {
+  "tag": "Custom...",
+  "text": "Personalizar..."
+ },
+ {
+  "tag": "Extension Action",
+  "text": "Acción de extensión"
+ },
+ {
+  "tag": "<<1>> could not place more trucks: <<2>>",
+  "text": "<<1>> no pudo ubicar más camiones: <<2>>"
+ },
+ {
+  "tag": "Extension Action (E) is for imported extensions: it does what the extension says, such as nitrous while it is held.",
+  "text": "Acción de extensión (E) es para las extensiones importadas: hace lo que la extensión indica, como óxido nitroso mientras se mantiene pulsada."
+ },
+ {
+  "tag": "Custom... at the end of the weather list picks the weather and the time of day apart, such as rain at night.",
+  "text": "Personalizar... al final de la lista del clima elige el clima y la hora del día por separado, como lluvia de noche."
+ },
+ {
+  "tag": "9th",
+  "text": "9.º"
+ },
+ {
+  "tag": "10th",
+  "text": "10.º"
+ },
+ {
+  "tag": "11th",
+  "text": "11.º"
+ },
+ {
+  "tag": "12th",
+  "text": "12.º"
+ },
+ {
+  "tag": "13th",
+  "text": "13.º"
+ },
+ {
+  "tag": "14th",
+  "text": "14.º"
+ },
+ {
+  "tag": "15th",
+  "text": "15.º"
+ },
+ {
+  "tag": "16th",
+  "text": "16.º"
+ },
+ {
+  "tag": "17th",
+  "text": "17.º"
+ },
+ {
+  "tag": "18th",
+  "text": "18.º"
+ },
+ {
+  "tag": "19th",
+  "text": "19.º"
+ },
+ {
+  "tag": "20th",
+  "text": "20.º"
+ },
+ {
+  "tag": "21st",
+  "text": "21.º"
+ },
+ {
+  "tag": "22nd",
+  "text": "22.º"
+ },
+ {
+  "tag": "23rd",
+  "text": "23.º"
+ },
+ {
+  "tag": "24th",
+  "text": "24.º"
+ },
+ {
+  "tag": "25th",
+  "text": "25.º"
+ },
+ {
+  "tag": "26th",
+  "text": "26.º"
+ },
+ {
+  "tag": "27th",
+  "text": "27.º"
+ },
+ {
+  "tag": "28th",
+  "text": "28.º"
+ },
+ {
+  "tag": "29th",
+  "text": "29.º"
+ },
+ {
+  "tag": "30th",
+  "text": "30.º"
+ },
+ {
+  "tag": "31st",
+  "text": "31.º"
+ },
+ {
+  "tag": "32nd",
+  "text": "32.º"
+ },
+ {
+  "tag": "Settings for",
+  "text": "Ajustes para"
+ },
+ {
+  "tag": "All trucks",
+  "text": "Todos los camiones"
+ },
+ {
+  "tag": "Use the setting for all trucks",
+  "text": "Usar el ajuste de todos los camiones"
+ },
+ {
+  "tag": "Reset",
+  "text": "Restablecer"
+ },
+ {
+  "tag": "The Timing display key (O) also hides what extensions draw on the screen.",
+  "text": "La tecla de tiempos (O) también oculta lo que las extensiones dibujan en la pantalla."
+ },
+ {
+  "tag": "An extension may keep settings for each truck: choose the truck in \"Settings for\" on its page (Options, Extensions).",
+  "text": "Una extensión puede guardar ajustes para cada camión: elige el camión en \"Ajustes para\" en su página (Opciones, Extensiones)."
  }
 ]

@@ -7,6 +7,7 @@
   on-screen messages, each fall's texture, which falls' sounds find room, and the mist's fog slots, one a stream. The
   drawing is render/waterfalls.js, the droplets render/waterfall-spray.js. Falls never touch the simulation (12.10).
 */
+import { plainWeather } from "../game/weather.js";
 import {
   FALL_GRAPHICS_DEFAULTS, FALL_SOUND_LOOP_ROOM, FALL_WEATHER_SNOW, buildFallMeshes, fallGround, fallHeightRange, fallMists, fallSound, fallTextureName,
   fallWater,
@@ -101,7 +102,7 @@ export function buildFalls(file, { heights, tileMap = null, lakes = [], waterLev
 export function fallSoundObjects(meshes, { weather = 0, used = 0, player = null } = {}) {
   const loud = [];
   for (const fall of meshes?.falls ?? []) {
-    const s = fallSound(fall, fall, { snow: weather === FALL_WEATHER_SNOW });
+    const s = fallSound(fall, fall, { snow: plainWeather(weather) === FALL_WEATHER_SNOW });
     if (s.silent === null) loud.push({ fall, s });
   }
   if (player) {

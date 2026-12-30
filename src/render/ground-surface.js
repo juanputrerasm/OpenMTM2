@@ -38,7 +38,7 @@ import { POOL_LOOK, SNOW_START, WET, groundWetness, puddlesFilled, snowDown } fr
 import { PUDDLE_RANGE_FT, PUDDLE_WATERLINE, puddleDepthAt } from "../game/ground-maps.js";
 import { SNOW_BARE_SLOPE, SNOW_DEPTH_SCALE_FT, SNOW_HOLD_SLOPE, SNOW_LINE, SNOW_MAX_FT } from "../game/snow-cover.js";
 import { PUDDLE_FILL_DROP_FT, WATER_RIPPLES } from "../game/water.js";
-import { WEATHER_LOOK } from "../game/weather.js";
+import { plainWeather, WEATHER_LOOK } from "../game/weather.js";
 import { atmosphere } from "./atmosphere.js";
 import { SHARED_NOISE_GLSL, sharedNoiseUniforms } from "./noise-textures.js";
 import { createPropSnow } from "./prop-snow.js";
@@ -456,7 +456,7 @@ export function createGroundSurface({ world, puddleTexture = null, shelterTextur
      * race comes on from nothing.
      */
     set(next, { instant = false } = {}) {
-      if (next === SNOW && weather !== SNOW) { snowSeconds = 0; snowStart = instant ? SNOW_START : down; }
+      if (next === SNOW && plainWeather(weather) !== SNOW) { snowSeconds = 0; snowStart = instant ? SNOW_START : down; }
       if (instant) {
         const raining = puddles && next === RAIN;
         rainSeconds = raining ? 600 : 0; wet = raining ? 1 : 0; filled = raining ? 1 : 0;
@@ -470,7 +470,7 @@ export function createGroundSurface({ world, puddleTexture = null, shelterTextur
      * eye's height in the scene, which says how much of that sky the fog over it hides.
      */
     update(dt, { light = 1, fog = null, background = null, sky: dome = null, eyeY = null } = {}) {
-      if (puddles && weather === RAIN) {
+      if (puddles && plainWeather(weather) === RAIN) {
         rainSeconds += dt;
         wet = Math.max(wet, groundWetness(rainSeconds));
         filled = Math.max(filled, puddlesFilled(rainSeconds));
@@ -479,7 +479,7 @@ export function createGroundSurface({ world, puddleTexture = null, shelterTextur
         wet = Math.max(0, wet - dt / DRY_SECONDS);
         filled = Math.max(0, filled - dt / DRY_SECONDS);
       }
-      if (snow && weather === SNOW) { snowSeconds += dt; down = snowDown(snowSeconds, snowStart); } else down = Math.max(0, down - dt / MELT_SECONDS);
+      if (snow && plainWeather(weather) === SNOW) { snowSeconds += dt; down = snowDown(snowSeconds, snowStart); } else down = Math.max(0, down - dt / MELT_SECONDS);
       uniforms.uGfx.value.set(wet, wet > 0 ? filled : 0, down, (uniforms.uGfx.value.w + dt) % 4096);
       props?.update(dt);
       // The puddles, while there is water in them, for the trucks to stir.
@@ -499,7 +499,7 @@ export function createGroundSurface({ world, puddleTexture = null, shelterTextur
           uniforms.uGfxSkyCap.value.copy(background ?? horizon).lerp(horizon, WEATHER_LOOK[weather]?.fogEndFt ? 0.6 : 0);
         }
         uniforms.uGfxSkyVeil.value = eyeY === null ? 0 : atmosphere.skyVeil(eyeY);
-        uniforms.uGfxRain.value = weather === RAIN ? 1 : 0;
+        uniforms.uGfxRain.value = plainWeather(weather) === RAIN ? 1 : 0;
       }
     },
     /** How deep the puddle that stands at game (x, z) is now, feet, as the ground draws it; 0 where none does. */

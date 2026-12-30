@@ -104,6 +104,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   opponentTrucks: Object.freeze([]), // explicitly selected CPU truck files from the Races dialog
   gameMode: "default",        // a core mode id, or an id registered by the extension loader
   extensions: Object.freeze(extensionSettingDefaults()), // settings owned by shipped extensions
+  extensionTrucks: Object.freeze({}), // imported extensions' settings a truck has of its own: by extension id, .TRK file and key
   disabledExtensions: Object.freeze([]), // extensions switched off in the Extension Manager, built in or imported, by id
   teamPicks: Object.freeze({}), // the team modes' teams and roles from the Computer Opponents dialog, by mode (game/extensions/loader.js)
   wording: "",                // a .LOC from the install that rewords the game's text ("" is the standard wording)
@@ -488,6 +489,7 @@ export function migrateSettings(stored) {
   for (const [id, values] of Object.entries(stored.extensions ?? {})) {
     if (!(id in extensions) && /^[a-z0-9-]{1,24}$/.test(id) && values && typeof values === "object" && !Array.isArray(values)) extensions[id] = values;
   }
+  if (!stored.extensionTrucks || typeof stored.extensionTrucks !== "object" || Array.isArray(stored.extensionTrucks)) delete stored.extensionTrucks;
   stored.disabledExtensions = Array.isArray(stored.disabledExtensions) ? [...new Set(stored.disabledExtensions.filter((id) => typeof id === "string"))] : [];
   return { ...DEFAULT_SETTINGS, ...stored, extensions };
 }

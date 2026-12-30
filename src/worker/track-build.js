@@ -12,7 +12,7 @@ import { crushMost } from "../game/car-crush.js";
 import { rumbleGrid } from "../game/race-setup.js";
 import { loadHdSky, loadWeatherArt } from "./weather-art.js";
 import { ambientSky, chosenAmbience } from "../game/ambience.js";
-import { weatherSkyStem } from "../game/weather.js";
+import { plainWeather, weatherSkyStem } from "../game/weather.js";
 import { BOX_FOG, BOX_LIGHT, BOX_MOVING } from "../vendor/openphotex/mtm/sit.js";
 import { buildLakeSheets, buildShadowShells, buildVegetation, vegetationWalls } from "./cp4-world.js";
 import { twinPropsHidden } from "./twin-props.js";
@@ -1214,7 +1214,7 @@ export async function loadSky(vfs, level, weather = 0, mtm1 = MTM1_DEFAULTS, { h
   const colours = decodeActPalette(act);
   if (!colours) return null;
   palette.set(colours.subarray(192 * 3, 208 * 3), 230 * 3);
-  if (weather === 1) {
+  if (plainWeather(weather) === 1) {
     for (let i = 230 * 3; i < 246 * 3; i += 3) {
       const grey = Math.trunc((palette[i] + palette[i + 1] + palette[i + 2]) / 3);
       palette[i] = palette[i + 1] = palette[i + 2] = grey;

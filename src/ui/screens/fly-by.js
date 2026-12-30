@@ -20,7 +20,7 @@ import { FLY_HELP } from "../../game/input/fly-controls.js";
 import { createFlyController } from "../fly-controller.js";
 import { createLevelMovers } from "../../game/level-movers.js";
 import { soundRange } from "../../game/sound-model.js";
-import { WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt } from "../../game/weather.js";
+import { plainWeather, WEATHER_CODES, WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt, weatherByName, weatherName } from "../../game/weather.js";
 import { loadFont } from "../../render/bitmap-text.js";
 import { createCaption } from "../../render/caption.js";
 import { SunFlare, sunBlocked } from "../../render/sun-flare.js";
@@ -43,6 +43,8 @@ import { terrainOfBuild } from "../../shared/build-terrain.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
 import { CONSOLE_KEYS, createConsole, distanceCommand } from "../console.js";
 import { el } from "../dom.js";
+import { createLoadingBoard } from "../loading-board.js";
+import { LOADING_BAR, raceAndSkill } from "../../game/loading-bar.js";
 import { msg } from "../../game/strings.js";
 import { GRASS_RADII, grassLevel } from "../../render/evo-grass.js";
 import { trackByKey, trackKey } from "../../shared/track-files.js";
@@ -57,14 +59,20 @@ export default async function mount(container, context, params) {
   const host = await context.xr.host();
   const { renderer, canvas } = host;
   canvas.className = "race-canvas";
-  const loading = el("div", { class: "race-loading" }, el("p", { class: "race-loading-text" }, t("Loading <<1>>…", track.name)));
+  let disposed = false;
+  // The loading screen with MTM2's bar, as the race's (race.js); a fly-by has no skill.
+  const board = createLoadingBoard();
+  const loading = el("div", { class: "race-loading" }, board.element);
+  board.setRace(raceAndSkill(track.name, -1, t).race, "");
+  board.begin(LOADING_BAR.loadSteps, t("Loading <<1>>…", track.name));
+  loadFont(context.assets, "FNT1_480").then((font) => { if (font) board.setFont(font); });
+  context.assets.call("loadingScreen", { raceType: track.raceType }).then((image) => { if (image && !disposed) board.setArt(image); }).catch(() => {});
   const pauseMenu = el("div", { class: "race-pause", hidden: true });
   const caption = createCaption(await loadFont(context.assets, "FNT2_480"));
   const view = el("section", { class: "race-view" }, canvas, caption.element, pauseMenu, loading);
   container.append(view);
 
-  let disposed = false;
-  const cleanups = [];
+  const cleanups = [() => board.dispose(), context.assets.on("load-progress", ({ text }) => board.step(t(text)))];
   // The renderer is the app's: it is handed back, with the headset's rig taken out of the scene, whatever happens.
   cleanups.push(() => host.release());
   const release = (f) => { try { f(); } catch (error) { console.error(error); } };
@@ -125,6 +133,7 @@ export default async function mount(container, context, params) {
   // The headset rig leaves the scene before the scene is disposed of.
   cleanups.push(() => { host.release(); disposeObject(scene); });
 
+  board.step(t("Loading additional graphics"));
   // Sound: the world's ambience and music, heard from the camera.
   context.menuMusic?.stop();
   const audio = context.menuAudio ?? createAudio(context.assets, context.settings.sound);
@@ -179,7 +188,7 @@ export default async function mount(container, context, params) {
   let waterClock = 0, waterLevelNow = build.waterLevelFt ?? null;
   // MTM2's water reflections (Options, Advanced), on the game's own water, as in the race.
   const waterMirror = context.settings.waterReflections && !scenery.water && waterSurface?.material && waters.length
-    ? createWaterMirror({ renderer, scene, levelAt: () => (weatherScene.weather === 5 ? null : waterLevelNow), hide: () => waters }) : null;
+    ? createWaterMirror({ renderer, scene, levelAt: () => (plainWeather(weatherScene.weather) === 5 ? null : waterLevelNow), hide: () => waters }) : null;
   if (waterMirror) { waterMirror.dress(waterSurface.material); cleanups.push(() => waterMirror.dispose()); }
   weatherScene.set(weatherId);
   cleanups.push(() => weatherScene.dispose());
@@ -272,6 +281,7 @@ export default async function mount(container, context, params) {
 
   // The console: only what a fly-by can do. A race's commands (opponents, laps, skill, truck...) are not there.
   const weatherNames = WEATHER_NAMES.map((n) => n.toLowerCase().replace(/\s+/g, ""));
+  const weatherNumber = (n) => `${n} ${weatherName(n).toLowerCase().replace(",", "")}`;
   const onOff = (word) => (/^(1|on)$/i.test(word ?? "") ? true : /^(0|off)$/i.test(word ?? "") ? false : null);
   const said = (on) => (on ? t("on") : t("off"));
   const usage = (syntax, now) => t("Usage: <<1>>. Now <<2>>.", syntax, now);
@@ -310,12 +320,12 @@ export default async function mount(container, context, params) {
       },
     },
     weather: {
-      usage: "weather <n|name>", help: t("changes the weather: <<1>>", weatherNames.map((n, i) => `${i} ${n}`).join(", ")), complete: () => weatherNames,
-      run: async ([name]) => {
-        const index = /^\d+$/.test(name ?? "") ? Number(name) : weatherNames.findIndex((n) => n.startsWith((name ?? "").toLowerCase()));
-        if (!name || index < 0 || index >= WEATHER_NAMES.length) return usage(`weather <0-${WEATHER_NAMES.length - 1}|${weatherNames.join("|")}>`, `${weatherId} ${weatherNames[weatherId]}`);
+      usage: "weather <n|name> [dusk|night|pitchblack]", help: t("changes the weather: <<1>>", weatherNames.map((n, i) => `${i} ${n}`).join(", ")), complete: () => weatherNames,
+      run: async (args, rest) => {
+        const index = weatherByName(rest);
+        if (index < 0) return usage(`weather <0-${WEATHER_CODES - 1}|${weatherNames.join("|")}> [dusk|night|pitchblack]`, weatherNumber(weatherId));
         await setWeather(index);
-        return t("Weather: <<1>>.", t(WEATHER_NAMES[index]));
+        return t("Weather: <<1>>.", weatherName(index, t));
       },
     },
     backdrop: {
@@ -395,7 +405,7 @@ export default async function mount(container, context, params) {
     camera.getWorldDirection(forwardVector);
     audio.setListener(camera.position, forwardVector, camera.up);
     if (!paused) {
-      const moves = movers.update(dt, weatherScene.weather === 5);
+      const moves = movers.update(dt, plainWeather(weatherScene.weather) === 5);
       if (moves.length) {
         moveObjects(world, moves.map((m) => ({ sitIndex: m.sitIndex, matrix: toSceneMatrix(m.matrix, m.pos) })));
         for (const m of moves) movedPositions.set(m.sitIndex, m.pos);

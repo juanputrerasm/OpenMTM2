@@ -15,8 +15,14 @@ export const EXTENSION_PHYSICS = Object.freeze(["mtm1", "mtm2", "omtm2", "cp4", 
 const AFFECTS = ["player", "computers", "all"], KINDS = ["mode", "mutator"];
 /** The built-in modes' ids and Loose Wheels': an imported extension cannot take one. */
 export const RESERVED_IDS = Object.freeze(["hockey", "soccer", "tag", "cops-robbers", "race-rumble", "combat", "deathmatch", "freestyle", "time-attack", "tiny", "loose-wheels"]);
+/** The trucks a track's own grid holds, and the most `maxTrucks` may ask for. */
+export const GRID_TRUCKS = 8, MOST_TRUCKS = 32;
 /** The MTM physics numbers `rules` may change, each with its range (OpenPhotex `Mtm2Rules`). */
 export const RULE_RANGES = Object.freeze({ airPitchControl: [0, 10], airRotationDamping: [0, 5], groundYawDamping: [0, 5] });
+
+/** The most sounds an extension may have, and what one may be: a name, and a WAV file of its folder. */
+export const MOST_SOUNDS = 8;
+const SOUND = /^[a-z][a-z0-9-]{0,15}$/, SOUND_FILE = /^[A-Z0-9_-]{1,8}\.WAV$/i;
 
 const ID = /^[a-z0-9-]{1,24}$/, KEY = /^[A-Za-z][A-Za-z0-9]*$/, VERSION = /^\d{1,6}\.\d{1,6}\.\d{1,6}$/;
 /** `test` on text alone: a number that reads like one of these is not one. */
@@ -59,6 +65,8 @@ function readSetting(raw, i) {
     if (!setting.options.some((option) => option.value === raw.default)) throw wrong(`${at}.default`);
     setting.default = raw.default;
   } else throw wrong(`${at}.type`);
+  if (raw.perTruck !== undefined && typeof raw.perTruck !== "boolean") throw wrong(`${at}.perTruck`);
+  if (raw.perTruck) setting.perTruck = true;
   return setting;
 }
 
@@ -77,6 +85,13 @@ function readSettings(raw) {
     }
   }
   return settings;
+}
+
+function readSounds(raw) {
+  if (raw === undefined) return {};
+  if (!isObject(raw) || Object.keys(raw).length > MOST_SOUNDS) throw wrong("sounds");
+  for (const [name, file] of Object.entries(raw)) if (!fits(SOUND, name) || !fits(SOUND_FILE, file)) throw wrong(`sounds.${name}`);
+  return { ...raw };
 }
 
 function readGames(raw) {
@@ -115,7 +130,7 @@ export function readManifest(source) {
   if (!isObject(raw)) return { manifest: null, problem: [msg("Its EXT.JSON cannot be read.")] };
   try {
     if (!fits(ID, raw.id)) throw wrong("id");
-    const head = { id: raw.id, name: text(raw.name, "name", 40), version: fits(VERSION, raw.version) ? raw.version : "", author: "", description: "", kind: raw.kind, games: null, physics: null, affects: "all", conflicts: [], rules: {}, settings: [] };
+    const head = { id: raw.id, name: text(raw.name, "name", 40), version: fits(VERSION, raw.version) ? raw.version : "", author: "", description: "", kind: raw.kind, games: null, physics: null, affects: "all", conflicts: [], maxTrucks: GRID_TRUCKS, rules: {}, sounds: {}, settings: [] };
     if (RESERVED_IDS.includes(raw.id)) return { manifest: head, problem: [msg("Its id, <<1>>, belongs to a built-in extension."), raw.id] };
     if (![raw.format, raw.api].every((v) => Number.isInteger(v) && v >= 1)) throw wrong("format, api");
     if (raw.format > EXTENSION_FORMAT || raw.api > EXTENSION_API) return { manifest: head, problem: [msg("It is made for a newer version of the game.")] };
@@ -124,11 +139,12 @@ export function readManifest(source) {
     if (raw.affects !== undefined && !AFFECTS.includes(raw.affects)) throw wrong("affects");
     if (raw.physics !== undefined && !(Array.isArray(raw.physics) && raw.physics.every((p) => typeof p === "string"))) throw wrong("physics");
     if (raw.conflicts !== undefined && !(Array.isArray(raw.conflicts) && raw.conflicts.every((id) => fits(ID, id)))) throw wrong("conflicts");
+    if (raw.maxTrucks !== undefined && !Number.isInteger(raw.maxTrucks)) throw wrong("maxTrucks");
     return {
       manifest: {
-        ...head, author: text(raw.author, "author", 60), description: text(raw.description, "description", 400), games: readGames(raw.games),
+        ...head, maxTrucks: clamp(raw.maxTrucks ?? GRID_TRUCKS, GRID_TRUCKS, MOST_TRUCKS), author: text(raw.author, "author", 60), description: text(raw.description, "description", 400), games: readGames(raw.games),
         physics: raw.physics?.filter((p) => EXTENSION_PHYSICS.includes(p)) ?? null, affects: raw.affects ?? "all", conflicts: raw.conflicts ?? [],
-        rules: readRules(raw.rules), settings: readSettings(raw.settings),
+        rules: readRules(raw.rules), sounds: readSounds(raw.sounds), settings: readSettings(raw.settings),
       },
       problem: null,
     };
@@ -186,6 +202,9 @@ export function chosenSettings(settings, stored) {
     return [s.key, clamp(stepped, s.min, s.max)];
   }));
 }
+
+/** The general choices `stored` with a truck's own `own` over them: only what the manifest lets a truck have of its own. */
+export const withTruck = (settings, stored, own) => ({ ...stored, ...Object.fromEntries(settings.filter((s) => s.perTruck && own?.[s.key] !== undefined).map((s) => [s.key, own[s.key]])) });
 
 /** Whether every switch above `setting` (`enabledBy`, through the whole chain) is on. */
 export function settingAvailable(settings, chosen, setting) {

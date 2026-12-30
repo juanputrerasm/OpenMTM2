@@ -3,7 +3,7 @@
   (render/ground-surface.js) draw alike (docs/VISUALS.md, "Water" and "Rain"): the sky they mirror,
   and the rings the rain makes on them.
 */
-import { BACKDROP_DARK } from "../game/atmosphere.js";
+import { backdropDark } from "../game/atmosphere.js";
 
 /**
  * GLSL: `vec3 <name>( vec3 way, float blur )`, the sky a ray leaving the water along `way` (scene
@@ -49,7 +49,7 @@ export function mirrorSky(into, { sky = null, fog = null, background = null, lig
   const horizon = fog?.color ?? background;
   if (horizon) into.horizon.value.copy(horizon).multiplyScalar(map ? 1 : light);
   // What the dark weathers' darkness takes of what stands at the horizon (game/atmosphere.js), it takes of the sky's mirror image there.
-  into.dark.value = BACKDROP_DARK[weather] ?? 0;
+  into.dark.value = backdropDark(weather);
 }
 
 /**

@@ -31,7 +31,10 @@ test("the lamp switch starts on at dusk and night and the key toggles it", () =>
   assert.deepEqual([0, 1, 3, 4].map((type) => lampLevel({ type, pos: [2, 1, 0] }, lit) > 0), [true, true, true, true]);
   // The weathers a race starts lit in: the game's (Dusk, Night, Pitch Black) and OpenMetalCrush's Foggy, Dense Fog, Rain
   // and Snow (truck_lights.rs `the_switch`).
-  assert.deepEqual(WEATHER_LOOK.map((w, i) => weatherLamps(i, w.headlights)), [false, false, true, true, true, true, true, true, true]);
+  const lit9 = WEATHER_LOOK.map((w, i) => weatherLamps(i, w.headlights));
+  assert.deepEqual(lit9.slice(0, 9), [false, false, true, true, true, true, true, true, true]);
+  // Any weather at dusk, at night or in the pitch black.
+  assert.ok(lit9.slice(9).every(Boolean));
 });
 
 test("a beam shows by how dark the day is: full from Night's light down, a trace in daylight", () => {
@@ -170,6 +173,8 @@ test("a beam is seen by what is in the air: plainly in fog and at night, faintly
   for (const dark of [6, 7, 8]) assert.ok(BEAM_AIR[dark] > BEAM_AIR[0] * 5 && BEAM_AIR[dark] < BEAM_AIR[2], `weather ${dark}`);
   assert.ok(BEAM_AIR[0] <= 0.05 && BEAM_AIR[1] < 0.1);
   assert.equal(beamAir(99), BEAM_AIR[0]);
+  // Rain at night (9 + 3 * 3 + 1): the thicker of the two.
+  assert.equal(beamAir(19), BEAM_AIR[4]);
   // A headlight lights the ground before it whenever it is on: fully in the dark, hardly in the sun.
   assert.equal(headlightReach(WEATHER_LOOK[8].light), 1);
   assert.ok(headlightReach(WEATHER_LOOK[7].light) > 0.85);

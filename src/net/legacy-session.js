@@ -22,6 +22,7 @@
   CP4 host. In a CP4 session the race start carries a raceId and the post-load barrier (0x28, 0x29)
   stands in for the sync barrier.
 */
+import { FIRST_PAIR, plainWeather } from "../game/weather.js";
 import { createEmitter } from "./transport.js";
 import { msg } from "../game/strings.js";
 import {
@@ -426,8 +427,10 @@ export function createLegacySession({ transport, me, hasTrack = () => true, trac
     send(null, "laps", { laps });
     changed();
   }
-  function setWeather(weather) {
+  function setWeather(chosen) {
     requireHost();
+    // The game has a number for each weather and each time of day, not for both at once: the weather goes.
+    const weather = chosen >= FIRST_PAIR ? plainWeather(chosen) : chosen;
     game.weather = weather;
     send(null, "weather", { weather });
     changed();

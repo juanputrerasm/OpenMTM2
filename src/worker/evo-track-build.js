@@ -59,7 +59,7 @@ import { parseEvoTex } from "../vendor/openphotex/evo/tex.js";
 import { podPathTitle } from "../vendor/openphotex/pod/paths.js";
 import * as evoSim from "../vendor/openphotex/sim/evo/index.js";
 import * as mtm2Sim from "../vendor/openphotex/sim/mtm2/index.js";
-import { weatherSkyStem } from "../game/weather.js";
+import { darkOf, plainWeather, weatherSkyStem } from "../game/weather.js";
 import { toSceneMatrix } from "../shared/scene-frame.js";
 import { alongCourse } from "./cpr-road.js";
 import { decodeSmfModel, loadEvoModelTextures, loadEvoTexture } from "./evo-models.js";
@@ -83,12 +83,35 @@ const GRID_RIDE_FT = 6;
 const CHECKPOINT_TYPE = 6;
 /** A gate's least width and height, and its least length along the course, in feet. */
 const GATE_MIN_WIDTH_FT = 120, GATE_MIN_HEIGHT_FT = 60, GATE_MIN_LENGTH_FT = 32;
-/** A tree's trunk as a collision box: its side in feet. */
+/** The trunk box of a tree that stands among the level's objects (Evo 1): its side in feet. */
 const TRUNK_FT = 2;
+/**
+ * A tree's trunk as the game's collision box (`0x54ebf0`; docs/EVO2_EXE_ANALYSIS.md 2.5): the span of the model's
+ * vertices less than this over its foot, feet; the share of that span it is wide and deep; the share of the tree's
+ * height it is tall. The port keeps a trunk without a depth (a flat model) from being thinner than the last.
+ */
+const TRUNK_LOW_FT = 5, TRUNK_WIDE = 0.65, TRUNK_TALL = 0.3, TRUNK_LEAST_FT = 0.2;
 /** Dirt, as the simulation's surface value (type 2, depth 0). */
 const DIRT = 200;
 /** How far apart the course is sampled to find the objects it runs through, in feet. */
 const COURSE_SAMPLE_FT = 8;
+
+/** The trunk box of a tree model scaled by `sx`, `sy`, `sz`: its middle across (game axes, from its origin) and size. */
+export function evoTrunkBox(model, sx, sy, sz) {
+  const { min, max } = model.bounds;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const { positions } of model.meshes) {
+    for (let i = 0; i < positions.length; i += 3) {
+      if ((positions[i + 1] - min[1]) * sy >= TRUNK_LOW_FT) continue;
+      x0 = Math.min(x0, positions[i]); x1 = Math.max(x1, positions[i]);
+      z0 = Math.min(z0, positions[i + 2]); z1 = Math.max(z1, positions[i + 2]);
+    }
+  }
+  if (!(x1 >= x0)) x0 = x1 = z0 = z1 = 0;
+  const wide = (a, b, s) => Math.max((b - a) * s * TRUNK_WIDE, TRUNK_LEAST_FT);
+  // The model's meshes are in the scene's frame (z mirrored); back to the game's.
+  return { x: (x0 + x1) / 2 * sx, z: -(z0 + z1) / 2 * sz, size: [wide(x0, x1, sx), (max[1] - min[1]) * sy * TRUNK_TALL, wide(z0, z1, sz)] };
+}
 
 const stemOf = (name) => podPathTitle(name).toUpperCase().replace(/\.[^.]*$/, "");
 const isCheckpoint = (box) => box.sourceClass === "CCheckpoint" || box.boxType === CHECKPOINT_TYPE;
@@ -254,7 +277,7 @@ export async function buildEvoTrackRender(vfs, sitPath, sitBytes, { truckFiles =
   }
   // Under a sun, the .SDW swaps a cell's tile for its copy with the shadow painted in (the .TEX shadow group, whose
   // indices run on from the ordinary group's); the simulation keeps the .CLR's surfaces.
-  const sunny = SUNNY.has(weather);
+  const sunny = SUNNY.has(plainWeather(weather)) && SUNNY.has(darkOf(weather));
   // Where the port draws the sun's shadows (`sunShadows`, the enhanced look), the painted ones would shade the ground a
   // second time under them: the shadow tiles and the shade map are left off, as MTM2's .LTE is in that look.
   const painted = sunny && !sunShadows;
@@ -582,6 +605,7 @@ export async function buildEvoTrackRender(vfs, sitPath, sitBytes, { truckFiles =
     return cards[slot];
   };
   const upright = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const trunks = {};
   for (const tree of trees) {
     const names = vegUsed.treeModels;
     if (!names.length) break;
@@ -595,14 +619,19 @@ export async function buildEvoTrackRender(vfs, sitPath, sitBytes, { truckFiles =
     const sy = want && height > 0 ? want.sizeY / height : 1;
     const sx = want ? want.sizeX / width : sy, sz = want ? want.sizeX / depth : sy;
     const base = tree.y + (want?.biasY ?? 0);
-    const matrix = toSceneMatrix(mtm2Sim.eulerToMatrix(0, 0, evoTreeYaw(tree.value), new Array(9)), [tree.x, base - min[1] * sy, tree.z]);
-    // A tree is knocked over by a truck (2.5): `tree` names it for the simulation and the drawing (`sitIndex`).
+    const turn = mtm2Sim.eulerToMatrix(0, 0, evoTreeYaw(tree.value), new Array(9));
+    const matrix = toSceneMatrix(turn, [tree.x, base - min[1] * sy, tree.z]);
+    // A tree is leaned by a truck (2.5): `tree` names it for the simulation and the drawing (`sitIndex`).
     const id = `t${objects.length}`;
     // `far`: the tree's card, as wide and tall as its model is drawn, on the same base.
     const far = cardImage ? { model: cardOf(slot, width * sx, height * sy), matrix: toSceneMatrix(upright, [tree.x, base, tree.z]) } : null;
     // `forest`: drawn by sectors around the camera (render/track-scene.js `createForest`), not over every copy of the world.
     objects.push({ model: file, type: 0, billboard: false, matrix: scaled(matrix, sx, sy, sz), sitIndex: id, forest: true, ...(far ? { far } : {}) });
-    statics.push({ pos: [tree.x, base + (height * sy) / 2, tree.z], size: [TRUNK_FT, height * sy, TRUNK_FT], psi: 0, tree: id });
+    const trunk = trunks[slot] ??= evoTrunkBox(model, sx, sy, sz);
+    statics.push({
+      pos: [tree.x + turn[0] * trunk.x + turn[2] * trunk.z, base + trunk.size[1] / 2, tree.z + turn[6] * trunk.x + turn[8] * trunk.z],
+      size: trunk.size, psi: evoTreeYaw(tree.value), tree: id, foot: [tree.x, base, tree.z],
+    });
   }
 
   // Grass (2.4): the pattern, each cell's class, the grass texture (a 2 x 2 atlas of slots) and the slots' biases.

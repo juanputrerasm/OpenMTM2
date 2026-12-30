@@ -23,7 +23,7 @@ import { setFogVolumeWeather } from "./fog-volumes.js";
 import { setWaterfallWeather } from "./waterfalls.js";
 import { UNDERWATER_FOG_FT, WEATHER_LOOK } from "../game/weather.js";
 import { UNDERWATER, lightAtDepth } from "../game/water.js";
-import { BACKDROP_DARK } from "../game/atmosphere.js";
+import { backdropDark } from "../game/atmosphere.js";
 import { BEACON, DEFAULT_POOL, POOL_PENUMBRA, POOL_STRENGTH, REAR_POOL, headlightReach, placeBeaconPools, placeHeadlightPools, placeRoofPools, showPools } from "../game/truck-lights.js";
 import { lightingScales } from "../game/lighting-settings.js";
 import { glowCut, modelGlow, nightScene } from "../game/lighting.js";
@@ -249,7 +249,7 @@ export function createWeatherScene(env) {
   let veiledAsLight = false;
   function veilBackdrop() {
     veiledAsLight = atmosphere.linear;
-    setBackdropWeather(world, current, volume && scene.fog?.isFog && BACKDROP_DARK[current] ? { color: scene.fog.color, amount: BACKDROP_DARK[current] } : null);
+    setBackdropWeather(world, current, volume && scene.fog?.isFog && backdropDark(current) ? { color: scene.fog.color, amount: backdropDark(current) } : null);
   }
 
   function set(weather) {

@@ -23,6 +23,8 @@ export function cpuNames(custom) {
     return own || name;
   });
 }
+/** The `i`th computer driver's name: past the last of `names` they come round again, numbered. */
+const driverName = (names, i) => names[i % names.length] + (i < names.length ? "" : ` ${Math.floor(i / names.length) + 1}`);
 /** The built-in `defaultOpponents` (MONSTER.INI). */
 export const DEFAULT_OPPONENTS = 3;
 
@@ -38,20 +40,23 @@ export function raceEntrants({ slots, random = Math.random, ...rest }) {
 /**
  * Who races, the player first, `[{ name, file, player }]`, before they are given their places: what `raceEntrants`
  * draws. Drawn for a full grid (`slots` 8), the first of them are those a smaller grid would have, so the trucks to
- * build can be known before the track says how many slots it has (`seatDrivers` keeps as many as there are).
+ * build can be known before the track says how many slots it has (`seatDrivers` keeps as many as there are). With more
+ * `slots` than the game's eight (an extension's), a truck picked more than once races more than once.
  */
 export function raceDrivers({ playerTruck, trucks, slots = 8, opponents = DEFAULT_OPPONENTS, playerName = "You", random = Math.random, spectator = false, names = CPU_NAMES }) {
   const catalogue = trucks.filter((t) => !t.hidden);
   // Spectator mode (the port's): nobody drives. `playerTruck` is then the first of the computer's trucks, under the
   // last of the computer's names, which no other entrant can have.
+  // Watching, the last name is taken by the first truck: the next one round skips it.
+  const nextName = () => { const i = drivers.length - 1; return driverName(names, spectator && i >= names.length - 1 ? i + 1 : i); };
   const drivers = [spectator ? { name: names[names.length - 1], file: playerTruck, player: false } : { name: playerName, file: playerTruck, player: true }];
   if (Array.isArray(opponents)) {
     const byFile = new Map(catalogue.map((t) => [t.file.toUpperCase(), t]));
-    const selected = [...new Set(opponents.map((file) => String(file).toUpperCase()))];
+    const files = opponents.map((file) => String(file).toUpperCase()), selected = slots > 8 ? files : [...new Set(files)];
     for (const file of selected) {
       const truck = byFile.get(file);
-      if (truck && (spectator || truck.file !== playerTruck) && drivers.length < Math.min(8, slots)) {
-        drivers.push({ name: names[drivers.length - 1], file: truck.file, player: false });
+      if (truck && (spectator || truck.file !== playerTruck) && drivers.length < slots) {
+        drivers.push({ name: nextName(), file: truck.file, player: false });
       }
     }
   } else {
@@ -64,8 +69,8 @@ export function raceDrivers({ playerTruck, trucks, slots = 8, opponents = DEFAUL
       flagged.add(Math.min(catalogue.length - 1, Math.floor(random() * catalogue.length)));
     }
     catalogue.forEach((t, i) => {
-      if (flagged.has(i) && t.file !== playerTruck && drivers.length < Math.min(8, slots)) {
-        drivers.push({ name: names[drivers.length - 1], file: t.file, player: false });
+      if (flagged.has(i) && t.file !== playerTruck && drivers.length < slots) {
+        drivers.push({ name: nextName(), file: t.file, player: false });
       }
     });
   }
@@ -78,7 +83,7 @@ export function raceDrivers({ playerTruck, trucks, slots = 8, opponents = DEFAUL
  * place, 1 the pole, past the last truck's place the last; 0 or none leaves it to the shuffle, as the game does.
  */
 export function seatDrivers(drivers, slots, random = Math.random, place = 0) {
-  const seated = drivers.slice(0, Math.min(8, slots));
+  const seated = drivers.slice(0, slots);
   const order = seated.map((_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));
@@ -93,8 +98,8 @@ export function seatDrivers(drivers, slots, random = Math.random, place = 0) {
   return seated.map((d, i) => ({ ...d, slot: order[i] }));
 }
 
-/** The grid places a player may pick (Start position): 0 the shuffle, then 1 to 8. */
-export const START_PLACES = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+/** The grid places a player may pick (Start position) on a grid of `most`: 0 the shuffle, then 1 to it. */
+export const startPlaces = (most = 8) => Array.from({ length: most + 1 }, (_, i) => i);
 
 /** A race time as the HUD prints it, `%02d:%05.2f` (minutes, seconds). */
 export function formatRaceTime(seconds) {
@@ -105,17 +110,20 @@ export function formatRaceTime(seconds) {
 
 /** "1st", "2nd", ... as the standings list prints places. */
 export function ordinal(place) {
-  return [msg("1st"), msg("2nd"), msg("3rd"), msg("4th"), msg("5th"), msg("6th"), msg("7th"), msg("8th")][place - 1] ?? `${place}th`;
+  return [msg("1st"), msg("2nd"), msg("3rd"), msg("4th"), msg("5th"), msg("6th"), msg("7th"), msg("8th")][place - 1] ?? `${place}${place % 100 > 10 && place % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][place % 10] ?? "th"}`;
 }
 
 /**
  * A Summit Rumble's drivers for the overlay, best score first (ties in grid order): `[[name, score], ...]`. The
  * `player`'s row (its index, -1 for none) has its name as a piece in dark red, `[{ text, color }]`, as the game marks
- * the player's own row in the standings (MONSTER_EXE_ANALYSIS.md 11).
+ * the player's own row in the standings (MONSTER_EXE_ANALYSIS.md 11). A field larger than the game's shows its first
+ * `BOARD_ROWS`, the player's row the last of them when it is farther down.
  */
+const BOARD_ROWS = 12;
 export function summitBoard(trucks, names, player = -1) {
   return trucks.map((row, i) => ({ name: names[i] ?? `Driver ${i + 1}`, score: Math.round(row.score ?? 0), i }))
     .sort((a, b) => b.score - a.score || a.i - b.i)
+    .filter((row, k, all) => { const mine = all.findIndex((r) => r.i === player); return k < BOARD_ROWS - (mine >= BOARD_ROWS ? 1 : 0) || k === mine; })
     .map((row) => [row.i === player ? [{ text: row.name, color: PLAYER_DARK_RED }] : row.name, String(row.score)]);
 }
 

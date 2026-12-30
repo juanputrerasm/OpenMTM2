@@ -188,8 +188,8 @@ test("the actions: each once, in their groups, the groups in order", () => {
 
 test("Shift Up and Shift Down share a row on both pages", () => {
   const keyboard = ACTIONS.filter((a) => a.group === "driving").map((a) => a.id);
-  assert.deepEqual(keyboard, ["accelerate", "brake", "left", "right", "shiftUp", "shiftDown", "handbrake", "driveMode"]);
-  assert.deepEqual(PAD_ACTIONS.map((a) => a.id).filter((id) => keyboard.includes(id)), ["shiftUp", "shiftDown", "handbrake", "driveMode"]);
+  assert.deepEqual(keyboard, ["accelerate", "brake", "left", "right", "shiftUp", "shiftDown", "handbrake", "driveMode", "extra"]);
+  assert.deepEqual(PAD_ACTIONS.map((a) => a.id).filter((id) => keyboard.includes(id)), ["shiftUp", "shiftDown", "handbrake", "driveMode", "extra"]);
 });
 
 test("the camera's controls come in opposite pairs on both pages", () => {

@@ -20,6 +20,26 @@ as it stood when it was written, and the plan's open items list is the one kept 
   [EXTENSIONS.md](EXTENSIONS.md#imported-extensions).
 - **MTM Drivetrain**, OpenMetalCrush PR #45 by och-dx as an extension, is the first: a handbrake and seven wheelspin
   choices.
+- **32 Trucks**, a new extension: races of up to 32 trucks, wherever eight can race. The others line up behind the first
+  eight along the road. Not on drag strips, in Parallel races or online. Pick them in Computer Opponents, or press Fill:
+  up to 31 against your own truck, or 32 with Spectator mode ticked.
+- **Simulation Drivetrain**, a new extension from OpenMetalCrush PR #58 by och-dx: the engine, torque converter, gearbox,
+  differentials and brakes of a real monster truck, for the player's truck. Its diesel, supercharger and nitrous have their
+  sounds, the exhaust can smoke and burn, and trucks crash by their weights. A 4x4 Evolution truck under its own physics
+  is driven by its own engine, gears and differentials. A readout shows the torque and speed of each wheel. It is not part
+  of the game itself.
+- **Extensions can do more**: replace a truck's whole drivetrain, change its weight, springs and gears, make room for more
+  trucks, and read a new key, Extension Action (E; Options, Keys). They can also have sounds of their own, throw smoke and
+  fire, draw on the race screen, decide what happens when two trucks crash, and keep settings for each truck ("Settings for" on the extension's
+  page). See
+  [EXTENSIONS.md](EXTENSIONS.md#imported-extensions).
+- **Type filter in Computer Opponents**, as in Driver Check-in.
+- **Time & Weather**, as in Community Patch 4 beta 0.56: "Custom..." at the end of the list picks the weather and the time
+  of day apart, such as rain at night. It works in online rooms too.
+- **The pit stop (X) takes as long as "Wheels back on after"** (Options, Game), or 2 seconds when that is never.
+- **Trees of 4x4 Evolution tracks are solid, and lean when a truck pushes them.** They were not solid at all. As in
+  4x4 Evolution 2, the trunk stops the truck and the tree leans up to 10 degrees while it is pushed, less the thicker it is.
+- **A fly-by has the loading bar.**
 - OpenPhotex: an optional wheel hook in the MTM truck step (`sim/mtm2/truck/wheel-hook.js`). Without a mutator the
   physics are the same to the last bit.
 - **Races screen redone on the modern menus.** A tab for each game with tracks (MTM2 with MTM1's, EVO with both

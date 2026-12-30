@@ -81,3 +81,17 @@ test("Start position: the player's truck on the grid place picked, the others sh
   const watched = drivers.map((d) => ({ ...d, player: false }));
   assert.deepEqual(seatDrivers(watched, 8, fixed, 1), seatDrivers(watched, 8, fixed));
 });
+
+test("a field larger than the game's: trucks and names come round again, the player's row stays on the board", async () => {
+  const { ordinal, raceEntrants, startPlaces, summitBoard } = await import("../src/game/race-setup.js");
+  const trucks = [..."ABCDEFGHI"].map((c) => ({ file: `${c}.TRK` })), opponents = Array.from({ length: 40 }, (_, i) => trucks[1 + i % 8].file);
+  const field = raceEntrants({ playerTruck: "A.TRK", trucks, slots: 32, opponents, playerName: "You" });
+  assert.deepEqual([field.length, field[8].name, field[9].name, field[17].name], [32, "Joe", "Mark 2", "Mark 3"]);
+  assert.deepEqual(field.map((d) => d.slot).sort((a, b) => a - b), startPlaces(31));
+  const watched = raceEntrants({ playerTruck: "A.TRK", trucks, slots: 32, opponents, spectator: true });
+  assert.equal(new Set(watched.map((d) => d.name)).size, 32);
+  assert.equal(raceEntrants({ playerTruck: "A.TRK", trucks, slots: 8, opponents }).length, 8);
+  assert.deepEqual([12, 20, 21, 32].map(ordinal), ["12th", "20th", "21st", "32nd"]);
+  const board = summitBoard(Array.from({ length: 32 }, (_, i) => ({ score: 100 - i })), [], 20);
+  assert.deepEqual([board.length, board.at(-1)[1]], [12, "80"]);
+});

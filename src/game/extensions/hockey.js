@@ -80,8 +80,11 @@ const PUCK_LIFT_FT = 0.3;
 const OUT_PAST_FT = 20, OUT_UNDER_FT = 6, OUT_OVER_FT = 200;
 /** A puck hanging still is one that moved under STUCK_MOVE_FT while more than STUCK_RISE_FT over its face-off height. */
 const STUCK_MOVE_FT = 1, STUCK_RISE_FT = 3;
-/** A team's face-off spots, (along toward its own goal, across), feet from the centre. */
-const SPOTS = [[40, 28], [40, -28], [95, 55], [95, -55]];
+/** A team's face-off spots, (along toward its own goal, across), feet from the centre; past the fourth for more than eight trucks. */
+const SPOTS = [
+  [40, 28], [40, -28], [95, 55], [95, -55], [95, 0], [40, 84], [40, -84], [95, 110], [95, -110],
+  [135, 28], [135, -28], [135, 84], [135, -84], [67, 0], [67, 56], [67, -56],
+];
 /** The computer trucks: the gap kept behind the puck, a defender's distance in front of its goal. */
 const STAND_FT = 14;
 const DEFEND_FT = 60;
@@ -242,7 +245,7 @@ export function hockeyTeams(count, random = Math.random) {
 export function hockeySpot(rink, teams, i) {
   const team = teams[i];
   const nth = teams.slice(0, i).filter((t) => t === team).length;
-  const [back, across] = SPOTS[nth] ?? [150, (nth - SPOTS.length) * 30 - 30];
+  const [back, across] = SPOTS[nth] ?? [165 + 30 * Math.floor((nth - SPOTS.length) / 10), ((nth - SPOTS.length) % 10 - 4.5) * 28];
   const own = rink.goals[team];
   // Toward its own goal is `own.out` along the rink.
   const [x, z] = toWorld(rink.frame, own.out * back, across);

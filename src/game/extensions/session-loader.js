@@ -8,6 +8,7 @@
   `applyNet(state)`, in their own truck order. A follower becomes the owner when the room's owner
   leaves; it carries on from the last state it was given.
 */
+import { plainWeather } from "../weather.js";
 import * as S from "../../vendor/openphotex/sim/mtm2/index.js";
 import { driveToPoint } from "../rumble-ai.js";
 import {
@@ -172,7 +173,7 @@ function createTagRuntime(payload, env) {
       const aimed = tagDrivePoint(truck.tagDriver, role, {
         clock: since, pos: truck.state.pos, itPos: trucks[game.it].state.pos, quarry, rect,
         covers, avoid, ramps, heightAt: (x, z) => ground.height(x, z), shadow, breakFt: mtm64 ? TAG64_BREAK_FT : undefined,
-        water: weather() === S.WEATHER.SNOW ? null : ground.waterLevelFt, random: Math.random,
+        water: plainWeather(weather()) === S.WEATHER.SNOW ? null : ground.waterLevelFt, random: Math.random,
       });
       // A point that is not a place (a broken object's) is no aim: the truck waits a step rather than steer by NaN.
       const point = aimed && aimed.every(Number.isFinite) ? aimed : null;
@@ -222,7 +223,7 @@ function createCnrRuntime(payload, env) {
   let resets = 0, seenResets = 0, spot = null, settleUntil = 0;
   const RIDE_FT = 6;
   const groundSpot = (p) => [p[0], ground.height(p[0], p[2]) + RIDE_FT, p[2]];
-  const dry = (p) => ground.waterLevelFt === null || ground.waterLevelFt === undefined || weather() === S.WEATHER.SNOW || ground.height(p[0], p[2]) > ground.waterLevelFt + 1.5;
+  const dry = (p) => ground.waterLevelFt === null || ground.waterLevelFt === undefined || plainWeather(weather()) === S.WEATHER.SNOW || ground.height(p[0], p[2]) > ground.waterLevelFt + 1.5;
   const setDown = (where) => {
     const robber = trucks[game.robber];
     base.placeTruck(robber, { pos: where.pos, heading: where.heading });
@@ -235,7 +236,7 @@ function createCnrRuntime(payload, env) {
     held: (index) => cnrHeld(game, index, base.sinceStart()) || (index === game.robber && base.sinceStart() < settleUntil),
     heliAllowed(index) {
       const state = trucks[index].state;
-      const deep = ground.waterLevelFt !== null && ground.waterLevelFt !== undefined && weather() !== S.WEATHER.SNOW
+      const deep = ground.waterLevelFt !== null && ground.waterLevelFt !== undefined && plainWeather(weather()) !== S.WEATHER.SNOW
         && ground.height(state.pos[0], state.pos[2]) < ground.waterLevelFt - 3;
       return cnrHeliAllowed(game, index, deep);
     },
@@ -276,7 +277,7 @@ function createCnrRuntime(payload, env) {
       const aimed = tagDrivePoint(truck.tagDriver, role, {
         clock: since, pos: truck.state.pos, itPos: role === "free" ? (chaser ?? truck).state.pos : robber.state.pos, quarry, rect, covers, avoid, ramps,
         shy: role === "free",
-        heightAt: (x, z) => ground.height(x, z), water: weather() === S.WEATHER.SNOW ? null : ground.waterLevelFt, random: Math.random,
+        heightAt: (x, z) => ground.height(x, z), water: plainWeather(weather()) === S.WEATHER.SNOW ? null : ground.waterLevelFt, random: Math.random,
       });
       // A point that is not a place (a broken object's) is no aim: the truck waits a step rather than steer by NaN.
       const point = aimed && aimed.every(Number.isFinite) ? aimed : null;

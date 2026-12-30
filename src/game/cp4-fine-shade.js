@@ -15,6 +15,7 @@
   leaves them before the ground is loaded: Dusk halves the sun with an ambient of 0x8000, Night quarters it with 0x4000,
   Pitch Black takes an eighth with none. All of it is the engine's integer arithmetic.
 */
+import { darkOf } from "./weather.js";
 
 export const FINE_SIDE = 1024;
 const COARSE = 256;
@@ -23,7 +24,8 @@ const COARSE = 256;
 export function cp4GroundLight(weather, sunVector, ambient) {
   const [x = 0, y = 0, z = 0] = sunVector ?? [];
   let amb = ambient ?? 0, div = 1;
-  if (weather === 6) { div = 2; amb = 0x8000; } else if (weather === 7) { div = 4; amb = 0x4000; } else if (weather === 8) { div = 8; amb = 0; }
+  const dark = darkOf(weather);
+  if (dark === 6) { div = 2; amb = 0x8000; } else if (dark === 7) { div = 4; amb = 0x4000; } else if (dark === 8) { div = 8; amb = 0; }
   return { sun: [Math.trunc(x / div), Math.trunc(y / div), Math.trunc(z / div)], ambient: Math.min(0xffff, Math.max(0, amb | 0)) };
 }
 

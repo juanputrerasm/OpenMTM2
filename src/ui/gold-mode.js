@@ -147,7 +147,7 @@ export function createGoldMode(env) {
     if (chord && e.code === "KeyB") { done(Promise.resolve(overlayNow().cycle()).then((m) => flash(t("Collision boxes: <<1>>", t(OVERLAY_NAMES[m] ?? m))))); return true; }
     if (chord && e.code === "KeyW") {
       const next = nextWeather(env.getWeather(), env.track.weatherMask);
-      done(env.setWeather(next).then(() => flash(t("Weather: <<1>>.", t(weatherName(next))))));
+      done(env.setWeather(next).then(() => flash(t("Weather: <<1>>.", weatherName(next, t)))));
       return true;
     }
     if (chord && e.code === "KeyY") {

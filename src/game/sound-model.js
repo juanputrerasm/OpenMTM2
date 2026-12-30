@@ -5,6 +5,7 @@
   (MONSTER_EXE_ANALYSIS.md 12). The skids follow 0x41bbd0, 0x47c480, 0x477520, 0x41d2b0 and 0x41db00, the water and
   the bridges 0x41bbd0 and 0x41ec90. Pure, so it runs under Node.
 */
+import { plainWeather } from "./weather.js";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -56,7 +57,7 @@ export function surfaceFamily(type) {
 export function skidSurface(value, onGround = true, weather = 0) {
   if (!onGround || !(value >= 0)) return -1;
   const code = Math.floor(value / 100) * 100;
-  if (weather !== 5 || code === 1400) return code;
+  if (plainWeather(weather) !== 5 || code === 1400) return code;
   return code === 1300 ? 800 : 900;
 }
 
@@ -264,7 +265,7 @@ export const MAX_VOICES = 16;
 export const INAUDIBLE_GAIN = 1 / 128;
 
 /** The audible range in feet (0x41f980): 1000, 500 in Fog, 300 in Dense Fog, 800 in Rain, 700 in Snow. */
-export const soundRange = (weather) => ({ 2: 500, 3: 300, 4: 800, 5: 700 }[weather] ?? 1000);
+export const soundRange = (weather) => ({ 2: 500, 3: 300, 4: 800, 5: 700 }[plainWeather(weather)] ?? 1000);
 
 /** The gain a positioned sound keeps at `distance` feet: 1 close, 0 at the range, falling like 1 - sqrt(d / range). */
 export const attenuation = (distance, range) => (distance >= range ? 0 : clamp(1 - Math.sqrt(Math.max(0, distance) / range), 0, 1));
@@ -371,4 +372,4 @@ export const RAIN_GAIN = 0.25, RAIN_ROOF_GAIN = 0.7;
 /** The roof's loop beside the port's rain loop at `rainGain`, in the game's proportion. */
 export const roofGain = (rainGain) => rainGain * (RAIN_ROOF_GAIN / RAIN_GAIN);
 /** Whether the rain drums on the roof: Rain (weather 4), the cockpit view, the camera not under water and open sky over it. */
-export const rainOnRoof = ({ weather, cockpit, underwater, covered }) => weather === 4 && !!cockpit && !underwater && !covered;
+export const rainOnRoof = ({ weather, cockpit, underwater, covered }) => plainWeather(weather) === 4 && !!cockpit && !underwater && !covered;

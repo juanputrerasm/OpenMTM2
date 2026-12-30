@@ -159,7 +159,7 @@ export function createGamepadInput(nav = navigator, pedals = () => PAD_PEDALS[0]
       // Shifts are edges, like the keys.
       const shiftUp = up && !upHeld, shiftDown = down && !downHeld;
       upHeld = up; downHeld = down;
-      return { x: pad.wheel?.steer ?? pad.axes[0] ?? 0, y, deadZone: pad.wheel?.deadZone ?? deadZone(), wheel: !!pad.wheel, shiftUp, shiftDown, handbrake: padHeld(pad, b.handbrake) };
+      return { x: pad.wheel?.steer ?? pad.axes[0] ?? 0, y, deadZone: pad.wheel?.deadZone ?? deadZone(), wheel: !!pad.wheel, shiftUp, shiftDown, handbrake: padHeld(pad, b.handbrake), extra: padHeld(pad, b.extra) };
     },
     /**
      * The pad's two motors, 0..1 (game/input/rumble.js), for the next tenth of a second, or off with both 0. A browser or

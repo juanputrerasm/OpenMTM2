@@ -15,7 +15,7 @@
 
   Pure, so it runs under Node.
 */
-import { WEATHER_LOOK } from "./weather.js";
+import { darkOf, plainWeather, WEATHER_LOOK } from "./weather.js";
 import { msg } from "./strings.js";
 
 /**
@@ -163,6 +163,9 @@ export function weatherLevel(settings) {
   return Number.isInteger(level) && level >= 0 && level <= 3 ? level : DEFAULT_WEATHER_LEVEL;
 }
 
+/** The weather whose air a number has: at a time of day of its own, the fog's, the rain's or the snow's; a merely cloudy one has the dark's. */
+const hazeOf = (weather) => (darkOf(weather) && plainWeather(weather) < 2 ? darkOf(weather) : plainWeather(weather));
+
 /*
   Per weather, the port's choices (the distances come from WEATHER_LOOK):
    - `deckFt`: how far over its floor (game/fog-floor.js) the fog is at its full thickness.
@@ -211,7 +214,7 @@ const VOLUMES = Object.freeze({
  *   top's (`FOG_TOP`), none for a fog without one.
  */
 export function fogVolume(weather, clearRange = { startFt: 2500, endFt: 7000 }, { indoor = false, amount = 1, backdrop = false } = {}) {
-  const look = WEATHER_LOOK[weather], volume = VOLUMES[weather];
+  const look = WEATHER_LOOK[weather], volume = VOLUMES[hazeOf(weather)];
   if (!look || !volume) return null;
   let halfFt, fadeStartFt, farFt, reachFt = null;
   if (!look.fogEndFt) {
@@ -262,7 +265,10 @@ export function fogHides(volume, distanceFt) {
  * (their haze thinned where a backdrop is drawn: `CLEAR_BACKDROP_THIN`), so that the backdrop is never clearer than the
  * ground in front of it. The dark ones have no volume; their darkness veils the backdrop instead (`BACKDROP_DARK`).
  */
-export const BACKDROP_HAZED = new Set([0, 1, 2, 3, 4, 5]);
+const BACKDROP_HAZED = new Set([0, 1, 2, 3, 4, 5]);
+export const backdropHazed = (weather) => BACKDROP_HAZED.has(hazeOf(weather));
+/** How much of a backdrop the darkness of `weather` takes, 0 to 1. */
+export const backdropDark = (weather) => BACKDROP_DARK[darkOf(weather)] ?? 0;
 
 /**
  * How much of a track's backdrop the fog hides, 0 to 1, for an eye on the fog's floor looking
@@ -275,7 +281,7 @@ export const BACKDROP_HAZED = new Set([0, 1, 2, 3, 4, 5]);
  */
 export function backdropHides(volume, sine, weather = 0) {
   if (!volume) return 0;
-  const through = BACKDROP_HAZED.has(weather) ? 1 - Math.exp(-volume.densityPerFt * fogColumn(-volume.deckFt, Math.max(sine, 0), BACKDROP_DISTANCE_FT, volume.shape)) : 0;
+  const through = backdropHazed(weather) ? 1 - Math.exp(-volume.densityPerFt * fogColumn(-volume.deckFt, Math.max(sine, 0), BACKDROP_DISTANCE_FT, volume.shape)) : 0;
   // Where the world dissolves into the backdrop (`dissolve`) all of it is seen, its floor too.
   if (volume.dissolve) return through;
   const foot = Math.min(1, Math.max(0, sine / BACKDROP_FOOT));

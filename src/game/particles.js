@@ -13,6 +13,7 @@
 
   Pure, so it runs under Node.
 */
+import { darkOf, plainWeather } from "./weather.js";
 import { skidAmount } from "./sound-model.js";
 import { MPH_PER_FTS } from "./tire-effects.js";
 
@@ -174,6 +175,8 @@ export function drawnTileAt(cells, cellsWide, cellFt, x, z) {
  * and a clear night's dew damp it.
  */
 export const DUST_WEATHER = Object.freeze([1, 1, 0.5, 0.35, 0, 0, 1, 0.8, 0.8, 1]);
+/** The dust a weather leaves, by its two halves (game/weather.js). */
+export const dustInWeather = (weather) => (DUST_WEATHER[plainWeather(weather)] ?? 1) * (DUST_WEATHER[darkOf(weather)] ?? 1);
 
 /**
  * The colour of dust off ground of `family` and `type` whose texture's mean colour is `ground`
@@ -370,13 +373,13 @@ export const PUDDLE_FOOTING_FT = 0.03;
  * `family` is the ground's sound family (game/sound-model.js), `type` its `.TTY` type.
  */
 export function footing({ family, type = 0, weather = 0, snowFt = 0, inWater = false, submerged = false, puddleFt = 0 }) {
-  if (inWater) return weather === SNOW ? "ice" : submerged ? "under" : "water";
-  if (weather === RAIN && puddleFt >= PUDDLE_FOOTING_FT) return "puddle";
-  if (type === TYPE_SNOW || (weather === SNOW && snowFt >= SNOW_FOOTING_FT)) return "snow";
+  if (inWater) return plainWeather(weather) === SNOW ? "ice" : submerged ? "under" : "water";
+  if (plainWeather(weather) === RAIN && puddleFt >= PUDDLE_FOOTING_FT) return "puddle";
+  if (type === TYPE_SNOW || (plainWeather(weather) === SNOW && snowFt >= SNOW_FOOTING_FT)) return "snow";
   if (type === TYPE_ICE) return "ice";
   const soft = family === "dirt" || family === "gravel";
-  if (weather === RAIN) return soft ? "mud" : "wet";
-  return soft && weather !== SNOW ? "dust" : "hard";
+  if (plainWeather(weather) === RAIN) return soft ? "mud" : "wet";
+  return soft && plainWeather(weather) !== SNOW ? "dust" : "hard";
 }
 
 /** The colour of the dust a ground type gives, before the level's own ground colour is mixed in: sand is pale, mud dark, gravel and rock grey. */
@@ -733,7 +736,7 @@ export function scrapePuff(stood) {
 export function scrapeThrows({ onGround = false, underWater = false, onIce = false, family = "cement", type = 0, weather = 0, snowFt = 0 }) {
   if (underWater) return "bubble";
   if (!onGround) return "spark";
-  const stood = footing({ family, type, weather, snowFt, inWater: onIce && weather === SNOW });
+  const stood = footing({ family, type, weather, snowFt, inWater: onIce && plainWeather(weather) === SNOW });
   if (stood === "snow" || stood === "ice") return "chip";
   if (stood === "hard" || stood === "wet" || family === "gravel") return "spark";
   return "clod";

@@ -18,7 +18,7 @@ import { parseMtmReplay, writeMtmReplay } from "../../vendor/openphotex/mtm/repl
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
 import { COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, cameraDisplayName, modeForShortcut, blimpCamera, blimpCameraNoCourse, courseCentroid, createChaseCamera, fovBase, fovFor, groundHeightFn, nextMode, raceCamera, zoomToFov, distanceZoom } from "../../game/cameras.js";
 import { createWeatherScene } from "../../render/weather-scene.js";
-import { WEATHER_LOOK, isUnderwater, waterOffsetFt } from "../../game/weather.js";
+import { plainWeather, WEATHER_LOOK, isUnderwater, waterOffsetFt } from "../../game/weather.js";
 import { POOL_STRENGTH, beaconLamps, beaconPools, beamAir, beamContrast, headlightPool, lampsAtStart, nearestBeaconPools, roofPool, weatherLamps } from "../../game/truck-lights.js";
 import { nightGlowShare } from "../../game/lighting-settings.js";
 import { nightScene } from "../../game/lighting.js";
@@ -193,7 +193,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     count: replay.vehicles.length, player: -1, kookyHorn: !!context.settings.kookyHorn, mtm1Sounds: !!context.settings.mtm1Sounds, settings: () => context.settings,
     engineSounds: drawn.map((d) => d?.model.engineSounds),
     echoAt: (i, pos) => {
-      const level = (replay.weather ?? 0) === 5 ? null : waterLevelAt(build.lakes, pos[0], pos[2], build.waterLevelFt ?? null);
+      const level = plainWeather(replay.weather ?? 0) === 5 ? null : waterLevelAt(build.lakes, pos[0], pos[2], build.waterLevelFt ?? null);
       return echoTaps({ pos, covered: coverFor(pos, { boxes: boxCover, meshAbove }), sourceUnder: level !== null && pos[1] < level, listenerUnder: earUnder });
     },
   });
@@ -224,7 +224,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   // what follows the ground follows the drawn one, and the drawn trucks are seated on it.
   const relief = build.relief ? createRelief({ heights: build.heights ?? build.heightsFt, ...build.relief }) : null;
   const bareGround = relief ? relief.heightAt : groundHeightFn(terrain);
-  const iceLevel = (replay.weather ?? 0) === 5 ? build.waterLevelFt ?? null : null;
+  const iceLevel = plainWeather(replay.weather ?? 0) === 5 ? build.waterLevelFt ?? null : null;
   let seat = null;
   // The port's own weather, ground and water, each where its switch is on (render/scenery.js; docs/VISUALS.md).
   const scenery = createScenery({
@@ -307,7 +307,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   cleanups.push(() => { delete window.__openmtm2Replay; });
   const surfaces = !build.sim?.dirtEverywhere && build.sim?.clr && build.sim?.textureValues ? mtm2Sim.createSurfaceMap(new Uint16Array(build.sim.clr), new Int32Array(build.sim.textureValues), build.worldCells ?? 256) : null;
   // A level with no surface table (`dirtEverywhere`) is Dirt everywhere, as the race's simulation has it.
-  const madeOf = surfaces || build.sim?.dirtEverywhere ? mtm2Sim.createTerrainGround(terrain, surfaces, replay.weather ?? 0, build.waterLevelFt ?? null) : null;
+  const madeOf = surfaces || build.sim?.dirtEverywhere ? mtm2Sim.createTerrainGround(terrain, surfaces, plainWeather(replay.weather ?? 0), build.waterLevelFt ?? null) : null;
   const effectFlags = () => ({ dust: dustLevel(context.settings), tracks: context.settings.tireTracks !== false, sparks: sparkLevel(context.settings), splash: context.settings.waterSplash !== false });
   const contacts = drawn.map(() => new Map());
   /** What a truck at game (x, y, z) stands on: a bridge's deck, the ground, or in Snow the ice over the level's water. */
@@ -664,7 +664,7 @@ export default async function mount(container, context, { replay, namesMode: sta
         const tires = wheels.map(({ onGround, surface }) => ({ onGround, surface }));
         // In water (0x41bbd0, as the race's): a hub under the water there (a CP4 lake's or the track's), or a wheel on
         // the ground on water or deep water; never in Snow.
-        const inWater = weatherId !== 5 && wheels.some(({ hub, onGround, surface }) => {
+        const inWater = plainWeather(weatherId) !== 5 && wheels.some(({ hub, onGround, surface }) => {
           const at = waterLevelAt(build.lakes, hub[0], hub[2], level);
           return (at !== null && hub[1] < at) || (onGround && surface >= 0 && [3, 13].includes(mtm2Sim.surfaceType(surface)));
         });
@@ -687,7 +687,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     if (tireFx) {
       tireFx.setWater(waters[0] ? waters[0].userData.levelFt + waters[0].position.y : null, build.lakes);
       tireFx.update({
-        dt: filmDt, listener: [camera.position.x, camera.position.y, -camera.position.z], flags, noDust: weatherNow === 4 || weatherNow === 5,
+        dt: filmDt, listener: [camera.position.x, camera.position.y, -camera.position.z], flags, noDust: plainWeather(weatherNow) === 4 || plainWeather(weatherNow) === 5,
         light: scenery.lightRig ? Math.min(1, weatherScene.lightLevel() * 1.15) : 1,
         weather: weatherNow, camera, lights: { sun, ambient: ambientLight, hemisphere: scenery.lightRig?.hemisphere ?? null },
         snowDown: scenery.groundSurface?.snowDown ?? 0, viewHeight: canvas.height,

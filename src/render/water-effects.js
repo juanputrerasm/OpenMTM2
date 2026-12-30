@@ -15,7 +15,7 @@
 */
 import * as THREE from "three";
 import { iceMosaic } from "../game/sheets.js";
-import { WATER_FRAME_SEQUENCE, waterFrameStep, waterOpacity } from "../game/weather.js";
+import { plainWeather, WATER_FRAME_SEQUENCE, waterFrameStep, waterOpacity } from "../game/weather.js";
 import { createBillboards } from "./billboards.js";
 import { waterLevelAt } from "../game/lakes.js";
 import { steadyMipmaps } from "../shared/steady-mips.js";
@@ -95,7 +95,7 @@ export function createWaterEffects({ scene, art, levelFt, ground, random = Math.
     /** `trucks`: `{ pos, yaw }` in game feet; `level` the water's level now (bob included), or null; `weather` the weather number. */
     update(dt, { trucks, camera, level, weather }) {
       clock += dt;
-      const snowing = weather === 5;
+      const snowing = plainWeather(weather) === 5;
       if (ice) {
         iceSeconds = snowing ? iceSeconds + dt : 0;
         ice.visible = snowing;
@@ -112,7 +112,7 @@ export function createWaterEffects({ scene, art, levelFt, ground, random = Math.
         if (Math.hypot(truck.vel[0], truck.vel[2]) < MIN_SPEED) return;
         if (Math.hypot(truck.pos[0] - camera[0], truck.pos[2] - camera[2]) > NEAR_FT) return;
         const due = (lastSpawn.get(i) ?? 0) + dt;
-        if (due >= SPAWN_EVERY) { lastSpawn.set(i, due - SPAWN_EVERY); spawn(i, truck, level, weather === 4, snowing); } else lastSpawn.set(i, due);
+        if (due >= SPAWN_EVERY) { lastSpawn.set(i, due - SPAWN_EVERY); spawn(i, truck, level, plainWeather(weather) === 4, snowing); } else lastSpawn.set(i, due);
       });
       // Blobs fly; one that falls to the water leaves a ripple.
       for (let n = spray.length - 1; n >= 0; n--) {
@@ -186,7 +186,7 @@ export function createWaterSurface(water, art, look = "enhanced") {
     material,
     update(dt, weather) {
       // Held still in Snow.
-      if (weather !== 5) clock += dt;
+      if (plainWeather(weather) !== 5) clock += dt;
       material.map = frames[WATER_FRAME_SEQUENCE[waterFrameStep(clock)]];
       material.opacity = waterOpacity(weather);
     },

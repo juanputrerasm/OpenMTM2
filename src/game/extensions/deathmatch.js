@@ -248,10 +248,14 @@ export function startSpots(spots, count, first = null) {
     used.add(best);
     chosen.push(pool[best]);
   }
-  // More slots than spots: the rest stand beside the spots already taken, 30 ft over.
+  // More slots than spots: the rest stand beside the spots already taken, 30 ft over; farther, to either side, where
+  // that is on another's.
   for (let k = 0; chosen.length < count; k++) {
     const s = chosen[k % pool.length];
-    chosen.push({ pos: [s.pos[0] + 30 * Math.cos(s.heading), s.pos[1], s.pos[2] - 30 * Math.sin(s.heading)], heading: s.heading });
+    const beside = (n) => { const d = 30 * (n % 2 ? -(n + 1) / 2 : n / 2 + 1); return [s.pos[0] + d * Math.cos(s.heading), s.pos[1], s.pos[2] - d * Math.sin(s.heading)]; };
+    let n = 0;
+    while (n < 16 && chosen.some((c) => dist(c.pos, beside(n)) < 18)) n++;
+    chosen.push({ pos: beside(n < 16 ? n : 0), heading: s.heading });
   }
   const mid = [chosen.reduce((a, s) => a + s.pos[0], 0) / chosen.length, 0, chosen.reduce((a, s) => a + s.pos[2], 0) / chosen.length];
   return chosen.map((s) => (dist(s.pos, mid) > 1 ? { ...s, heading: Math.atan2(mid[0] - s.pos[0], mid[2] - s.pos[2]) } : s));

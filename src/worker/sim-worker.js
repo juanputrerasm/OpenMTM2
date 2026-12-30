@@ -9,6 +9,7 @@
 
   Everything here is portable: the same code runs in Node tests through `createSession`.
 */
+import { plainWeather } from "../game/weather.js";
 import { fullHull, scaleTruckParams } from "../game/truck-scale.js";
 import * as E from "../vendor/openphotex/sim/evo/index.js";
 import * as Cp from "../vendor/openphotex/sim/cpr/index.js";
@@ -22,7 +23,8 @@ import { CPX_MODE, cpxTimeoutS } from "../game/cpx-rules.js";
 import { createPenalties, lostOnPenalties, parallelOrder, pointTouches, wallGrid, wallPieces } from "../game/cpx-walls.js";
 import { createLooseCap } from "../game/loose-cap.js";
 import { createTruckParts } from "../game/truck-parts.js";
-import { startMutators } from "./imported-mutators.js";
+import { evoFigures, startMutators } from "./imported-mutators.js";
+import { segmentBehind } from "../game/extensions/start-places.js";
 import { createExtensionSession, createMutatorSession, extensionSessionGround, extensionSimRules } from "../game/extensions/session-loader.js";
 import { createEvoPathRunner } from "../game/evo-paths.js";
 import { applyCprAids, cprAids, cprCarFigures, cprCourse, createCprDriver, createWidthLookup, spinCorrection } from "../game/cpr-driver.js";
@@ -574,7 +576,7 @@ export function createSession(init, imported = null) {
   const cp4Split = cp4Model && (!!init.net || !!init.cp4SubstepsOffline);
   const STEP = cp4Model ? C4.cp4Substeps(rules, cp4Split).dt : BASE_STEP;
   const MAX_CATCH_UP = cp4Model ? 0x28f4 / 65536 : BASE_CATCH_UP;
-  const terrainGround = S.createTerrainGround(terrain, surfaces, weather, init.waterLevelFt ?? null, rules);
+  const terrainGround = S.createTerrainGround(terrain, surfaces, plainWeather(weather), init.waterLevelFt ?? null, rules);
   // CPR's road layer lies over the terrain and is the ground where it does (OpenPhotex world/road.ts).
   const ground = init.road ? S.createRoadGround(terrainGround, init.road) : terrainGround;
   // Surfaces over the terrain that count only when they are under a truck (4x4 Evolution's rocks and decks): each
@@ -594,8 +596,8 @@ export function createSession(init, imported = null) {
     // A box turned every way (4x4 Evolution's tilted collision boxes and rock faces, worker/evo-track-build.js): its
     // matrix as given, row-major with the box's axes as columns; it reaches as far as its whole diagonal.
     if (w.matrix) { box.matrix.set(w.matrix); box.radius = Math.hypot(...box.half); }
-    // A 4x4 Evolution tree (worker/evo-track-build.js): leaned when touched, not solid.
-    if (w.tree) box.tree = w.tree;
+    // A 4x4 Evolution tree's trunk (worker/evo-track-build.js): solid, and leaned when touched, about its foot.
+    if (w.tree) { box.tree = w.tree; box.treeFoot = w.foot ?? [box.pos[0], box.pos[1] - box.half[1], box.pos[2]]; }
     // A Community Patch 4 tree trunk (worker/cp4-world.js `vegetationWalls`): computer trucks do not see it
     // (CP4_ENGINE_UPDATES.md 7.1). Every trunk near a truck collides (CP4's executable takes the nearest 24 a truck and
     // 128 at once, a limit of that program OpenMTM2 does not keep).
@@ -918,6 +920,14 @@ export function createSession(init, imported = null) {
       if (state.pos[1] < ground) state.pos[1] = ground + 6;
     }
     if (init.startOnNearestSegment) state.ap.segment = nearestStraight(course, spec.start.pos, spec.start.heading ?? 0);
+    // A place an extension added behind the grid (game/extensions/start-places.js `trailSpot`): on the stretch of the course
+    // it stands by, reached back from the first place's, and as many segments short of that in the race order.
+    if (spec.start.trail) {
+      const first = init.startOnNearestSegment ? nearestStraight(course, spec.start.trail.first.pos, spec.start.trail.first.heading) : 0;
+      const { segment, back } = segmentBehind(course, first, spec.start.trail);
+      state.ap.segment = segment;
+      state.ap.segmentsPassed = -back;
+    }
     // A Rumble needs no course: its computer trucks drive to the zone (rumble-ai.js).
     // A remote truck (multiplayer, docs/MULTIPLAYER.md) is driven by another machine's updates, never by this one.
     const remote = !!spec.remote;
@@ -1028,7 +1038,7 @@ export function createSession(init, imported = null) {
     remainder carried, frozen in Snow; it restarts with the race and a saved race's load. The other models keep the
     simulation's water still (the drawn water bobs by itself).
   */
-  const tide = cp4Model && init.waterLevelFt != null ? S.createTide(Math.round(init.waterLevelFt * 2), rules.tickS, weather === S.WEATHER.SNOW) : null;
+  const tide = cp4Model && init.waterLevelFt != null ? S.createTide(Math.round(init.waterLevelFt * 2), rules.tickS, plainWeather(weather) === S.WEATHER.SNOW) : null;
   const tideSubsteps = cp4Model ? C4.cp4Substeps(rules, cp4Split).n : 1;
   let tideCalls = 0;
   /*
@@ -1347,8 +1357,18 @@ export function createSession(init, imported = null) {
     // The helicopter for a truck, set down on course segment `segment` (as for a missed checkpoint).
     liftTo: (t, segment) => liftToSegment(t, segment),
   });
-  // The imported mutators' wheel hooks. The MTM models' step calls them; 4x4 Evolution's and CPR's cars have none.
-  if (imported) trucks.forEach((t, i) => { t.ctx.wheelHook = imported.hookFor(t, () => (t.remote ? null : i === 0 && !t.autopilot ? "player" : "computers")); });
+  // The imported mutators' hooks. The MTM models' step calls them, and 4x4 Evolution's the driveline; CPR's cars have none.
+  const importedKind = (t, i) => (t.remote ? null : i === 0 && !t.autopilot ? "player" : "computers");
+  if (imported) trucks.forEach((t, i) => {
+    const kind = () => importedKind(t, i);
+    t.vehicle = specs[i].truck.evo ? 1 : specs[i].truck.cpr ? 2 : 0;
+    t.evoSpec = specs[i].truck.evo ?? null;
+    if (!t.remote && !t.cprCar) imported.setupTruck(t, i, kind(), t.state.evo && t.evoSpec ? evoFigures(t.evoSpec, t.params, !Number.isFinite(specs[i].setup?.evo?.springs)) : null);
+    t.ctx.wheelHook = imported.hookFor(t, i, kind);
+    // Asked for at each step: whose truck it is, and whether the script still runs, can change in a race.
+    Object.defineProperty(t.ctx, "driveline", { get: imported.drivelineFor(t, i, kind), enumerable: true });
+  });
+  const showsEffects = !!imported?.hasEffects(), showsHud = !!imported?.hasHud();
   // Loose Wheels (Options, Game; game/extensions/loose-wheels.js): a mutator beside any mode, at its own few hooks.
   const mutator = createMutatorSession(init.looseWheels ?? null, { step: STEP, trucks, race, now: () => time, parts, looseCap });
   // An extension may give a truck a ground of its own (Combat's, which hides a lost wheel's ground: the wheel never touches).
@@ -1602,24 +1622,16 @@ export function createSession(init, imported = null) {
 
   // Top-crush cars (14.27): the truck is held up by the body and the cab, and flattens the cab.
   /**
-   * 4x4 Evolution's trees (docs/EVO2_EXE_ANALYSIS.md 2.5): a tree inside a truck's hull footprint is touched, every step
-   * it stays there, with the truck's velocity; the drawing leans it (game/falling-trees.js). The game then runs its
-   * truck-against-object response, whose figures for a tree are not traced, so here the truck does not feel it.
-   * `fallen` collects the touches for the drawing, one a tree a reply.
+   * 4x4 Evolution's trees (docs/EVO2_EXE_ANALYSIS.md 2.5): a tree whose trunk box a truck's sphere reaches this step is
+   * touched, with the truck's velocity, before the two meet as any other object; the drawing leans it
+   * (game/falling-trees.js). `fallen` collects the touches for the drawing, one a tree a reply.
    */
   let fallen = [];
   function knockTree(t, box) {
     const s = t.state, m = s.matrix;
-    const dx = box.pos[0] - s.pos[0], dy = box.pos[1] - s.pos[1], dz = box.pos[2] - s.pos[2];
-    const x = m[0] * dx + m[3] * dy + m[6] * dz, z = m[2] * dx + m[5] * dy + m[8] * dz;
-    t.footprint ??= (() => {
-      const pts = t.params.scrapePoints.length ? t.params.scrapePoints : t.params.hubs;
-      return { x0: Math.min(...pts.map((p) => p[0])) - 1, x1: Math.max(...pts.map((p) => p[0])) + 1, z0: Math.min(...pts.map((p) => p[2])) - 1, z1: Math.max(...pts.map((p) => p[2])) + 1 };
-    })();
-    const f = t.footprint;
-    if (x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1 || Math.abs(dy) > box.half[1] + 10) return;
+    if (S.truckBoxSeparated(s, t.params, box, STEP, rules)) return;
     const v = [m[0] * s.bvel[0] + m[1] * s.bvel[1] + m[2] * s.bvel[2], m[6] * s.bvel[0] + m[7] * s.bvel[1] + m[8] * s.bvel[2]];
-    const hit = { id: box.tree, pos: [box.pos[0], box.pos[1] - box.half[1], box.pos[2]], dir: v, speed: Math.hypot(v[0], v[1]) };
+    const hit = { id: box.tree, pos: box.treeFoot, dir: v, speed: Math.hypot(v[0], v[1]), half: box.half[0] };
     const at = fallen.findIndex((h) => h.id === box.tree);
     if (at < 0) fallen.push(hit); else if (hit.speed > fallen[at].speed) fallen[at] = hit;
   }
@@ -1646,7 +1658,10 @@ export function createSession(init, imported = null) {
         const copyBefore = copy ? [...copy.state.extForce, ...copy.state.extMoment] : null;
         // How fast they close on each other, along the line between them, before the pair's response.
         const closing = closingSpeedOf(a.state, b.state);
-        const met = S.collideTrucks({ s: a.state, p: a.params }, { s: b.state, p: b.params }, STEP, rules, worldFt);
+        const bodies = [{ s: a.state, p: a.params }, { s: b.state, p: b.params }];
+        // An imported mutator that deals with crashes: the trucks as bodies with weights, in the place of the game's pair forces.
+        const contact = imported?.contactFor([a, i, importedKind(a, i)], [b, j, importedKind(b, j)], STEP) ?? null;
+        const met = contact ? S.contactTrucks(...bodies, contact.masses, contact.hook, rules, worldFt) : S.collideTrucks(...bodies, STEP, rules, worldFt);
         if (copy && Math.hypot(a.state.pos[0] - b.state.pos[0], a.state.pos[1] - b.state.pos[1], a.state.pos[2] - b.state.pos[2]) < S.truckRadius(a.params) + S.truckRadius(b.params)) {
           const ci = copy === a ? i : j, h = hitNet[ci];
           h.contactAt = wallNow;
@@ -1657,7 +1672,7 @@ export function createSession(init, imported = null) {
           }
         }
         // A hull against a hull: the pair's forces changed. Remember the hardest hit and where the trucks met.
-        const force = Math.hypot(f[0] - f0, f[1] - f1, f[2] - f2);
+        const force = contact ? met.impulse / STEP : Math.hypot(f[0] - f0, f[1] - f1, f[2] - f2);
         if (force > 0) {
           if (drag) dragCollision(drag, a.lane, b.lane);
           extensionSession?.touch?.(i, j);
@@ -1692,7 +1707,7 @@ export function createSession(init, imported = null) {
       // what stands across the world's seam is met as what stands beside the truck is.
       const near = (thing, test) => S.withNearest(t.state, thing.pos[0], thing.pos[2], test, worldFt);
       for (const box of t.nearBoxes) {
-        if (box.tree) { near(box, () => knockTree(t, box)); continue; }
+        if (box.tree) near(box, () => knockTree(t, box));
         near(box, () => S.collideTruckImmovableBox(t.state, t.params, box, STEP, rules));
       }
       nearFaces.length = 0;
@@ -2237,7 +2252,7 @@ export function createSession(init, imported = null) {
     if (net !== undefined) return net;
     if (name === "weather") {
       // The grip changes at once (A section 2.3); snow's frozen water stays as it was set up.
-      ground.weather = value;
+      ground.weather = plainWeather(value);
       weather = value;
       return value;
     }
@@ -2550,7 +2565,7 @@ export function createSession(init, imported = null) {
     const out = evoDriveStep(d, {
       pos: s.pos, heading: s.euler[2], speed: s.bvel[2], allDown: s.tires.every((w) => w.onGround),
     }, {
-      weather: weather === S.WEATHER.RAIN ? "rain" : weather === S.WEATHER.SNOW ? "snow" : null,
+      weather: plainWeather(weather) === S.WEATHER.RAIN ? "rain" : plainWeather(weather) === S.WEATHER.SNOW ? "snow" : null,
       humans: t.evoSeen.humans, others: t.evoSeen.others, lengthFt: 2 * t.radius,
       rearSteerFactor: t.params.evo && !t.params.evo.spec.rearSteer ? 0 : 0.33,
     }, STEP);
@@ -2706,7 +2721,7 @@ export function createSession(init, imported = null) {
   /** Step one fixed step with the held keys (the player's truck). */
   function step(input) {
     const { joystick = null, helicopter = false, slew = null, modeAction = null, ...held } = input ?? {};
-    player.handbrake = false;
+    player.handbrake = player.action = false;
     // An extension's own key (Combat's repair, on the Crash Damage key) and its menu's choices (leaving to watch): kept
     // until a step takes it, as a tick may run none (the first after a pause).
     if (modeAction) pendingAction = modeAction;
@@ -2844,6 +2859,7 @@ export function createSession(init, imported = null) {
         const handbrake = !!keys.handbrake || !!joystick?.handbrake;
         // For the imported mutators; the MTM trucks have none of their own.
         t.handbrake = handbrake;
+        t.action = !!keys.extra;
         if (t.evoVehicle) {
           if (t.state.evo) t.state.evo.handbrake = handbrake;
           else if (handbrake) t.state.controls.brakeRear = 1;
@@ -2935,7 +2951,7 @@ export function createSession(init, imported = null) {
           box.pos[1] = Math.max(under, deck) + box.half[1];
           box.pos[2] = wrap(z);
         } else {
-          S.stepMovingObject(box, bvel, terrain, ra0, ra1, STEP, weather === S.WEATHER.SNOW, { stepFt: groundBoxStepFt, baseFt: groundBoxBaseFt });
+          S.stepMovingObject(box, bvel, terrain, ra0, ra1, STEP, plainWeather(weather) === S.WEATHER.SNOW, { stepFt: groundBoxStepFt, baseFt: groundBoxBaseFt });
         }
         dirty.add(box);
       }
@@ -3367,6 +3383,10 @@ export function createSession(init, imported = null) {
     const boxes = [...dirty].filter((box) => !box.extensionOwned).map(boxPose);
     keepBoxes();
     dirty.clear();
+    // What the imported mutators show and sound, before the sounds' numbers are begun again: once a reply that moved on.
+    const effects = steps && showsEffects ? imported.effects(trucks, importedKind, steps * STEP) : null;
+    // And what they draw for the player.
+    const hud = steps && showsHud && importedKind(trucks[0], 0) === "player" ? imported.hud(trucks[0], 0, "player", steps * STEP) : null;
     const messages = [...scriptMessages.splice(0), ...(imported?.takeMessages() ?? [])];
     const poses = trucks.map((t, i) => {
       if (cp4Net && t.remote) {
@@ -3378,7 +3398,7 @@ export function createSession(init, imported = null) {
     });
     return {
       previous: poses[0].previous, current: poses[0].current, alpha: (target - time) / STEP, step: STEP, time, steps, boxes,
-      poses, race: raceView(),
+      poses, effects, hud, race: raceView(),
       // CP4's keyframed models are drawn on the clock they collide on, between its last two ticks as the trucks are
       // (CP4_EXE_ANALYSIS.md 20.3): seconds; null without any.
       keyframeClock: kfShapes.size ? Math.max(0, (kfClock - C4.KF_TICK) / 65536 + (target - kfTickEnd)) : null,

@@ -9,6 +9,7 @@
   Engine units in the DLL are 1/256 ft; this works in feet, its constants divided by 256.
 */
 import * as THREE from "three";
+import { plainWeather } from "../game/weather.js";
 import { FALL_SPRAY, createFallDroplets, stepFallDroplets } from "../vendor/openphotex/sim/cp4/fall-droplets.js";
 
 /** After the waterfalls (render/waterfalls.js), before the fog volumes. */
@@ -191,7 +192,7 @@ export function createWaterfallSpray(droplets) {
     update(camera, dt = 0, ambient = 0.5) {
       clock += dt;
       camera.getWorldPosition(eye);
-      const bursts = dt > 0 ? stepFallDroplets(state, droplets, { dt, player: [eye.x, -eye.z], enabled: true, weather }) : [];
+      const bursts = dt > 0 ? stepFallDroplets(state, droplets, { dt, player: [eye.x, -eye.z], enabled: true, weather: plainWeather(weather) }) : [];
       for (const b of bursts) {
         const i = next;
         next = (next + 1) % RING;

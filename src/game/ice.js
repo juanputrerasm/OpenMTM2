@@ -9,6 +9,7 @@
 
   Pure, so it runs under Node.
 */
+import { plainWeather } from "./weather.js";
 
 /**
  * The ice's own cracks, three fields of them one over another, none of them even:
@@ -41,7 +42,7 @@ export const ICE = Object.freeze({
  * at its level `levelFt` (MTM2_PHYSICS.md 2.1), so over ground under that level it stands on the ice; else on the ground.
  * A tire's rut, the shade under a truck and a replay's wheels go by it.
  */
-export const standOnFt = (floorFt, weather, levelFt) => (weather === 5 && levelFt !== null && levelFt !== undefined && floorFt < levelFt ? levelFt : floorFt);
+export const standOnFt = (floorFt, weather, levelFt) => (plainWeather(weather) === 5 && levelFt !== null && levelFt !== undefined && floorFt < levelFt ? levelFt : floorFt);
 
 /**
  * Where the eye's line meets a crack's face, feet down into the ice, or null where it does not:

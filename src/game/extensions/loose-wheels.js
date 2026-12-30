@@ -11,7 +11,7 @@
   - A lost wheel is thrown as a loose object, and the truck limps on the bare axle end (loose-wheels-core.js).
   - Getting them back: `repairS` seconds after the last wheel came off every wheel and axle is restored (the computer
     trucks always, at `repairS` or, when the player's is off, at `cpuRepairS`); or the pit crew (the Crash Damage key,
-    X): the truck is held still for `pitS` seconds, then restored, worn wheels and the body's dents too. Another wheel
+    X): the truck is held still for `repairS` seconds too (`pitS` when that is never), then restored, worn wheels and the body's dents too. Another wheel
     lost while waiting starts the wait (or the pit crew's hold) again.
   - The body: a hit that counts dents the struck corner's hull zones (`dentsOf`), on top of the game's own crash damage.
   There are no hit points for the truck, no engine or gearbox wear, no wrecks and no credits.
@@ -26,9 +26,11 @@ export const LOOSE_WHEELS = Object.freeze({
   wheel: COMBAT_HP.wheel,
   /** A hit this big takes the struck wheel off at once; this big, the struck end's axle. */
   popAt: 150, axleAt: 260,
-  /** The pit crew's hold, and the computer trucks' wait when the player's auto-repair is off, seconds. */
+  /** The pit crew's hold and the computer trucks' wait when the player's auto-repair is off, seconds. */
   pitS: 2, cpuRepairS: 8,
 });
+/** The rules with the pit crew's hold as long as the wait for the wheels, `repairS` (Options, "Wheels back on after"). */
+export const looseWheelRules = (repairS) => (repairS > 0 ? { ...LOOSE_WHEELS, pitS: repairS } : LOOSE_WHEELS);
 /** The Auto-repair choices (Options, Game), seconds; 0 is never (the pit crew only). */
 export const REPAIR_CHOICES = Object.freeze([5, 8, 12, 0]);
 export const DEFAULT_REPAIR_S = 8;

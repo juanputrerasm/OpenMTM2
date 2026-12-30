@@ -13,6 +13,7 @@
   of it all where a truck lands, and sparks that streak. They are drawn by render/particles.js, lit and fogged, and the
   tracks by render/tire-tracks.js, as ruts.
 */
+import { plainWeather } from "../game/weather.js";
 import * as THREE from "three";
 import {
   CONTACT_GAP_S, DUST_RANGE_FT, DUST_TICK_S, TRACK_RANGE_FT, SMOKE_AFTER_S, SMOKE_EVERY_S, PUFF_FRAMES, PUFF_POOL, SPARK_POOL, TRACK_BREAK_FT, CLASSIC_TRACK_POOL, TRACK_STEP_FT, TRACK_WIDTH_FT,
@@ -22,7 +23,7 @@ import { iceHullContacts, standOnFt } from "../game/ice.js";
 import { waterLevelAt } from "../game/lakes.js";
 import { nightScene, sunOnDust } from "../game/lighting.js";
 import {
-  DUST, DUST_BY_TYPE, DUST_WEATHER, LANDING_AIR_S, LITE_SHARE, PUFF_KINDS, ROOSTER, RUT, SPRAY, STREAK_KINDS, TRACK_FADE_FT, TRACK_FADE_LITE_FT, TRACK_KINDS,
+  DUST, DUST_BY_TYPE, dustInWeather, LANDING_AIR_S, LITE_SHARE, PUFF_KINDS, ROOSTER, RUT, SPRAY, STREAK_KINDS, TRACK_FADE_FT, TRACK_FADE_LITE_FT, TRACK_KINDS,
   BUBBLES, MIST, SPARKS, SPARK_LIGHT, SUBMERGED_FT, dustColour, footing, groundDust, landingThrows, mistSpacingFt, muddyWater, puddleRut, roosterDrops, roosterVelocity, roosterWading, sparkShower, sparkVelocity,
   gripDemand, scrapePuff, scrapeThrows, slideAmount, slideThrows, sprayDrops, sprayVelocity, tireThrows, trackKind,
 } from "../game/particles.js";
@@ -501,7 +502,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
    * the texture under it looks (game/particles.js `groundDust`), or as its type alone says where that is not known, in
    * the weather.
    */
-  const dustOff = (x, z, type, y) => (softGround(x, z, type, y)?.dust ?? groundDust(null, type)) * (DUST_WEATHER[weatherNow] ?? 1);
+  const dustOff = (x, z, type, y) => (softGround(x, z, type, y)?.dust ?? groundDust(null, type)) * dustInWeather(weatherNow);
   /** The colour of dust and clods off ground of `family` and `type` at game (x, z): the ground type's own, half the ground's there (or the level's). */
   const earthTone = (family, type, kind, x = null, z = null, y = undefined) => {
     // On a mesh the ground's colour is not known (the terrain under it is another ground, and the level's mean colour is
@@ -718,7 +719,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
       if (kind === null) ruts.lift(state.ruts[k]);
       else {
         // Coming to a puddle, a rut runs out into the water.
-        const wading = weatherNow === 4 && kind !== TRACK_KINDS.rubber ? puddleRut(rich.puddleAt?.(hub[0], hub[2]) ?? 0) : 1;
+        const wading = plainWeather(weatherNow) === 4 && kind !== TRACK_KINDS.rubber ? puddleRut(rich.puddleAt?.(hub[0], hub[2]) ?? 0) : 1;
         ruts.lay(state.ruts[k], hub[0], hub[2], kind, (stood === "hard" ? sliding : 1 + RUT.slideDeeper * sliding) * wading, hub[1], t.tread ?? 1);
       }
       if (landed) land(hub, stood, state.fall[k], vel, flags, family, type);
@@ -786,7 +787,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
    */
   function floatWheel(state, t, k, hub, vel, forward, speed, flags, tick, lite, far) {
     const radius = t.radius ?? 2.75, level = waterAt(hub[0], hub[2]);
-    if (!flags.splash || t.pose.heli || weatherNow === 5 || level === null) return false;
+    if (!flags.splash || t.pose.heli || plainWeather(weatherNow) === 5 || level === null) return false;
     const bed = floorUnder(hub[0], hub[2], hub[1]);
     if (!(bed < level && hub[1] - radius < level && hub[1] + radius >= level - SUBMERGED_FT)) return false;
     const family = t.surface?.family ?? "cement", type = t.surface?.type ?? 0;
@@ -810,7 +811,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
    * the corners of the outline of the truck, so a replay's trucks leave them as the race's did.
    */
   function pressBody(state, t) {
-    if (weatherNow !== 5 || !(snowNow > 0) || !t.object?.hullPoint) { state.scour = null; state.scourChain = {}; return; }
+    if (plainWeather(weatherNow) !== 5 || !(snowNow > 0) || !t.object?.hullPoint) { state.scour = null; state.scourChain = {}; return; }
     const points = [];
     for (let zone = 1; zone <= 12; zone++) { const p = t.object.hullPoint(zone); if (p) points.push(p); }
     const body = bodyInSnow(points, (x, z, y) => {
@@ -833,7 +834,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
   function hullOnIce(state, t, dt) {
     // The water under the truck: the track's, or the lake it is on.
     const level = t.pose?.pos ? waterAt(t.pose.pos[0], t.pose.pos[2]) : waterLevel;
-    if (weatherNow !== 5 || level === null || !t.object?.hullPoint || !rich.strikeIce) {
+    if (plainWeather(weatherNow) !== 5 || level === null || !t.object?.hullPoint || !rich.strikeIce) {
       state.iceHull.clear();
       if (state.iceDrag.last) rich.dragIce?.(state.iceDrag, []);
       return;
@@ -904,7 +905,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
           if (flags.tracks) pressBody(state, t); else state.scour = null;
           hullOnIce(state, t, dt);
         });
-        ruts.update(dt, { snowDown, fadeFt: lite ? TRACK_FADE_LITE_FT : TRACK_FADE_FT, eye: listener, lite, ice: weather === 5 });
+        ruts.update(dt, { snowDown, fadeFt: lite ? TRACK_FADE_LITE_FT : TRACK_FADE_FT, eye: listener, lite, ice: plainWeather(weather) === 5 });
         listenerAt = listener;
         if (sparkLight) {
           // The sparks' light dies with them, and flickers while they fly.
@@ -913,7 +914,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
           sparkLight.position.set(shower.at[0], shower.at[1], -shower.at[2]);
           sparkLight.intensity = SPARK_LIGHT.strength * shower.flash * (0.7 + 0.6 * random()) * nightScene(weather);
         }
-        if (camera) particles.update(dt, { camera, light: lights ?? {}, waterFt: lakes ? waterAt : waterLevel, frozen: weather === 5, viewHeight });
+        if (camera) particles.update(dt, { camera, light: lights ?? {}, waterFt: lakes ? waterAt : waterLevel, frozen: plainWeather(weather) === 5, viewHeight });
         return;
       }
       if (light !== puffLight) {
@@ -1069,7 +1070,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
       const state = per[i];
       const bed = floorUnder(where[0], where[2], where[1]);
       const level = waterAt(where[0], where[2]);
-      const underWater = !!rich && level !== null && weatherNow !== 5 && bed < level && where[1] < level;
+      const underWater = !!rich && level !== null && plainWeather(weatherNow) !== 5 && bed < level && where[1] < level;
       // What it struck: the ground, or the ice over the water, when the point is down on it; else a thing.
       const onIce = !!rich && iced(bed, where[0], where[2]), floor = onIce ? level : bed;
       const onGround = where[1] - floor < 1.2;
@@ -1136,6 +1137,13 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
      * are moving against each other that makes them, not how fast either is going. `hull`: bodywork met, not tires
      * alone (tires alone throw far fewer).
      */
+    /**
+     * A puff an imported mutator throws, at game `at` with `velocity`, feet: `look` its colour (three), size, growth, life,
+     * opacity, rise and drag. With "Rich particles" only, which has the puffs.
+     */
+    puff(at, velocity, [r, g, b, size, grow, life, opacity, rise, drag]) {
+      particles?.puff({ tone: [r, g, b], sizeFt: [size, size], growFt: grow, lifeS: [life, life], opacity, riseFtPerS: rise, drag }, ...at, ...velocity);
+    },
     touch(i, where, steps, force, speedFtS, flags, hull = true) {
       if (!per[i]) return;
       const state = per[i];
@@ -1160,7 +1168,7 @@ export function createTireEffects({ scene, art, ground, count, random = Math.ran
         }
       }
       const atLevel = waterAt(at[0], at[2]);
-      const underWater = !!rich && atLevel !== null && weatherNow !== 5 && floorUnder(at[0], at[2], at[1]) < atLevel && at[1] < atLevel;
+      const underWater = !!rich && atLevel !== null && plainWeather(weatherNow) !== 5 && floorUnder(at[0], at[2], at[1]) < atLevel && at[1] < atLevel;
       // A vehicle on smaller wheels than a stock truck's throws that much less (game/tire-effects.js `wheelShare`).
       const rule = sparkRules(sparkLevelOf(flags)), amount = { ...rule, share: rule.share * (lastTrucks[i]?.wheels ?? 1) };
       if (amount.share > 0) {

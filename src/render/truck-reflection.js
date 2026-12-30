@@ -5,6 +5,7 @@
   `r = 2 (e . n) e - n`, and the texel `(0.5 + 0.5 r.x, 0.5 + 0.5 r.z)` on the game's axes (z forward; the scene's is
   mirrored). None in Foggy, Dense Fog and Pitch Black, and none in the water's mirrored picture.
 */
+import { darkOf, plainWeather } from "../game/weather.js";
 import * as THREE from "three";
 import { addShaderHook } from "./shader-hooks.js";
 
@@ -73,7 +74,7 @@ export function createTruckReflections(image) {
     /** Once a frame: the camera's view axis, and whether `weather` has them. */
     update(camera, weather) {
       camera.getWorldDirection(viewAxis.value);
-      const on = !NO_TRUCK_REFLECTION.has(weather);
+      const on = !NO_TRUCK_REFLECTION.has(plainWeather(weather)) && !NO_TRUCK_REFLECTION.has(darkOf(weather));
       if (on !== shown) { shown = on; for (const overlay of overlays) overlay.visible = on; }
     },
     /** Shown or hidden for one picture (the water's mirrored one has none). */

@@ -26,7 +26,7 @@ import { DEFAULT_LIGHTING, LIGHTING_RANGES, MODERN_LIGHTING, NIGHT_GLOW, lightin
 import { GRAPHICS_HINT, GRAPHICS_PRESETS, RENDER_SCALES, applyGraphics, detectGraphics, graphicsChoice, graphicsLabel } from "../game/graphics.js";
 import { graphicsHardware } from "../app/graphics-hardware.js";
 import { VISUAL_OPTIONS } from "../game/visuals.js";
-import { CPU_NAMES, CPU_NAME_MAX, START_PLACES, cpuNames, ordinal } from "../game/race-setup.js";
+import { CPU_NAMES, CPU_NAME_MAX, cpuNames, ordinal, startPlaces } from "../game/race-setup.js";
 import { CAMERA_SYSTEMS, FOV_ACROSS_MAX, FOV_ACROSS_MIN, GAME_FOV_ACROSS_DEG, SHORT_VIEW_CHOICES, cameraDisplayName, shortViews } from "../game/cameras.js";
 import { REPAIR_CHOICES } from "../game/extensions/loader.js";
 import { createExtensionManager } from "./extension-manager.js";
@@ -493,7 +493,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       lightingPreset(msg("Reset to Default"), DEFAULT_LIGHTING, msg("Restore the standard lighting values.")),
       lightingPreset(msg("Apply Modern Preset"), MODERN_LIGHTING, msg("Apply softer headlight rays and long-range, brighter roof driving lights. Roof length and ray length 3000%, intensity 100%, ray softness 50%."))),
   ];
-  const wheelsDamageTitle = msg("Hard hits, bad landings and rolls wear the wheels and dent the body; a worn wheel or a violent crash knocks one off, a huge one a whole axle. The truck limps on until they come back on, or press X for the pit crew (two seconds standing still; it fixes the body too). The timing board's Wheels line shows what is left before a wheel comes off, and N shows every truck's. Needs Crash damage. Not in Combat (it has its own), a classic network game or under MTM1 physics. Online rooms race by the owner's setting. From the next race");
+  const wheelsDamageTitle = msg("Hard hits, bad landings and rolls wear the wheels and dent the body; a worn wheel or a violent crash knocks one off, a huge one a whole axle. The truck limps on until they come back on, or press X for the pit crew (standing still for that same time; it fixes the body too). The timing board's Wheels line shows what is left before a wheel comes off, and N shows every truck's. Needs Crash damage. Not in Combat (it has its own), a classic network game or under MTM1 physics. Online rooms race by the owner's setting. From the next race");
   /** Wheels damage's switch, which only Crash damage on allows (it follows that switch). */
   const wheelsDamageRow = () => {
     const input = el("input", {
@@ -1291,10 +1291,10 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
         settings.defaultOpponents = Number(event.target.value);
         delete settings.opponentTrucks;
         save();
-      } }, ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => el("option", { value: n, selected: n === (settings.defaultOpponents ?? 3) }, String(n)))),
+      } }, ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => el("option", { value: n, selected: n === Math.min(7, settings.defaultOpponents ?? 3) }, String(n)))),
       msg("How many computer trucks race by default; the Races screen picks which")),
       row(msg("Start position"), el("select", { "aria-label": t("Start position"), "data-opt": "Start position", onchange: (event) => { settings.startPlace = Number(event.target.value); save(); } },
-        ...START_PLACES.map((n) => el("option", { value: n, selected: n === (Number(settings.startPlace) || 0) }, n ? t(ordinal(n)) : t("Random")))),
+        ...startPlaces().map((n) => el("option", { value: n, selected: n === Math.min(8, Number(settings.startPlace) || 0) }, n ? t(ordinal(n)) : t("Random")))),
       msg("Your place on the starting grid in a single-player race and tournament; Random leaves it to chance, as the game does. Past the last truck's place, the last")),
       row(msg("Opponent frame rate"), el("select", { "aria-label": t("Opponent frame rate"), "data-opt": "Opponent frame rate", onchange: (event) => { settings.opponentFps = Number(event.target.value); save(); } },
         ...[15, 20, 24, 30, 45, 60].map((n) => el("option", { value: n, selected: n === (settings.opponentFps ?? 30) }, `${n} FPS`))),

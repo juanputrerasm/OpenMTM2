@@ -10,7 +10,7 @@
 
   Colours are linear RGB, 0 to 1. Pure, so it runs under Node.
 */
-import { WEATHER_LOOK } from "./weather.js";
+import { FIRST_PAIR, darkOf, plainWeather, WEATHER_LOOK } from "./weather.js";
 
 /*
   Per weather:
@@ -38,6 +38,13 @@ const RIGS = Object.freeze({
   7: Object.freeze({ sun: [0.5, 0.64, 1], sunStrength: 0.85, skyStrength: 0.2, tint: 0.8, bounce: 0.25, shadow: 0.9 }),
   8: Object.freeze({ sun: [0.5, 0.64, 1], sunStrength: 0, skyStrength: 0.055, tint: 0.5, bounce: 0.2, shadow: 0 }),
 });
+
+/** A weather's rig. At a time of day of its own (game/weather.js) it is the time's, its sun and shadow as weak as the weather's clouds leave them. */
+function rigOf(weather) {
+  if (RIGS[weather]) return RIGS[weather];
+  const sky = plainWeather(weather), time = RIGS[darkOf(weather)] ?? RIGS[0];
+  return { ...time, sunStrength: time.sunStrength * (WEATHER_LOOK[sky]?.sun ?? 1), shadow: time.shadow * (RIGS[sky]?.shadow ?? 1) };
+}
 
 /**
  * A stadium has a roof and no sky (the game draws the stadium in the sky's place): it is lit by
@@ -128,7 +135,7 @@ function hueOf(color, amount) {
  * that bearing at the weather's own height above the horizon.
  */
 export function sunDirection(weather, toSun, { indoor = false } = {}) {
-  const rig = indoor ? FLOODLIT : RIGS[weather] ?? RIGS[0];
+  const rig = indoor ? FLOODLIT : rigOf(weather);
   const length = Math.hypot(toSun[0], toSun[1], toSun[2]) || 1;
   const unit = [toSun[0] / length, toSun[1] / length, toSun[2] / length];
   if (rig.elevationDeg === undefined) return unit;
@@ -167,7 +174,7 @@ export const sunOnDust = (up) => Math.max(0, Math.min(1, up * Math.SQRT2));
  */
 export function lightRig(weather, { zenith = DEFAULT_TONES.zenith, ground = DEFAULT_GROUND, toSun = [0, 1, 0], flash = 0, indoor = false } = {}) {
   const look = WEATHER_LOOK[weather] ?? WEATHER_LOOK[0];
-  const rig = indoor ? FLOODLIT : RIGS[weather] ?? RIGS[0];
+  const rig = indoor ? FLOODLIT : rigOf(weather);
   // Lightning lifts everything for an instant, as the weather scene lifts its own lights: by the flash over the weather's own light.
   const lift = Math.min(3, look.light + flash) / look.light;
   const way = sunDirection(weather, toSun, { indoor });
@@ -258,15 +265,18 @@ export function sunGlint(weather) {
   }
 }
 
-/** How bright the sky dome is drawn in `weather` (OpenMetalCrush `light_rig::sky_shade`): Night's art darkened, the rest as painted. */
-export const skyShade = (weather) => (weather === 7 ? 0.35 : 1);
+/**
+ * How bright the sky dome is drawn in `weather` (OpenMetalCrush `light_rig::sky_shade`): Night's art darkened, the rest as
+ * painted. An overcast sky at a time of day keeps its day's art, so that is drawn as dark as the time.
+ */
+export const skyShade = (weather) => (weather >= FIRST_PAIR ? { 6: 0.5, 7: 0.2, 8: 0.06 }[darkOf(weather)] : weather === 7 ? 0.35 : 1);
 
 /**
  * How bright the scenery is lit in `weather` (OpenMetalCrush `light_rig::night_scene`): at Night the sun's, the sky's and
  * the lamps' light on the ground, the models and the trucks is 30% less than the weather's own, which read as too bright
  * for a night.
  */
-export const nightScene = (weather) => (weather === 7 ? 0.7 : 1);
+export const nightScene = (weather) => (darkOf(weather) === 7 ? 0.7 : 1);
 
 /**
  * How much bright paint glows in the dark (OpenMetalCrush `light_rig::DARK_GLOW`): two thirds of the lens's glow at Dusk,
@@ -274,7 +284,7 @@ export const nightScene = (weather) => (weather === 7 ? 0.7 : 1);
  */
 const DARK_GLOW = 2 / 3;
 /** The share of the lens's glow taken off in `weather`, 0 none. */
-export const glowCut = (weather, amount = 1) => (weather >= 6 && weather <= 8 ? Math.max(1 - DARK_GLOW * Math.max(amount, 0), -1) : 0);
+export const glowCut = (weather, amount = 1) => (darkOf(weather) ? Math.max(1 - DARK_GLOW * Math.max(amount, 0), -1) : 0);
 /** The lamps' light on a model as a share of the ground's (render/lamp-light.js). */
 export const modelGlow = (amount = 1) => DARK_GLOW * Math.max(amount, 0);
 
@@ -285,8 +295,8 @@ export const modelGlow = (amount = 1) => DARK_GLOW * Math.max(amount, 0);
  * light (measured on TPARK: backdrop sRGB 30, 21, 18 against the terrain's 31, 23, 19).
  */
 export function backdropShade(weather) {
-  if (weather === 6) return [0.06, 0.045, 0.04];
-  if (weather === 7) return [0.06, 0.06, 0.06];
+  if (darkOf(weather) === 6) return [0.06, 0.045, 0.04];
+  if (darkOf(weather) === 7) return [0.06, 0.06, 0.06];
   return null;
 }
 

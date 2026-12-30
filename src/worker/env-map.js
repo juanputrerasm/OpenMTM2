@@ -4,6 +4,7 @@
   into (i >> 4) - 26, one of the sixteen sky colours at palette entries 230 to 245 (0x522ee0): the colours of that
   weather's sky, entries 192 to 207 of its .ACT, as the sky itself takes them (worker/track-build.js `loadSky`).
 */
+import { darkOf, plainWeather } from "../game/weather.js";
 import { decodeActPalette } from "../vendor/openphotex/texture/act.js";
 import { decodeRawTexture } from "../vendor/openphotex/texture/raw.js";
 
@@ -15,7 +16,7 @@ const SIDE = 256;
 export async function truckEnvMap(vfs, weather = 0) {
   const raw = await vfs.read("ART\\CLOUDENV.RAW");
   if (!raw || raw.length !== SIDE * SIDE) return null;
-  const sky = SKY_OF[weather];
+  const sky = SKY_OF[plainWeather(weather)] ?? SKY_OF[darkOf(weather)];
   const skyPalette = sky ? decodeActPalette(await vfs.read(`ART\\${sky}.ACT`)) : null;
   if (skyPalette && skyPalette.length >= 208 * 3) {
     const rgba = new Uint8ClampedArray(SIDE * SIDE * 4);

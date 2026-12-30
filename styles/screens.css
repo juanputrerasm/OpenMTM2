@@ -305,6 +305,10 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .opponent-lists { display: grid; grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1fr); gap: 14px; align-items: center; }
 .opponent-lists label { display: grid; gap: 6px; }
 .opponent-lists select { min-height: 260px; }
+/* Type at the filter's end, as in Driver Check-in: one kind of vehicle. */
+.opponent-filter-row { display: flex; }
+.opponent-filter-row .opponent-filter { flex: 1; min-width: 0; }
+.opponent-filter-row .captioned-menu { flex: none; border-radius: 0; }
 /* Add, Remove and Remove all in the middle of the column, Fill at its foot. */
 .opponent-moves { display: flex; flex-direction: column; justify-content: center; gap: 10px; align-self: stretch; padding-top: 22px; }
 .opponent-moves-group { display: grid; gap: 10px; margin: auto 0; }
@@ -467,6 +471,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .ext-detail { min-width: 0; overflow-y: auto; padding-right: 4px; }
 .ext-title { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .ext-title h2 { margin: 0; color: var(--accent); }
+.ext-setting { display: contents; }
+.ext-own { margin-left: 8px; }
 .ext-export-mine { margin-top: 12px; }
 .ext-switch, .ext-export-mine { display: flex; align-items: center; gap: 8px; }
 .ext-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 12px 0; }
@@ -530,7 +536,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.72); }
 .sonic-trucks { display: flex; align-items: center; gap: 6px; color: #fff; font-weight: 700; text-shadow: 0 1px 3px #000; }
 .stage-modern .stage-panel-list .race-track-table { background: rgba(10, 14, 24, 0.72); }
 /* The big buttons' own font (.stage-button), as every other big button (user 2026-12-15). */
-.stage-modern .stage-panel-opponents .opponents-button { border: 1px solid #6c7fb3; background: linear-gradient(#56637f, #2b3348); color: #fff; font: 400 13px/1.1 var(--font-game); letter-spacing: 0.02em; }
+.stage-modern .stage-panel-opponents .opponents-button { border: 1px solid #6c7fb3; background: linear-gradient(#56637f, #2b3348); color: #fff; font: 400 12px/1.1 var(--font-game); letter-spacing: 0.02em; }
 .stage-modern .garage-dot { border: 2px solid #6c7fb3; background: rgba(10, 14, 24, 0.7); }
 .stage-modern .garage-dot.on { background: #f2c14e; }
 /* Winner's Circle on the modern stage: the data stands on its own, and the list is light on dark. */
@@ -613,6 +619,9 @@ input.race-off { background: #777; color: #222; }
 /* A watched race flown free: the race's lap and clock at the top in the middle; the watched truck's times are put away. */
 .race-fly-hud { position: absolute; z-index: 3; top: 4px; left: 50%; transform: translateX(-50%); image-rendering: pixelated; pointer-events: none; }
 .race-fly-hud[hidden], .race-flying .race-hud { display: none; }
+/* What imported mutators draw (render/extension-hud.js). */
+.race-extension-hud { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.race-extension-hud[hidden] { display: none; }
 /* An Evo vehicle's transfer case (race.js driveHud), centred over the gear strip. */
 .race-drive-hud { position: absolute; z-index: 3; image-rendering: pixelated; pointer-events: none; }
 .race-drive-hud[hidden] { display: none; }
@@ -959,7 +968,8 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .stage-races .stage-panel-mode select { flex: 1; min-width: 0; }
 .stage-races .stage-panel-mode .race-mode-options { position: static; transform: none; flex: none; height: 100%; padding: 0 6px; font-size: 11px; }
 .stage-races :is(.race-mode, .race-weather, .race-length) { font-size: 14px; }
-.stage-races .stage-panel-opponents .opponents-button { font-size: 15px; }
+.weather-modal { width: min(360px, calc(100vw - 32px)); }
+.stage-races .stage-panel-opponents .opponents-button { font-size: 12px; }
 /* A track's details (ui/track-details.js). */
 .track-details { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 18px 22px; overflow: hidden; }
 .track-details[open] { display: flex; flex-direction: column; }

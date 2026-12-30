@@ -9,6 +9,7 @@
   drifts through the box at `wspd` ft/s. render/fog-volumes.js integrates that along each line of sight, up to the
   ground (`fogVolumeGround`).
 */
+import { darkOf, plainWeather } from "./weather.js";
 
 /** Weather ids, which are the wmask's bit order. */
 export const FOG_WEATHERS = Object.freeze(["Clear", "Cloudy", "Foggy", "Dense Fog", "Rain", "Snow", "Dusk", "Night", "Pitch Black"]);
@@ -19,10 +20,10 @@ const TILE_FT = 32, WORLD_FT = 8192;
 const LIGHT = Object.freeze({ 1: 0.7, 4: 0.3, 6: 0.375, 7: 0.25, 8: 0 });
 
 /** The light factor on a fog volume's colour in `weather`. */
-export const fogVolumeLight = (weather) => Math.max(0.05, LIGHT[weather] ?? 1);
+export const fogVolumeLight = (weather) => Math.max(0.05, (LIGHT[plainWeather(weather)] ?? 1) * (LIGHT[darkOf(weather)] ?? 1));
 
-/** Whether a volume's wmask lets it be drawn in `weather`. */
-export const fogVolumeInWeather = (fog, weather) => ((fog.wmask >>> 0) & (1 << weather)) !== 0;
+/** Whether a volume's wmask lets it be drawn in `weather`: by its weather, or its time of day under a clear sky. */
+export const fogVolumeInWeather = (fog, weather) => ((fog.wmask >>> 0) & (1 << (plainWeather(weather) || darkOf(weather)))) !== 0;
 
 /**
  * A SIT box's fog (OpenPhotex `parseMtmSit`: a type 14 box's `fog`) as a volume, game feet: `centre` (the box position,

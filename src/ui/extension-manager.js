@@ -12,7 +12,7 @@ import { refreshAfterPodChange } from "./pod-refresh.js";
 import { VERSION } from "../app/version.js";
 import { languageOf, physicsModel } from "../app/settings.js";
 import { EXTENSIONS, optionsOf, setExtensionSetting, settingsForExtension } from "../game/extensions/loader.js";
-import { GAME_NAMES, THIS_GAME, chosenSettings, readTranslations, settingAvailable, whyNot, worksWith } from "../game/extensions/format.js";
+import { GAME_NAMES, THIS_GAME, chosenSettings, readTranslations, settingAvailable, whyNot, withTruck, worksWith } from "../game/extensions/format.js";
 import { extensionEnabled, inConflict, setExtensionEnabled } from "../game/extensions/mutators.js";
 import { msg } from "../game/strings.js";
 
@@ -33,7 +33,9 @@ function pickExtensionFiles() {
  */
 export function createExtensionManager(context, { settings, save, row, t, inRace = false, only = null }) {
   const builtIn = EXTENSIONS.map((extension) => ({ key: extension.id, id: extension.id, builtIn: true, manifest: extension, kind: "mode", words: {} }));
-  let imported = [], busy = false;
+  let imported = [], trucks = [], busy = false;
+  /** The truck whose own settings are shown, by extension: none for those of all trucks. */
+  const shownTruck = new Map();
   let selected = only ?? context.optionsExtension ?? null;
   const list = el("div", { class: "ext-list-items" });
   const detail = el("div", { class: "ext-detail" });
@@ -49,10 +51,21 @@ export function createExtensionManager(context, { settings, save, row, t, inRace
   const all = () => [...builtIn, ...imported].sort((a, b) => nameOf(a).localeCompare(nameOf(b), languageOf(settings)));
   const problemOf = (item) => (item.builtIn ? null : whyNot(item, VERSION));
   const isOn = (item) => !problemOf(item) && extensionEnabled(settings, item.id);
-  const valuesOf = (item) => (item.builtIn ? settingsForExtension(settings, item.manifest) : chosenSettings(item.manifest.settings, settings.extensions?.[item.id]));
+  const ownOf = (item, file) => settings.extensionTrucks?.[item.id]?.[file];
+  const valuesOf = (item, file = null) => (item.builtIn ? settingsForExtension(settings, item.manifest)
+    : chosenSettings(item.manifest.settings, withTruck(item.manifest.settings, settings.extensions?.[item.id], file && ownOf(item, file))));
+  /** A truck's own value of a setting; undefined puts it back on that of all trucks. */
+  function setOwn(item, file, key, value) {
+    const mine = { ...ownOf(item, file), [key]: value };
+    if (value === undefined) delete mine[key];
+    const files = { ...settings.extensionTrucks?.[item.id], [file]: mine };
+    if (!Object.keys(mine).length) delete files[file];
+    settings.extensionTrucks = { ...settings.extensionTrucks, [item.id]: files };
+  }
 
   async function load() {
     const records = await context.assets.call("extensions");
+    if (records.some((r) => r.manifest?.settings.some((s) => s.perTruck))) trucks = (await context.assets.call("catalog")).trucks.filter((x) => !x.hidden);
     const language = languageOf(settings);
     imported = records.map((r) => ({ ...r, key: `${r.pod.key}/${r.folder}`, builtIn: false, kind: r.manifest?.kind === "mode" ? "mode" : "mutator", words: r.words ? readTranslations(r.words, language) : {} }));
   }
@@ -131,19 +144,33 @@ export function createExtensionManager(context, { settings, save, row, t, inRace
 
   /** The rows of the settings its manifest declares, but for a mode's length. One whose `enabledBy` is off is greyed out and shown off, its own choice kept for when that is on again. */
   function configuration(item) {
-    const { manifest } = item, dependents = [];
+    const { manifest } = item, dependents = [], perTruck = !item.builtIn && trucks.length > 0 && manifest.settings.some((s) => s.perTruck);
+    const file = perTruck ? shownTruck.get(item.id) ?? null : null;
     const refresh = () => {
-      const now = valuesOf(item);
+      const now = valuesOf(item, file);
       for (const { spec, input } of dependents) {
         const available = settingAvailable(manifest.settings, now, spec);
         input.disabled = !available;
         input.checked = available && !!now[spec.key];
       }
     };
-    const change = (spec, value) => { setExtensionSetting(settings, manifest, spec.key, value); save(); refresh(); };
+    const change = (spec, value) => {
+      if (file) setOwn(item, file, spec.key, value); else setExtensionSetting(settings, manifest, spec.key, value);
+      save();
+      refresh();
+      if (file) redraw(spec.key);
+    };
+    /** Draw the page again and go on where the player was. */
+    const redraw = (key) => { draw(); detail.querySelector(`[data-setting="${key}"] :is(input, select)`)?.focus(); };
     const label = (spec) => say(item, spec.label), aria = (spec) => `${nameOf(item)}: ${label(spec)}`;
-    const now = valuesOf(item);
-    const rows = optionsOf(manifest).map((spec) => {
+    const now = valuesOf(item, file);
+    /** A setting's row; one a truck has of its own has the way back to that of all trucks. */
+    const settingRow = (spec, input) => {
+      const own = file && ownOf(item, file)?.[spec.key] !== undefined;
+      return el("div", { class: "ext-setting", "data-setting": spec.key }, row(label(spec), !own ? input : el("span", {}, input,
+        el("button", { type: "button", class: "ext-own", title: t("Use the setting for all trucks"), onclick: () => { setOwn(item, file, spec.key, undefined); save(); redraw(spec.key); } }, t("Reset")))));
+    };
+    const rows = optionsOf(manifest).filter((spec) => !file || spec.perTruck).map((spec) => {
       const current = now[spec.key];
       if (spec.type === "number") {
         const input = el("input", {
@@ -158,18 +185,23 @@ export function createExtensionManager(context, { settings, save, row, t, inRace
           },
         });
         // The unit after the box ("minutes"), where there is one.
-        return row(label(spec), spec.suffix ? el("span", {}, input, ` ${say(item, spec.suffix)}`) : input);
+        return settingRow(spec, spec.suffix ? el("span", {}, input, ` ${say(item, spec.suffix)}`) : input);
       }
       if (spec.type === "boolean") {
         const input = el("input", { type: "checkbox", class: "opt-switch", checked: !!current, "aria-label": aria(spec), onchange: (event) => change(spec, !!event.target.checked) });
         if (spec.enabledBy) dependents.push({ spec, input });
-        return row(label(spec), input);
+        return settingRow(spec, input);
       }
-      return row(label(spec), el("select", { "aria-label": aria(spec), onchange: (event) => change(spec, event.target.value) },
+      return settingRow(spec, el("select", { "aria-label": aria(spec), onchange: (event) => change(spec, event.target.value) },
         ...spec.options.map((option) => el("option", { value: option.value, selected: option.value === current }, say(item, option.label)))));
     });
     refresh();
-    return el("div", { class: "ext-panel" }, ...rows);
+    // The trucks with settings of their own are marked, so they can be found again.
+    const truckRow = perTruck && row(t("Settings for"), el("select", { "aria-label": `${nameOf(item)}: ${t("Settings for")}`, class: "ext-truck",
+      onchange: (event) => { shownTruck.set(item.id, event.target.value || null); draw(); detail.querySelector(".ext-truck")?.focus(); } },
+      el("option", { value: "", selected: !file }, t("All trucks")),
+      ...trucks.map((x) => { const key = x.file.toUpperCase(); return el("option", { value: key, selected: key === file }, ownOf(item, key) ? `${x.name} *` : x.name); })));
+    return el("div", { class: "ext-panel" }, ...(truckRow ? [truckRow] : []), ...rows);
   }
 
   /** One change at a time, its trouble said under the list. */

@@ -14,6 +14,7 @@
   colour of what covers them (sRGB, 0 to 1), and how wet the truck is (0 dry to 1 streaming). They are kept in single
   precision, as OpenMetalCrush keeps them.
 */
+import { plainWeather } from "./weather.js";
 import { surfaceFamily } from "./sound-model.js";
 
 const RAIN = 4;
@@ -59,17 +60,17 @@ const ROAD_GRIME_TONE = tone3(0.26, 0.25, 0.24);
  */
 export function muck(kind, weather) {
   const m = (wheels, body, most, tone) => ({ wheels, body, most, tone });
-  if (kind === TYPE_SNOW || (weather === SNOW && kind !== TYPE_CEMENT && kind !== TYPE_ICE)) return m(0.13, 0.0325, [0.84, 0.42], SNOW_TONE);
-  if (kind === TYPE_MUD) return weather === RAIN ? m(0.286, 0.091, [1, 0.78], MUD_TONE) : m(0.208, 0.065, [1, 0.66], MUD_TONE);
+  if (kind === TYPE_SNOW || (plainWeather(weather) === SNOW && kind !== TYPE_CEMENT && kind !== TYPE_ICE)) return m(0.13, 0.0325, [0.84, 0.42], SNOW_TONE);
+  if (kind === TYPE_MUD) return plainWeather(weather) === RAIN ? m(0.286, 0.091, [1, 0.78], MUD_TONE) : m(0.208, 0.065, [1, 0.66], MUD_TONE);
   const family = surfaceFamily(kind);
   const soft = family === "dirt" || family === "gravel";
-  if (weather === RAIN) {
+  if (plainWeather(weather) === RAIN) {
     // Soft ground turns to mud in the rain; a road throws up a thin grey film.
     return soft
       ? m(0.156, 0.039, [0.96, 0.54], family === "gravel" ? GRAVEL_TONE : WET_DIRT_TONE)
       : m(0.013, 0.0052, [0.144, 0.072], ROAD_GRIME_TONE);
   }
-  if (!soft || weather === SNOW) return null;
+  if (!soft || plainWeather(weather) === SNOW) return null;
   if (kind === TYPE_SAND) return m(0.026, 0.0078, [0.6, 0.36], SAND_TONE);
   if (kind === TYPE_GRASS) return m(0.013, 0.0033, [0.36, 0.144], GRASS_TONE);
   if (family === "gravel") return m(0.0182, 0.0052, [0.48, 0.24], GRAVEL_TONE);
@@ -77,7 +78,7 @@ export function muck(kind, weather) {
 }
 
 function startWet(weather) {
-  return weather === RAIN ? 1 : weather === SNOW ? SNOW_WET : 0;
+  return plainWeather(weather) === RAIN ? 1 : plainWeather(weather) === SNOW ? SNOW_WET : 0;
 }
 
 /** A clean truck at the start of a race in `weather`: wet in the rain, damp in the snow. */
@@ -119,20 +120,20 @@ export function step(g, input, dt) {
     body *= Math.exp(-dt / WASH_BODY_S);
     wet = 1;
   }
-  if (input.weather === RAIN) {
+  if (plainWeather(input.weather) === RAIN) {
     wet += (1 - wet) * (1 - Math.exp(-dt / WET_IN_S * 3));
     // The rain rinses the cover off, slowly: what the tires throw up keeps it on.
     const k = Math.exp(-dt / RAIN_RINSE_S);
     wheels *= k;
     body *= k;
   } else if (!input.inWater) {
-    const floor = input.weather === SNOW ? SNOW_WET : 0;
+    const floor = plainWeather(input.weather) === SNOW ? SNOW_WET : 0;
     if (wet > floor) {
       // A straight fade: a fully wet truck is at its weather's floor after `DRY_OUT_S`. (The last hair of it goes at
       // once, which takes up the rounding of a wetness kept in single precision.)
       wet = Math.max(wet - dt / DRY_OUT_S, floor);
       if (wet - floor <= 1e-4) wet = floor;
-    } else if (input.weather === SNOW) wet += (floor - wet) * (1 - Math.exp(-dt / WET_IN_S));
+    } else if (plainWeather(input.weather) === SNOW) wet += (floor - wet) * (1 - Math.exp(-dt / WET_IN_S));
   }
   return { wheels: f32(clamp01(wheels)), body: f32(clamp01(body)), tone: tone === g.tone ? [...tone] : tone, wet: f32(clamp01(wet)) };
 }

@@ -18,6 +18,7 @@
   the front panel it names (`ART\PBIG<h>.RAW` with its `.ACT`), for the screen heights 480, 400
   and 200.
 */
+import { darkOf, plainWeather } from "../game/weather.js";
 import { gearColour } from "../game/cockpit3d.js";
 import { decodeActPalette } from "../vendor/openphotex/texture/act.js";
 import { decodeIndexedImage } from "../vendor/openphotex/texture/raw.js";
@@ -207,7 +208,8 @@ export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
   const metalBytes = await vfs.read("ART\\METALCR2.ACT");
   const fallback = metalBytes ? decodeActPalette(metalBytes) : null;
   // In a weather: the art in the race's palette and its light table's row (without a level palette, the startup set).
-  const level = COCKPIT_SHADE[weather];
+  // At a time of day of its own the darker of the two rows, the lower.
+  const levels = [COCKPIT_SHADE[plainWeather(weather)], COCKPIT_SHADE[darkOf(weather)]].filter(Boolean), level = levels.length ? Math.min(...levels) : null;
   let colours = null, shade = null;
   if (level) {
     colours = race ?? await paletteSet(vfs, "VGA");
