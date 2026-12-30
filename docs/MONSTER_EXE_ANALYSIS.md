@@ -2404,7 +2404,9 @@ The View keys orbit the camera in Z mode and slew mode as they do in any chase v
 **In OpenMTM2** (`src/ui/gold-mode.js`): typing GOLD or FRAME during a race works as in the game
 (the last 8 letters are compared). With GOLD on, R reverses the course, Ctrl+T cycles the
 player's autopilot (off, speed control only, full), Ctrl+B cycles the collision boxes (off,
-wireframe, solid), Ctrl+Y is slew mode (moving the truck the camera is on, which K and Shift+K choose), Z the technical overlay in slew mode, and 0 (4 in slew
+wireframe, solid; moving and moved boxes follow the simulation, animated drive-through and
+camera-facing models show their bounds, and a 4x4 Evolution tree's box follows its lean),
+Ctrl+Y is slew mode (moving the truck the camera is on, which K and Shift+K choose), Z the technical overlay in slew mode, and 0 (4 in slew
 mode) saves a screenshot as a PNG download. Z mode stays on when slew mode is left, so
 its orbit (Insert and Delete) and Ctrl+L (load a SIT by name) work while driving, as the trace above
 confirms. The game's lens zoom needs no Z mode here: Shift with - and + or with the mouse wheel sets it in any view

@@ -2729,6 +2729,10 @@ async function mountRace(container, context, params, owned = []) {
   let drawnCells = drawDistance / TERRAIN_CELL_FT;
   /** The level objects still to be drawn moving, by SIT index: each goes once it is drawn at rest. */
   const movingBoxes = new Map();
+  /** Where every moved level object now is, by SIT index, kept for the GOLD overlay after it comes to rest. */
+  const boxPoses = new Map();
+  /** The draw time of the frame being built, for the GOLD overlay's moving boxes. */
+  let drawnAlpha = 1;
   const drawMovedBoxes = (alpha) => {
     if (!movingBoxes.size) return;
     moveObjects(world, [...movingBoxes.values()].map((b) => {
@@ -2842,9 +2846,9 @@ async function mountRace(container, context, params, owned = []) {
           }
           // Drawn with the trucks, between the last two steps (`drawMovedBoxes`); one these steps left still stands where it is.
           if (r.steps > 0) {
-            for (const b of movingBoxes.values()) { b.previousPos = b.pos; b.previousMatrix = b.matrix; }
+            for (const b of boxPoses.values()) { b.previousPos = b.pos; b.previousMatrix = b.matrix; }
           }
-          for (const b of r.boxes ?? []) movingBoxes.set(b.sitIndex, b);
+          for (const b of r.boxes ?? []) { movingBoxes.set(b.sitIndex, b); boxPoses.set(b.sitIndex, b); }
           // The race goes on after the player finishes: the RaceCam follows, and the results wait for the others (game/race-end.js).
           if (r.race) {
             // Out of the race in a mode whose players watch on (Combat): the race is watched from here on.
@@ -2927,6 +2931,7 @@ async function mountRace(container, context, params, owned = []) {
       // An answer that came late is carried on to the frame's time, so the trucks never stand still for a frame and then
       // jump two (game/draw-time.js). Not while the simulation is held: then the race stands where it was.
       const alpha = ready && !paused && !raceHeld && !finishing ? drawAlpha(latest.alpha, latest.tMs, latest.step, drawMs) : latest.alpha;
+      drawnAlpha = alpha;
       drawAheadS = (alpha - latest.alpha) * (latest.step ?? 0);
       drawMovedBoxes(alpha);
       const shown = latest.poses.map((p, i) => seated(interpolatePose(p.previous, p.current, alpha, worldFt), i));
@@ -3228,6 +3233,7 @@ async function mountRace(container, context, params, owned = []) {
       for (const fall of falls) {
         const matrix = stepLean(fall, (paused || raceHeld) ? 0 : dt);
         if (!matrix) continue;
+        fall.drawnMatrix = matrix;
         if (!fall.drawn) moves.push({ sitIndex: fall.id, matrix });
         else if (!fall.done) poseFallingTree(fall.drawn, matrix);
         else {
@@ -3266,6 +3272,8 @@ async function mountRace(container, context, params, owned = []) {
       waterMirror.render(camera);
       truckReflections?.setVisible(true);
     }
+    // GOLD mode's collision boxes follow the simulation's moved boxes, animated objects and leaned trees.
+    gold?.syncOverlay();
     if (host.presenting) scenery.draw(host.camera, { plain: true }); else scenery.draw(camera);
     // The frame's draw calls and triangles, every pass of it: three.js counts from nothing at each picture it draws (the
     // scene, a mirror, the passes laid over it), so the last one alone would be read here, a single square with the lens on.
@@ -3324,6 +3332,12 @@ async function mountRace(container, context, params, owned = []) {
     flash: (text) => flash(text, performance.now()),
     zCameras,
     physicsLine: () => zPhysicsLine(latest?.poses[0]?.sound, physics),
+    // The poses the GOLD collision-box overlay follows: every moved level box, at this frame's draw time.
+    boxState: () => ({
+      boxes: boxPoses, alpha: drawnAlpha, worldFt,
+      cameraFt: [camera.position.x, camera.position.y, -camera.position.z],
+      falls: falls.map((fall) => ({ id: fall.id, matrix: fall.drawnMatrix ?? fall.matrix })),
+    }),
     // Ctrl+L (Z mode): another track by its SIT's name, with the same trucks and settings.
     loadSit: async () => {
       const name = await showPrompt(t, t("Load a track by its .SIT name:"), trackKey(track));

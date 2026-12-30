@@ -129,6 +129,10 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Automatic full screen** (Options, Display; `autoFullscreen`, off by default): entering a race puts a windowed page full
   screen, and leaving it returns to a window. A race started while the menus were already full screen stays full screen.
 
+### GOLD mode
+
+- **Collision boxes follow moving and moved objects** (`render/collision-overlay.js`, `ui/gold-mode.js`, `ui/screens/race.js`): Ctrl+B's boxes now move with type 10 and 13 moving objects (trains, planes, tanks), 4x4 Evolution path objects and attached parts, and objects pushed or knocked from their original place, including ones the simulation has stopped reporting. Drive-through and camera-facing animated models get boxes too, spanning their key frames, and a 4x4 Evolution tree's trunk box follows its lean when a truck touches it. Boxes are drawn at the frame's interpolated pose and at the copy nearest the camera across the world seam; a drawn box under a moved model has its `drawOffset` undone so it matches the simulation's collision box.
+
 ### Controls and cameras, from OpenMetalCrush
 
 - **FOV zoom** (Shift with + and -, or Shift and the mouse wheel): a lens over every view, apart from the camera's distance,
