@@ -24,11 +24,10 @@ export default async function mount(container, context) {
   const ui = await frame(container, context, {
     title: msg("About"), bar: "about",
     regions: { aboutInfo: [400, 10, 200, 72], aboutText: [10, 205, 355, 260], aboutCredits: [CREDITS_BOX.x, CREDITS_BOX.y, STRIP_WIDTH, CREDITS_BOX.height] },
-    modernRegions: { aboutInfo: [24, 64, 340, 72], aboutText: [24, 144, 340, 246] },
+    modernRegions: { aboutInfo: [24, 64, 340, 40], aboutText: [24, 110, 340, 280] },
   });
 
-  ui.regions.aboutInfo.append(...about.pairs.map(([caption, value]) =>
-    el("div", { class: "about-pair" }, el("div", { class: "about-caption" }, caption), el("div", { class: "about-value" }, value))));
+  ui.regions.aboutInfo.append(...about.title.map((line) => el("div", { class: "about-title-line" }, line)));
   ui.regions.aboutText.append(...about.text.map((line) => (line ? el("p", { class: "about-line" }, line) : el("div", { class: "about-gap" }))));
 
   const canvas = el("canvas", { class: "about-roll", width: STRIP_WIDTH, height: CREDITS_BOX.height });

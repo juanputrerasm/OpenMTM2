@@ -40,6 +40,8 @@ as it stood when it was written, and the plan's open items list is the one kept 
 - **Trees of 4x4 Evolution tracks are solid, and lean when a truck pushes them.** They were not solid at all. As in
   4x4 Evolution 2, the trunk stops the truck and the tree leans up to 10 degrees while it is pushed, less the thicker it is.
 - **A fly-by has the loading bar.**
+- **About** names the project, then OpenMTM2 Web with its version and build, in bold on the menu's own background.
+- OpenPhotex 1.7.10 and the server 0.4.6's protocol.
 - OpenPhotex: an optional wheel hook in the MTM truck step (`sim/mtm2/truck/wheel-hook.js`). Without a mutator the
   physics are the same to the last bit.
 - **Races screen redone on the modern menus.** A tab for each game with tracks (MTM2 with MTM1's, EVO with both

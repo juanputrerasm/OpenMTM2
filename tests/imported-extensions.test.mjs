@@ -4,7 +4,7 @@
 */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { chosenSettings, compareVersions, effectiveSettings, manifestWithDefaults, readManifest, readTranslations, whyNot, worksWith } from "../src/game/extensions/format.js";
 import { extensionEnabled, fieldFor, fieldMutator, mutatorsFor, setExtensionEnabled, takesMoreTrucks } from "../src/game/extensions/mutators.js";
 import { TRAIL_POINTS, courseTrail, segmentBehind, slotAt, trailSpot } from "../src/game/extensions/start-places.js";
@@ -274,9 +274,7 @@ test("32 Trucks: the grid copied behind itself, no two on each other, with a roa
   assert.deepEqual([bad.grid.length, bad.problem.slice(1)], [8, ["Y", "it has no startPlace"]]);
 });
 
-// SIMDRIVE.POD is not in the repository yet.
-const NO_SIMDRIVE = !existsSync(new URL("./fixtures/SIMDRIVE.POD", import.meta.url)) && "no SIMDRIVE.POD in the fixtures";
-test("Simulation Drivetrain: the truck set up, driven and reversed by the script; the Extension Action key its nitrous", { skip: NO_SIMDRIVE }, async () => {
+test("Simulation Drivetrain: the truck set up, driven and reversed by the script; the Extension Action key its nitrous", async () => {
   const init = {
     heights: new Uint8Array(65536).fill(20).buffer, weather: 0, difficulty: 1, rules: "mtm2",
     truck: { scrapePoints: [9.2, -9.2].flatMap((z) => [-3.67, 3.67].flatMap((x) => [0, 2.56, -1].map((y) => [x, y, z]))) }, start: { pos: [4000, 46, 4000], heading: 0 },

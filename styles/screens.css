@@ -138,10 +138,8 @@ table.results tr.player td { color: var(--accent); font-weight: 600; }
 /* The About screen (src/ui/screens/about.js): the credits roll fills the art's black box exactly; the text keeps the box's look. */
 .stage-panel-aboutCredits.about-credits { padding: 0; overflow: hidden; background: #000; border: 0; border-radius: 0; }
 .about-roll { display: block; }
-.stage-panel-aboutInfo { overflow: hidden; font-size: 12px; }
-.about-pair + .about-pair { margin-top: 6px; }
-.about-caption { color: #f2c14e; }
-.about-value { padding-left: 16px; }
+.stage-panel-aboutInfo { overflow: hidden; padding: 2px 8px; border: 0; background: transparent; font-size: 13px; font-weight: 700; }
+.about-title-line { line-height: 1.35; white-space: nowrap; }
 .stage-panel-aboutText { font-size: 11px; }
 .stage-panel-aboutText .about-line { margin: 0; line-height: 1.35; }
 .stage-panel-aboutText .about-gap { height: 0.7em; }
@@ -1024,7 +1022,6 @@ body.pad-nav [role=option]:focus:not(.selected) td { background: rgba(242, 193, 
 .net-section { box-sizing: border-box; min-width: 0; padding: 4px 8px 8px; border: 1px solid rgba(108, 127, 179, 0.6); border-radius: 4px; background: linear-gradient(rgba(16, 22, 36, 0.8), rgba(12, 16, 28, 0.8)); }
 .net-section > h3:first-child { margin-top: 2px; }
 .net-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.about-value { white-space: nowrap; }
 
 .net-lobby table.results.net-messages td, .net-lobby table.results.net-players td { border: 0; }
 .net-lobby:not(.stage-modern) table.results.net-messages td,

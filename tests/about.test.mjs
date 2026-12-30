@@ -26,9 +26,9 @@ test("about: the screen leaves once the roll's last box height is in the box", (
 
 test("about: OpenMTM2 alone, its version and its own lines; no other game's build or legal text", () => {
   const about = aboutText(t, { openmtm2Version: "0.8.0" });
-  assert.deepEqual(about.pairs, [["OpenMTM2", "Version 0.8.0"]]);
-  // The version and its build on one line, said once: the text does not repeat it.
-  assert.deepEqual(aboutText(t, { openmtm2Version: "0.8.0", build: "b1" }).pairs, [["OpenMTM2", "Version 0.8.0, build b1"]]);
+  assert.deepEqual(about.title, ["OpenMTM2 project", "OpenMTM2 Web v0.8.0"]);
+  // The version and its build are said once: the text does not repeat them.
+  assert.deepEqual(aboutText(t, { openmtm2Version: "0.8.0", build: "b1" }).title, ["OpenMTM2 project", "OpenMTM2 Web v0.8.0 build b1"]);
   assert.ok(!about.text.some((line) => line.includes("0.8.0")));
   assert.ok(!about.text.some((line) => /Monster Truck Madness|Microsoft|Terminal Reality|Installed version/.test(line)));
 });

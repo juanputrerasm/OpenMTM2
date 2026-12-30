@@ -7988,8 +7988,12 @@
   "text": "Sala oculta"
  },
  {
-  "tag": "Version <<1>>, build <<2>>",
-  "text": "Versión <<1>>, compilación <<2>>"
+  "tag": "OpenMTM2 project",
+  "text": "Proyecto OpenMTM2"
+ },
+ {
+  "tag": "<<1>> <<2>> build <<3>>",
+  "text": "<<1>> <<2>> compilación <<3>>"
  },
  {
   "tag": "<<1>> setup",
