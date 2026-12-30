@@ -19,6 +19,19 @@ test("stock cockpit art: panels, 15 wheel frames, 6 shifter frames, light, mirro
   assert.ok(alphas.has(0) && alphas.has(255));
 });
 
+// OMC hud_art.rs `the_finder_is_drawn_without_its_art`.
+test("the finder without its art (Community Patch 4 beta 0.56's cockpit.pod): plain shapes of the same size, darker in the weather", async () => {
+  const none = { read: async () => null };
+  const { layout, finder } = await loadCockpit(none), night = (await loadCockpit(none, { weather: 7 })).finder;
+  assert.equal(layout, null);
+  const at = ({ width, rgba }, x, y) => [...rgba.subarray((y * width + x) * 4, (y * width + x) * 4 + 4)];
+  assert.deepEqual([finder.ring.width, finder.arrowRed.width, finder.arrowRed.height, finder.dotRed.width], [60, 12, 6, 6]);
+  assert.deepEqual([at(finder.ring, 30, 4), at(finder.ring, 30, 30)], [[0, 0, 128, 255], [0, 0, 0, 0]]);
+  assert.deepEqual([at(finder.arrowGreen, 5, 0), at(finder.arrowGreen, 0, 0), at(finder.arrowGreen, 0, 5)], [[0, 128, 0, 255], [0, 0, 0, 0], [0, 128, 0, 255]]);
+  assert.deepEqual([at(finder.dotRed, 3, 3), at(finder.dotRed, 0, 0)], [[255, 0, 0, 255], [0, 0, 0, 0]]);
+  assert.deepEqual(at(night.ring, 30, 4), [0, 0, 64, 255]);
+});
+
 // OMC hud_art.rs `shifter_frames_recolour_only_the_moving_legend`.
 test("the 2D shifter: only the letter that lights in one frame alone takes its gear's colour", () => {
   const keys = ["P", "R", "N", "1", "2", "3"], colours = [[255, 255, 255], [255, 40, 40], [55, 255, 95], [255, 255, 255], [255, 255, 255], [255, 255, 255]];

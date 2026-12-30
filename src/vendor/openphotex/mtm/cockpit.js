@@ -53,7 +53,8 @@ export function parseCockpitLayout(input) {
         shifter: "", shifterRect: [0, 0, 0, 0], shiftLight: "", shiftLightRect: [0, 0, 0, 0],
     };
     const mirrorCount = parseInt(next() ?? "0", 10) || 0;
-    for (let m = 0; m < mirrorCount; m++) {
+    // Past the end the result is null whatever follows, so a huge count stops there.
+    for (let m = 0; m < mirrorCount && i <= values.length; m++) {
         layout.mirrors.push({ location: rect(), angles: triple(), translation: triple(), zoom: num(), bitmapRect: rect(), bitmap: str() });
     }
     layout.shifter = str();

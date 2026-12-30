@@ -30,6 +30,16 @@ export function fitCabLight(camera, toSun, centre, radius, out = new THREE.Matri
   return out.multiplyMatrices(_toUnit, camera.projectionMatrix).multiply(camera.matrixWorldInverse);
 }
 
+/**
+ * How much of its strength and of its colour the sky's and the ground's light ("Natural light") keeps inside the cab
+ * (OpenMetalCrush light.wgsl `cab_tint`): a cab has a roof, which hides about half of the sky, and what comes in has been
+ * round its metal and padding. With all of the open sky's light the black padding and the wheel stood out pale and
+ * blue-gray wherever the sun did not reach.
+ */
+const CAB_SKY_SHARE = 0.5;
+const CAB_SKY_TINT = 0.15;
+const tinted = (light) => `${light} = ${CAB_SKY_SHARE} * mix( vec3( dot( ${light}, vec3( 0.2126, 0.7152, 0.0722 ) ) ), ${light}, ${CAB_SKY_TINT} );`;
+
 /** The material's shader reads the cab's map (`uniforms`) and takes what the sun gives it down by it. */
 function shadeByCab(material, uniforms) {
   addShaderHook(material, "cockpit-shadows", 6, (shader) => {
@@ -44,7 +54,17 @@ function shadeByCab(material, uniforms) {
         vCabShadow = ( cabShadowMatrix * vec4( cabAt + cabOff * cabShadowBias.x, 1.0 ) ).xyz;
       }`);
     shader.fragmentShader = `uniform highp sampler2DShadow cabShadowMap;\nuniform vec2 cabShadowBias;\nuniform float cabShadowStrength;\nvarying vec3 vCabShadow;\n${shader.fragmentShader}`
-      .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
+      .replace("#include <lights_fragment_end>", `#if NUM_HEMI_LIGHTS > 0
+        #ifdef RE_IndirectDiffuse
+          ${tinted("irradiance")}
+        #endif
+        #ifdef RE_IndirectSpecular
+          ${tinted("iblIrradiance")}
+          ${tinted("radiance")}
+          ${tinted("clearcoatRadiance")}
+        #endif
+      #endif
+      #include <lights_fragment_end>
       if ( cabShadowStrength > 0.0 && all( greaterThanEqual( vCabShadow, vec3( 0.0 ) ) ) && all( lessThanEqual( vCabShadow, vec3( 1.0 ) ) ) ) {
         float cabSun = 0.0;
         for ( int i = - 1; i <= 1; i ++ ) for ( int j = - 1; j <= 1; j ++ )

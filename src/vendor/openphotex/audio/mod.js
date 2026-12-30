@@ -116,6 +116,7 @@ export function renderMod(song, options = {}) {
     };
     let speed = 6, tempo = 125;
     let order = 0, row = 0, nextOrder = -1, nextRow = -1, patternDelay = 0;
+    /** Where each row was first played, by position and the channels' loop counters: a row an E6x loop repeats is not the song looping. */
     const visited = new Map();
     let loopStartFrame = -1;
     const channelCount = chans.length;
@@ -162,11 +163,39 @@ export function renderMod(song, options = {}) {
             }
         }
     };
-    const doRow = (tick, ch, index) => {
+    /** E1x, E2x, EAx and EBx: once a row, and again each time EEx repeats it. */
+    const fineSlide = (ch, x, y) => {
+        switch (x) {
+            case 0x1:
+                setPeriod(ch, clampPeriod(ch.period - y));
+                break;
+            case 0x2:
+                setPeriod(ch, clampPeriod(ch.period + y));
+                break;
+            case 0xa:
+                ch.volume = Math.min(64, ch.volume + y);
+                break;
+            case 0xb:
+                ch.volume = Math.max(0, ch.volume - y);
+                break;
+            default: break;
+        }
+    };
+    const arpeggio = (ch, tick, x, y) => {
+        const base = noteIndexOf(ch.target || ch.period, ch.finetune);
+        const step = tick % 3 === 0 ? 0 : tick % 3 === 1 ? x : y;
+        ch.arpIndex = Math.min(PERIODS.length - 1, base + step);
+    };
+    /** `first` is the row's first tick; tick 0 without it starts a repeat of the row (EEx), which reads no cells and changes no position. */
+    const doRow = (tick, ch, first) => {
         const { effect, param } = ch.cell;
         const x = param >> 4, y = param & 15;
-        if (tick === 0) {
+        if (first) {
             switch (effect) {
+                case 0x0:
+                    if (param)
+                        arpeggio(ch, 0, x, y);
+                    break;
                 case 0x3:
                     if (param)
                         ch.portamento = param;
@@ -211,12 +240,6 @@ export function renderMod(song, options = {}) {
                     break;
                 case 0xe:
                     switch (x) {
-                        case 0x1:
-                            setPeriod(ch, clampPeriod(ch.period - y));
-                            break;
-                        case 0x2:
-                            setPeriod(ch, clampPeriod(ch.period + y));
-                            break;
                         case 0x3:
                             ch.glissando = y !== 0;
                             break;
@@ -244,16 +267,12 @@ export function renderMod(song, options = {}) {
                         case 0x7:
                             ch.tremoloWave = y;
                             break;
-                        case 0xa:
-                            ch.volume = Math.min(64, ch.volume + y);
-                            break;
-                        case 0xb:
-                            ch.volume = Math.max(0, ch.volume - y);
-                            break;
                         case 0xe:
                             patternDelay = y;
                             break;
-                        default: break;
+                        default:
+                            fineSlide(ch, x, y);
+                            break;
                     }
                     break;
                 default: break;
@@ -264,12 +283,8 @@ export function renderMod(song, options = {}) {
         }
         switch (effect) {
             case 0x0:
-                if (param) {
-                    const base = noteIndexOf(ch.target || ch.period, ch.finetune);
-                    const step = tick % 3 === 0 ? 0 : tick % 3 === 1 ? x : y;
-                    const idx = Math.min(PERIODS.length - 1, base + step);
-                    ch.arpIndex = idx;
-                }
+                if (param)
+                    arpeggio(ch, tick, x, y);
                 break;
             case 0x1:
                 setPeriod(ch, clampPeriod(ch.period - param));
@@ -304,6 +319,8 @@ export function renderMod(song, options = {}) {
                 ch.volume = Math.max(0, Math.min(64, ch.volume + (x ? x : -y)));
                 break;
             case 0xe:
+                if (tick === 0)
+                    fineSlide(ch, x, y);
                 if (x === 0x9 && y > 0 && tick % y === 0)
                     retrigger(ch);
                 else if (x === 0xc && tick === y)
@@ -315,29 +332,24 @@ export function renderMod(song, options = {}) {
                 break;
             default: break;
         }
-        void index;
     };
     while (out.n < maxFrames) {
-        const key = order * 64 + row;
         if (order >= song.songLength)
             break;
-        if (patternDelay === 0) {
-            if (visited.has(key)) {
-                loopStartFrame = visited.get(key);
-                break;
-            }
-            visited.set(key, out.n);
+        const key = `${order},${row},${chans.map((ch) => ch.loopCount).join()}`;
+        if (visited.has(key)) {
+            loopStartFrame = visited.get(key);
+            break;
         }
+        visited.set(key, out.n);
         const pattern = song.patterns[song.orders[order]];
         nextOrder = -1;
         nextRow = -1;
-        const delayed = patternDelay > 0;
+        patternDelay = 0;
         // The row's cells.
         chans.forEach((ch, c) => {
             const cell = pattern?.[row * channelCount + c] ?? { sample: 0, period: 0, effect: 0, param: 0 };
             ch.cell = cell;
-            if (delayed)
-                return;
             const x = cell.param >> 4;
             if (cell.effect === 0xe && x === 0xd && cell.param & 15) {
                 ch.pendingNote = { sample: cell.sample, period: cell.period };
@@ -345,10 +357,10 @@ export function renderMod(song, options = {}) {
             }
             triggerNote(ch, cell.sample, cell.period, cell.effect === 0x3 || cell.effect === 0x5);
         });
-        // A speed change on a row applies to the rest of that row.
-        const repeat = patternDelay + 1;
-        for (let tick = 0; tick < speed * repeat; tick++) {
-            chans.forEach((ch, c) => doRow(tick % speed, ch, c));
+        // A speed change on a row applies to the rest of that row; so does its pattern delay (EEx), which repeats its ticks.
+        for (let tick = 0; tick < speed * (patternDelay + 1); tick++) {
+            for (const ch of chans)
+                doRow(tick % speed, ch, tick === 0);
             const frames = Math.round((sampleRate * 2.5) / tempo);
             ensure(out.n + frames);
             for (let f = 0; f < frames; f++) {
@@ -396,8 +408,6 @@ export function renderMod(song, options = {}) {
             if (out.n >= maxFrames)
                 break;
         }
-        if (patternDelay > 0)
-            patternDelay = 0;
         // Where next.
         if (nextOrder >= 0 || nextRow >= 0) {
             if (nextOrder >= 0)

@@ -78,7 +78,7 @@ export function parseNavPoints(bytes, gridSize) {
             if (type === NAV_TARGET_LIST) {
                 const t = parseInt(lines[i], 10) || 0;
                 i++;
-                for (let k = 0; k < t; k++, i++)
+                for (let k = 0; k < t && i < lines.length; k++, i++)
                     point.targets.push(parseInt(lines[i], 10) || 0);
             }
             else if (type === NAV_TUNNEL_ENTRANCE) {
@@ -95,7 +95,7 @@ export function parseNavPoints(bytes, gridSize) {
                 i += 3; // music, placeholder, "!NewH" marker
                 const s = parseInt(lines[i], 10) || 0;
                 i++;
-                for (let k = 0; k < s; k++, i++)
+                for (let k = 0; k < s && i < lines.length; k++, i++)
                     point.secondaryTargets.push(parseInt(lines[i], 10) || 0);
             }
             else if (type === NAV_START_POINT) {

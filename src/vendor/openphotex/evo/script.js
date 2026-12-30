@@ -31,25 +31,26 @@ function parseCall(text) {
     const args = m[2].trim() ? splitOutside(m[2], /,/y).map((a) => (a.startsWith('"') && a.endsWith('"') && a.length >= 2 ? a.slice(1, -1) : a)) : [];
     return { name: m[1], args };
 }
-/** Removes a `//` comment that is not inside quotes. */
-function stripComment(line) {
+/** Where `mark` first stands outside quotes, or -1. */
+function indexOutsideQuotes(line, mark) {
     let quoted = false;
-    for (let i = 0; i < line.length - 1; i++) {
+    for (let i = 0; i < line.length; i++) {
         if (line[i] === '"')
             quoted = !quoted;
-        else if (!quoted && line[i] === "/" && line[i + 1] === "/")
-            return line.slice(0, i);
+        else if (!quoted && line.startsWith(mark, i))
+            return i;
     }
-    return line;
+    return -1;
 }
 export function parseEvoScript(bytes, sourceName) {
     const rules = [];
     const warnings = [];
     splitEvoLines(bytes).forEach((raw, index) => {
-        const text = stripComment(raw).trim();
+        const comment = indexOutsideQuotes(raw, "//");
+        const text = (comment >= 0 ? raw.slice(0, comment) : raw).trim();
         if (!text)
             return;
-        const arrow = text.indexOf("->");
+        const arrow = indexOutsideQuotes(text, "->");
         const left = arrow >= 0 ? text.slice(0, arrow) : "";
         const right = arrow >= 0 ? text.slice(arrow + 2) : text;
         const conditions = [];

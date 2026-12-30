@@ -109,7 +109,7 @@ test("cockpit night: at night the art is drawn in the track's palette, darkened 
   assert.equal(level[night[0] * 3 + 1], 0);
   assert.equal(night[1], 0);
   // Without the install's layout there is no cockpit.
-  assert.equal(await loadCockpit({ read: async () => null }, { weather: 7, race: { act: level, palette: level, lookup, bright: null } }), null);
+  assert.equal((await loadCockpit({ read: async () => null }, { weather: 7, race: { act: level, palette: level, lookup, bright: null } })).layout, null);
 });
 
 test("cockpit night: stock TPARK's built lookup is its FOG\\TPARK.MAP, and Night shading stays near half each colour", { skip: skipWithoutStock() }, async () => {

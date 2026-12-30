@@ -195,9 +195,9 @@ export function recolourShifter(frames, source) {
 }
 
 /**
- * `{ layout, panels, wheel, shifter, shiftLight, mirror, finder }`, or null without the install's cockpit nor finder.
+ * `{ layout, panels, wheel, shifter, shiftLight, mirror, finder }`.
  * Without a 2D cockpit (`DATA\POWERBIG.480`; the free pack ships only Fila's 3D one, user 2026-12-15) the finder's
- * art (`ART\FI480*`, fixed names) still comes, with `layout` null and no panels. `weather` (0 Clear to 8 Pitch Black)
+ * art (`ART\FI480*`, fixed names) still comes, or plain shapes in its place (`finderStandIn`), with `layout` null and no panels. `weather` (0 Clear to 8 Pitch Black)
  * darkens the art the game darkens; `race` is the track's colours (`raceColours`).
  */
 export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
@@ -236,12 +236,11 @@ export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
   };
   const finder = async (out) => {
     const jobs = [["ring", "FI480", 60, 60], ["arrowGreen", "FI480GA", 12, 6], ["arrowRed", "FI480RA", 12, 6], ["dotGreen", "FI480GD", 6, 6], ["dotRed", "FI480RD", 6, 6]];
-    await Promise.all(jobs.map(async ([key, stem, w, h]) => { out[key] = await sprite(stem, w, h, true); }));
+    await Promise.all(jobs.map(async ([key, stem, w, h]) => { out[key] = (await sprite(stem, w, h, true)) ?? finderStandIn(key, level); }));
     return out;
   };
   if (!layout) {
-    const found = await finder({});
-    return found.ring ? { layout: null, panels: {}, wheel: {}, shifter: {}, finder: found, shiftLight: null, mirror: null } : null;
+    return { layout: null, panels: {}, wheel: {}, shifter: {}, finder: await finder({}), shiftLight: null, mirror: null };
   }
   const [, , wheelW, wheelH] = layout.steeringWheel, [, , shiftW, shiftH] = layout.shifterRect;
   const [, , lightW, lightH] = layout.shiftLightRect, [, , mirW, mirH] = layout.mirrors[0]?.bitmapRect ?? [0, 0, 0, 0];
@@ -262,6 +261,24 @@ export async function loadCockpit(vfs, { weather = 0, race = null } = {}) {
   await Promise.all(jobs);
   out.shifter = recolourShifter(out.shifter, plainShifter);
   return out;
+}
+
+/**
+ * The finder's part `key` for an install without its art (`ART\\FI480*`, in the game's own COCKPIT.POD alone; Community
+ * Patch 4 beta 0.56's cockpit.pod, put in its place, has none): the ring, an arrow up or a dot, plain shapes of the same
+ * size, as dark as the weather's shade `level` makes the art (OpenMetalCrush hud_art.rs `finder_stand_in`).
+ */
+export function finderStandIn(key, level = null) {
+  const [width, height] = key === "ring" ? [60, 60] : key.startsWith("arrow") ? [12, 6] : [6, 6];
+  const colour = (key === "ring" ? [0, 0, 128] : key.endsWith("Green") ? [0, 128, 0] : [255, 0, 0]).map((v) => Math.floor((v * (level ?? 16)) / 16));
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const dx = Math.abs(x + 0.5 - width / 2), d = Math.hypot(dx, y + 0.5 - height / 2);
+      if (key === "ring" ? d >= 22 && d <= 30 : key.startsWith("arrow") ? dx < y + 1 : d < 3) rgba.set([...colour, 255], (y * width + x) * 4);
+    }
+  }
+  return { width, height, rgba };
 }
 
 const WIDTHS = Object.freeze({ 480: 640, 400: 640, 200: 320 });

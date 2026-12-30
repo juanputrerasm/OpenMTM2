@@ -378,7 +378,8 @@ function parseBoxesV7(lines, start, sourceName) {
     for (let i = start + 1; i < lines.length; i++) {
         const trimmed = lines[i].trim();
         if (trimmed === "// boxTypeList") {
-            const typeCount = Number.parseInt((lines[i + 1] ?? "").trim(), 10) || 0;
+            // Clamped: a negative count would step back to this line for ever.
+            const typeCount = Math.min(lines.length, Math.max(0, Number.parseInt((lines[i + 1] ?? "").trim(), 10) || 0));
             for (let t = 0; t < typeCount; t++) {
                 const parts = (lines[i + 2 + t] ?? "").trim().split(/\s+/);
                 if (parts.length >= 2)

@@ -36,7 +36,7 @@ Limits of the EXE are recorded as facts, not as things to port.
 
 - **In EXE**: yes, partly, or not found.
 - **Affects**: L look, P physics, A computer trucks, O online, F files, G game and menus.
-- **Ports today**: OpenMTM2 and OpenMetalCrush (OMC), both on `develop` at 0.8.3. One entry means both are alike.
+- **Ports today**: OpenMTM2 and OpenMetalCrush (OMC), both on `develop` at 0.9.0. One entry means both are alike.
 - **Size**: S about a small change in one area, M several files, L a project of its own. These are estimates per port.
 - **Port?** is the choice made on 29 Dec 2026; empty means not decided. "Ports today" is as it stood before any of it was ported.
 - The physics choices are for the CommPatch4 and OMTM2 physics. The MTM2 physics stay the 1998 game's.

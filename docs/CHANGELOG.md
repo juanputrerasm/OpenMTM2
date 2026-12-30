@@ -4,7 +4,7 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
-## v0.8.3
+## v0.9.0
 
 - **Extension Manager** (Options, Extensions): every extension in one list by name,
   and beside it the chosen one's category, version, author and the game versions it works in, its settings, and a button
@@ -46,6 +46,13 @@ as it stood when it was written, and the plan's open items list is the one kept 
     Advanced, OMTM2. "Race rule walls" moved from MTM1 to CP4.
   - Renamed: "MTM2 Classic water reflections", "MTM2 Classic truck reflections", "Default Circuit laps", "Default Rally
     laps", "Default Summit rumble minutes" and "CPR user skill level".
+- **OpenPhotex's newest fixes** (1.7.9, after 8fae578): MOD music plays arpeggios, loops and repeated rows right, a "->" or
+  "//" inside quotes no longer splits a line of a 4x4 Evolution script, and damaged files with impossible counts no longer
+  hang the game.
+- **The finder (F) works with Community Patch 4's new cockpit.pod in the place of the game's own.** Its art is only in the
+  original COCKPIT.POD, so nothing was drawn. The game now draws the ring, arrow and dot itself where the art is missing.
+- **The 3D cockpit is no longer pale and blue-gray in the shade.** Natural light lit the inside of the cab with the whole
+  blue sky, as if it had no roof. That light is now half as strong there, and nearly neutral. (`render/cockpit-shadows.js`)
 - **A track's sky picture is drawn at any size.** Only square ones were, so most were left out without a word. One at
   least 6 times as wide as high goes once round the horizon; any other covers a quarter, four times round. Without sky
   colours it lies over the level's own sky.
