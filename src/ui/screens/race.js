@@ -942,7 +942,7 @@ async function mountRace(container, context, params, owned = []) {
   // The enhanced look (settings.look): the sun's shadows, and the sun, moon and lens flare.
   if (look === "enhanced") {
     shadows = enableSunShadows({ renderer, scene, camera, world, sun, trucks: drawn.map((truck) => truck.object), natural: !!scenery.lightRig,
-      shadowShells: context.settings.cp4ShadowShells !== false });
+      shadowShells: context.settings.cp4ShadowShells !== false, vegetationShadows: context.settings.cp4VegetationShadows !== false });
     shadows.follow(sun, scenery.lightRig?.rig?.shadow ?? 1);
     const data = await context.assets.call("flare").catch(() => null);
     if (data) {
@@ -1638,14 +1638,20 @@ async function mountRace(container, context, params, owned = []) {
   const held = new Set();
   // Shift as the player's own key events report it; a gamepad's or a touch button's made up ones say nothing of it.
   let shiftHeld = false;
+  // On a Mac the pointer shows while Command is held: it is the crosshair of the system's screenshot of an area
+  // (Cmd+Shift+4), which has the keyboard until an area is picked or Escape is pressed.
+  const mac = /mac/i.test(navigator.platform ?? "");
   const onHold = (e) => {
     if (e.type === "keydown") held.add(e.code); else held.delete(e.code);
-    if (e.isTrusted) shiftHeld = e.shiftKey;
+    if (e.isTrusted) {
+      shiftHeld = e.shiftKey;
+      view.classList.toggle("pointer-shown", mac && e.metaKey);
+    }
     freshKeys();
     // Look Back (Backspace) looks back; not in a box being typed in.
     if (keyMap.viewBackward.includes(e.code) && e.type === "keydown" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName ?? "")) e.preventDefault();
   };
-  const letGo = () => { held.clear(); shiftHeld = false; };
+  const letGo = () => { held.clear(); shiftHeld = false; view.classList.remove("pointer-shown"); };
   window.addEventListener("keydown", onHold);
   window.addEventListener("keyup", onHold);
   window.addEventListener("blur", letGo);

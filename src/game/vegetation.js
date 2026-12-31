@@ -50,6 +50,41 @@ export function bandShare([in0, in1, out0, out1], distFt) {
   return rise * fall;
 }
 
+/** The chunks the plants are drawn in, feet a side (render/vegetation.js): models and thin grass, thick grass, far cards. */
+export const MODEL_CHUNK_FT = 512, THICK_GRASS_CHUNK_FT = 256, CARD_CHUNK_FT = 2048;
+/** Grass with more clumps than this in the average MODEL_CHUNK_FT square it grows in is thick. */
+export const THICK_GRASS = 400;
+
+/**
+ * How large the chunks of a grass species are that stands at `place` (`stride` numbers a clump, its x and z the first and
+ * the third). A chunk is drawn whole when any of it is in view, and a thick one is tens of thousands of vertices, so thick
+ * grass is cut finer; thin grass is not, where the draw calls would cost more than the vertices they spare.
+ */
+export function grassChunkFt(place, stride) {
+  const squares = new Set();
+  for (let i = 0; i + stride <= place.length; i += stride) squares.add(Math.floor(place[i] / MODEL_CHUNK_FT) * 4096 + Math.floor(-place[i + 2] / MODEL_CHUNK_FT));
+  return squares.size && place.length / stride > THICK_GRASS * squares.size ? THICK_GRASS_CHUNK_FT : MODEL_CHUNK_FT;
+}
+
+/** How far from the eye grass casts a shadow, feet: past it a clump is smaller than a texel of the shadow map. */
+export const GRASS_SHADOW_FT = 500;
+/** A sun lower than this lengthens no shadow further where a cascade's casters are chosen: its height over its way along the ground. */
+const LOWEST_SUN = 0.05;
+
+/** The band a species casts in, given the one it is drawn in: the same, but grass only out to GRASS_SHADOW_FT. */
+export const castBand = (band, grass) => (grass ? [band[0], band[1], Math.min(band[2], GRASS_SHADOW_FT), Math.min(band[3], GRASS_SHADOW_FT)] : band);
+
+/**
+ * Whether plants of a species that casts out to `reach` feet and stands `tall` feet over the ground of its chunk can cast
+ * into a cascade's kept copy, the nearest of them `edge` feet from the eye. `margin` is how far the eye goes before the
+ * copy is drawn afresh, so what comes into its band meanwhile is in the copy already; `bandNear` where the view depths the
+ * cascade is read at begin, and `sunHeight` the sun's height over its way along the ground.
+ */
+export function castsInto({ reach, tall, grass = false }, edge, { margin, bandNear, sunHeight }) {
+  if (edge > reach + margin || (grass && bandNear >= GRASS_SHADOW_FT)) return false;
+  return reach + margin + tall / Math.max(sunHeight, LOWEST_SUN) >= bandNear;
+}
+
 /** How many of a grass tile's `count` clumps `vegGrassDensity` (1..100 %) keeps: the first ceil(count * density / 100). */
 export const grassKept = (count, density = VEG_DEFAULTS.grassDensity) => Math.ceil(count * Math.min(100, Math.max(1, density)) / 100);
 

@@ -73,8 +73,8 @@ table.results tr.player td { color: var(--accent); font-weight: 600; }
 
 /* The race (M7). */
 .race-view { position: fixed; inset: 0; background: #000; overflow: hidden; }
-.race-view:has(> .race-loading[hidden]):has(> .race-pause[hidden]),
-.race-view:has(> .race-loading[hidden]):has(> .race-pause[hidden]) > .fps-counter {
+.race-view:not(.pointer-shown):has(> .race-loading[hidden]):has(> .race-pause[hidden]),
+.race-view:not(.pointer-shown):has(> .race-loading[hidden]):has(> .race-pause[hidden]) > .fps-counter {
   cursor: none;
 }
 .race-canvas { width: 100%; height: 100%; display: block; }

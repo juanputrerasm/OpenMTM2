@@ -283,7 +283,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   // The enhanced look's sun shadows, as in the race.
   if (look === "enhanced" && replayFx) {
     shadows = enableSunShadows({ renderer, scene, camera, world, sun, trucks: drawn.filter(Boolean).map((truck) => truck.object), natural: !!scenery.lightRig,
-      shadowShells: context.settings.cp4ShadowShells !== false });
+      shadowShells: context.settings.cp4ShadowShells !== false, vegetationShadows: context.settings.cp4VegetationShadows !== false });
     shadows.follow(sun, scenery.lightRig?.rig?.shadow ?? 1);
     cleanups.push(() => shadows?.dispose?.());
   }

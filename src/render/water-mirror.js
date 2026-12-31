@@ -5,9 +5,13 @@
   eye reflected in the water's plane, with everything under the plane cut away; the game's water shows it where it
   shows what is under it. The water itself is not in the mirrored picture, nor are the trucks' reflections.
 
+  The picture is not drawn where no one would see it: with the water out of view, or hidden behind the land
+  (game/water-watch.js; the graphics card counts the water's pixels as it is drawn).
+
   For the game's own water (render/water-effects.js `createWaterSurface`). "Reflective water" has a mirror of its own.
 */
 import * as THREE from "three";
+import { createWaterWatch } from "../game/water-watch.js";
 import { addShaderHook } from "./shader-hooks.js";
 
 /** How the mirrored picture's size compares with the screen's. */
@@ -48,11 +52,51 @@ export function createWaterMirror({ renderer, scene, levelAt, hide = () => [], s
     return false;
   }
 
+  // The water counted as it is drawn into `watchedBy`'s picture, a query for each of its surfaces; the next are asked once
+  // these have been answered.
+  const gl = renderer.getContext(), watch = createWaterWatch();
+  let queries = [], asked = 0, watchedBy = null;
+  const counted = new Set(), handlers = [];
+  const count = (object) => {
+    counted.add(object);
+    const { onBeforeRender, onAfterRender } = object;
+    handlers.push([object, onBeforeRender, onAfterRender]);
+    let query = null;
+    object.onBeforeRender = function (r, s, drawnWith, ...rest) {
+      onBeforeRender.call(this, r, s, drawnWith, ...rest);
+      if (drawnWith !== watchedBy || queries.some((q) => q.object === object)) return;
+      query = gl.createQuery();
+      gl.beginQuery(gl.ANY_SAMPLES_PASSED, query);
+      queries.push({ object, query });
+      asked = watch.frame;
+    };
+    object.onAfterRender = function (...args) {
+      if (query) { gl.endQuery(gl.ANY_SAMPLES_PASSED); query = null; }
+      onAfterRender.apply(this, args);
+    };
+  };
+  const readAnswers = () => {
+    if (!queries.length || !queries.every(({ query }) => gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE))) return;
+    let seen = false;
+    for (const { query } of queries) {
+      if (gl.getQueryParameter(query, gl.QUERY_RESULT)) seen = true;
+      gl.deleteQuery(query);
+    }
+    queries = [];
+    watch.answer(asked, seen);
+  };
+
   /** The mirrored picture for `camera`, drawn before the frame; false when there is none to draw (the eye under the water). */
   function render(camera) {
     const level = levelAt();
     eye.setFromMatrixPosition(camera.matrixWorld);
-    if (level === null || eye.y <= level || !waterInView(camera)) { uniforms.uMirrorOn.value = 0; return false; }
+    for (const object of surfaces()) if (object?.isMesh && !counted.has(object)) count(object);
+    readAnswers();
+    const wanted = level !== null && eye.y > level && waterInView(camera), e = camera.matrixWorld.elements;
+    const hiddenNow = watch.hidden(wanted ? [eye.x, eye.y, eye.z, -e[8], -e[9], -e[10]] : null);
+    // Asked again only once every answer is in.
+    watchedBy = wanted && !queries.length ? camera : null;
+    if (!wanted || hiddenNow) { uniforms.uMirrorOn.value = 0; return false; }
     renderer.getDrawingBufferSize(size);
     const w = Math.max(1, Math.round(size.x * SCALE)), h = Math.max(1, Math.round(size.y * SCALE));
     if (target.width !== w || target.height !== h) target.setSize(w, h);
@@ -116,5 +160,13 @@ export function createWaterMirror({ renderer, scene, levelAt, hide = () => [], s
     material.needsUpdate = true;
   }
 
-  return { render, dress, dispose() { target.dispose(); } };
+  return {
+    render, dress,
+    dispose() {
+      target.dispose();
+      for (const [object, before, after] of handlers) { object.onBeforeRender = before; object.onAfterRender = after; }
+      for (const { query } of queries) gl.deleteQuery(query);
+      queries = [];
+    },
+  };
 }

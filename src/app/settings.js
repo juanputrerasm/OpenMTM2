@@ -218,6 +218,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   cp4HitSpin: false,          // Community Patch 4 beta 0.56's Accurate Hit Spin ([Game] hitSpin, off there too): props turn as where they were hit says, under the OpenMTM2 and CommPatch4 physics (host rule online)
   cp4SubstepsOffline: false,  // the CommPatch4 physics splits its 40 ms tick into 10 ms steps offline too ([Game] simSubstepOffline)
   cp4ShadowShells: true,      // Community Patch 4 beta 0.53's shadow shells: under a big roofed building the sun's shadows leave its roof out (game/shadow-shells.js)
+  cp4VegetationShadows: true, // the trees and grass of a track's .VEG and 4x4 Evolution's trees cast the sun's shadow (render/vegetation.js)
   cp4Waterfalls: true,        // Community Patch 4 beta 0.53's waterfalls ([Graphics] waterfalls): a track's .WFL is read and its falls drawn (render/waterfalls.js)
   cp4WaterfallDroplets: true, // ... with hotfix 3's droplets where each fall lands, SPLASH falls only (render/waterfall-spray.js)
   cp4TerrainNormalAlways: false, // CP4's "Always On Normal-Terrain" ([Graphics] terrNormalAlways): a track without a _MASK gets the default mask (shared/terrain-mask.js)

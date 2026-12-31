@@ -216,6 +216,12 @@ const material = (shader) => new THREE.ShaderMaterial({
   toneMapped: false,
 });
 
+/**
+ * The frame, 0 to 63, while TAA draws the scene, and 0 in every other picture: what a dither moves by, so that TAA gathers
+ * its frames into a smooth fade (render/vegetation.js). A uniform the materials share.
+ */
+export const ditherFrame = { value: 0 };
+
 /** One of TAA's two kept frames: the steady picture (light values), and in its fourth number the distance at each point (feet). */
 const taaFrame = (w, h) => {
   const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, stencilBuffer: false });
@@ -316,6 +322,7 @@ export function createAntiAlias({ renderer, mode, sharpness = 0, occlusion = nul
       if (post !== "taa") return () => {};
       frame += 1;
       const [jx, jy] = taaJitter(frame);
+      ditherFrame.value = frame % 64;
       const aspect = camera.aspect;
       const view = camera.view ? { ...camera.view } : null;
       // Puts the camera back, once. A second call does nothing, so a thrown draw cannot leave it shifted.
@@ -323,6 +330,7 @@ export function createAntiAlias({ renderer, mode, sharpness = 0, occlusion = nul
       const end = () => {
         if (!open) return;
         open = false;
+        ditherFrame.value = 0;
         if (view?.enabled) camera.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height);
         else if (camera.view) camera.view.enabled = false;
         camera.aspect = aspect;

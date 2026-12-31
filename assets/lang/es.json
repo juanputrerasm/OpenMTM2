@@ -7580,6 +7580,14 @@
   "text": "La luz exterior de la beta 0.53 de Community Patch 4: con Texturas suavizadas, mientras la cámara está dentro de un gran edificio techado (500 pies o más de lado, con el techo cubriendo el 70% de él), el edificio no proyecta sombra del sol, así que los camiones y el suelo bajo él se iluminan como al aire libre. El edificio se sigue dibujando. Desde la próxima carrera"
  },
  {
+  "tag": "Vegetation shadows",
+  "text": "Sombras de la vegetación"
+ },
+ {
+  "tag": "Trees and grass cast the sun's shadow: a track's Community Patch 4 vegetation and the trees of 4x4 Evolution tracks. Off, they are drawn without shadows. From the next race",
+  "text": "Los árboles y la hierba proyectan la sombra del sol: la vegetación de Community Patch 4 de una pista y los árboles de las pistas de 4x4 Evolution. Desactivado, se dibujan sin sombras. Desde la próxima carrera"
+ },
+ {
   "tag": "Picture size",
   "text": "Tamaño de la imagen"
  },

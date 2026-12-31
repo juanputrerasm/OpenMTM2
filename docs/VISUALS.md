@@ -2163,7 +2163,9 @@ the game's own picture and the enhanced one alike:
   drawn mirrored in the water's plane into a picture of its own, half the screen's size, cut at
   the plane, without the water and the trucks' reflections; the game's water is laid over it at
   its own opacity. The game draws the mirrored world first and its frame over it; this is the same
-  picture. Only on the game's water: "Reflective water" mirrors in its own way. None in Snow,
+  picture. While the land hides all of the water the mirrored picture is not drawn: the water's own
+  draw is asked how much of it showed (a WebGL occlusion query, `src/game/water-watch.js`), and after
+  two answers of none the mirror waits until some shows. Only on the game's water: "Reflective water" mirrors in its own way. None in Snow,
   where the water is ice.
 - **MTM2 Classic truck reflections** (Options, Advanced; `src/render/truck-reflection.js`): each body face that faces the eye drawn
   again in CLOUDENV at half opacity, its texel from the view, as the game works it out; the sky's
@@ -2378,12 +2380,15 @@ engine's rules (CP4_EXE_ANALYSIS.md 2, 3, 4 and, for beta 0.53's waterfalls, 12)
   (`MODELS\<model>`) and far card, read as a box's model is. A tree whose detail tier is above the
   scenery detail level is neither drawn nor met. Grass is thinned per tile by `vegGrassDensity`
   (100 %, all of it) and drawn when the grass slider is not None.
-- `src/render/vegetation.js`: one InstancedMesh a chunk of the world and model part, the chunk
-  moved to the copy nearest the eye each frame (as 4x4 Evolution's forest). Each instance is
+- `src/render/vegetation.js`: one InstancedMesh a chunk of the world and model part (512 ft a side,
+  256 for a species of grass that stands thick, 2,048 for the cards: `game/vegetation.js`
+  `grassChunkFt`), the chunk moved to the copy nearest the eye each frame (as 4x4 Evolution's forest). Each instance is
   shown by its own distance from the eye (game/vegetation.js `vegDistances`): a tree's model to
   951 ft and its card from 950 ft; with the crossfade flag the model fading out and the card in
   over 900..1000 ft; grass to 1000 ft, fading out from 750 ft. A fade is a dither of the
-  instance's pixels. A species with no far card (flag 0x08, none named, or one that cannot be
+  instance's pixels: what fades in with distance takes exactly those that what fades out leaves, and the pattern moves
+  each frame while TAA draws (`render/aa.js` `ditherFrame`). A chunk also fades over 400 ft before it goes to the world's
+  other side, half a world from the eye, and in again there. A species with no far card (flag 0x08, none named, or one that cannot be
   read) keeps its model at every distance: the engine's rule for that case is not traced. The
   distances the SPEC may carry (+0x88..+0x90) are not read by OpenPhotex, so the engine's
   defaults for a zero hold; `vegLodScale` is 100.
@@ -2395,7 +2400,14 @@ engine's rules (CP4_EXE_ANALYSIS.md 2, 3, 4 and, for beta 0.53's waterfalls, 12)
   not dark (render/track-scene.js `foliage`). Before hotfix 4's port they were, and the grass
   sank into the ground's colour.
 - Shadows, where the sun casts them: a species' model with its "cast shadow" flag (1), its card
-  with "far shadow" (2), as Traxx 1.7 writes them; the engine was not seen reading either.
+  with "far shadow" (2), as Traxx 1.7 writes them; the engine was not seen reading either. A shadow fades
+  with what casts it, as a dither over the shadow map's texels. Grass
+  casts within 500 ft (`GRASS_SHADOW_FT`): past it a clump is smaller than a texel of the map. A
+  cascade's kept copy ("Shadows") takes only the chunks whose shadow can fall in it (`castsInto`),
+  each instance as far past its band as the eye goes before the copy is drawn again (`uVegAhead`),
+  so only a caster that goes to another copy of the world has the copies drawn again. "Vegetation
+  shadows" (Options, Advanced, CP4; `cp4VegetationShadows`) off, no plant casts, nor a tree of 4x4
+  Evolution's.
   Flag 8 is read as the engine reads it, no far card; Traxx calls it "facing", and the port does
   not turn anything to the camera for it.
 - Collision (`vegetationWalls`): a trunk (collide 1) by the engine's sizes, a model (collide 2) by

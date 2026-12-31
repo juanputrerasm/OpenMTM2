@@ -636,10 +636,14 @@ export class SunShadows {
     if (rebuild) {
       this._setCast(this._dynamicCasters, false);
       for (const truck of this._truckCasters) this._setCast(truck.meshes, false);
+      // Community Patch 4's trees and grass: those this copy can show until it is drawn afresh (render/vegetation.js `cast`).
+      const castPlants = this._world?.userData.castPlants, down = this._csm.lightDirection;
+      castPlants?.({ margin: fit.radius * SLACK / (1 + SLACK), bandNear: this._bandNear(i), sunHeight: -down.y / Math.max(Math.hypot(down.x, down.z), 1e-6) });
       try {
         light.shadow.needsUpdate = true;
         this._nativeRender.call(renderer.shadowMap, [light], this._scene, this._camera);
       } finally {
+        castPlants?.(null);
         this._restoreCast();
       }
       const map = light.shadow.map;
@@ -651,6 +655,11 @@ export class SunShadows {
       this._drawn[i] = [];
     } else if (!this._blit(this._cache[i], light.shadow.map, this._drawn[i])) { this._failCache(); full(); return; }
     this._drawn[i] = this._overlay(light);
+  }
+
+  /** Where the band of view depth cascade `i` is read in begins, feet from the eye. */
+  _bandNear(i) {
+    return i > 0 ? (this._csm.breaks[i - 1] ?? 0) * Math.min(this._camera.far, this._csm.maxFar) : 0;
   }
 
   /**
@@ -672,7 +681,7 @@ export class SunShadows {
     */
     const i = this._csm.lights.indexOf(light);
     const far = Math.min(this._camera.far, this._csm.maxFar);
-    const bandNear = i > 0 ? (this._csm.breaks[i - 1] ?? 0) * far : 0;
+    const bandNear = this._bandNear(i);
     const bandFar = (this._csm.breaks[i] ?? 1) * far;
     const inverse = this._camera.matrixWorldInverse;
     const inBand = (sphere) => {
@@ -1015,7 +1024,7 @@ const _point = new THREE.Vector3();
  * the world, so a cliff shades the canyon under it, and the cascades are drawn in closer, so a
  * truck's shadow is sharp.
  */
-export function enableSunShadows({ renderer, scene, camera, world, sun, trucks = [], natural = false, shadowShells = true }) {
+export function enableSunShadows({ renderer, scene, camera, world, sun, trucks = [], natural = false, shadowShells = true, vegetationShadows = true }) {
   renderer.shadowMap.enabled = true;
   // Soft-edged shadows (PCFSoft), as JSTrackViewer's scene draws them with its cascades.
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1050,7 +1059,9 @@ export function enableSunShadows({ renderer, scene, camera, world, sun, trucks =
   world.getObjectByName("objects")?.traverse((o) => { if (o.isInstancedMesh && !o.userData.twinOf) o.castShadow = true; });
   // 4x4 Evolution's forest is drawn once, by chunks at the copy nearest the camera (track-scene.js `createForest`): each
   // chunk casts, and the shadow cameras cull the chunks out of their reach.
-  world.getObjectByName("forest")?.traverse((o) => { if (o.isInstancedMesh && casts(o)) o.castShadow = true; });
+  // Not with Options' "Vegetation shadows" off, nor do Community Patch 4's trees and grass (render/vegetation.js) then.
+  if (vegetationShadows) world.getObjectByName("forest")?.traverse((o) => { if (o.isInstancedMesh && casts(o)) o.castShadow = true; });
+  else world.getObjectByName("vegetation")?.traverse((o) => { o.castShadow = false; });
   // A facing object (type 8 and 9 billboards) turns to the camera, which would swing its shadow around with the
   // view. Its shadow comes from an invisible copy held square to the sun instead (updateTrackWorld keeps it there).
   world.userData.shadowFacing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(sun.position.x, sun.position.z));

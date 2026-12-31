@@ -1808,7 +1808,8 @@ export function updateTrackWorld(world, camera, dt, { viewRange = Infinity, fine
     // The camera where the copies are, for the ground's chunks.
     const localX = camera.position.x - parts.lattice.position.x, localZ = camera.position.z - parts.lattice.position.z;
     if ((parts.forest || parts.falling.length) && placeForest(parts, camera, viewRange, parts.copies.length > 1, forestModelFt)) bumpShadowStatic(world);
-    if (parts.vegetation?.update(camera, viewRange, parts.copies.length > 1)) bumpShadowStatic(world);
+    const jumped = parts.vegetation?.update(camera, viewRange, parts.copies.length > 1);
+    if (jumped?.length) bumpShadowStatic(world, jumped);
     parts.fogVolumes?.update(camera, dt);
     parts.waterfalls?.update(camera, dt);
     for (const chunk of parts.chunks) {
@@ -2227,7 +2228,11 @@ export function createTrackWorld(build, look, { backdrops: showBackdrops = false
   // Community Patch 4's trees and grass (render/vegetation.js) and fog volumes (render/fog-volumes.js), placed each frame
   // at the copy of the world nearest the camera.
   const vegetation = build.vegetation ? createVegetation(library, build.vegetation, { grass: grassRadius > 0, worldFt }) : null;
-  if (vegetation) world.add(vegetation.group);
+  if (vegetation) {
+    world.add(vegetation.group);
+    // Which of it casts into a shadow cascade as that is drawn (render/sun-shadows.js `_drawCascade`).
+    world.userData.castPlants = vegetation.cast;
+  }
   const fogVolumes = createFogVolumes(build.fogVolumes, { drawDistance, wraps: copies.length > 1, worldFt });
   if (fogVolumes) world.add(fogVolumes.group);
   // Community Patch 4 beta 0.53's waterfalls (render/waterfalls.js), each at the copy of the world nearest the camera.

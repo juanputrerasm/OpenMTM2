@@ -127,6 +127,20 @@ as it stood when it was written, and the plan's open items list is the one kept 
   shines, as the files' reversed shine masks mean it. (`worker/cockpit-atlas.js`)
 - **Normal maps are read exactly** (`worker/art-texture.js` `decodeDataTexture`). The browser's own decoder loses a
   picture's color where its alpha is 0, which in a normal map means "shiny": those texels had a wrong normal, on trucks too.
+- **Less work on tracks with thick vegetation**, such as Terramar Speedway (OOPSTERR.POD). Driving past plants no longer has
+  every shadow map drawn again; a shadow map takes only the vegetation that can throw a shadow into it, and grass only within
+  500 ft; and thick grass is in chunks of 256 ft, so less of what is out of view is drawn. (`render/vegetation.js`,
+  `game/vegetation.js`, `render/sun-shadows.js`)
+- **"Vegetation shadows"** (Options, Advanced, CP4), on by default, from the next race: off, Community Patch 4 vegetation and
+  4x4 Evolution's trees cast no shadow. Also in OpenMetalCrush. (`cp4VegetationShadows`)
+- **Vegetation no longer comes and goes suddenly in the distance.** Between 900 and 1,000 ft, where a tree's model turns
+  into its flat card, nothing shows through it any more, and with TAA it reads as a smooth fade. Far trees fade over 400 ft
+  before their square of the world goes to its other side, where they came and went a whole square at a time. A tree's
+  shadow fades with it. Also in OpenMetalCrush. (`render/vegetation.js`, `render/aa.js` `ditherFrame`)
+- **On a Mac the mouse pointer shows in a race while Command is held**, for the crosshair of the system's screenshot of an
+  area (Cmd+Shift+4). Also in OpenMetalCrush. (`ui/screens/race.js`)
+- **MTM2 Classic water reflections are not drawn while hills hide all the water.** (`game/water-watch.js`,
+  `render/water-mirror.js`)
 
 ## v0.8.2, update of 2026-12-25
 
