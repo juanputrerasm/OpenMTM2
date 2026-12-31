@@ -4,6 +4,13 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
+## v0.9.0, update of 2026-12-31
+
+- **Deathmatch, Combat, Race & Rumble and every other mode with a board of its own draw again.** The race stopped with
+  "extensionHud is not a function" at its first frame, over a picture from inside the truck, on any track and with any
+  truck (reported on A Crazier Eight with 32 trucks). What imported extensions draw on the screen had taken the name of
+  the function that makes a mode's board (`ui/screens/race.js`). `tests/import-names.test.mjs` finds any such name.
+
 ## v0.9.0
 
 - **Extension Manager** (Options, Extensions): every extension in one list by name,

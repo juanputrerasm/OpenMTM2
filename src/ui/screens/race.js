@@ -445,7 +445,7 @@ async function mountRace(container, context, params, owned = []) {
   flyHud.element.classList.add("race-fly-hud");
   flyHud.element.hidden = true;
   // What imported mutators draw (their `hud`).
-  const extensionHud = createExtensionHud();
+  const mutatorHud = createExtensionHud();
   // 4x4 Evolution's transfer case for an Evo vehicle (Evo physics): 2WD, 4WD High or 4WD Low, over the gear strip.
   const driveHud = createTextPanel(hudFont, { fit: true, scale, color: HUD_GREY });
   driveHud.element.classList.add("race-drive-hud");
@@ -502,7 +502,7 @@ async function mountRace(container, context, params, owned = []) {
   // A mode may say so in its manifest (`names: false`: Time Attack, the player alone).
   let namesMode = extension && extension.names !== false ? NAMES_DRIVERS : savedNames;
   const enterVr = vrButton(context, "race-vr");
-  const view = el("section", { class: "race-view" }, canvas, ...(cockpit ? [cockpit.dashboard, cockpit.mirror, cockpit.finder] : []), extensionHud.element, hud.element, flyHud.element, driveHud.element, ...engineHuds.map((p) => p.element), dragTree.element, fpsCounter.element, rumbleReadout.element, gauges.element, caption.element, enterVr.element, pauseMenu, loading);
+  const view = el("section", { class: "race-view" }, canvas, ...(cockpit ? [cockpit.dashboard, cockpit.mirror, cockpit.finder] : []), mutatorHud.element, hud.element, flyHud.element, driveHud.element, ...engineHuds.map((p) => p.element), dragTree.element, fpsCounter.element, rumbleReadout.element, gauges.element, caption.element, enterVr.element, pauseMenu, loading);
   container.append(view);
 
   let disposed = false;
@@ -2534,7 +2534,7 @@ async function mountRace(container, context, params, owned = []) {
     view.classList.toggle("race-flying", flying);
     flyHud.element.hidden = !flying || flyShows === 0;
     // Put away with the times, and where the camera flies free.
-    extensionHud.show(context.settings.timingHud !== false && !flying && !finishing && !watching);
+    mutatorHud.show(context.settings.timingHud !== false && !flying && !finishing && !watching);
     if (flying && flyShows !== 0) {
       const leader = race.trucks.find((x) => x.place === 1) ?? race.trucks[0];
       flyHud.set(summit
@@ -2935,13 +2935,13 @@ async function mountRace(container, context, params, owned = []) {
     const cells = Math.max(16, Math.min(256, context.settings.drawCells ?? 128));
     if (cells !== drawnCells) {
       drawnCells = cells;
-      const feet = cells * TERRAIN_CELL_FT;
-      camera.far = mirrorCamera.far = feet;
+      const farFt = cells * TERRAIN_CELL_FT;
+      camera.far = mirrorCamera.far = farFt;
       camera.updateProjectionMatrix();
       mirrorCamera.updateProjectionMatrix();
-      weatherScene.setDrawDistance(feet);
+      weatherScene.setDrawDistance(farFt);
       const dome = world.getObjectByName("sky");
-      if (dome?.userData.radius) dome.scale.setScalar(Math.min(6000, feet * 0.95) / dome.userData.radius);
+      if (dome?.userData.radius) dome.scale.setScalar(Math.min(6000, farFt * 0.95) / dome.userData.radius);
     }
     actOnHands(vr.drive());
     if (!ready) {
@@ -3049,7 +3049,7 @@ async function mountRace(container, context, params, owned = []) {
       const heardAt = [camera.position.x, camera.position.y, -camera.position.z];
       if (!latest.damageHandled) {
         latest.damageHandled = true;
-        if (latest.hud) extensionHud.draw(latest.hud);
+        if (latest.hud) mutatorHud.draw(latest.hud);
         if (latest.effects) {
           engineVolumes = latest.effects.map((e) => e?.engine ?? 1);
           if (!finishing) extensionAudio.take(latest.effects, shown.map((p) => p.pos), heardAt);
