@@ -135,6 +135,10 @@ as it stood when it was written, and the plan's open items list is the one kept 
   shifter shows the gear by its lamp's own letter, in the gear's color, at any resolution; the six small needles are lit
   with the headlights (where they are is from OpenMetalCrush PR #48 by och-dx); rubber and padding are dull and the metal
   shines, as the files' reversed shine masks mean it. (`worker/cockpit-atlas.js`)
+- **An added 3D cockpit is used.** It takes the place of the free pack's, which came first whatever the POD manager's order
+  said (`worker/cockpit3d.js` `cockpitView`, `worker/vfs.js` `freePackLast`). Without the pack, the order now counts for it: an
+  archive holding only a cockpit was not known as MTM2's, so it was looked through last wherever it was
+  (`worker/addon-store.js` `detectArchiveGame`). The free pack itself now has Fila's low poly cockpit of beta 0.56.
 - **Normal maps are read exactly** (`worker/art-texture.js` `decodeDataTexture`). The browser's own decoder loses a
   picture's color where its alpha is 0, which in a normal map means "shiny": those texels had a wrong normal, on trucks too.
 - **Less work on tracks with thick vegetation**, such as Terramar Speedway (OOPSTERR.POD). Driving past plants no longer has

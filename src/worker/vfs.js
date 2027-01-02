@@ -40,10 +40,11 @@ export function createVfs(mounts) {
   const familyOf = (mount) => mount.family ?? DEFAULT_FAMILY;
   const views = new Map();
 
-  function view(family, game = null, first = null) {
-    const key = `${family}|${game ?? ""}|${first ?? ""}`;
+  function view(family, game = null, first = null, packLast = false) {
+    const key = `${family}|${game ?? ""}|${first ?? ""}|${packLast ? "last" : ""}`;
     if (views.has(key)) return views.get(key);
-    let tables = [...allTables.filter((t) => familyOf(t.mount) === family), ...allTables.filter((t) => familyOf(t.mount) !== family)];
+    const own = allTables.filter((t) => familyOf(t.mount) === family);
+    let tables = [...(packLast ? [...own.filter((t) => !t.mount.free), ...own.filter((t) => t.mount.free)] : own), ...allTables.filter((t) => familyOf(t.mount) !== family)];
     // One game's archives ahead of the rest of its family (`preferGame`): MTM1's before MTM2's, though both are "MTM".
     if (game) tables = [...tables.filter((t) => t.mount.game === game), ...tables.filter((t) => t.mount.game !== game)];
     // One archive ahead of all (`preferMount`), then the rest as above.
@@ -87,9 +88,11 @@ export function createVfs(mounts) {
     const made = {
       family, mounts: tables.map((t) => t.mount), allMounts: mounts, find, read, list, scoped: (other) => view(other),
       /** The same VFS with the archives of one game (`mount.game`, "MTM1") looked through first. */
-      preferGame: (other) => view(family, other, first),
+      preferGame: (other) => view(family, other, first, packLast),
       /** The same VFS with one archive (by `mount.name`) looked through first. */
-      preferMount: (name) => view(family, game, name),
+      preferMount: (name) => view(family, game, name, packLast),
+      /** The same VFS with the free pack's archives (`mount.free`) looked through after the family's others, not before. */
+      freePackLast: () => view(family, game, first, true),
     };
     views.set(key, made);
     return made;

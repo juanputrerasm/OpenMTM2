@@ -6,6 +6,11 @@
   `trkCockpitName`); which one it gets follows the engine's fallbacks (`resolveCockpit`). The models are decoded as a
   truck's are (models.js) and their textures found as a truck's are (art-texture.js: PNG, TGA, then RAW).
 
+  The free pack has a default cockpit too, and is mounted before every other archive (free-pack-store.js). A cockpit is
+  the one thing of its that another archive's takes the place of (user, 2026-12-30): its files are looked up with the
+  pack last (`cockpitView`), so an added cockpit_hipol.pod, or the install's own cockpit.pod, is the one drawn. The
+  truck itself is read in the usual order.
+
   The result is `{ layout, reason, models: { NAME.BIN: model }, textures: { name: image } }`, or null for the 2D
   cockpit: another game's vehicle or an MTM1 truck kept apart, no default layout, no default cab, or a truck the rules give the 2D cockpit.
 */
@@ -21,6 +26,9 @@ import { parseForeignTruckId } from "./foreign-truck-build.js";
 import { parseMtm1TruckId } from "./truck-build.js";
 import { trkTwin, truckFileName } from "../shared/truck-files.js";
 
+/** `vfs` as a cockpit's files are looked up: the free pack's after every other archive's (worker/vfs.js `freePackLast`). */
+export const cockpitView = (vfs) => vfs.freePackLast?.() ?? vfs;
+
 /** A .CPT checked, or null when it is missing or the engine refuses it (1..65536 bytes, VERSION 1). */
 async function readLayout(vfs, name) {
   const bytes = await vfs.read(`DATA\\${podPathTitle(name).toUpperCase()}`);
@@ -34,18 +42,19 @@ async function readLayout(vfs, name) {
 
 /** The layout a truck's cockpit is drawn from: `{ kind, layout, reason }` (game/cockpit3d.js `resolveCockpit`) and the models read. */
 export async function resolveTruckCockpit(vfs, trkName) {
+  const files = cockpitView(vfs);
   const models = new Map();
   const readModel = async (name) => {
     const key = String(name).toUpperCase();
     if (!models.has(key)) {
-      models.set(key, vfs.read(`MODELS\\${key}`).then((bytes) => {
+      models.set(key, files.read(`MODELS\\${key}`).then((bytes) => {
         if (!bytes) return null;
         try { return decodeModel(bytes, key, 1, { lowBit: isDefaultCab(key) }); } catch { return null; }
       }));
     }
     return models.get(key);
   };
-  const base = await readLayout(vfs, DEFAULT_CPT);
+  const base = await readLayout(files, DEFAULT_CPT);
   const file = podPathTitle(trkName).toUpperCase();
   // A destructible truck names its cockpit as a TRK does; one built from its `.TRK` twin takes the twin's.
   const trkFile = truckFileName(file);
@@ -55,7 +64,7 @@ export async function resolveTruckCockpit(vfs, trkName) {
     try { cluster = parseTruckManifest(trkBytes, file).manifest?.instrumentCluster ?? null; } catch { /* not a truck */ }
   }
   const named = trkCockpitName(trkBytes);
-  const custom = named && podPathTitle(named).toUpperCase() !== DEFAULT_CPT ? await readLayout(vfs, named) : named ? base : null;
+  const custom = named && podPathTitle(named).toUpperCase() !== DEFAULT_CPT ? await readLayout(files, named) : named ? base : null;
   // Every model either layout names, read at once, so the rules can ask which are there.
   const wanted = [...new Set([...layoutModels(base), ...layoutModels(custom)])];
   const decoded = await Promise.all(wanted.map(readModel));
@@ -66,7 +75,7 @@ export async function resolveTruckCockpit(vfs, trkName) {
 
 /**
  * The 3D cockpit for `trkName` (a truck's .TRK file), or null for the 2D one. `paletteResolver` finds a RAW texture's
- * palette (palette-resolver.js), as for the truck.
+ * palette (palette-resolver.js), as for the truck; it is made on `cockpitView(vfs)`.
  */
 export async function buildCockpit3d(vfs, trkName, paletteResolver) {
   // Another game's vehicle, or an MTM1 truck kept apart (truck-build.js), keeps the 2D cockpit, as before.
@@ -86,8 +95,9 @@ export async function buildCockpit3d(vfs, trkName, paletteResolver) {
       if (mesh.textureName && !wanted.has(mesh.textureName)) wanted.set(mesh.textureName, { cutout: mesh.cutout, maps: true });
     }
   }
+  const files = cockpitView(vfs);
   const loads = await Promise.all([...wanted].map(([name, { cutout, maps }]) => Promise.all([
-    loadArtTexture(vfs, name, paletteResolver, { cutout }), maps ? loadNormalMap(vfs, name) : null, maps ? loadAoMap(vfs, name) : null,
+    loadArtTexture(files, name, paletteResolver, { cutout }), maps ? loadNormalMap(files, name) : null, maps ? loadAoMap(files, name) : null,
   ])));
   const textures = {};
   [...wanted.keys()].forEach((name, i) => {

@@ -14,7 +14,8 @@ import {
 import { litGaugeTexture } from "../src/game/cockpit3d.js";
 import { CAB_VERTEX_STEP, prepareCab } from "../src/worker/cockpit-cab.js";
 import { decodeModel } from "../src/worker/models.js";
-import { buildCockpit3d, resolveTruckCockpit } from "../src/worker/cockpit3d.js";
+import { buildCockpit3d, cockpitView, resolveTruckCockpit } from "../src/worker/cockpit3d.js";
+import { createVfs } from "../src/worker/vfs.js";
 
 // The shipped default layout (cockpit.pod DATA\_DEFAULT_CP.CPT, CP4_EXE_ANALYSIS.md 6), as numbers only.
 const DEFAULT_TEXT = [
@@ -204,6 +205,31 @@ test("the worker resolves a truck's cockpit from the files: the default's models
   assert.equal(own.layout.gearLamps[0].model, "_DEFAULT_CPLP.BIN", "a lamp the install lacks stays named, and is not drawn");
   assert.equal(await buildCockpit3d(vfs, "CPR:CAR.CAR", null), null, "another game's vehicle keeps the 2D cockpit");
   assert.equal(await buildCockpit3d(vfsOf({ ...files, "MODELS\\_DEFAULT_CP.BIN": undefined }), "BIG.TRK", null), null, "no default cab: 2D");
+});
+
+test("another archive's 3D cockpit takes the place of the free pack's, which is mounted first; the truck is still the pack's", async () => {
+  const pod = (name, files, extra = {}) => ({
+    name, family: "MTM", ...extra, readEntry: async (entry) => files[entry.normalizedName],
+    archive: { entries: Object.keys(files).map((normalizedName) => ({ normalizedName })) },
+  });
+  const cockpit = (rpm, more = {}) => ({
+    "DATA/_DEFAULT_CP.CPT": bytes(DEFAULT_TEXT.replace("6500", String(rpm))), "MODELS/_DEFAULT_CP.BIN": tinyBin(), ...more,
+  });
+  const pack = [
+    pod("OCOCKPIT.POD", cockpit(1000), { free: true }), pod("OTRUCKS2.POD", { "TRUCK/BIG.TRK": trk("powerbig") }, { free: true }),
+  ];
+  const rpmOf = async (...mounts) => (await resolveTruckCockpit(createVfs(mounts), "BIG.TRK")).layout.shiftLight.rpm;
+  assert.equal(await rpmOf(...pack), 1000, "the pack's, with no other");
+  assert.equal(await rpmOf(...pack, pod("TRACK.POD", { "ART/X.RAW": bytes("x") }), pod("HIPOL.POD", cockpit(2000))), 2000, "an added one");
+  assert.equal(await rpmOf(...pack, pod("HIPOL.POD", cockpit(2000)), pod("COCKPIT.POD", cockpit(3000))), 2000, "the first of two others");
+  // Another archive's truck of the same name does not come with its cockpit: everything else is still the pack's first.
+  const both = createVfs([...pack, pod("HIPOL.POD", cockpit(2000, { "TRUCK/BIG.TRK": trk("dodgeram") }))]);
+  assert.equal((await resolveTruckCockpit(both, "BIG.TRK")).kind, "3d");
+  assert.equal(both.find("TRUCK/BIG.TRK").mount.name, "OTRUCKS2.POD");
+  assert.equal(cockpitView(both).find("MODELS/_DEFAULT_CP.BIN").mount.name, "HIPOL.POD");
+  // Another game's archive never answers for MTM2's, the pack last or not.
+  const foreign = createVfs([...pack, pod("EVO.POD", cockpit(4000), { family: "EVO2" })]);
+  assert.equal(cockpitView(foreign).find("DATA/_DEFAULT_CP.CPT").mount.name, "OCOCKPIT.POD");
 });
 
 test("the 3D cockpit's view centre sits at 208 / 480 of the screen's height, as CP4 sets it (FUN_1401fd850)", () => {

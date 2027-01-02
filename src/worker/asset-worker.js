@@ -25,7 +25,7 @@ import { decodeTiff } from "../vendor/openphotex/texture/tiff.js";
 import { loadingScreen } from "./screen-art.js";
 import { truckEnvMap } from "./env-map.js";
 import { loadCockpit, cockpitArt, raceColours } from "./cockpit-art.js";
-import { buildCockpit3d } from "./cockpit3d.js";
+import { buildCockpit3d, cockpitView } from "./cockpit3d.js";
 import { createPaletteResolver } from "./palette-resolver.js";
 import { loadEffectsArt } from "./effects-art.js";
 import { decodeActPalette } from "../vendor/openphotex/texture/act.js";
@@ -568,7 +568,7 @@ const handlers = {
   /** Community Patch 4's 3D cockpit for a truck (worker/cockpit3d.js), or null where it keeps the 2D cockpit. */
   async cockpit3d({ truck } = {}) {
     const vfs = await mounted();
-    const built = await buildCockpit3d(vfs, truck, createPaletteResolver(vfs, "MTM2", null));
+    const built = await buildCockpit3d(vfs, truck, createPaletteResolver(cockpitView(vfs), "MTM2", null));
     return built ? withTransfer(built, transferablesOf(built)) : null;
   },
 };

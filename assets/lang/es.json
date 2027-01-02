@@ -7756,8 +7756,8 @@
   "text": "camiones"
  },
  {
-  "tag": "OpenMTM2's own content: it answers before every other archive",
-  "text": "Contenido propio de OpenMTM2: tiene prioridad sobre cualquier otro archivo"
+  "tag": "OpenMTM2's own content: it answers before every other archive, except for the 3D cockpit",
+  "text": "Contenido propio de OpenMTM2: tiene prioridad sobre cualquier otro archivo, salvo en la cabina 3D"
  },
  {
   "tag": "Free pack",

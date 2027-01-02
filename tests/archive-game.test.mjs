@@ -25,6 +25,11 @@ for (const [path, game] of CASES) {
   });
 }
 
+test("an archive of a 3D cockpit alone is MTM2's, so the mount order counts for it", async () => {
+  const entries = ["DATA/_DEFAULT_CP.CPT", "MODELS/_DEFAULT_CP.BIN", "ART/_DEFAULT1.PNG"].map((normalizedName) => ({ normalizedName }));
+  assert.equal(await detectArchiveGame({ entries }, async () => new Uint8Array(0)), "MTM2");
+});
+
 test("an archive with nothing that tells is not guessed at", async () => {
   assert.equal(await detectArchiveGame({ entries: [{ normalizedName: "ART\\\\X.RAW" }] }, async () => new Uint8Array(0)), null);
 });

@@ -9,7 +9,7 @@
   the screen underneath reads the fresh catalogue, with no page reload.
 
   The free pack's archives (worker/free-pack-store.js) are listed first and stay first: OpenMTM2's own content
-  answers before any other archive. Files dropped on the menus (`installPodDrop`) open the manager and are added at once; mtm2.com's
+  answers before any other archive, but for its 3D cockpit, which any other archive's replaces. Files dropped on the menus (`installPodDrop`) open the manager and are added at once; mtm2.com's
   track and truck pages, where the community's downloads are (behind a free login), are linked from the footer.
 
   Its mtm2.com tab (ui/pod-browser.js) browses mtm2.com's catalog of tracks and trucks and installs them, as Community
@@ -224,7 +224,7 @@ export async function openPodManager(context, { files: dropped = null, tab = "mo
           }),
         }, t("Remove")),
         pod.install && !pod.removable && el("span", { class: "muted", title: t("OpenMTM2 needs this archive to run") }, t("Required")),
-        pod.free && el("span", { class: "muted", title: t("OpenMTM2's own content: it answers before every other archive") }, t("Free pack"))))),
+        pod.free && el("span", { class: "muted", title: t("OpenMTM2's own content: it answers before every other archive, except for the 3D cockpit") }, t("Free pack"))))),
       ...pods.filter((p) => p.missing).map(missingRow));
   }
 

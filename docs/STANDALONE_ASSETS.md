@@ -467,7 +467,7 @@ GitHub Pages answers any origin). `tools/content/paths.mjs` names the folder; `O
   then installs the pack and adds that folder on top, so an Evo player needs nothing else.
 - The pack is mounted before every other archive and stays first whatever the POD manager's order says
   (`src/worker/addon-store.js` `mountAll`): OpenMTM2's own content answers first, file by file, so an installed game
-  never replaces it. A retail install, the trial or any added POD fills in what the pack lacks (their own tracks and
+  never replaces it, except for its 3D cockpit, which any other archive's replaces. A retail install, the trial or any added POD fills in what the pack lacks (their own tracks and
   trucks, the classic skin's art). Its archives cannot be removed or moved in the POD manager.
 - The pack holds every required role, so it runs without an install. It has a 3D cockpit but no classic menu art, so
   the menus are then the modern ones.
@@ -508,9 +508,11 @@ permissions/) and credited, and replaces only what could not ship:
   in mid-jump, "Razin Kane Monster Truck" by William Andrus, CC BY 2.0, Wikimedia Commons, with its trademarks and
   the arena's advertising painted out, `gen/screens.mjs`) and the Free Pack Cup tournament. There are no race font
   sheets: the game draws its text in Russo One.
-- `OCOCKPIT.POD`: the finder (`ART\FI480*`) and its shade table, and Fila's 3D cockpit from Community Patch 4
-  (`DATA\_DEFAULT_CP.CPT`, `MODELS\_DEFAULT_CP*.BIN`, `ART\CPD_*.PNG`, used with his permission, `gen/cockpit3d.mjs`),
-  which every pack truck gets (their Instrument Cluster is `powerbig`). There is no 2D cockpit (`DATA\POWERBIG.480` is
+- `OCOCKPIT.POD`: the finder (`ART\FI480*`) and its shade table, and Fila's low poly 3D cockpit from Community Patch 4
+  beta 0.56 (`DATA\_DEFAULT_CP.CPT`, `MODELS\_DEFAULT_CP*.BIN`, `ART\_DEFAULT*.PNG`, `gen/cockpit3d.mjs`; until 2026-12-30
+  CP4's earlier one), which every pack truck gets (their Instrument Cluster is `powerbig`). It is the one thing of the
+  pack's that another archive replaces: a 3D cockpit in the player's install or an added POD is drawn in its place
+  (`src/worker/cockpit3d.js` `cockpitView`). There is no 2D cockpit (`DATA\POWERBIG.480` is
   optional): `gen/cockpit.mjs` still draws one, kept out of the pack, and without it the finder draws alone.
 - `OSOUND.POD`: every sound, cut from CC0 or public-domain recordings (`freepack/src/sounds/src/SOURCES.json`), except the
   lap bell (`CHECK2`, three strikes 0.2 s apart as the original's): "Boxing Bell 1" by Benboncan

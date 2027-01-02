@@ -11,7 +11,8 @@
 
   The pack is mounted before every other archive and stays there (worker/addon-store.js `mountAll`): OpenMTM2's own
   content answers first, file by file, and a retail install, the trial or an added POD fills in what the pack lacks
-  (their own tracks and trucks, the classic skin's art).
+  (their own tracks and trucks, the classic skin's art). Its 3D cockpit is the exception: another archive's takes its
+  place (worker/cockpit3d.js `cockpitView`).
 */
 import { readFile, readTextFile, removePath, writeBytesToFile } from "../shared/opfs.js";
 import { indexPodFile, readPodEntryBytes } from "./pod-index.js";

@@ -73,7 +73,9 @@ export function sitGame(bytes, title) {
  *    cannot be told apart) or "HB";
  *  - else its vehicles: a CART Precision Racing car (`VEHICLE\*.CAR`) makes it "CPR"; a truck (`TRUCK\*.TRK`) makes it
  *    "EVO1" or "EVO2", or for an MTM truck "MTM1" or "MTM2" by the manifest's own dialect. So an archive of trucks
- *    alone (an add-on truck, an Evolution TRUCK.POD, CPR's RACECAR.POD) is known for what it is.
+ *    alone (an add-on truck, an Evolution TRUCK.POD, CPR's RACECAR.POD) is known for what it is;
+ *  - else a 3D cockpit's layout (`DATA\*.CPT`, which only Community Patch 4 has): "MTM2". An archive of a cockpit alone
+ *    (cockpit_hipol.pod, cockpit_lopol.pod) then takes the place of another by the mount order, as MTM2's own do.
  */
 export async function detectArchiveGame(archive, read) {
   const entry = archive.entries.find(isTrackScript);
@@ -95,7 +97,7 @@ export async function detectArchiveGame(archive, read) {
       if (parsed.kind === "mtm") return parsed.manifest.dialect === "MTM1" ? "MTM1" : "MTM2";
     } catch { /* not a truck */ }
   }
-  return null;
+  return inFolder("DATA", "CPT").length ? "MTM2" : null;
 }
 
 const archiveGame = (file, archive) => detectArchiveGame(archive, (entry) => readPodEntryBytes(file, entry));
@@ -251,7 +253,8 @@ export function orderMounts(mounts, order) {
 
 /**
  * Every archive mounted: the install's in POD.INI order, then the added ones, rearranged by the stored order, then the
- * free pack's (worker/free-pack-store.js), which go first whatever the order says. Either the install or the pack may
+ * free pack's (worker/free-pack-store.js), which go first whatever the order says (its 3D cockpit alone gives way to
+ * another archive's: worker/cockpit3d.js). Either the install or the pack may
  * be absent (null), not both.
  */
 export async function mountAll(installManifest, freeManifest = null) {
