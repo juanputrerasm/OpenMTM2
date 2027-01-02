@@ -1219,7 +1219,7 @@ dialog.start-error { width: 333px; max-width: 96vw; padding: 2px; border: 2px ou
   position: absolute; left: 388px; top: 410px; width: 115px; height: 40px; z-index: 2;
   display: grid; place-items: center; padding: 0; border: 2px solid #d0d4da; border-radius: 20px;
   background: linear-gradient(#969ca4, #585e66); color: #101012; cursor: pointer;
-  font: 700 14px Arial, Helvetica, sans-serif; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  font: 800 15px Arial, Helvetica, sans-serif; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.28);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 .stage:not(.stage-modern) .hall-race-ghost:hover:not(:disabled), .stage:not(.stage-modern) .hall-race-ghost:focus-visible {
@@ -1238,7 +1238,7 @@ dialog.start-error { width: 333px; max-width: 96vw; padding: 2px; border: 2px ou
 .stage:not(.stage-modern) .race-track-table tr.selected .track-hall-open { color: #f2c14e; }
 .stage .track-hall-open:hover, .stage .track-hall-open:focus-visible,
 .stage:not(.stage-modern) .race-track-table tr.selected .track-hall-open:hover,
-.stage:not(.stage-modern) .race-track-table tr.selected .track-hall-open:focus-visible { color: #005cc4; background: transparent; }
+.stage:not(.stage-modern) .race-track-table tr.selected .track-hall-open:focus-visible { color: #0000ff; background: transparent; }
 .stage:not(.stage-modern) .stage-panel-table .hall-results td.hall-time { padding-right: 17px; }
 .track-hall-open svg { display: block; }
 .stage-modern .stage-panel-table .hall-actions { justify-content: flex-end; margin-top: 6px; }
