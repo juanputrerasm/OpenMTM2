@@ -875,13 +875,34 @@ async function mountRace(container, context, params, owned = []) {
     ghost: ghostFromText(await context.assets.call("userData", { key: ghostKey }).catch(() => null)),
     names: { track: trackKey(track), trackName: track.name ?? track.file, truck: playerTruck, truckName: truckName(playerTruck), driver: entrants[0]?.name ?? "" },
   }) : null;
+  // A cloned material keeping the truck's own shader hooks and texture layers: part-merged parts read their texture from
+  // a mapLayers stack through the `map-layers` hook, which Material.clone() does not carry.
+  const seeThroughMaterial = (m) => {
+    const material = m.clone();
+    if (m.mapLayers) material.mapLayers = m.mapLayers;
+    const hooks = m.userData?.shaderHooks;
+    if (hooks?.length) {
+      material.userData = { ...m.userData, shaderHooks: hooks.map((hook) => ({ ...hook })) };
+      material.onBeforeCompile = (shader, renderer) => { for (const hook of material.userData.shaderHooks) hook.fn(shader, renderer); };
+      material.customProgramCacheKey = () => `mtm-hooks|${material.userData.shaderHooks.map((hook) => (typeof hook.key === "function" ? hook.key() : hook.key)).join("|")}`;
+    } else if (Object.prototype.hasOwnProperty.call(m, "onBeforeCompile")) {
+      material.onBeforeCompile = m.onBeforeCompile;
+      material.customProgramCacheKey = m.customProgramCacheKey;
+    }
+    material.transparent = true;
+    material.opacity = 0.35;
+    material.depthWrite = false;
+    material.needsUpdate = true;
+    return material;
+  };
   const seeThrough = (object) => {
     object.traverse((o) => {
       if (!o.material) return;
-      o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => Object.assign(m.clone(), { transparent: true, opacity: 0.35, depthWrite: false }));
+      o.material = (Array.isArray(o.material) ? o.material : [o.material]).map(seeThroughMaterial);
       if (o.material.length === 1) o.material = o.material[0];
       o.castShadow = false;
     });
+    scenery.gloss?.dress(object);
     object.visible = false;
     scene.add(object);
     return object;
