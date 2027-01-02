@@ -119,7 +119,6 @@ export default async function mount(container, context, { track: focusTrack, sel
         const play = playIcon();
         play.disabled = !recording;
         const playText = recording ? t("Watch this replay") : t("No recording for this entry");
-        play.title = playText;
         play.setAttribute("aria-label", playText);
         play.onclick = (event) => { event.stopPropagation(); if (recording) watchReplay(recording); };
         const lapText = Number.isFinite(entry.fastestLap) && entry.fastestLap > 0 ? time(entry.fastestLap) : "";
