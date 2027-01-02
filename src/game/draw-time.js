@@ -16,14 +16,23 @@ export const DRAW_AHEAD_STEPS = 1;
 export const DRAW_STALE_MS = 100;
 
 /**
- * The share of a step to draw the trucks at, between an answer's `previous` (0) and `current` (1) poses: the answer's
+ * The share of a step to draw the trucks at, between the answer's `previous` (0) and `current` (1) poses: the answer's
  * own `alpha` carried on to `drawMs`, the time the frame draws the race at (the frame before's time, ms). `tMs` is the
  * time the answer was asked for, `stepS` the simulation's step (s). Never back before the answer's own time, nor
- * on more than `DRAW_AHEAD_STEPS`; an answer without `tMs` or `stepS`, or older than `DRAW_STALE_MS`, is drawn as it
+ * on more than `DRAW_AHEAD_STEPS`; an answer without its time or step, or older than `DRAW_STALE_MS`, is drawn as it
  * came.
  */
 export function drawAlpha(alpha, tMs, stepS, drawMs, ahead = DRAW_AHEAD_STEPS) {
   if (!Number.isFinite(tMs) || !(stepS > 0) || !Number.isFinite(drawMs) || drawMs - tMs > DRAW_STALE_MS) return alpha;
   const extra = Math.min(ahead, Math.max(0, (drawMs - tMs) / 1000 / stepS));
   return alpha + extra;
+}
+
+/**
+ * The session time a frame draws `trucks` at: the newest simulation time carried back one step to its `previous`
+ * pose, then forward by the draw alpha (`0` is previous, `1` is current, over `1` is carried ahead). The drawn pose
+ * and recorded ghosts share this clock.
+ */
+export function drawnTime(frameTime, alpha, stepS) {
+  return frameTime + (Math.max(0, Math.min(2, alpha)) - 1) * stepS;
 }

@@ -29,7 +29,7 @@ import { createWaterMirror } from "../../render/water-mirror.js";
 import { scaleParts, scaleTire } from "../../game/truck-scale.js";
 import { STOCK_TIRE, dustLevel, sparkLevel, treadShare, wheelShare } from "../../game/tire-effects.js";
 import { drawnTileGrid } from "../../game/particles.js";
-import { drawAlpha } from "../../game/draw-time.js";
+import { drawAlpha, drawnTime } from "../../game/draw-time.js";
 import { WATERMARK } from "../../app/version.js";
 import { TREX } from "../../game/cheats.js";
 import { moveToEvent, runEvent } from "../../app/tournament.js";
@@ -54,9 +54,14 @@ import { LOOK_PITCH_MAX, cameraWheelAction, createCameraLook, createZoomReadout,
 import { WorkerClient } from "../../shared/worker-client.js";
 import { addDebugInfo, feet, graphicsRefused, onReport, reportError } from "../../shared/error-report.js";
 import { currentDriver, getHall, getProfiles, saveHall } from "../../app/profile-store.js";
+import { prepareHallReplayId, writeHallReplayEntry } from "../../app/hall-replays.js";
 import { fieldMutator, takesMoreTrucks } from "../../game/extensions/mutators.js";
 import { moreStartPlaces, raceMutators, settingsByTruck } from "../../app/extensions.js";
 import { addEntry } from "../../game/hall-of-fame.js";
+import { ghostModelTruck } from "../../app/hall-race.js";
+import { applyToGhostSettings, conditionStartSlot, conditionsFromSettings } from "../../game/race-conditions.js";
+import { createLiveGhost, ghostEntrant, ghostFrame, ghostMapEntry } from "../../game/ghost-race.js";
+import { parseReplayFile } from "../../game/replay.js";
 import { createKeyboardInput } from "../../game/input/keyboard.js";
 import { actionHeld, mergeBindings, raceKeyCombination, shiftFovUses } from "../../game/input/bindings.js";
 import { SunFlare, sunBlocked } from "../../render/sun-flare.js";
@@ -123,7 +128,7 @@ import { createSummitSounds } from "../../game/summit-sounds.js";
 import { coveredAt } from "../../game/ground-maps.js";
 import { createCockpit, finderAngle } from "../../render/cockpit.js";
 import { createCockpit3d } from "../../render/cockpit3d.js";
-import { cpuNames, fillGrid, formatRaceTime, raceDrivers, rankSummitByScore, seatDrivers, summitBoard } from "../../game/race-setup.js";
+import { cpuNames, fillGrid, formatRaceTime, placePlayerAtSlot, raceDrivers, rankSummitByScore, seatDrivers, summitBoard } from "../../game/race-setup.js";
 import { TIME_ATTACK_EXTENSION, createTimeAttack, ghostFromText, ghostKey as ghostKeyOf, ghostText } from "../../game/extensions/time-attack.js";
 import {
   addFallingTree, createModelLibrary, createTrackWorld, disposeObject, moveObjects, occludees, poseFallingTree, removeFallingTree, setForestTree,
@@ -283,8 +288,20 @@ async function mountRace(container, context, params, owned = []) {
    * as CP4 does, CP4_EXE_ANALYSIS.md 18). Neither has the room protocol's extensions, wheels or mode state.
    */
   const classicNet = !!net && (net.policy === "legacy" || net.policy === "cp4");
-  // The game rules this race runs by: the player's settings, with an online room owner's rules over them (game/host-rules.js).
-  const raceRules = net?.rules ? withHostRules(context.settings, net.rules) : context.settings;
+  // Recorded runs raced against live as see-through ghosts: a Hall of Fame recording, or other recorded runs.
+  const ghostParam = params.ghost && typeof params.ghost === "object" ? params.ghost : null;
+  const ghostRuns = [];
+  if (ghostParam) {
+    for (const run of [ghostParam, ...(Array.isArray(ghostParam.extra) ? ghostParam.extra : [])]) {
+      const replay = run?.replay ?? (run?.replayText ? parseReplayFile(run.replayText) : null);
+      if (replay?.vehicles?.length) ghostRuns.push({ ...run, replay });
+    }
+  }
+  const ghostConditions = ghostRuns[0]?.conditions ?? ghostRuns[0]?.replay?.conditions ?? null;
+  // The game rules this race runs by: the player's settings, with an online room owner's rules over them (game/host-rules.js),
+  // and a ghost race's recorded shared rules while keeping the live driver's own difficulty.
+  let raceRules = net?.rules ? withHostRules(context.settings, net.rules) : context.settings;
+  if (ghostConditions) raceRules = applyToGhostSettings(ghostConditions, raceRules);
   /** Optional race behavior supplied by the extension loader, or null for the track's own race. */
   const extension = !params.demo ? resolveRaceExtension(params.gameMode, track) : null;
   const gameMode = extension?.id ?? null;
@@ -417,7 +434,8 @@ async function mountRace(container, context, params, owned = []) {
       member: e.computer ? null : e.dpid ?? null,
     }))
     : raceDrivers({ playerTruck, trucks: catalogTrucks, slots: roomMaker?.maxTrucks ?? 8, opponents, playerName: driver.name, spectator, names: cpuNames(context.settings.aiNames) });
-  const raceTruckFiles = [...new Set([playerTruck, ...(eventPass ? eventPass.entrants : drivers).map((e) => e.file)])];
+  for (const run of ghostRuns) run.modelTruck = ghostModelTruck(run.replay, catalogTrucks, run.truck, playerTruck);
+  const raceTruckFiles = [...new Set([playerTruck, ...(eventPass ? eventPass.entrants : drivers).map((e) => e.file), ...ghostRuns.map((r) => r.modelTruck)])];
   // The track build's parts as they begin (worker/track-build.js), each a step of the bar.
   const offLoadProgress = context.assets.on("load-progress", ({ text }) => board.step(t(text)));
   owned.push(offLoadProgress);
@@ -556,13 +574,16 @@ async function mountRace(container, context, params, owned = []) {
     ({ grid, problem: roomProblem } = await moreStartPlaces(roomMaker, { grid, count: drivers.length, course, closed: track.raceType === "circuit" && !build.sim.courseOpen, worldFt, heightAt: spawnGround }));
     if (disposed) return { unmount };
   }
-  const entrants = eventPass
+  let entrants = eventPass
     ? eventPass.entrants.filter((e) => build.truckModels[e.file] && e.slot < grid.length)
     // A network race's slot is its vehicle number's grid place (the host's 0x87).
     : net ? drivers.filter((d) => build.truckModels[d.file] && d.vehicle - 1 < grid.length).map((d) => ({ ...d, slot: d.vehicle - 1 }))
     // Single player: the player's own grid place when one is picked (Start position), else the shuffle.
     : seatDrivers(drivers.filter((d) => build.truckModels[d.file]), grid.length, Math.random,
-      spectator || demo ? 0 : Number(params.startPlace ?? context.settings.startPlace) || 0);
+      spectator || demo ? 0 : Number(params.startPlace ?? raceRules.startPlace) || 0);
+  // A ghost race places the player on the recorded human truck's exact grid slot.
+  const ghostSlot = conditionStartSlot(ghostConditions);
+  if (ghostSlot !== null && !net && !eventPass) entrants = placePlayerAtSlot(entrants, grid.length, ghostSlot);
   const extensionRace = prepareExtensionRace(extension, {
     build, entrants, length: laps, settings: settingsForExtension(raceRules, extension),
     groundHeightAt: extensionGround, spawnHeightAt: spawnGround, raceType: track.raceType, grid,
@@ -594,7 +615,7 @@ async function mountRace(container, context, params, owned = []) {
   view.append(minimap.element);
   cleanups.push(() => minimap.dispose());
   // Pixel for pixel on the screen, at the size the plain-text labels had (render/name-tags.js `nameTagScale`).
-  const nameTags = createNameTags(entrants.length, hudFont);
+  const nameTags = createNameTags(entrants.length + ghostRuns.length, hudFont);
   view.append(nameTags.element);
   /*
     A single-player race's chat box (Options, Advanced, OMTM2: Chat box in single player; ui/race-chat.js `local`): the
@@ -649,11 +670,14 @@ async function mountRace(container, context, params, owned = []) {
   const physicsSetting = physicsModel(params.physics ?? raceRules.physics).id;
   const physics = resolvePhysics(physicsSetting, entrants.find((e) => e.player)?.file ?? playerTruck, build.game ?? track.game ?? null);
   showRaceInfo(physics);
+  const playerIndex = Math.max(0, entrants.findIndex((e) => e.player));
+  const raceDifficulty = Number.isFinite(Number(difficulty)) ? Number(difficulty) : 1;
+  const replayConditions = conditionsFromSettings(raceRules, physics, raceDifficulty, entrants[playerIndex]?.slot ?? null);
   // Loose Wheels (Options, Game; game/extensions/loose-wheels.js): the simulation's payload, or null.
   // Online, the room's rule (its owner's settings), and only in a room: the classic game's packets cannot carry wheels.
   const looseWheels = net
-    ? (!classicNet && net.wheels?.on ? looseWheelsFor({ ...context.settings, looseWheels: true, crashDamage: true, looseWheelsRepairS: net.wheels.repairS }, { extension, physics }) : null)
-    : looseWheelsFor(context.settings, { extension, physics });
+    ? (!classicNet && net.wheels?.on ? looseWheelsFor({ ...raceRules, looseWheels: true, crashDamage: true, looseWheelsRepairS: net.wheels.repairS }, { extension, physics }) : null)
+    : looseWheelsFor(raceRules, { extension, physics });
   const extensionScene = createExtensionScene(scene, world, extensionDress, { looseWheels: !!looseWheels });
   // Parts off a destructible truck (docs/DESTRUCTIBLE_TRUCKS.md), in any mode.
   // Top-crush cars that dent where the tires press them (Options, "Realistic car crushing").
@@ -851,17 +875,38 @@ async function mountRace(container, context, params, owned = []) {
     ghost: ghostFromText(await context.assets.call("userData", { key: ghostKey }).catch(() => null)),
     names: { track: trackKey(track), trackName: track.name ?? track.file, truck: playerTruck, truckName: truckName(playerTruck), driver: entrants[0]?.name ?? "" },
   }) : null;
-  const ghostTruck = timeAttack ? createTruckObject(build.truckModels[playerTruck], build.truckModels[playerTruck].anchors, look) : null;
-  if (ghostTruck) {
-    ghostTruck.object.traverse((o) => {
+  const seeThrough = (object) => {
+    object.traverse((o) => {
       if (!o.material) return;
       o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((m) => Object.assign(m.clone(), { transparent: true, opacity: 0.35, depthWrite: false }));
       if (o.material.length === 1) o.material = o.material[0];
       o.castShadow = false;
     });
-    ghostTruck.object.visible = false;
-    scene.add(ghostTruck.object);
+    object.visible = false;
+    scene.add(object);
+    return object;
+  };
+  const ghostTruck = timeAttack ? createTruckObject(build.truckModels[playerTruck], build.truckModels[playerTruck].anchors, look) : null;
+  if (ghostTruck) seeThrough(ghostTruck.object);
+  // Recorded runs raced against live as see-through ghosts (Hall of Fame recordings and other recorded runs). They
+  // use the recorded truck's model and follow the race's session clock, not the local Time Attack best-lap ghost.
+  const liveGhosts = [];
+  for (const run of ghostRuns) {
+    const modelFile = build.truckModels[run.modelTruck] ? run.modelTruck : playerTruck;
+    const model = build.truckModels[modelFile];
+    if (!model) continue;
+    const truck = createTruckObject(model, model.anchors, look);
+    seeThrough(truck.object);
+    const radius = tireRadiusFt(model.parts.tireRight ?? model.parts.tireLeft) * truckScale;
+    const hubs = truckScale === 1 ? model.anchors : model.anchors.map((h) => h && h.map((v) => v * truckScale));
+    liveGhosts.push({
+      ...createLiveGhost(run.replay, { truck: modelFile, truckName: truckName(modelFile), conditions: run.conditions ?? run.replay.conditions ?? null, model: 0, worldFt }),
+      object: truck,
+      hubs,
+      radius,
+    });
   }
+  cleanups.push(() => { for (const g of liveGhosts) scene.remove(g.object.object); });
   let ghostAt = 0;
   /** A Time Attack frame: the lap's samples, the split gaps and the lap's verdict on the HUD, the ghost kept when beaten. */
   function timeAttackFrame(r) {
@@ -878,7 +923,7 @@ async function mountRace(container, context, params, owned = []) {
     const pose = timeAttack.ghostPose(rt.lapTime ?? 0);
     if (pose) ghostTruck.update({ ...pose, pos: nearestCopy(pose.pos, r.poses[0].current.pos, worldFt) }, null, { dt: Math.max(0, r.time - ghostAt) });
     ghostAt = r.time;
-    ghostTruck.object.visible = !!pose;
+    ghostTruck.object.visible = !liveGhosts.length && !!pose;
   }
   cleanups.push(() => { if (ghostTruck) scene.remove(ghostTruck.object); });
   // A network Parallel race (CP4_ENGINE_UPDATES.md 10): each owner sends its truck's running total; the others' are set.
@@ -904,11 +949,18 @@ async function mountRace(container, context, params, owned = []) {
       // A lap driven with a mutator on is no record.
       if (!laps.length || mutators.length) return;
       const best = Math.min(...laps);
-      getHall(context).then((hall) => {
-        if (addEntry(hall, {
+      const replay = context.settings.saveHallReplays
+        ? Object.assign(recorder.build(), { extension: extensionDress, truckScale, surfaceBoxes, loopBoxes, track: trackKey(track), conditions: replayConditions, playerSlot: playerIndex })
+        : null;
+      getHall(context).then(async (hall) => {
+        const entry = {
           name: entrants[0]?.name ?? "", truck: playerTruck ?? "", track: trackKey(track), trackName: track.name, mode: "timeattack", difficulty, laps: 1,
           points: 0, time: best, fastestLap: best, date: new Date().toISOString().slice(0, 10),
-        })) saveHall(context);
+        };
+        if (replay) await prepareHallReplayId(context, hall, entry);
+        if (!addEntry(hall, entry)) return;
+        if (replay) await writeHallReplayEntry(context, entry, replay, playerIndex);
+        await saveHall(context);
       }).catch(() => {});
     };
   }
@@ -943,7 +995,7 @@ async function mountRace(container, context, params, owned = []) {
   // Any other track under the OpenMTM2 physics: its surface models (props with a .SRF) collide by their triangles, so a
   // loop built of them is driven (worker/sim-worker.js `surfaceTriangles`, OpenMTM2's rule).
   const surfaceTriangles = !build.sim.cp4Track && physics === "omtm2" && raceRules.cp4Collision !== "classic";
-  const crash = createCrashDamage(entrants.length, { enabled: (extension?.damageKey ? true : context.settings.crashDamage !== false) && physics !== "mtm1" });
+  const crash = createCrashDamage(entrants.length, { enabled: (extension?.damageKey ? true : raceRules.crashDamage !== false) && physics !== "mtm1" });
   // Instant replay (game/replay.js): a frame every quarter second, kept for the results screen.
   const recorder = createReplayRecorder({
     level: track.path.split(/[\\/]/).pop().toLowerCase(), weather: weatherId, detailLevel: extension?.detailLevel ?? context.settings.detailLevel ?? 2,
@@ -981,7 +1033,7 @@ async function mountRace(container, context, params, owned = []) {
       setting: trackAiSpeed(context.settings, track.raceType, trackKey(track)), tournament: params.aiSpeed ?? null, room: net?.rules?.aiSpeed ?? null,
     }).percent,
     // CART Precision Racing's Skill Level: the player's aids under its physics (game/cpr-driver.js `cprAids`).
-    cprSkill: context.settings.cprSkill ?? "rookie",
+    cprSkill: raceRules.cprSkill ?? "rookie",
     clr: build.sim.clr.buffer,
     textureValues: build.sim.textureValues.buffer,
     dirtEverywhere: !!build.sim.dirtEverywhere,
@@ -1013,7 +1065,7 @@ async function mountRace(container, context, params, owned = []) {
     // The CommPatch4 physics (docs/CP4_EXE_ANALYSIS.md 10, 11): props by their triangles or their boxes, each model's
     // triangles from the track build, and whether the 40 ms tick is split into 10 ms steps offline too.
     cp4Collision: raceRules.cp4Collision === "classic" ? "classic" : "triangles",
-    cp4SubstepsOffline: !!context.settings.cp4SubstepsOffline,
+    cp4SubstepsOffline: !!raceRules.cp4SubstepsOffline,
     cp4HitSpin: !!raceRules.cp4HitSpin,
     collisionSoups: physics === "cp4" || cp4TrackTriangles || surfaceTriangles ? build.sim.collisionSoups ?? null : null,
     // CP4 beta 0.54 hotfix 2's keyframed shapes (docs/CP4_EXE_ANALYSIS.md 20): the CommPatch4 physics with CP4 collisions only.
@@ -1024,11 +1076,11 @@ async function mountRace(container, context, params, owned = []) {
     cp4TrackTriangles,
     surfaceTriangles,
     difficulty,
-    autoShift: context.settings.autoShift !== false,
+    autoShift: raceRules.autoShift !== false,
     shiftInAuto: raceRules.shiftInAuto !== false,
     checkpointHeli: !!raceRules.checkpointHeli,
     // The player's rescue timing (Options, Advanced, MTM2: Helicopter response; game/heli-flight.js `heliTiming`).
-    heliResponse: context.settings.heliResponse === "classic" ? "classic" : "fast",
+    heliResponse: raceRules.heliResponse === "classic" ? "classic" : "fast",
     // Community Patch 4 beta 0.55's race rules (docs/CP4_EXE_ANALYSIS.md 24), each off unless switched on.
     cp4Rules055: {
       dragNoHeli: !!raceRules.cp4DragNoHeli, dragStayCrashed: !!raceRules.cp4DragStayCrashed, dragSidewaysDq: !!raceRules.cp4DragSidewaysDq,
@@ -1039,12 +1091,12 @@ async function mountRace(container, context, params, owned = []) {
     evoLine: build.sim.evoLine ?? null,
     // A 4x4 Evolution world: its trains ride the solid boxes under them (worker/evo-track-build.js `evoWorld`).
     ...(build.sim.evoWorld ? { evoWorld: true } : {}),
-    steeringResponse: context.settings.steeringResponse ?? 10,
+    steeringResponse: raceRules.steeringResponse ?? 10,
     // Community Patch 3's steering model (Options, Keys, Gamepad; CP3_EXE_ANALYSIS.md "Steering model").
-    steerCurveMode: context.settings.steerModel === "expo" ? 1 : 0,
-    steerRange: context.settings.steerRange ?? 90,
-    steerExpo: context.settings.steerExpo ?? 100,
-    steerSpeedSens: context.settings.steerSpeedSens ?? 35,
+    steerCurveMode: raceRules.steerModel === "expo" ? 1 : 0,
+    steerRange: raceRules.steerRange ?? 90,
+    steerExpo: raceRules.steerExpo ?? 100,
+    steerSpeedSens: raceRules.steerSpeedSens ?? 35,
     truckScale,
     trucks: entrants.map((e) => {
       const model = build.truckModels[e.file];
@@ -1057,7 +1109,7 @@ async function mountRace(container, context, params, owned = []) {
         start: extensionRace?.start(entrants.indexOf(e), { pos: grid[e.slot].pos, heading: grid[e.slot].heading })
           // `trail`: where on the course a place an extension added stands (game/extensions/start-places.js).
           ?? { pos: grid[e.slot].pos, heading: grid[e.slot].heading, trail: grid[e.slot].trail ?? null },
-        autopilot: !e.remote && (!e.player || !!context.settings.fullAutopilot || demo),
+        autopilot: !e.remote && (!e.player || !!raceRules.fullAutopilot || demo),
         // Driven by another machine's updates (worker/sim-worker.js `applyRemote`).
         remote: !!e.remote,
         // Another machine's computer truck (a CP4 room lets the client drive one its packets stopped coming for).
@@ -1078,7 +1130,7 @@ async function mountRace(container, context, params, owned = []) {
         // A .CPX drag runs the menu's laps unless it is a one-run drag (CP4_ENGINE_UPDATES.md 8.5).
         checkpoints: build.sim.checkpoints, laps: (dragRace && !(cpxRules?.mode === 1 && !cpxRules.oneRun)) || track.raceType === "rally" ? 1 : laps, mode: summit ? "summit" : dragRace ? "drag" : "circuit",
         // A drag pass: lane 1's course (the SIT's course 2), and whether the player's truck stages itself.
-        laneCourse: dragRace ? build.sim.proCourse : null, autoStage: context.settings.autoStage !== false,
+        laneCourse: dragRace ? build.sim.proCourse : null, autoStage: raceRules.autoStage !== false,
         // Community Patch 4 2.0.52.4's race rules (game/cpx-rules.js), and every course of the SIT for its lanes and lead-ins.
         raceRules: cpxRules, cpxCourses: cpxRules ? build.sim.routeCourses ?? [] : null,
       },
@@ -1196,7 +1248,7 @@ async function mountRace(container, context, params, owned = []) {
   let rumbleAt = 0;
   /** Why the pad does not rumble now, or null when it does. */
   const rumbleOff = (info) => (context.settings.padRumble === false ? "Gamepad rumble is off in Options"
-    : demo ? "the demo" : spectator ? "spectator mode" : context.settings.fullAutopilot ? "Full Autopilot"
+    : demo ? "the demo" : spectator ? "spectator mode" : raceRules.fullAutopilot ? "Full Autopilot"
       : !context.padDriving?.() ? "not driving (paused, a menu or chat)"
         : !info.pad ? "no gamepad" : !info.canRumble ? "this browser or pad has no rumble" : null);
   const stopRumble = (reason = "stopped") => {
@@ -1209,7 +1261,7 @@ async function mountRace(container, context, params, owned = []) {
   const touch = createTouchControls(context, {
     actionKey: (action) => touchMap[action]?.[0] ?? null,
     // The shift buttons show in automatic too when the box takes shifts there (Shift gears in automatic).
-    autoShift: context.settings.autoShift !== false && raceRules.shiftInAuto === false,
+    autoShift: raceRules.autoShift !== false && raceRules.shiftInAuto === false,
     driving: () => !demo && !spectator && !host.presenting && padDriving(),
   });
   view.append(touch.element);
@@ -2629,7 +2681,9 @@ async function mountRace(container, context, params, owned = []) {
     const race = await sim.call("finish").finally(offFinish);
     board.stepTo(LOADING_BAR.finishSteps);
     if (disposed) return;
-    context.lastReplay = Object.assign(recorder.build(), { extension: extensionDress, truckScale, surfaceBoxes, loopBoxes, track: trackKey(track) });
+    context.lastReplay = Object.assign(recorder.build(), {
+      extension: extensionDress, truckScale, surfaceBoxes, loopBoxes, track: trackKey(track), conditions: replayConditions, playerSlot: playerIndex,
+    });
     if (net && !net.pass) {
       // The results barrier: every machine's own times for its players (0x18); the instant replay is off (14.4).
       context.lastReplay = entrants.filter((e) => !e.computer).length > 1 ? null : context.lastReplay;
@@ -2996,6 +3050,16 @@ async function mountRace(container, context, params, owned = []) {
         if (p.heli?.pos) p.heli.pos = nearestCopy(p.heli.pos, watchedPose.pos, worldFt);
       }
       shownPoses = shown;
+      const ghostTime = drawnTime(latest.time ?? 0, alpha, latest.step ?? 1 / 60);
+      const humanDriver = entrants[0]?.name ?? "";
+      const liveGhostPoses = liveGhosts.map((g) => {
+        const frame = ghostFrame(g, ghostTime, { reference: watchedPose.pos, worldFt });
+        if (!frame) { g.object.object.visible = false; return null; }
+        const pose = seat ? conformPose(frame, seat, g.hubs, g.radius, plainWeather(weatherScene.weather) === 5 ? build.waterLevelFt ?? null : null) : frame;
+        g.object.update(pose, null, { dt: (paused || raceHeld) ? 0 : dt });
+        g.object.object.visible = true;
+        return { ghost: g, pose };
+      });
       tireFx.update({
         dt: (paused || raceHeld) ? 0 : dt, listener: [camera.position.x, camera.position.y, -camera.position.z], flags: effectFlags(),
         noDust: plainWeather(weatherScene.weather) === 4 || plainWeather(weatherScene.weather) === 5,
@@ -3103,7 +3167,12 @@ async function mountRace(container, context, params, owned = []) {
       camera.getWorldDirection(forwardVector);
       audio.setListener(camera.position, forwardVector, camera.up);
       nameTags.setTransparency(context.settings.nameTransparency);
-      nameTags.update(camera, viewSize[0], viewSize[1], truckLabels(latest.race?.extension), shown.map((p) => p.pos), entrants.map((_, i) => i === 0 && viewMode === 0), extensionMarks(latest.race?.extension));
+      const baseLabels = truckLabels(latest.race?.extension);
+      const labels = [...baseLabels, ...liveGhostPoses.map((g) => (g ? nameLabel(namesMode, ghostEntrant(g.ghost, humanDriver), truckName) : null))];
+      const tagPositions = [...shown.map((p) => p.pos), ...liveGhostPoses.map((g) => (g ? g.pose.pos : null))];
+      const tagHidden = [...entrants.map((_, i) => i === 0 && viewMode === 0), ...liveGhosts.map(() => false)];
+      const tagMarks = [...extensionMarks(latest.race?.extension), ...liveGhosts.map(() => null)];
+      nameTags.update(camera, viewSize[0], viewSize[1], labels, tagPositions, tagHidden, tagMarks);
       // The beacons' light, by the same clock as their lamps (game/truck-lights.js `beaconPools`), with "Truck lamps".
       const beaconLights = richLamps ? nearestBeaconPools(shown.flatMap((p, i) => (beacons[i]?.length
         ? beaconPools(p, scaledLights(build.truckModels[entrants[i].file].lights ?? []), beacons[i], { lamps: lamps[i], night }, drawn[i].lampKnocks(), weatherLook(lampWeather)?.light ?? 1, lampClockMs, POOL_STRENGTH)
@@ -3203,7 +3272,14 @@ async function mountRace(container, context, params, owned = []) {
         minimap.setLineScale(context.settings.mapLineWidth);
         minimap.setTransparency(context.settings.mapTransparency);
         minimap.setNameTransparency(context.settings.nameTransparency);
-        minimap.set(shown.map((p, i) => ({ pos: inWorld(p.pos), heading: p.euler[2], place: latest.race?.trucks[i] ? latest.race.trucks[i].place : i + 1, truck: entrants[i] ? truckName(entrants[i].file) : "", driver: entrants[i]?.name ?? "", ...(mapMarks[i] ?? {}) })), dt,
+        const mapTrucks = [
+          ...shown.map((p, i) => ({ pos: inWorld(p.pos), heading: p.euler[2], place: latest.race?.trucks[i] ? latest.race.trucks[i].place : i + 1, truck: entrants[i] ? truckName(entrants[i].file) : "", driver: entrants[i]?.name ?? "", ...(mapMarks[i] ?? {}) })),
+          ...liveGhostPoses.filter(Boolean).map(({ ghost, pose }) => {
+            const entry = ghostMapEntry(ghost, pose, humanDriver);
+            return { pos: inWorld(pose.pos), heading: pose.euler[2], place: null, truck: entry.truck, driver: entry.driver };
+          }),
+        ];
+        minimap.set(mapTrucks, dt,
           { focus, player: spectator ? -1 : 0, state: latest.race?.summit?.states?.[focus] ?? 0, points: extensionMapPoints(modeState), checkpoints: mapCheckpoints(focus, modeState) });
       }
       if (latest.race && !finishing) showRace(latest.race, now);

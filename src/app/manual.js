@@ -185,7 +185,9 @@ export const MANUAL = Object.freeze([
         id: "scoring", title: msg("Points and the Hall of Fame"),
         body: [
           msg("A race pays 900, 700, 500, 400, 300, 200, 150 and 100 points for the places. In a race of more than one lap the fastest lap earns 100 more, and the winner 100 divided by the number of laps."),
-          msg("The Hall of Fame keeps the best results of every track. Options, Data imports the game's own drivers and Hall of Fame (player.pro and MTM2 High Scores from its folder) and saves OpenMTM2's in the same files."),
+          msg("Every result is kept. Races rank by fastest lap when one was saved, or by race time for older entries; Summit Rumbles and tournaments rank by points."),
+          msg("The Hall of Fame keeps the results of every track. Options, Data imports the game's own drivers and Hall of Fame (player.pro and MTM2 High Scores from its folder) and saves OpenMTM2's in the same files."),
+          msg("With Save Hall of Fame replays on (Options, Game), each race that enters the Hall of Fame keeps a recording of your truck. Click a row's play icon to watch it again, or Race Ghost to race against it as a see-through ghost. A ghost race uses the recording's physics and race rules while keeping your own skill level."),
         ],
       },
     ],
@@ -218,6 +220,7 @@ export const MANUAL = Object.freeze([
         body: [
           msg("Every race is recorded. Pause and choose Instant Replay, or click Instant Replay in the Winner's Circle, to play it with the VCR buttons from any truck and any view."),
           msg("Save keeps the whole replay as a .rpl file with OpenMTM2's extra detail, which Community Patch 3 plays as well. Save to classic MTM2 keeps only the last 2240 records, as much as Monster Truck Madness 2 itself plays back. Options, Instant Replay opens a saved one, the game's included."),
+          msg("Saved replays also keep the physics and shared race rules they were driven under, so replay playback and ghost races restore them. Older replays without that information still play."),
           msg("Free mouse look, off at first, lets the mouse turn the outside cameras; the wheel zooms either way."),
         ],
       },

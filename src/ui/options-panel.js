@@ -970,6 +970,7 @@ export async function mountOptionsPanel(container, context, { close: closeNow = 
       // The game's videos (game/videos.js): off and greyed while the install has none.
       introVideosSwitch,
       toggle(msg("Skip start screen"), "skipStartScreen", msg("At launch, open Driver Check-in instead of the Start screen. Not in the games. From the next start")),
+      toggle(msg("Save Hall of Fame replays"), "saveHallReplays", msg("Keep a replay of the truck you drove from every race that takes a Hall of Fame place, so you can watch it again from the Hall of Fame: click the row's play icon or Race Ghost. Off by default")),
       resultVideosSwitch,
       menus,
       // Fullscreen, where the browser can do it and the game is not installed (ui/display-mode.js), at the page's foot.

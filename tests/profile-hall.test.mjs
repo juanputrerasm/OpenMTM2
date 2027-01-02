@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_EVO_GARAGE, addDriver, cleanEvoGarage, cleanGarage, currentDriver, emptyProfiles, normalizeProfiles, recordRace, removeDriver, renameDriver, selectOrAddDriver } from "../src/game/profile.js";
-import { addEntry, emptyHall, normalizeHall, topFor } from "../src/game/hall-of-fame.js";
+import { addEntry, emptyHall, freeHallReplayId, ghostRaceLaps, normalizeHall, replayId, replayKeys, topFor, trackHasHallReplay } from "../src/game/hall-of-fame.js";
 
 test("profiles: add, rename and remove drivers; names are unique and the last driver stays", () => {
   const p = emptyProfiles();
@@ -51,23 +51,55 @@ test("an Evo vehicle's Garage: the tread 0 to 3, the sliders 0 to 1, untouched s
 
 const entry = (over) => ({ name: "A", truck: "BIGFOOT.TRK", track: "TPARK.SIT", trackName: "Farm Road 29", mode: "circuit", difficulty: 1, laps: 3, points: 0, time: 100, fastestLap: 30, date: "2026-10-04", ...over });
 
-test("hall of fame: races rank by lowest time, ties keep the earlier, ten per track", () => {
+test("hall of fame: races rank by fastest lap, ties keep the earlier, every result is kept", () => {
   const hall = emptyHall();
-  assert.equal(addEntry(hall, entry({ time: 100 })), 1);
-  assert.equal(addEntry(hall, entry({ name: "B", time: 90 })), 1);
-  assert.equal(addEntry(hall, entry({ name: "C", time: 100 })), 3);
+  assert.equal(addEntry(hall, entry({ name: "A", time: 100, fastestLap: 25 })), 1);
+  assert.equal(addEntry(hall, entry({ name: "B", time: 90, fastestLap: 20 })), 1);
+  assert.equal(addEntry(hall, entry({ name: "C", time: 100, fastestLap: 25 })), 3);
   assert.deepEqual(topFor(hall, "TPARK.SIT", "circuit").map((e) => e.name), ["B", "A", "C"]);
-  for (let i = 0; i < 10; i++) addEntry(hall, entry({ name: `X${i}`, time: 50 + i }));
-  assert.equal(topFor(hall, "TPARK.SIT", "circuit").length, 10);
-  assert.equal(addEntry(hall, entry({ time: 500 })), null);
+  // No top-ten cut-off: every race stays, even the slowest lap.
+  for (let i = 0; i < 15; i++) addEntry(hall, entry({ name: `X${i}`, time: 50 + i, fastestLap: 40 + i }));
+  assert.equal(topFor(hall, "TPARK.SIT", "circuit").length, 18);
+  assert.equal(addEntry(hall, entry({ name: "Slow", time: 500, fastestLap: 999 })), 19);
+  assert.equal(topFor(hall, "TPARK.SIT", "circuit").length, 19);
   assert.equal(addEntry(hall, entry({ track: "OTHER.SIT", time: 500 })), 1);
 });
 
-test("hall of fame: Rumbles rank by most points, apart from races on the same track", () => {
+test("hall of fame: entries without a saved fast lap keep the race time or points order", () => {
   const hall = emptyHall();
-  addEntry(hall, entry({ mode: "summit", points: 120, time: 300 }));
-  assert.equal(addEntry(hall, entry({ mode: "summit", name: "B", points: 200, time: 300 })), 1);
-  assert.equal(addEntry(hall, entry({ mode: "circuit", time: 10 })), 1);
+  addEntry(hall, entry({ mode: "summit", points: 120, time: 300, fastestLap: 0 }));
+  assert.equal(addEntry(hall, entry({ mode: "summit", name: "B", points: 200, time: 300, fastestLap: 0 })), 1);
+  assert.equal(addEntry(hall, entry({ mode: "circuit", time: 10, fastestLap: 0 })), 1);
   assert.deepEqual(topFor(hall, "TPARK.SIT", "summit").map((e) => e.points), [200, 120]);
-  assert.deepEqual(normalizeHall({ entries: [{ nope: 1 }, entry({})] }).entries.length, 1);
+  // A Summit entry with a saved fast lap ranks by that lap.
+  assert.equal(addEntry(hall, entry({ mode: "summit", name: "C", points: 50, time: 300, fastestLap: 18 })), 1);
+  // Older circuit entries without a lap use total time.
+  addEntry(hall, entry({ track: "OLD.SIT", name: "Old A", time: 100, fastestLap: 0 }));
+  assert.equal(addEntry(hall, entry({ track: "OLD.SIT", name: "Old B", time: 90, fastestLap: 0 })), 1);
+  assert.equal(normalizeHall({ entries: [{ nope: 1 }, entry({})] }).entries.length, 1);
+});
+
+test("hall of fame: replay keys are stable, unique, optional and safe", () => {
+  const hall = emptyHall();
+  const e = entry({ fastestLap: 30 });
+  const key = replayId(e, hall);
+  assert.match(key, /^[0-9a-f]{16}$/);
+  // Stable across equivalent entries and fixed against the original algorithm.
+  assert.equal(replayId(entry({}), emptyHall()), key);
+  assert.equal(key, "4e06d894f3cdc77c");
+  e.replay = key;
+  addEntry(hall, e);
+  assert.equal(replayId(entry({}), hall), `${key}-2`);
+  assert.deepEqual(replayKeys(hall), [key]);
+  assert.ok(trackHasHallReplay(hall, "TPARK.SIT", new Set([key])));
+  assert.ok(!trackHasHallReplay(hall, "TPARK.SIT", new Set()));
+  assert.ok(!trackHasHallReplay(hall, "OTHER.SIT", new Set([key])));
+  assert.equal(freeHallReplayId("fresh", [], []), "fresh");
+  assert.equal(freeHallReplayId("abc-2", ["abc-2", "abc-3"], []), "abc-4");
+  assert.equal(freeHallReplayId("abc", ["abc.rpl"].map(() => "abc"), ["abc-2"]), "abc-3");
+  const backwards = { name: "A", track: "T", points: 0, time: 1 };
+  assert.equal(backwards.replay, undefined, "a replay link is optional in old entries");
+  assert.equal(normalizeHall({ entries: [{ ...entry({}), replay: 7 }] }).entries[0].replay, undefined);
+  assert.equal(ghostRaceLaps(entry({ laps: 4 })), 4);
+  assert.equal(ghostRaceLaps(entry({ mode: "timeattack", laps: 1 })), 99);
 });

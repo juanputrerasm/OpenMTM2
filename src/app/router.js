@@ -37,6 +37,17 @@ export class Router {
   }
 
   /**
+   * Replace the whole screen stack with `name` (or `name` over one `under` screen): used when a race starts outside
+   * the normal Races flow, so the Winner's Circle does not walk back into a duplicate Hall of Fame or Races screen.
+   */
+  async reset(name, params = {}, { under = null } = {}) {
+    const load = this.screens[name];
+    if (!load) throw new Error(`Unknown screen "${name}"`);
+    this.stack = under ? [{ name: under.name, params: under.params ?? {} }, { name, params }] : [{ name, params }];
+    await this._show(load, params, name);
+  }
+
+  /**
    * Options, Display: Automatic full screen (off by default). Entering a race puts a windowed page full screen; leaving it returns to a
    * window. A race started full screen in the menus just stays full screen. A user leaving full screen during the race
    * ends that automatic session too.

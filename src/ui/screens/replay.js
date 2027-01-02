@@ -13,8 +13,7 @@ import * as THREE from "three";
 import { el } from "../dom.js";
 import { mergeBindings } from "../../game/input/bindings.js";
 import { trackByKey } from "../../shared/track-files.js";
-import { DENT_STEPS, FRAME_SECONDS, RATES, classicTrucks, createPlayback, damageZones, replayTrack, ringReplay } from "../../game/replay.js";
-import { parseMtmReplay, writeMtmReplay } from "../../vendor/openphotex/mtm/replay.js";
+import { DENT_STEPS, FRAME_SECONDS, RATES, classicTrucks, createPlayback, damageZones, parseReplayFile, replayBytes, replayTrack, ringReplay } from "../../game/replay.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
 import { COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, HOOD_MODE, cameraDisplayName, cameraMode, modeForShortcut, blimpCamera, blimpCameraNoCourse, courseCentroid, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, raceCamera, zoomToFov, distanceZoom, withHood } from "../../game/cameras.js";
 import { CP4_HOOD_DEFAULT, hoodEye } from "../../game/hood-eye.js";
@@ -427,7 +426,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     const out = ring ? classicTrucks(ringReplay(replay), catalog.trucks) : replay;
     // A destructible truck without a `.TRK` beside it is one the game cannot load.
     if (!out) { say(t("Not saved: Monster Truck Madness 2 cannot load a .TR2 truck that has no .TRK."), 4); return; }
-    const link = el("a", { href: URL.createObjectURL(new Blob([writeMtmReplay(out)], { type: "text/plain" })), download: `${replay.level.replace(/\.sit$/i, "")}.rpl` });
+    const link = el("a", { href: URL.createObjectURL(new Blob([replayBytes(out, replay.conditions ?? null)], { type: "application/octet-stream" })), download: `${replay.level.replace(/\.sit$/i, "")}.rpl` });
     document.body.append(link); link.click(); link.remove();
     say(t("Replay saved"));
   };
@@ -811,7 +810,7 @@ export function pickReplayFile() {
     const input = el("input", { type: "file", accept: ".rpl,text/plain" });
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
-      resolve(file ? parseMtmReplay(new Uint8Array(await file.arrayBuffer())) : null);
+      resolve(file ? parseReplayFile(new Uint8Array(await file.arrayBuffer())) : null);
     });
     input.addEventListener("cancel", () => resolve(null));
     input.click();

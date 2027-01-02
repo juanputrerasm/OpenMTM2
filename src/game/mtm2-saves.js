@@ -68,8 +68,8 @@ export const gameDate = (iso) => {
 };
 
 /**
- * Add the game's Hall of Fame to the port's, entry by entry, each as `addEntry` ranks it (a board keeps its best ten).
- * Returns `{ added, skipped }`: the entries that made a board, and the tracks not installed.
+ * Add the game's Hall of Fame to the port's, entry by entry, each as `addEntry` ranks it (every result is kept).
+ * Returns `{ added, skipped }`: the entries that were added, and the tracks not installed.
  */
 export function mergeHighScores(hall, boards, catalog) {
   let added = 0;

@@ -6,6 +6,7 @@
 import { el } from "../dom.js";
 import { formatRaceTime, ordinal } from "../../game/race-setup.js";
 import { currentDriver, getHall, getProfiles, saveHall, saveProfiles } from "../../app/profile-store.js";
+import { prepareHallReplayId, writeHallReplayEntry } from "../../app/hall-replays.js";
 import { addEntry } from "../../game/hall-of-fame.js";
 import { recordRace } from "../../game/profile.js";
 import { raceFromBoard } from "../../app/vr-lobby.js";
@@ -89,13 +90,17 @@ export default async function mount(container, context, { track, laps, difficult
   if (mutators.length && !extension) hallNote = context.t("Raced with <<1>>: not entered in the Hall of Fame.", mutators.join(", "));
   if (me && !counted && !left && !extension && !mutators.length && (summit || (me.finished && !me.dq && me.raceTime > 0))) {
     const hall = await getHall(context);
-    const rank = addEntry(hall, {
+    const entry = {
       name: driver.name, truck: truck ?? "", track: trackKey(track), trackName: track.name, mode, difficulty, laps,
       points: pointsOf.get(me) ?? 0, time: summit ? laps * 60 : me.raceTime, fastestLap: me.best ?? 0,
       date: new Date().toISOString().slice(0, 10),
-    });
+    };
+    const replay = context.settings.saveHallReplays ? context.lastReplay : null;
+    if (replay) await prepareHallReplayId(context, hall, entry);
+    const rank = addEntry(hall, entry);
     if (rank) {
-      saveHall(context);
+      if (replay) await writeHallReplayEntry(context, entry, replay, replay.playerSlot ?? 0);
+      await saveHall(context);
       context.lastResults.hall = { track: trackKey(track), selected: rank - 1 };
       hallNote = context.lastResults.hallNote = context.t("Hall of Fame: <<1>> on <<2>>.", context.t(ordinal(rank)), track.name);
     }

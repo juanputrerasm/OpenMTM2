@@ -295,12 +295,13 @@ test("settings kept across races: the Names key's mode, the chase mirror's size,
 test("Skip start screen is off by default, kept when saved, and old saves leave it off", async () => {
   const { DEFAULT_SETTINGS, migrateSettings } = await import("../src/app/settings.js");
   assert.equal(DEFAULT_SETTINGS.skipStartScreen, false);
+  assert.equal(DEFAULT_SETTINGS.saveHallReplays, false);
   assert.equal(migrateSettings({ version: 13 }).skipStartScreen, false);
   assert.equal(migrateSettings({ skipStartScreen: true }).skipStartScreen, true);
   assert.equal(migrateSettings(JSON.parse(JSON.stringify({ ...DEFAULT_SETTINGS, skipStartScreen: true }))).skipStartScreen, true);
   // The option sits beneath Play intro videos on Options, Game, and launch opens Driver Check-in when it is on.
   const options = (await import("node:fs")).readFileSync(new URL("../src/ui/options-panel.js", import.meta.url), "utf8");
-  assert.match(options, /introVideosSwitch,\s*toggle\(msg\("Skip start screen"\), "skipStartScreen"[^\n]*\n\s*resultVideosSwitch,/);
+  assert.match(options, /introVideosSwitch,\s*toggle\(msg\("Skip start screen"\), "skipStartScreen"[^\n]*\n\s*toggle\(msg\("Save Hall of Fame replays"\), "saveHallReplays"[^\n]*\n\s*resultVideosSwitch,/);
   assert.doesNotMatch(options.slice(options.indexOf('sections = ['), options.indexOf('introVideosSwitch,')), /Skip start screen/);
   const main = (await import("node:fs")).readFileSync(new URL("../src/app/main.js", import.meta.url), "utf8");
   assert.match(main, /skipStartScreen \? "drivers" : "start"/);

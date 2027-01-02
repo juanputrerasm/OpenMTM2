@@ -82,6 +82,19 @@ test("Start position: the player's truck on the grid place picked, the others sh
   assert.deepEqual(seatDrivers(watched, 8, fixed, 1), seatDrivers(watched, 8, fixed));
 });
 
+test("a ghost race places the player on the recorded grid slot, swapping any occupant", async () => {
+  const { placePlayerAtSlot } = await import("../src/game/race-setup.js");
+  const solo = [{ name: "You", file: "ME.TRK", player: true, slot: 0 }];
+  assert.equal(placePlayerAtSlot(solo, 8, 4)[0].slot, 4);
+  const field = [{ name: "You", file: "ME.TRK", player: true, slot: 1 }, { name: "A", file: "A.TRK", player: false, slot: 0 }, { name: "B", file: "B.TRK", player: false, slot: 4 }];
+  const placed = placePlayerAtSlot(field, 8, 4);
+  assert.equal(placed[0].slot, 4);
+  assert.equal(placed[2].slot, 1);
+  assert.deepEqual(placed.map((d) => d.slot).sort(), [0, 1, 4]);
+  assert.equal(placePlayerAtSlot(field, 8, 99)[0].slot, 7, "past the grid: the last slot");
+  assert.equal(field[0].slot, 1, "the input is left alone");
+});
+
 test("a field larger than the game's: trucks and names come round again, the player's row stays on the board", async () => {
   const { ordinal, raceEntrants, startPlaces, summitBoard } = await import("../src/game/race-setup.js");
   const trucks = [..."ABCDEFGHI"].map((c) => ({ file: `${c}.TRK` })), opponents = Array.from({ length: 40 }, (_, i) => trucks[1 + i % 8].file);

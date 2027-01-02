@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawAlpha, DRAW_STALE_MS } from "../src/game/draw-time.js";
+import { drawAlpha, drawnTime, DRAW_STALE_MS } from "../src/game/draw-time.js";
 
 const STEP = 1 / 60, FRAME = 1000 / 60;
 
@@ -23,6 +23,13 @@ test("a held answer (a pause, a hidden page) and an answer without its time are 
   assert.equal(drawAlpha(0.4, 1000, STEP, 1000 + DRAW_STALE_MS + 1), 0.4);
   assert.equal(drawAlpha(0.4, undefined, STEP, 2000), 0.4);
   assert.equal(drawAlpha(0.4, 1000, undefined, 1010), 0.4);
+});
+
+test("the drawn time runs from the previous pose through the current one and is capped one step ahead", () => {
+  assert.equal(drawnTime(10, 1, STEP), 10);
+  assert.ok(Math.abs(drawnTime(10, 0, STEP) - (10 - STEP)) < 1e-12);
+  assert.ok(Math.abs(drawnTime(10, 1.5, STEP) - (10 + 0.5 * STEP)) < 1e-12);
+  assert.ok(Math.abs(drawnTime(10, 5, STEP) - (10 + STEP)) < 1e-12);
 });
 
 test("frames drawn at 60 Hz with one answer in five late move the trucks evenly", () => {

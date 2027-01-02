@@ -10,8 +10,9 @@ import { rosterSlot, startDragWeekend } from "../../app/drag-weekend.js";
 import { CPU_NAME_MAX, cpuNames, ordinal, startPlaces } from "../../game/race-setup.js";
 import { MAX_FIELD, MIN_FIELD } from "../../game/events/drag-event.js";
 import { el } from "../dom.js";
-import { currentDriver, getProfiles } from "../../app/profile-store.js";
+import { currentDriver, getHall, getHallReplayInfos, getProfiles } from "../../app/profile-store.js";
 import { driverTruck } from "../../game/profile.js";
+import { trackHasHallReplay } from "../../game/hall-of-fame.js";
 import { raceLength, resolvePhysics, saveSettings } from "../../app/settings.js";
 import { setRaceConfig } from "../../app/flow.js";
 import { GAME_MODES, raceTypeName, shortPodPath, trackGroup, trackGroups, trackPreviewBmp, trackTypeLine, trackTypeText, truckKind } from "../../game/menu-data.js";
@@ -93,6 +94,10 @@ export default async function mount(container, context) {
   const tracks = catalog.tracks.filter((item) => settings.showHiddenTracks || !item.hidden);
   const trucks = catalog.trucks.filter((item) => !item.hidden);
   const driver = currentDriver(await getProfiles(context));
+  // Tracks with a saved Hall of Fame recording get a trophy shortcut that opens their Hall board.
+  const hall = await getHall(context).catch(() => null);
+  const hallReplayIds = new Set(Object.keys(await getHallReplayInfos(context)));
+  const hasHallReplay = (item) => trackHasHallReplay(hall, trackKey(item), hallReplayIds);
   let track = trackByKey(tracks, settings.lastTrack) ?? tracks[0];
   if (!track) {
     container.append(el("section", { class: "screen" }, el("p", { class: "error" }, t("The install has no tracks."))));
@@ -456,17 +461,25 @@ export default async function mount(container, context) {
     table.setAttribute("aria-disabled", String(locked));
     if (!ui.art) showTabs(locked ? [track] : offeredTracks());
     const rows = locked ? [track] : listed();
-    tableBody.replaceChildren(...rows.map((item) => el("tr", {
-      class: item === track ? "selected" : null, role: "option", "aria-selected": item === track,
-      onclick: () => chooseTrack(item),
-      ondblclick: () => {
-        chooseTrack(item);
-        if (!playable(item)) return;
-        // Fly-by starts its visit from here and skips the Garage.
-        if (isFlyBy()) { const chosen = remember(); context.router.go("fly-by", { track, weather: chosen.weather }); }
-        else context.router.go("garage");
-      },
-    }, el("td", {}, trackIcon(item), item.name), el("td", {}, typeLabel(item)))));
+    tableBody.replaceChildren(...rows.map((item) => {
+      const hallShortcut = hasHallReplay(item) ? el("button", {
+        type: "button", class: "track-hall-open", title: t("Hall of Fame"), "aria-label": t("<<1>> Hall of Fame", item.name),
+        onclick: (event) => { event.stopPropagation(); context.router.go("hall", { track: trackKey(item) }); },
+        ondblclick: (event) => event.stopPropagation(),
+      }) : null;
+      if (hallShortcut) hallShortcut.innerHTML = '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M4 1h8v1h2v2c0 1.7-1.3 3-3 3-.4.8-1 1.4-2 1.7V11h2v2H5v-2h2V9.7c-1-.3-1.6-.9-2-1.7C3.3 8 2 6.7 2 5V2h2V1zm0 2H3v1c0 1 .7 1.8 1.7 1.9C4.4 5.3 4 4.7 4 4V3zm8 0v1c0 .7-.4 1.3-.7 1.9C12.3 5.8 13 5 13 4V3h-1z"/></svg>';
+      return el("tr", {
+        class: item === track ? "selected" : null, role: "option", "aria-selected": item === track,
+        onclick: () => chooseTrack(item),
+        ondblclick: () => {
+          chooseTrack(item);
+          if (!playable(item)) return;
+          // Fly-by starts its visit from here and skips the Garage.
+          if (isFlyBy()) { const chosen = remember(); context.router.go("fly-by", { track, weather: chosen.weather }); }
+          else context.router.go("garage");
+        },
+      }, el("td", {}, trackIcon(item), hallShortcut, item.name), el("td", {}, typeLabel(item)));
+    }));
     if (!rows.length) tableBody.append(el("tr", { class: "race-no-tracks" }, el("td", { colspan: 2 }, t("No track matches."))));
     const selected = tableBody.querySelector(".selected");
     if (revealTrack) revealTrack(selected);
