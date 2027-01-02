@@ -1223,7 +1223,7 @@ dialog.start-error { width: 333px; max-width: 96vw; padding: 2px; border: 2px ou
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 .stage:not(.stage-modern) .hall-race-ghost:hover:not(:disabled), .stage:not(.stage-modern) .hall-race-ghost:focus-visible {
-  border-color: #e2e8f0; color: #0000ff; background: linear-gradient(#b0b8c2, #68707e);
+  color: #0000ff; background: linear-gradient(#b0b8c2, #68707e);
 }
 .stage:not(.stage-modern) .hall-race-ghost:active:not(:disabled) { background: linear-gradient(#c4ccd6, #76808e); color: #0000ff; }
 .stage:not(.stage-modern) .hall-race-ghost:disabled {
@@ -1234,9 +1234,11 @@ dialog.start-error { width: 333px; max-width: 96vw; padding: 2px; border: 2px ou
   margin: 0 3px 0 0; padding: 0; border: 0; border-radius: 2px; background: transparent;
   color: #f2c14e; cursor: pointer; vertical-align: middle; line-height: 0;
 }
-.stage .track-hall-open:hover, .stage .track-hall-open:focus-visible { color: #fff; background: rgba(242, 193, 78, 0.24); }
 .stage:not(.stage-modern) .track-hall-open { color: #8a6500; }
 .stage:not(.stage-modern) .race-track-table tr.selected .track-hall-open { color: #f2c14e; }
+.stage .track-hall-open:hover, .stage .track-hall-open:focus-visible,
+.stage:not(.stage-modern) .race-track-table tr.selected .track-hall-open:hover,
+.stage:not(.stage-modern) .race-track-table tr.selected .track-hall-open:focus-visible { color: #005cc4; background: transparent; }
 .stage:not(.stage-modern) .stage-panel-table .hall-results td.hall-time { padding-right: 17px; }
 .track-hall-open svg { display: block; }
 .stage-modern .stage-panel-table .hall-actions { justify-content: flex-end; margin-top: 6px; }
