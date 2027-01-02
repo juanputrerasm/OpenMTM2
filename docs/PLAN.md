@@ -37,15 +37,13 @@ behaviour the port adds is named as an addition, never passed off as the game's.
    (`game/weather.js`).
 3. **The finder showing itself.** The manual says the finder comes up after 5 s off the track; the code sets it from
    the autopilot routine (`0x486630`, a test against 160) and that test is not read yet.
-4. **Hall of Fame size.** The port keeps ten entries a board; the game's manual says twenty. Read the table's limit
-   (`0x45f5d0`, the board's `+0x1e`) and match it.
-5. **Replays:** shadows and the lens flare while a replay plays, and the Winner's Circle's small replay window.
-6. **Levels of detail.** The game swaps each truck's body between its `16`, `10` and `08` models by size on screen;
+4. **Replays:** shadows and the lens flare while a replay plays, and the Winner's Circle's small replay window.
+5. **Levels of detail.** The game swaps each truck's body between its `16`, `10` and `08` models by size on screen;
    the port draws the finest always. Not planned: it only lowers the picture. Damage still dents and knocks the lamps
    as the game does on every level.
-7. **Hardware of the time:** force feedback and CD audio tracks. Force feedback could use the Gamepad API's rumble;
+6. **Hardware of the time:** force feedback and CD audio tracks. Force feedback could use the Gamepad API's rumble;
    CD audio has no browser counterpart. The game's CB Radio voice chat is not offered (the lobby's button is hidden).
-8. **Cheat codes not done:** DEMO, NOLOCK, CHUCK and 3DFX (section 15).
+7. **Cheat codes not done:** DEMO, NOLOCK, CHUCK and 3DFX (section 15).
 
 ### Facts still to read from the executable
 

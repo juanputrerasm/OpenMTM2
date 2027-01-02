@@ -9126,5 +9126,45 @@
  {
   "tag": "An extension may keep settings for each truck: choose the truck in \"Settings for\" on its page (Options, Extensions).",
   "text": "Una extensión puede guardar ajustes para cada camión: elige el camión en \"Ajustes para\" en su página (Opciones, Extensiones)."
+ },
+ {
+  "tag": "Every result is kept. Races rank by fastest lap when one was saved, or by race time for older entries; Summit Rumbles and tournaments rank by points.",
+  "text": "Se conserva cada resultado. Las carreras se ordenan por la vuelta más rápida cuando se guardó una, o por el tiempo de carrera en las entradas antiguas; las Summit Rumbles y los torneos se ordenan por puntos."
+ },
+ {
+  "tag": "The Hall of Fame keeps the results of every track. Options, Data imports the game's own drivers and Hall of Fame (player.pro and MTM2 High Scores from its folder) and saves OpenMTM2's in the same files.",
+  "text": "El Salón de la Fama guarda los resultados de cada pista. Opciones, Datos importa los conductores y el Salón de la Fama del juego (player.pro y MTM2 High Scores de su carpeta) y guarda los de OpenMTM2 en los mismos archivos."
+ },
+ {
+  "tag": "With Save Hall of Fame replays on (Options, Game), each race that enters the Hall of Fame keeps a recording of your truck. Click a row's play icon to watch it again, or Race Ghost to race against it as a see-through ghost. A ghost race uses the recording's physics and race rules while keeping your own skill level.",
+  "text": "Con Guardar repeticiones del Salón de la Fama activado (Opciones, Juego), cada carrera que entra en el Salón de la Fama guarda una repetición de tu camión. Haz clic en el icono de reproducir de una fila para verla otra vez, o en Coche fantasma para correr contra ella como un coche fantasma translúcido. Una carrera contra fantasma usa la física y las reglas de carrera grabadas mientras conserva tu propio nivel de habilidad."
+ },
+ {
+  "tag": "Saved replays also keep the physics and shared race rules they were driven under, so replay playback and ghost races restore them. Older replays without that information still play.",
+  "text": "Las repeticiones guardadas también conservan la física y las reglas de carrera compartidas con las que se condujeron, para que la reproducción y las carreras contra fantasmas las restauren. Las repeticiones antiguas sin esa información todavía se reproducen."
+ },
+ {
+  "tag": "Save Hall of Fame replays",
+  "text": "Guardar repeticiones del Salón de la Fama"
+ },
+ {
+  "tag": "Keep a replay of the truck you drove from every race that takes a Hall of Fame place, so you can watch it again from the Hall of Fame: click the row's play icon or Race Ghost. Off by default",
+  "text": "Guarda una repetición del camión que condujiste en cada carrera que entra en el Salón de la Fama, para verla otra vez desde el Salón de la Fama: haz clic en el icono de reproducir de la fila o en Coche fantasma. Desactivado por defecto"
+ },
+ {
+  "tag": "Race Ghost",
+  "text": "Coche fantasma"
+ },
+ {
+  "tag": "Watch this replay",
+  "text": "Ver esta repetición"
+ },
+ {
+  "tag": "No recording for this entry",
+  "text": "No hay grabación para esta entrada"
+ },
+ {
+  "tag": "<<1>> Hall of Fame",
+  "text": "Salón de la Fama de <<1>>"
  }
 ]

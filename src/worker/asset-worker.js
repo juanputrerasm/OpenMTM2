@@ -37,7 +37,9 @@ import { parseMtmSun } from "../vendor/openphotex/mtm/sun.js";
 import { parseTrn } from "../vendor/openphotex/mtm/trn.js";
 import { decodeModel } from "./models.js";
 import { FONT_SHEETS, parseBitmapFont } from "./bitmap-font.js";
-import { readUserData, removeUserData, writeUserData } from "./user-data.js";
+import {
+  hallReplayInfo, hallReplayInfos, listHallReplays, pruneHallReplays, readHallReplay, readUserData, readUserDataState, removeUserData, writeHallReplay, writeUserData,
+} from "./user-data.js";
 import { crcStart, crcUpdate } from "../net/vendor/mtmnet/track-crc.js";
 import { replyError, sendWorkerFaults } from "../shared/worker-faults.js";
 import { setHdTextureLimit } from "./art-texture.js";
@@ -312,9 +314,42 @@ const handlers = {
     return readUserData(key);
   },
 
+  /** A player's data file along with whether it was readable; a missing file is healthy. */
+  async userDataState({ key }) {
+    return readUserDataState(key);
+  },
+
   async saveUserData({ key, value }) {
     await writeUserData(key, value);
     return true;
+  },
+
+  async hallReplays() {
+    return listHallReplays();
+  },
+
+  async hallReplayInfo({ id }) {
+    return hallReplayInfo(id);
+  },
+
+  async hallReplayInfos() {
+    return hallReplayInfos();
+  },
+
+  async readHallReplay({ id }) {
+    const bytes = await readHallReplay(id);
+    if (!bytes) return null;
+    const own = ownBytes(bytes);
+    return withTransfer(own, [own.buffer]);
+  },
+
+  async writeHallReplay({ id, bytes }) {
+    await writeHallReplay(id, bytes);
+    return true;
+  },
+
+  async pruneHallReplays({ keep }) {
+    return pruneHallReplays(keep);
   },
 
   /** A `UI\\*.BMP` as raw bytes (browsers show BMP natively), or null. */

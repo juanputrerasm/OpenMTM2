@@ -98,6 +98,22 @@ export function seatDrivers(drivers, slots, random = Math.random, place = 0) {
   return seated.map((d, i) => ({ ...d, slot: order[i] }));
 }
 
+/**
+ * A ghost race places the player on the recorded human truck's own grid slot (`slot`, 0-based), even against a
+ * field smaller than the recording's grid had slots; an occupant of that slot swaps into the player's old one.
+ */
+export function placePlayerAtSlot(drivers, slots, slot) {
+  const out = drivers.map((d) => ({ ...d }));
+  const me = out.findIndex((d) => d.player);
+  if (me < 0 || !Number.isInteger(slot) || slots < 1) return out;
+  const want = Math.max(0, Math.min(slots - 1, slot));
+  const holder = out.findIndex((d, i) => i !== me && d.slot === want);
+  const was = out[me].slot;
+  if (holder >= 0) out[holder] = { ...out[holder], slot: was };
+  out[me] = { ...out[me], slot: want };
+  return out;
+}
+
 /** The grid places a player may pick (Start position) on a grid of `most`: 0 the shuffle, then 1 to it. */
 export const startPlaces = (most = 8) => Array.from({ length: most + 1 }, (_, i) => i);
 

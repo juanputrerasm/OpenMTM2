@@ -319,8 +319,8 @@ async function navigate(context, action) {
   if ((action === "go" || action === "again") && context.net) return router.go("multiplayer", {}, { replace: true });
   if (action === "go" || action === "again") return goRace(context);
   if (action === "multi") return router.go(context.net ? "multiplayer" : "net-connect", {}, { replace: true });
-  // The results' Continue: back to the Races screen, or to the Multiplayer Screen after a network race.
-  if (action === "continue") return context.net ? router.go("multiplayer", {}, { replace: true }) : navigate(context, "races");
+  // The results' Continue: back to the Races screen as the stack's base, or to the Multiplayer Screen after a network race.
+  if (action === "continue") return context.net ? router.go("multiplayer", {}, { replace: true }) : router.reset("race-select", { mode: context.raceConfig?.mode ?? "circuit" });
   if (action === "demo") return goDemo(context);
   if (action === "web") return window.open("https://mtm2.com/", "_blank", "noopener");
   if (action === "manual") return router.go("manual");

@@ -4,6 +4,35 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
+## v0.9.0, update of 2027-01-02
+
+- **Hall of Fame replays and ghost racing**, brought up to parity with OpenMetalCrush:
+  - **Save Hall of Fame replays** (Options, Game; off by default) keeps a replay of the truck you drove from every
+    race that enters the Hall of Fame, with the race conditions it was driven under (`userdata/hall-replays/`).
+  - The Hall of Fame shows each row's **Play** icon to watch its replay, and a **Race Ghost** key to race against the
+    selected recording as a see-through ghost. Classic keeps its original header art and shows the saved lap time in
+    the Time column; modern adds the **Fast Lap** column. The selected entry shows its recorded Laps, Weather and
+    Physics.
+  - Tracks with a saved Hall of Fame recording get a trophy shortcut in the Races track list that opens their Hall
+    of Fame board.
+  - Boards rank races by the saved fastest lap (race time for older entries, points for Summit Rumbles and
+    tournaments), and every result is kept instead of the best ten.
+  - **Ghost races** draw the recorded truck from the recording itself on the race's drawn session clock, with name
+    tags, course-map markers and HUD map dots. The player starts on the recording's exact grid slot; the recording's
+    shared physics and race rules apply while the live driver keeps their own difficulty and truck. Multiple
+    recorded ghosts can race together (`ui/screens/race.js`, `game/ghost-race.js`).
+- **Race conditions in replays**: saved `.rpl` files carry a trailing `OpenMTM2 conditions` JSON block with the
+  resolved physics, recorded difficulty, grid slot, shared race rules, CP4 and driving options, helicopter response
+  and wheel repair time. Classic MTM2 and Community Patch 3 ignore the block; older replays still load. Every
+  `Settings` key is classified in `game/host-rules.js` as a shared race rule, AI-only host rule or local option, and
+  the tests fail when a new setting is unclassified (`game/race-conditions.js`).
+- **Replay storage safety**: replay files are written as Windows-1252 so accented names round trip; existing replay
+  files are never overwritten; stale replay pruning runs only after a healthy `hall.json` save and a damaged Hall
+  file leaves unreferenced replays as recoverable orphans; conditions are parsed backwards from the end of the file.
+- **Fixes and cleanup**: Winner's Circle and Hall of Fame navigation no longer duplicates screens after a ghost race;
+  Options help text, the Monster Manual and Spanish translations cover the new options and behavior; the replay
+  screen saves and opens conditions and character encoding correctly.
+
 ## v0.9.0, update of 2027-01-01
 
 - **Sunrise** (Races, Time & Weather, Custom; from OpenMetalCrush PR #66, by och-dx), on tracks that have both Day and Dusk,

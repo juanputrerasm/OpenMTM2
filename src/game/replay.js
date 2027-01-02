@@ -21,7 +21,9 @@
 import { nearestCopy } from "../shared/scene-frame.js";
 import { trkTwin, isTr2File, listedTruck } from "../shared/truck-files.js";
 import { samePartsState } from "./truck-parts.js";
-import { REPLAY_FRAME_TICKS, REPLAY_PENALTIES_MAX, REPLAY_RING_RECORDS, REPLAY_TICKS_PER_SECOND } from "../vendor/openphotex/mtm/replay.js";
+import { parseMtmReplay, writeMtmReplay, REPLAY_FRAME_TICKS, REPLAY_PENALTIES_MAX, REPLAY_RING_RECORDS, REPLAY_TICKS_PER_SECOND } from "../vendor/openphotex/mtm/replay.js";
+import { encodeWindows1252 } from "../vendor/openphotex/text.js";
+import { appendConditions, parseConditions } from "./race-conditions.js";
 import * as mtm2Sim from "../vendor/openphotex/sim/mtm2/index.js";
 
 export const FRAME_SECONDS = REPLAY_FRAME_TICKS / REPLAY_TICKS_PER_SECOND;
@@ -192,6 +194,66 @@ export function createReplayRecorder({ level, weather = 0, detailLevel = 2, vehi
   };
 }
 
+/** The text of a replay file, with its `OpenMTM2 conditions` block appended when it has one. */
+export function replayText(replay, conditions = replay?.conditions ?? null) {
+  const text = writeMtmReplay(replay);
+  return conditions ? appendConditions(text, conditions) : text;
+}
+
+/**
+ * A replay file's bytes as the games read them: Windows-1252. Anything outside that encoding is written as `?` so a
+ * non-Latin name cannot make the whole replay unsavable.
+ */
+export function replayBytes(replay, conditions = replay?.conditions ?? null) {
+  const text = replayText(replay, conditions);
+  const bytes = encodeWindows1252(text);
+  if (typeof bytes !== "number") return bytes;
+  const out = [];
+  for (const ch of text) {
+    const one = encodeWindows1252(ch);
+    if (typeof one === "number") out.push(0x3f);
+    else out.push(...one);
+  }
+  return Uint8Array.from(out);
+}
+
+/** A `.rpl` file parsed, with its trailing conditions block attached as `replay.conditions` when it has one; null if not a replay. */
+export function parseReplayFile(input) {
+  const text = typeof input === "string" ? input : new TextDecoder("latin1").decode(input);
+  const replay = parseMtmReplay(text);
+  if (!replay) return null;
+  const conditions = parseConditions(text);
+  return conditions ? { ...replay, conditions } : replay;
+}
+
+/**
+ * A copy of a race replay with only its human-driven truck (`slot`, 0 for the player's in a race recording) kept, as
+ * the Hall of Fame stores one: the truck is vehicle 0 of a one-vehicle replay, and the moved track objects and crush
+ * states remain so the run plays on its own track. Samples and Parallel penalties are filtered to that truck too;
+ * null when the replay has no such vehicle.
+ */
+export function humanTruckReplay(replay, slot = 0) {
+  const vehicle = replay.vehicles?.[slot];
+  if (!vehicle) return null;
+  const out = { ...replay, vehicles: [vehicle] };
+  out.records = replay.records.map((r) => {
+    if (r.type !== 0) return r;
+    if (Number(r.number) !== slot) return null;
+    return { ...r, number: 0 };
+  }).filter(Boolean);
+  if (replay.samples) {
+    const samples = replay.samples.filter((p) => Number(p.number) === slot).map((p) => ({ ...p, number: 0 }));
+    if (samples.length) out.samples = samples;
+    else delete out.samples;
+  }
+  if (replay.penalties) {
+    const penalties = replay.penalties.filter((p) => Number(p.slot) === slot).map((p) => ({ ...p, slot: 0 }));
+    if (penalties.length) out.penalties = penalties;
+    else delete out.penalties;
+  }
+  return out;
+}
+
 /**
  * A replay cut to the game's ring (MONSTER_EXE_ANALYSIS.md section 11): its newest whole frames, no more than
  * 2240 records, so Monster Truck Madness 2 and Community Patch 3 can play the file. The rest is as it was.
@@ -317,6 +379,7 @@ export function createPlayback(replay, { restTravel = [-4, -4], boxes = null, wo
   };
   return {
     duration: last,
+    startTime: firstTicks / REPLAY_TICKS_PER_SECOND,
     vehicleCount: count,
     at(t) {
       const trucks = [], damage = [];
