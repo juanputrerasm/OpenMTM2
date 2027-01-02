@@ -38,7 +38,7 @@ import { POOL_LOOK, SNOW_START, WET, groundWetness, puddlesFilled, snowDown } fr
 import { PUDDLE_RANGE_FT, PUDDLE_WATERLINE, puddleDepthAt } from "../game/ground-maps.js";
 import { SNOW_BARE_SLOPE, SNOW_DEPTH_SCALE_FT, SNOW_HOLD_SLOPE, SNOW_LINE, SNOW_MAX_FT } from "../game/snow-cover.js";
 import { PUDDLE_FILL_DROP_FT, WATER_RIPPLES } from "../game/water.js";
-import { plainWeather, WEATHER_LOOK } from "../game/weather.js";
+import { plainWeather, weatherLook } from "../game/weather.js";
 import { atmosphere } from "./atmosphere.js";
 import { SHARED_NOISE_GLSL, sharedNoiseUniforms } from "./noise-textures.js";
 import { createPropSnow } from "./prop-snow.js";
@@ -488,7 +488,7 @@ export function createGroundSurface({ world, puddleTexture = null, shelterTextur
       if (sun) {
         const way = uniforms.uGfxSun.value;
         way.set(sun.position.x, sun.position.y, sun.position.z, 0).normalize();
-        way.w = WEATHER_LOOK[weather]?.sun ?? 1;
+        way.w = weatherLook(weather)?.sun ?? 1;
       }
       // The sky that wet ground and puddles mirror, the lake's own (render/water-common.js); without a dome to show it,
       // the sky's colour overhead, greyed toward the fog by how much the weather shuts it out.
@@ -496,7 +496,7 @@ export function createGroundSurface({ world, puddleTexture = null, shelterTextur
         mirrorSky(sky, { sky: dome, fog, background, light, weather });
         if (!dome?.userData.cap) {
           horizon.copy(fog?.color ?? background ?? uniforms.uGfxHorizon.value);
-          uniforms.uGfxSkyCap.value.copy(background ?? horizon).lerp(horizon, WEATHER_LOOK[weather]?.fogEndFt ? 0.6 : 0);
+          uniforms.uGfxSkyCap.value.copy(background ?? horizon).lerp(horizon, weatherLook(weather)?.fogEndFt ? 0.6 : 0);
         }
         uniforms.uGfxSkyVeil.value = eyeY === null ? 0 : atmosphere.skyVeil(eyeY);
         uniforms.uGfxRain.value = plainWeather(weather) === RAIN ? 1 : 0;

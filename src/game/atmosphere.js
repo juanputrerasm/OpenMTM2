@@ -15,7 +15,7 @@
 
   Pure, so it runs under Node.
 */
-import { darkOf, plainWeather, WEATHER_LOOK } from "./weather.js";
+import { darkOf, plainWeather, weatherLook } from "./weather.js";
 import { msg } from "./strings.js";
 
 /**
@@ -214,7 +214,7 @@ const VOLUMES = Object.freeze({
  *   top's (`FOG_TOP`), none for a fog without one.
  */
 export function fogVolume(weather, clearRange = { startFt: 2500, endFt: 7000 }, { indoor = false, amount = 1, backdrop = false } = {}) {
-  const look = WEATHER_LOOK[weather], volume = VOLUMES[hazeOf(weather)];
+  const look = weatherLook(weather), volume = VOLUMES[hazeOf(weather)];
   if (!look || !volume) return null;
   let halfFt, fadeStartFt, farFt, reachFt = null;
   if (!look.fogEndFt) {
@@ -319,7 +319,7 @@ export const PRECIPITATION = Object.freeze({
 });
 
 /** The precipitation a weather has, or null. */
-export const precipitationOf = (weather) => PRECIPITATION[WEATHER_LOOK[weather]?.precipitation] ?? null;
+export const precipitationOf = (weather) => PRECIPITATION[weatherLook(weather)?.precipitation] ?? null;
 
 /**
  * Snow on the ground and on the ice. The game spreads its ice over the water from nothing,

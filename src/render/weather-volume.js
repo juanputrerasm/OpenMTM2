@@ -6,7 +6,7 @@
 */
 import * as THREE from "three";
 import { fogVolume, precipitationOf } from "../game/atmosphere.js";
-import { WEATHER_LOOK } from "../game/weather.js";
+import { weatherLook } from "../game/weather.js";
 import { atmosphere, fogFloorTexture } from "./atmosphere.js";
 import { createPrecipitation } from "./precipitation.js";
 
@@ -46,7 +46,7 @@ export function createWeatherVolume({ scene, camera, sun, ground = null, groundT
     /** The weather changed (or began): what falls. `instant` at the start of a race, when it has been falling all along. */
     set(weather, { instant = false } = {}) {
       current = weather;
-      const kind = WEATHER_LOOK[weather]?.precipitation ?? null;
+      const kind = weatherLook(weather)?.precipitation ?? null;
       if (kind && !falling.has(kind)) {
         const field = createPrecipitation({ kind, spec: precipitationOf(weather), ground: groundTexture, random });
         root.add(field.object);
@@ -74,8 +74,8 @@ export function createWeatherVolume({ scene, camera, sun, ground = null, groundT
       scene.fog.near = volume.fadeStartFt;
       scene.fog.far = volume.farFt;
       toSun.copy(sun.position).normalize();
-      glow.copy(GLOW).multiplyScalar(WEATHER_LOOK[current].light);
-      atmosphere.set(volume, { color: fogColor, sun: toSun, glowColor: glow, glow: volume.glow * WEATHER_LOOK[current].sun, sunShare: WEATHER_LOOK[current].sun });
+      glow.copy(GLOW).multiplyScalar(weatherLook(current).light);
+      atmosphere.set(volume, { color: fogColor, sun: toSun, glowColor: glow, glow: volume.glow * weatherLook(current).sun, sunShare: weatherLook(current).sun });
       atmosphere.fills(fills);
     },
     /**
@@ -93,7 +93,7 @@ export function createWeatherVolume({ scene, camera, sun, ground = null, groundT
       }
       atmosphere.detail(lite);
       atmosphere.update(dt, floorUnderEye());
-      const kind = WEATHER_LOOK[current]?.precipitation ?? null;
+      const kind = weatherLook(current)?.precipitation ?? null;
       for (const [name, entry] of falling) {
         const target = name === kind ? 1 : 0;
         entry.amount += Math.sign(target - entry.amount) * Math.min(Math.abs(target - entry.amount), dt / ONSET_SECONDS);

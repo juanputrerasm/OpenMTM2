@@ -1,4 +1,4 @@
-// Hill Following's Advanced (game/cameras.js `hillPreview`, game/camera-decks.js), from OpenMetalCrush's cameras.rs and race_ground.rs tests.
+// Hill Following's Aggressive and Balanced (game/cameras.js `hillPreview`, game/camera-decks.js), from OpenMetalCrush's cameras.rs and race_ground.rs tests.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createChaseCamera, hillPreview } from "../src/game/cameras.js";
@@ -45,6 +45,26 @@ test("in the air it goes by the truck's flight, not its nose", () => {
   };
   assert.deepEqual(flight(30), flight(-30));
   assert.ok(hillPreview([0, 30, 9], [0, 30, 8], 0, 60, 1 / 60, flat)[0] < -0.1);
+});
+
+test("Balanced is halfway between Standard and Aggressive, each eased by itself, and looks by half the framing", () => {
+  const ground = (_, z) => (z < 12 ? 0 : z < 40 ? (z - 12) * 0.4 : 11.2 - (z - 40) * 0.5);
+  const cams = [{ followSlope: true }, { advancedHill: true, balancedHill: true }, { advancedHill: true }].map((o) => [createChaseCamera(), o]);
+  const angle = (p, c) => Math.atan2(c[1] - p[1], Math.hypot(c[0] - p[0], c[2] - p[2]));
+  for (let i = 0; i < 90; i++) {
+    const p = [0, ground(0, i) + 30, i], a = (Math.sin(i * 0.15) * 12 * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a);
+    const [standard, balanced, aggressive] = cams.map(([cam, o]) => cam.update(2, p, 0, ground, 1 / 60, { matrix: [1, 0, 0, 0, c, s, 0, -s, c], speedFt: 60, ...o }));
+    assert.ok(Math.abs(angle(p, balanced.position) - (angle(p, standard.position) + angle(p, aggressive.position)) / 2) < 1e-9, `frame ${i}`);
+    const framing = (v) => Math.atan2(v.target[1] - p[1], Math.hypot(v.position[0] - p[0], v.position[2] - p[2]));
+    assert.ok(Math.abs(framing(balanced) - framing(aggressive) / 2) < 1e-9, `framing ${i}`);
+  }
+});
+
+test("Balanced in a front view takes half the truck's slope and reads no road; without Aggressive's reading it is nothing", () => {
+  const p = [0, 30, 0], h = (_, z) => -Math.max(0, z - 12), s = Math.sin(0.35), c = Math.cos(0.35), body = { matrix: [1, 0, 0, 0, c, s, 0, -s, c], speedFt: 60 };
+  const pitch = (o) => { const v = place(5, p, h, { ...body, ...o }); assert.deepEqual(v.target, p); return Math.atan2(v.position[1] - p[1], Math.hypot(v.position[0], v.position[2])); };
+  assert.ok(Math.abs(pitch({ advancedHill: true, balancedHill: true }) - (pitch({ followSlope: true }) + pitch({ advancedHill: true })) / 2) < 1e-9);
+  assert.deepEqual(place(2, p, h, { ...body, balancedHill: true }), place(2, p, h, body));
 });
 
 test("decks: an Evolution crossing keeps both its roads apart and its rails out; ground boxes and flat boxes count, props do not", () => {

@@ -25,7 +25,7 @@
 */
 import * as THREE from "three";
 import { DEFAULT_GROUND, PAINT, meanTone, skyTones, sunGlint } from "../game/lighting.js";
-import { WEATHER_LOOK } from "../game/weather.js";
+import { weatherLook } from "../game/weather.js";
 import { addShaderHook } from "./shader-hooks.js";
 import { skyOf } from "./track-scene.js";
 
@@ -138,7 +138,7 @@ export function createGloss({ world, sun, groundArt = null }) {
         seen = image;
         tones = skyTones(image ? { rgba: image.data, width: image.width, height: image.height } : null);
       }
-      const look = WEATHER_LOOK[weather] ?? WEATHER_LOOK[0];
+      const look = weatherLook(weather) ?? weatherLook(0);
       uniforms.uGlossZenith.value.setRGB(tones.zenith[0], tones.zenith[1], tones.zenith[2]);
       uniforms.uGlossHorizon.value.setRGB(tones.horizon[0], tones.horizon[1], tones.horizon[2]);
       // The ground is as bright as the weather leaves it.

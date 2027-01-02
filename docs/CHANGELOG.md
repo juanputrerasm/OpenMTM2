@@ -4,6 +4,15 @@ What was built, milestone by milestone and stage by stage, as the plan recorded 
 current state and everything still open are in [PLAN.md](PLAN.md); a "Not done", "Left" or "Pending" line below is
 as it stood when it was written, and the plan's open items list is the one kept up to date.
 
+## v0.9.0, update of 2027-01-01
+
+- **Sunrise** (Races, Time & Weather, Custom; from OpenMetalCrush PR #66, by och-dx), on tracks that have both Day and Dusk,
+  with any weather. The sun stands low, opposite Dusk's. In single races and fly-bys only: replays and online races keep
+  the weather's own time (`game/weather.js` `sceneWeather`, `game/lighting.js` `morningSun`).
+- **Hill Following has clearer names and a new choice** (Options, Advanced, Cameras; from OpenMetalCrush PR #71, by och-dx):
+  Classic is now Standard, Advanced is now Aggressive, and **Balanced** is halfway between the two. Your setting and the
+  default stay as they were.
+
 ## v0.9.0, update of 2026-12-31
 
 - **Hood view for every truck**, from Community Patch 4: the camera sits over the back of the hood, at a height worked out from

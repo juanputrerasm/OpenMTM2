@@ -45,7 +45,7 @@ import { ICE, ICE_MARKS, ICE_SCRAPES, ICE_STARS, createIceMarks } from "../game/
 import { SNELL_WINDOW, WATER_BED, WATER_GLINT, WATER_INDEX, WATER_REFLECTION, WATER_RIPPLES, WATER_SCATTER, WATER_SILT, WATER_SILT_TONE, WATER_TAKES } from "../game/water.js";
 import { addShaderHook } from "./shader-hooks.js";
 import { SUN_REACHES_GLSL } from "./sun-shadows.js";
-import { darkOf, plainWeather, WEATHER_LOOK, waterOffsetFt, waterOpacity } from "../game/weather.js";
+import { darkOf, plainWeather, weatherLook, waterOffsetFt, waterOpacity } from "../game/weather.js";
 import { ATMOSPHERE_FRAGMENT_GLSL, atmosphere, atmosphereUniforms, screenColor } from "./atmosphere.js";
 import { WATER_WAVES, WATER_WAVE_LAYOUT, waveLoopSeconds } from "../game/water-waves.js";
 import { cloudNoise, waveFieldTexture, waveNoise } from "./noise-textures.js";
@@ -900,7 +900,7 @@ export function createWaterSystem({ world, groundTexture = null, lights = {}, ri
      * `background` the sky's colour, `levelFt` the water's level now, bob and all.
      */
     update(dt, weather, { sun = null, light = 1, sky = null, fog = null, background = null, levelFt = null } = {}) {
-      const look = WEATHER_LOOK[weather] ?? WEATHER_LOOK[0], frozen = plainWeather(weather) === SNOW;
+      const look = weatherLook(weather) ?? weatherLook(0), frozen = plainWeather(weather) === SNOW;
       // The game holds the water still in Snow; so are the waves, and the bob.
       if (!frozen) clock = (clock + dt) % CLOCK_SECONDS;
       if (!frozen) detailClock = (detailClock + dt) % DETAIL_CLOCK_SECONDS;

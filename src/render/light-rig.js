@@ -12,7 +12,8 @@
   picture (render/lens.js) can apply the very same lines.
 */
 import * as THREE from "three";
-import { DEFAULT_TONES, TONE_KNEE, TONE_PALE, lightRig, meanTone, skyTones, sunDirection } from "../game/lighting.js";
+import { DEFAULT_TONES, TONE_KNEE, TONE_PALE, lightRig, meanTone, morningSun, skyTones, sunDirection } from "../game/lighting.js";
+import { isSunrise } from "../game/weather.js";
 
 const glsl = (n) => n.toFixed(4);
 
@@ -60,7 +61,10 @@ export function createLightRig({ scene, sun, ambient, renderer, world, groundArt
   renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = 1;
   let tones = { zenith: [...DEFAULT_TONES.zenith], horizon: [...DEFAULT_TONES.horizon] }, weather = 0, rig = null;
-  const toSun = () => sunDirection(weather, [levelSun.x, levelSun.y, levelSun.z], { indoor });
+  const toSun = () => {
+    const level = [levelSun.x, levelSun.y, levelSun.z];
+    return isSunrise(weather) && !indoor ? morningSun(level) : sunDirection(weather, level, { indoor });
+  };
 
   return {
     hemisphere,

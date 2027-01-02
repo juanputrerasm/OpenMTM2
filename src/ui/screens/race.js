@@ -85,10 +85,10 @@ import { createTruckAudio } from "../../audio/truck-audio.js";
 import { createExtensionAudio } from "../../audio/extension-audio.js";
 import { createWorldAudio } from "../../audio/world-audio.js";
 import { createWeatherScene } from "../../render/weather-scene.js";
-import { plainWeather, WEATHER_LOOK, WEATHER_CODES, WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt, weatherByName, weatherName } from "../../game/weather.js";
+import { artWeather, isSunrise, plainWeather, raceTimeOfDay, sceneWeather, weatherLook, WEATHER_CODES, WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt, weatherByName, weatherName } from "../../game/weather.js";
 import { BRAKE_ON, POOL_STRENGTH, REAR_POOL, beaconLamps, beaconPools, beamAir, beamContrast, hasRoofLamps, headlightPool, lampsAtStart, nearestBeaconPools, poolLit, rearPools, roofPool, toggleLamps, weatherLamps } from "../../game/truck-lights.js";
 import { nightGlowShare } from "../../game/lighting-settings.js";
-import { nightScene } from "../../game/lighting.js";
+import { morningSun, nightScene } from "../../game/lighting.js";
 import { insideCab } from "../../render/lamp-light.js";
 import { createRaceLine } from "../../render/race-line.js";
 import { HELI_PATH_LAYER, createHeliPath } from "../../render/heli-path.js";
@@ -330,6 +330,13 @@ async function mountRace(container, context, params, owned = []) {
   owned.leave = leave;
   const t = context.t;
   const weatherId = extension?.weather ?? resolveWeather(chosenWeather ?? context.settings.weather ?? 0, track.weatherMask);
+  // The picture alone may be at Sunrise (game/weather.js `sceneWeather`): the simulation, the sounds, the replay and a saved
+  // race keep `weatherId`.
+  const timeOfDay = raceTimeOfDay(context.settings.timeOfDay, track.weatherMask, {
+    net: !!net, demo, tournament: !!params.tournament, drag: !!params.drag, locked: extension?.weather !== null && extension?.weather !== undefined,
+  });
+  const sceneId = sceneWeather(timeOfDay, weatherId);
+  let weatherNow = weatherId;
   const summit = track.raceType === "summit";
   const dragRace = track.raceType === "drag";
   const dragTree = createDragTree();
@@ -417,7 +424,7 @@ async function mountRace(container, context, params, owned = []) {
   const buildRequest = context.assets.call("trackRender", {
     evoForest: context.settings.evoForest !== false,
     path: track.path, scope: track.scope, detailLevel: extension?.detailLevel ?? context.settings.detailLevel, raceType: track.raceType,
-    truckFiles: raceTruckFiles, weather: weatherId, mtm1: mtm1Options, tileOverlap: params.tileOverlap ?? tileOverlapOf(context.settings),
+    truckFiles: raceTruckFiles, weather: weatherId, lightWeather: artWeather(sceneId), mtm1: mtm1Options, tileOverlap: params.tileOverlap ?? tileOverlapOf(context.settings),
     // The port's own scenery, each part as Options has it (game/visuals.js; docs/VISUALS.md).
     visuals: trackVisuals(context.settings, { weather: weatherId, weatherMask: track.weatherMask }),
     smoothTiles: context.settings.look === "enhanced",
@@ -432,7 +439,7 @@ async function mountRace(container, context, params, owned = []) {
   // The HUD is drawn with the game's own fonts (ART\FNT1_480 for rows, FNT2_480 for messages).
   const [hudFont, messageFont, lcdFont, needle, cockpitArt, effectsArt] = await Promise.all([
     loadFont(context.assets, "FNT1_480"), loadFont(context.assets, "FNT2_480"), loadFont(context.assets, "FNTO_480"), context.assets.call("needle").catch(() => null),
-    context.assets.call("cockpit", { weather: weatherId, path: track.path, scope: track.scope }).catch(() => null), context.assets.call("effectsArt").catch(() => null),
+    context.assets.call("cockpit", { weather: artWeather(sceneId), path: track.path, scope: track.scope }).catch(() => null), context.assets.call("effectsArt").catch(() => null),
   ]);
   const scale = Math.max(1, window.innerHeight / 480);
   // The timing board is in the Small LCD font, whose digits all have the same width (the clock reads "0 1:04.91").
@@ -619,6 +626,8 @@ async function mountRace(container, context, params, owned = []) {
   sun.position.set(-v[0], -v[1], v[2]).normalize();
   /** The way the sunlight travels, in the scene. */
   const sunTravel = sun.position.clone().negate();
+  // Where the sun's disc and flare stand at Sunrise; in the other weathers they stand at the level's own sun.
+  const morningTravel = new THREE.Vector3(...morningSun(sun.position.toArray())).negate();
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
   scene.add(sun, ambientLight);
   // What "Natural light" changes of the world itself (docs/VISUALS.md, "Light"): it is the enhanced look's.
@@ -784,7 +793,7 @@ async function mountRace(container, context, params, owned = []) {
   // (game/truck-lights.js `beaconLamps`).
   const beacons = entrants.map((e) => beaconLamps(build.truckModels[e.file]));
   const weatherScene = createWeatherScene({
-    scene, camera, world, sun, ambient: ambientLight, skyAverage: background, look, drawDistance, backdrops: !!context.settings.backdrops, art: effectsArt,
+    scene, camera, world, sun, ambient: ambientLight, skyAverage: background, look, drawDistance, backdrops: !!context.settings.backdrops, art: effectsArt, indoor: !!build.stadium,
     beacons: visualSettings(context.settings).lamps && beacons.some((b) => b.length),
     roofLamps: entrants.some((e) => roofPool(build.truckModels[e.file]?.lights)), rearLamps: true,
     lens: scenery.lens, lighting: context.settings.lighting, nightGlow: nightGlowShare(context.settings.nightGlow),
@@ -792,17 +801,19 @@ async function mountRace(container, context, params, owned = []) {
     volume: scenery.volume, groundSurface: scenery.groundSurface, groundTexture: scenery.groundTexture, lightRig: scenery.lightRig,
     groundDetail: scenery.groundDetail, dressGround: scenery.dressGround, gloss: scenery.gloss, water: scenery.water, richLamps: visualSettings(context.settings).lamps,
   });
-  weatherScene.set(weatherId);
+  weatherScene.set(sceneId);
   cleanups.push(() => weatherScene.dispose());
   /** GOLD mode's weather change: the grip, the sky, the fog and the light, at once. */
   const setWeather = async (next) => {
     await sim.call("command", { name: "weather", value: next });
-    updateSky(world.getObjectByName("sky"), await context.assets.call("sky", { path: track.path, scope: track.scope, weather: next, mtm1: mtm1Options }), look);
-    weatherScene.set(next);
+    weatherNow = next;
+    const drawnAs = sceneWeather(timeOfDay, next);
+    updateSky(world.getObjectByName("sky"), await context.assets.call("sky", { path: track.path, scope: track.scope, weather: artWeather(drawnAs), mtm1: mtm1Options }), look);
+    weatherScene.set(drawnAs);
     audio.setRange?.(soundRange(next));
     worldAudio.setWeather(next);
-    flare?.setMode(celestialFor(next));
-    if (truckReflections) truckReflections.setImage(await context.assets.call("envMap", { weather: next }).catch(() => null));
+    flare?.setMode(celestialFor(drawnAs));
+    if (truckReflections) truckReflections.setImage(await context.assets.call("envMap", { weather: artWeather(drawnAs) }).catch(() => null));
   };
   // The renderer is the app's: it is handed back, with the headset's rig taken out of the scene first.
   cleanups.push(() => { extensionScene.dispose(); looseParts?.dispose(); crushedCars?.dispose(); host.release(); disposeObject(scene); });
@@ -811,7 +822,7 @@ async function mountRace(container, context, params, owned = []) {
   const richLamps = visualSettings(context.settings).lamps;
   // MTM2's truck reflections (Options, Advanced; render/truck-reflection.js): CLOUDENV over the bodies.
   const truckReflections = context.settings.truckReflections
-    ? createTruckReflections(await context.assets.call("envMap", { weather: weatherId }).catch(() => null)) : null;
+    ? createTruckReflections(await context.assets.call("envMap", { weather: artWeather(sceneId) }).catch(() => null)) : null;
   if (truckReflections) cleanups.push(() => truckReflections.dispose());
   // The light each truck's own lamps throw on the ground, with "Truck lamps" (game/truck-lights.js `headlightPool`).
   // A truck with roof lamps besides throws a second pool from them (`roofPool`).
@@ -947,7 +958,7 @@ async function mountRace(container, context, params, owned = []) {
     const data = await context.assets.call("flare").catch(() => null);
     if (data) {
       flare = new SunFlare(world, data);
-      flare.setMode(celestialFor(weatherId));
+      flare.setMode(celestialFor(sceneId));
       flareBlocked = (origin, direction) => sunBlocked((x, z) => mtm2Sim.groundHeightAt(terrain, x, z), origin, direction, true, worldFt);
     }
     cleanups.push(() => { shadows?.dispose?.(); flare?.dispose(); });
@@ -1091,7 +1102,7 @@ async function mountRace(container, context, params, owned = []) {
   // The flat boxes that make loops (CP4 beta 0.56): the chase cameras follow a truck round them too.
   const loopBoxes = await sim.call("loopBoxes").catch(() => []);
   const chaseSight = cameraSight(surfaceSight, loopPlatesFromBuild(build, loopBoxes), worldFt);
-  // The bridges Hill Following's Advanced reads (game/camera-decks.js), made the first time a view asks.
+  // The bridges Hill Following reads (game/camera-decks.js), made the first time a view asks.
   let cameraDecks = null;
   const deckAt = (x, z, ceiling) => (cameraDecks ??= createCameraDecks({
     sim: build.sim, grids: groundBoxGrids(build.sim, build.worldCells ?? 256), mesh: surfaceModels ?? viewMesh, worldFt,
@@ -1273,7 +1284,7 @@ async function mountRace(container, context, params, owned = []) {
   // A saved Hood view comes back, whichever system the Camera key steps through.
   if (!demo && !spectator && Number(context.settings.view) === HOOD_MODE.id && hoodEyeOf(entrants.find((e) => e.player)?.file)) viewMode = HOOD_MODE.id;
   // Each truck's lamp switch (game/truck-lights.js) and the clock the blinking lamps and beacons run on.
-  const lamps = entrants.map(() => lampsAtStart(weatherLamps(weatherId, WEATHER_LOOK[weatherId]?.headlights)));
+  const lamps = entrants.map(() => lampsAtStart(weatherLamps(sceneId, weatherLook(sceneId)?.headlights)));
   let lampClockMs = 0;
   /** A network race's menu, open over the running race (Esc). */
   let netMenuOpen = false;
@@ -1751,7 +1762,7 @@ async function mountRace(container, context, params, owned = []) {
   const trackLights = createTrackLights(scene, build.trackLights, ground, { shafts: richLamps, worldFt });
   if (trackLights) cleanups.push(() => trackLights.dispose());
   // The start gantry's lamps as lamps, with "Truck lamps" (render/start-lamps.js); else the game's coloured faces.
-  const startLamps = richLamps ? createStartLamps({ world, scene, dark: !!WEATHER_LOOK[weatherId]?.headlights }) : null;
+  const startLamps = richLamps ? createStartLamps({ world, scene, dark: !!weatherLook(sceneId)?.headlights }) : null;
   if (startLamps) cleanups.push(() => startLamps.dispose());
   // The Christmas tree model beside a drag strip, lit as MTM1 lights it (render/drag-tree-lamps.js).
   const treeLamps = dragRace ? createDragTreeLamps(world, build.dragTreeColours) : null;
@@ -1777,7 +1788,7 @@ async function mountRace(container, context, params, owned = []) {
   for (const { mesh, box } of occludees(world)) occlusion.watch(mesh, box);
   cleanups.push(() => occlusion.dispose());
   let drawTally = null;
-  const tireFx = createTireEffects({ scene, art: effectsArt, ground, floor: meshFloor ?? scenery.floorAt, mesh: effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, y + 3, z, 40) : null, count: entrants.length, rich: scenery.particles, greyDust: !!context.settings.greyDust, dark: !!WEATHER_LOOK[weatherId]?.headlights });
+  const tireFx = createTireEffects({ scene, art: effectsArt, ground, floor: meshFloor ?? scenery.floorAt, mesh: effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, y + 3, z, 40) : null, count: entrants.length, rich: scenery.particles, greyDust: !!context.settings.greyDust, dark: !!weatherLook(sceneId)?.headlights });
   cleanups.push(() => tireFx.dispose());
   // MTM1 particles (Options, Advanced; render/mtm1-particles.js) take the place of the dust, the spray and the tracks.
   const mtm1Particles = context.settings.mtm1Particles
@@ -1964,7 +1975,7 @@ async function mountRace(container, context, params, owned = []) {
     const v = splitChase.update(viewMode, splitPose.pos, splitPose.euler[2], viewGround, dt, {
       speedFt: latest?.poses[other]?.current.speed ?? 0,
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: chaseSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
+      surfaces: chaseSight, matrix: splitPose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, balancedHill: !!context.settings.balancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     splitCamera.position.set(v.position[0], v.position[1], -v.position[2]);
     splitCamera.lookAt(v.target[0], v.target[1], -v.target[2]);
@@ -2457,7 +2468,7 @@ async function mountRace(container, context, params, owned = []) {
       pitchBy, clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0,
       look: { yaw: lookYaw, pitch: mouseLook.pitch }, scale: mouseLook.zoom(mode), solid: boxSolid, blocked: viewSight,
       inertiaLens: !!context.settings.inertiaLens, surfaces: chaseSight, matrix: p.matrix,
-      followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
+      followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, balancedHill: !!context.settings.balancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     // Game feet to the scene: z is mirrored.
     camera.position.set(view.position[0], view.position[1], -view.position[2]);
@@ -3011,10 +3022,10 @@ async function mountRace(container, context, params, owned = []) {
       contactShade?.update(shown, scenery.lightRig?.rig?.shadow ?? 1, plainWeather(weatherScene.weather) === 5 ? build.waterLevelFt ?? null : null);
       helicopters?.update(shown.map((p) => p.heli ?? null), (paused || raceHeld) ? 0 : dt);
       lampClockMs += (paused || raceHeld) ? 0 : dt * 1000;
-      const night = !!WEATHER_LOOK[weatherScene.weather]?.headlights;
+      const night = !!weatherLook(weatherScene.weather)?.headlights;
       trackLights?.update(camera, night, nightScene(weatherScene.weather));
       const lampWeather = weatherScene.weather;
-      startLamps?.update(camera, { daylight: WEATHER_LOOK[lampWeather]?.light ?? 1, share: nightScene(lampWeather) });
+      startLamps?.update(camera, { daylight: weatherLook(lampWeather)?.light ?? 1, share: nightScene(lampWeather) });
       // Wet and dirty trucks: each truck's grime on by what its tires stood on and the weather (not while the race is
       // held), its body splashed above the tops of its tires.
       if (grime) {
@@ -3043,7 +3054,7 @@ async function mountRace(container, context, params, owned = []) {
         dt: (paused || raceHeld) ? 0 : dt,
         lamps: lamps[i], clockMs: lampClockMs, night, cockpit: i === 0 && viewMode === 0,
         // For the port's own lamps: what there is in the air to show a beam, and how light the day is.
-        air: beamAir(lampWeather) * beamContrast(WEATHER_LOOK[lampWeather]?.light ?? 1), daylight: WEATHER_LOOK[lampWeather]?.light ?? 1,
+        air: beamAir(lampWeather) * beamContrast(weatherLook(lampWeather)?.light ?? 1), daylight: weatherLook(lampWeather)?.light ?? 1,
       }));
       const heardAt = [camera.position.x, camera.position.y, -camera.position.z];
       if (!latest.damageHandled) {
@@ -3095,11 +3106,11 @@ async function mountRace(container, context, params, owned = []) {
       nameTags.update(camera, viewSize[0], viewSize[1], truckLabels(latest.race?.extension), shown.map((p) => p.pos), entrants.map((_, i) => i === 0 && viewMode === 0), extensionMarks(latest.race?.extension));
       // The beacons' light, by the same clock as their lamps (game/truck-lights.js `beaconPools`), with "Truck lamps".
       const beaconLights = richLamps ? nearestBeaconPools(shown.flatMap((p, i) => (beacons[i]?.length
-        ? beaconPools(p, scaledLights(build.truckModels[entrants[i].file].lights ?? []), beacons[i], { lamps: lamps[i], night }, drawn[i].lampKnocks(), WEATHER_LOOK[lampWeather]?.light ?? 1, lampClockMs, POOL_STRENGTH)
+        ? beaconPools(p, scaledLights(build.truckModels[entrants[i].file].lights ?? []), beacons[i], { lamps: lamps[i], night }, drawn[i].lampKnocks(), weatherLook(lampWeather)?.light ?? 1, lampClockMs, POOL_STRENGTH)
         : [])), [camera.position.x, camera.position.y, -camera.position.z]) : [];
       // The rear lamps' light on the road (`rearPools`), as the lamps themselves are lit.
       const rearLights = richLamps ? nearestBeaconPools(shown.flatMap((p, i) => rearPools(p, scaledLights(build.truckModels[entrants[i].file].lights ?? []),
-        { lamps: lamps[i], braking: (p.brakeRear ?? 0) > BRAKE_ON, reverse: p.gear === 2, night }, drawn[i].lampKnocks(), WEATHER_LOOK[lampWeather]?.light ?? 1, lampClockMs, drawn[i].lampsGone())), [camera.position.x, camera.position.y, -camera.position.z], REAR_POOL.slots) : [];
+        { lamps: lamps[i], braking: (p.brakeRear ?? 0) > BRAKE_ON, reverse: p.gear === 2, night }, drawn[i].lampKnocks(), weatherLook(lampWeather)?.light ?? 1, lampClockMs, drawn[i].lampsGone())), [camera.position.x, camera.position.y, -camera.position.z], REAR_POOL.slots) : [];
       weatherScene.update(dt, shown.map((p, i) => ({ x: p.pos[0], y: p.pos[1], z: p.pos[2], heading: p.euler[2], lit: poolLit(lamps[i], pools[i]), pool: pools[i], roof: roofPools[i], roofLit: lamps[i] === 2, matrix: p.matrix, cabin: i === cameraTarget && !!seatCockpit3d() })),
         { floorFt: eyeWaterNow, viewHeight: host.presenting ? HEADSET_VIEW_HEIGHT : canvas.height, lite: host.presenting, beacons: beaconLights, rear: rearLights });
       // In a headset the seat follows the player's truck and the flat camera takes the head's place. The
@@ -3311,7 +3322,7 @@ async function mountRace(container, context, params, owned = []) {
     if (flare) {
       // A headset has no frame to draw the flare over: it stands in the scene instead.
       flare.setStereo(host.presenting);
-      flare.update(camera, sunTravel, true, weatherScene.weather <= 1 && context.settings.sunFlare !== false, flareBlocked,
+      flare.update(camera, isSunrise(weatherScene.weather) && !build.stadium ? morningTravel : sunTravel, true, celestialFor(weatherScene.weather) === "sun" && context.settings.sunFlare !== false, flareBlocked,
         cockpit3dShown() ? (o, d) => seatCockpit3d().covers(o, d) : null);
     }
     // The lens is the flat screen's (render/lens.js): a headset draws each eye straight to its display.
@@ -3378,7 +3389,7 @@ async function mountRace(container, context, params, owned = []) {
   if (!net) gold = createGoldMode({
     window, sim, scene, renderer, canvas, view, build, font: hudFont, scale, t, track, setWeather, audio, trex: becomeRex,
     zoomText: fovText,
-    getWeather: () => weatherScene.weather,
+    getWeather: () => weatherNow,
     flash: (text) => flash(text, performance.now()),
     zCameras,
     physicsLine: () => zPhysicsLine(latest?.poses[0]?.sound, physics),
@@ -3424,7 +3435,6 @@ async function mountRace(container, context, params, owned = []) {
     const onOff = (word) => (/^(1|on)$/i.test(word ?? "") ? true : /^(0|off)$/i.test(word ?? "") ? false : null);
     const said = (on) => (on ? t("on") : t("off"));
     const usage = (syntax, now) => t("Usage: <<1>>. Now <<2>>.", syntax, now);
-    const weatherNow = () => weatherScene.weather ?? weatherId;
     /** The lines the console opens with, and `info`'s first ones. */
     const summary = () => {
       const pos = latest?.poses[0]?.current.pos ?? [0, 0, 0];
@@ -3432,7 +3442,7 @@ async function mountRace(container, context, params, owned = []) {
       const lap = freeRoam || !latest?.race ? t("free roam") : extension?.fixedLaps ? t("Lap <<1>>", me?.lap ?? 1) : extension ? t(extension.name) : (summit ? "Rumble" : t("Lap <<1>>/<<2>>", me?.lap ?? 1, latest.race.laps));
       return [
         t("Track: <<1>> (<<2>>), Truck: <<3>> (<<4>>)", track.name, track.file, truckName(playerTruck), playerTruck),
-        t("Position X:<<1>> Y:<<2>> Z:<<3>>, <<4>>, Weather: <<5>>, Backdrop: <<6>>, Bots: <<7>>", Math.round(pos[0]), Math.round(pos[1]), Math.round(pos[2]), lap, weatherName(weatherNow(), t), said(!!context.settings.backdrops), bots().length),
+        t("Position X:<<1>> Y:<<2>> Z:<<3>>, <<4>>, Weather: <<5>>, Backdrop: <<6>>, Bots: <<7>>", Math.round(pos[0]), Math.round(pos[1]), Math.round(pos[2]), lap, weatherName(weatherScene.weather, t), said(!!context.settings.backdrops), bots().length),
       ].join("\n");
     };
     const SKILLS = ["rookie", "intermediate", "professional", "sonic"];
@@ -3595,7 +3605,7 @@ async function mountRace(container, context, params, owned = []) {
         usage: "weather <n|name> [dusk|night|pitchblack]", help: t("changes the weather: <<1>>", weatherNames.map((n, i) => `${i} ${n}`).join(", ")), complete: () => weatherNames,
         run: async (args, rest) => {
           const index = weatherByName(rest);
-          if (index < 0) return usage(`weather <0-${WEATHER_CODES - 1}|${weatherNames.join("|")}> [dusk|night|pitchblack]`, weatherNumber(weatherNow()));
+          if (index < 0) return usage(`weather <0-${WEATHER_CODES - 1}|${weatherNames.join("|")}> [dusk|night|pitchblack]`, weatherNumber(weatherNow));
           await setWeather(index);
           return t("Weather: <<1>>.", weatherName(index, t));
         },
@@ -3694,6 +3704,6 @@ async function mountRace(container, context, params, owned = []) {
 
 /** What the sky shows besides the weather's art: the sun with its flare, the moon, or nothing. */
 function celestialFor(weather) {
-  return weather <= 1 ? "sun" : weather === 7 ? "moon" : "none";
+  return weather <= 1 || (isSunrise(weather) && plainWeather(weather) <= 1) ? "sun" : weather === 7 ? "moon" : "none";
 }
 

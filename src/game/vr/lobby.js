@@ -8,7 +8,7 @@
   so either picks up where the other left off.
 */
 import { RACE_TYPE_NAMES, raceLengthLabel } from "../menu-data.js";
-import { FIRST_PAIR, WEATHER_CODES, allowedWeathers, weatherAllowed, weatherName } from "../weather.js";
+import { FIRST_PAIR, WEATHER_CODES, allowedWeathers, weatherAllowed, weatherName, sceneWeather, timeOfDayFor } from "../weather.js";
 import { createMenu, cycle } from "./menu.js";
 import { listedTruck } from "../../shared/truck-files.js";
 import { trackByKey } from "../../shared/track-files.js";
@@ -40,7 +40,7 @@ export function opponentFiles(trucks, playerTruck, stored, count) {
  *   tracks: { file: string, name: string, raceType: string, defaultLaps: number, weatherMask?: number }[],
  *   trucks: { file: string, name: string }[],
  *   choices?: { track?: string, truck?: string, opponents?: string[] | number, weather?: number | "random" },
- *   onStart: (chosen: { track: object, truck: object, laps: number, opponents: string[], weather: number | "random" }) => void,
+ *   onStart: (chosen: { track: object, truck: object, laps: number, opponents: string[], weather: number | "random", timeOfDay: string }) => void,
  *   onLeave?: () => void, translate?: (text: string) => string,
  * }} setup `tracks` and `trucks` are the catalogue's, already without the hidden ones; `choices` what was chosen last
  * @returns the menu (menu.js), or null when there is nothing to race on or in
@@ -54,6 +54,9 @@ export function createLobby({ tracks, trucks, choices = {}, onStart, onLeave, tr
   const most = Math.min(MAX_OPPONENTS, trucks.length - 1);
   let opponents = clampInt(Array.isArray(choices.opponents) ? choices.opponents.length : choices.opponents, 0, most, Math.min(3, most));
   let weather = choices.weather === "random" ? "random" : clampInt(choices.weather, 0, WEATHER_CODES - 1, 0);
+
+  // Sunrise, chosen on the Races screen, stays until another weather is chosen here.
+  let timeOfDay = choices.timeOfDay ?? "day";
 
   /** What the weather item steps through: the weathers the track allows, and a draw among them when there are several. */
   const weathers = () => {
@@ -89,12 +92,12 @@ export function createLobby({ tracks, trucks, choices = {}, onStart, onLeave, tr
       { label: translate("Truck"), value: () => truck.name, change(direction) { truck = cycle(trucks, truck, direction); } },
       { label: translate("Opponents"), value: () => opponents, change(direction) { opponents = clampInt(opponents + direction, 0, most, opponents); }, disabled: most === 0 },
       {
-        label: translate("Weather"), value: () => (weather === "random" ? translate("Random") : weatherName(weather, translate)),
-        change(direction) { weather = cycle(weathers(), weather, direction); },
+        label: translate("Weather"), value: () => (weather === "random" ? translate("Random") : weatherName(sceneWeather(timeOfDayFor(timeOfDay, track.weatherMask), weather), translate)),
+        change(direction) { weather = cycle(weathers(), weather, direction); timeOfDay = "day"; },
       },
       {
         label: translate("Start race"),
-        action: () => onStart({ track, truck, laps, opponents: opponentFiles(trucks, truck.file, choices.opponents, opponents), weather }),
+        action: () => onStart({ track, truck, laps, opponents: opponentFiles(trucks, truck.file, choices.opponents, opponents), weather, timeOfDay }),
       },
       ...(onLeave ? [{ label: translate("Leave VR"), action: onLeave }] : []),
     ],

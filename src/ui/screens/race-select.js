@@ -15,7 +15,7 @@ import { driverTruck } from "../../game/profile.js";
 import { raceLength, resolvePhysics, saveSettings } from "../../app/settings.js";
 import { setRaceConfig } from "../../app/flow.js";
 import { GAME_MODES, raceTypeName, shortPodPath, trackGroup, trackGroups, trackPreviewBmp, trackTypeLine, trackTypeText, truckKind } from "../../game/menu-data.js";
-import { FIRST_PAIR, WEATHER_NAMES, allowedWeathers, resolveWeather, weatherName } from "../../game/weather.js";
+import { FIRST_PAIR, WEATHER_NAMES, allowedWeathers, isSunrise, plainWeather, resolveWeather, sceneWeather, timeOfDayFor, weatherName } from "../../game/weather.js";
 import {
   PLAYER_PICK, availableExtensions, entrantsShortfall, opponentsFor, soloExtension, extensionById, extensionLength, lengthLabel as extensionLengthLabel, optionsOf, setExtensionSetting,
   storedTeamPicks, teamPickerFor, trackForExtension,
@@ -215,6 +215,13 @@ export default async function mount(container, context) {
   });
   let previewRequest = 0;
 
+  /** The chosen weather as it will be drawn: a day's weather at Sunrise has the scene's number (game/weather.js `sceneWeather`). */
+  const chosenScene = () => {
+    const chosen = resolveWeather(settings.weather, track.weatherMask);
+    return settings.weather === "random" ? chosen : sceneWeather(timeOfDayFor(settings.timeOfDay, track.weatherMask), chosen);
+  };
+  /** The weather the list stands on, as settings and races keep it: Sunrise's without its time. */
+  const listedWeather = () => (weather.value === "random" ? "random" : isSunrise(Number(weather.value)) ? plainWeather(Number(weather.value)) : Number(weather.value));
   const fillWeather = () => {
     const fixed = extensionById(gameMode)?.weather;
     weather.disabled = fixed !== null && fixed !== undefined;
@@ -223,7 +230,7 @@ export default async function mount(container, context) {
       return;
     }
     const allowed = allowedWeathers(track.weatherMask);
-    const chosen = resolveWeather(settings.weather, track.weatherMask);
+    const chosen = chosenScene();
     weather.replaceChildren(
       allowed.length > 1 ? el("option", { value: "random", selected: settings.weather === "random" }, `<${t("Random")}>`) : null,
       ...allowed.map((value) => el("option", {
@@ -314,7 +321,7 @@ export default async function mount(container, context) {
     laps.value = String(value);
     const chosen = {
       mode: track.raceType, track: trackKey(track), laps: value, difficulty: settings.difficulty, gameMode,
-      opponents: [...opponentsNow()], weather: weather.value === "random" ? "random" : Number(weather.value),
+      opponents: [...opponentsNow()], weather: listedWeather(),
       freeRoam: isFreeRoam(),
       spectator: spectator && !isFreeRoam() && !isFlyBy() && !soloExtension(extensionById(gameMode)),
       // The bar's GO (app/flow.js goRace) refuses a race the chosen mode cannot run on the chosen track.
@@ -534,11 +541,13 @@ export default async function mount(container, context) {
   });
   weather.addEventListener("change", async () => {
     if (weather.value === "custom") {
-      const start = resolveWeather(settings.weather, track.weatherMask);
-      const picked = await chooseWeather(t, { mask: track.weatherMask, current: start });
-      if (picked !== null) settings.weather = picked;
+      const picked = await chooseWeather(t, { mask: track.weatherMask, current: chosenScene() });
+      if (picked !== null) {
+        settings.timeOfDay = isSunrise(picked) ? "sunrise" : "day";
+        settings.weather = isSunrise(picked) ? plainWeather(picked) : picked;
+      }
       fillWeather();
-    }
+    } else settings.timeOfDay = isSunrise(Number(weather.value)) ? "sunrise" : "day";
     remember();
   });
   goButton.addEventListener("click", () => {

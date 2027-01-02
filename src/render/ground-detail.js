@@ -18,7 +18,7 @@
 */
 import * as THREE from "three";
 import { CLIFF_NORMAL, GRAIN, PATCHES, grainShare, grainShareMap } from "../game/ground-detail.js";
-import { WEATHER_LOOK } from "../game/weather.js";
+import { weatherLook } from "../game/weather.js";
 import { SHARED_NOISE_GLSL, sharedNoiseUniforms } from "./noise-textures.js";
 import { addShaderHook } from "./shader-hooks.js";
 import { TILE_STACK_BUDGET, inSlotOrder, mergeTileStacks } from "../worker/terrain-mesh.js";
@@ -387,7 +387,7 @@ export function createGroundDetail({ world, atlas, textureValues = null, cells =
     update({ weather = 0, lite = false } = {}) {
       const way = common.uDetSun.value;
       way.set(sun.position.x, sun.position.y, sun.position.z, 0).normalize();
-      way.w = 2.2 * (WEATHER_LOOK[weather]?.sun ?? 1);
+      way.w = 2.2 * (weatherLook(weather)?.sun ?? 1);
       common.uDetFull.value = lite ? 0 : 1;
     },
     dispose() {

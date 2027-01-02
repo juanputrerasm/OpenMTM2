@@ -49,15 +49,16 @@ test("the slope is eased in, not taken at once", () => {
   assert.ok(next[1] < level[1] && next[1] > settled[1], "one frame moves it a little way only");
 });
 
-test("Hill Following: Advanced by default and in the OpenMTM2 preset, off in the classic presets; an old Off stays off", () => {
-  assert.equal(hillFollowing(DEFAULT_SETTINGS), "advanced");
-  assert.equal(hillFollowing(applyMtm1Classic({ cameraFollowSlope: true, advancedFollowHill: true })), "off");
+test("Hill Following: Aggressive by default and in the OpenMTM2 preset, off in the classic presets; an old Off stays off", () => {
+  assert.equal(hillFollowing(DEFAULT_SETTINGS), "aggressive");
+  assert.equal(hillFollowing(applyMtm1Classic({ cameraFollowSlope: true, advancedFollowHill: true, balancedFollowHill: true })), "off");
   assert.equal(hillFollowing(applyMtm2Classic({ cameraFollowSlope: true, advancedFollowHill: true })), "off");
-  assert.equal(hillFollowing(applyOpenMtm2({ cameraFollowSlope: true })), "advanced");
+  assert.equal(hillFollowing(applyOpenMtm2({ cameraFollowSlope: true, balancedFollowHill: true })), "aggressive");
   const kept = (stored) => hillFollowing(migrateSettings(stored));
-  assert.equal(kept({}), "advanced");
-  assert.equal(kept({ version: 13, cameraFollowSlope: true }), "advanced");
+  assert.equal(kept({}), "aggressive");
+  assert.equal(kept({ version: 13, cameraFollowSlope: true }), "aggressive");
   assert.equal(kept({ version: 13, cameraFollowSlope: false }), "off");
+  assert.equal(kept({ version: 13, cameraFollowSlope: false, advancedFollowHill: false, balancedFollowHill: true }), "off", "nothing to balance");
   for (const choice of HILL_FOLLOWING) {
     const s = setHillFollowing({ version: 13 }, choice);
     assert.ok(!(s.cameraFollowSlope && s.advancedFollowHill));

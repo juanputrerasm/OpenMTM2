@@ -19,7 +19,7 @@ import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
 import { COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, HOOD_MODE, cameraDisplayName, cameraMode, modeForShortcut, blimpCamera, blimpCameraNoCourse, courseCentroid, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, raceCamera, zoomToFov, distanceZoom, withHood } from "../../game/cameras.js";
 import { CP4_HOOD_DEFAULT, hoodEye } from "../../game/hood-eye.js";
 import { createWeatherScene } from "../../render/weather-scene.js";
-import { plainWeather, WEATHER_LOOK, isUnderwater, waterOffsetFt } from "../../game/weather.js";
+import { plainWeather, weatherLook, isUnderwater, waterOffsetFt } from "../../game/weather.js";
 import { POOL_STRENGTH, beaconLamps, beaconPools, beamAir, beamContrast, headlightPool, lampsAtStart, nearestBeaconPools, roofPool, weatherLamps } from "../../game/truck-lights.js";
 import { nightGlowShare } from "../../game/lighting-settings.js";
 import { nightScene } from "../../game/lighting.js";
@@ -255,7 +255,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   });
   const surfaceSight = surfaceModels ? (from, to) => surfaceModels.segmentHit(from, to) : null;
   const chaseSight = cameraSight(surfaceSight, loopPlatesFromBuild(build, replay.loopBoxes), worldFt);
-  // The bridges Hill Following's Advanced reads (game/camera-decks.js), made the first time a view asks.
+  // The bridges Hill Following reads (game/camera-decks.js), made the first time a view asks.
   let cameraDecks = null;
   const deckAt = (x, z, ceiling) => (cameraDecks ??= createCameraDecks({
     sim: build.sim, grids: groundBoxGrids(build.sim, build.worldCells ?? 256), mesh: surfaceModels ?? viewMesh, worldFt,
@@ -264,7 +264,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   const trackLights = createTrackLights(scene, build.trackLights, ground, { shafts: visualSettings(context.settings).lamps, worldFt });
   if (trackLights) cleanups.push(() => trackLights.dispose());
   // The start gantry's lamps, with "Truck lamps" (render/start-lamps.js): a replay is of the race, so the green is lit.
-  const startLamps = visualSettings(context.settings).lamps ? createStartLamps({ world, scene, dark: !!WEATHER_LOOK[replay.weather ?? 0]?.headlights }) : null;
+  const startLamps = visualSettings(context.settings).lamps ? createStartLamps({ world, scene, dark: !!weatherLook(replay.weather ?? 0)?.headlights }) : null;
   if (startLamps) { startLamps.set(false); cleanups.push(() => startLamps.dispose()); }
   // Each truck's pool, for its lamps' colour (the pools stand where the game puts them, a second pool from its roof lamps by them), and with "Truck lamps" its
   // beacons (game/truck-lights.js `headlightPool`, `beaconLamps`).
@@ -302,7 +302,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   // In the dark a shower of sparks lights what is about it.
   // The drivable meshes the tires stand on: a CP4 track's, else the surface models (race.js `effectsMesh`).
   const effectsMesh = viewMesh ?? surfaceModels;
-  const tireFx = replayFx ? createTireEffects({ scene, art: effectsArt, ground, floor: effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, (y ?? viewRefY) + 3, z, 40) ?? (scenery.floorAt ? scenery.floorAt(x, z, y) : ground(x, z)) : scenery.floorAt, mesh: effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, y + 3, z, 40) : null, count: drawn.length, rich: scenery.particles, greyDust: !!context.settings.greyDust, dark: !!WEATHER_LOOK[replay.weather ?? 0]?.headlights }) : null;
+  const tireFx = replayFx ? createTireEffects({ scene, art: effectsArt, ground, floor: effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, (y ?? viewRefY) + 3, z, 40) ?? (scenery.floorAt ? scenery.floorAt(x, z, y) : ground(x, z)) : scenery.floorAt, mesh: effectsMesh ? (x, z, y) => effectsMesh.surfaceBelow(x, y + 3, z, 40) : null, count: drawn.length, rich: scenery.particles, greyDust: !!context.settings.greyDust, dark: !!weatherLook(replay.weather ?? 0)?.headlights }) : null;
   cleanups.push(() => tireFx?.dispose());
   window.__openmtm2Replay = { scene, camera, renderer, tireFx };
   cleanups.push(() => { delete window.__openmtm2Replay; });
@@ -596,7 +596,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     const result = special ?? chase.update(viewMode, pose.pos, yaw, viewGround, dt, {
       speedFt: pose.speed ?? 0, turn, scale: zoom * mouseLook.zoom(viewMode), look: { yaw: mouseLook.yaw, pitch: mouseLook.pitch },
       clearFt: context.settings.cameraClearance ? CAMERA_CLEAR_FT : 0, solid: boxSolid, blocked: viewSight,
-      surfaces: chaseSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
+      surfaces: chaseSight, matrix: pose.matrix, followSlope: !!context.settings.cameraFollowSlope, advancedHill: !!context.settings.advancedFollowHill, balancedHill: !!context.settings.balancedFollowHill, roadHeight: ground, deck: deckAt, truckScale,
     });
     if (special) {
       const fov = zoomToFov(special.zoom, fovBase(context.settings));
@@ -626,7 +626,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     if (held.has("ArrowRight")) turn += dt * 1.2;
     if (held.has("ArrowUp")) zoom = Math.max(0.4, zoom / (1 + dt * 1.5));
     if (held.has("ArrowDown")) zoom = Math.min(6, zoom * (1 + dt * 1.5));
-    const headlights = !!WEATHER_LOOK[replay.weather ?? 0]?.headlights;
+    const headlights = !!weatherLook(replay.weather ?? 0)?.headlights;
     const state = playback.at(clock);
     // The top-crush cars as crushed at this moment (OpenMTM2's crush block); a game's file has none and leaves them be.
     if (state.crush) world.userData.crush = state.crush;
@@ -651,7 +651,7 @@ export default async function mount(container, context, { replay, namesMode: sta
       drawn[i].update(shown, camera, {
         dt: filmDt,
         lamps: lampsAtStart(weatherLamps(replay.weather ?? 0, headlights)), clockMs: clock * 1000, night: headlights, cockpit: false,
-        air: beamAir(replay.weather ?? 0) * beamContrast(WEATHER_LOOK[replay.weather ?? 0]?.light ?? 1), daylight: WEATHER_LOOK[replay.weather ?? 0]?.light ?? 1,
+        air: beamAir(replay.weather ?? 0) * beamContrast(weatherLook(replay.weather ?? 0)?.light ?? 1), daylight: weatherLook(replay.weather ?? 0)?.light ?? 1,
       });
     });
     contactShade?.update(shaded.map((i) => state.trucks[i] ?? null), scenery.lightRig?.rig?.shadow ?? 1, iceLevel);
@@ -771,12 +771,12 @@ export default async function mount(container, context, { replay, namesMode: sta
     scenery.underwater(under && eyeWater !== null ? (eyeWater - camera.position.y) / 0.5 : 0, {
       dt: playing ? dt * Math.abs(rate) : 0, levelFt: eyeWater, viewHeight: canvas.height,
     });
-    trackLights?.update(camera, !!WEATHER_LOOK[weatherScene.weather]?.headlights, nightScene(weatherScene.weather));
-    startLamps?.update(camera, { daylight: WEATHER_LOOK[weatherScene.weather]?.light ?? 1, share: nightScene(weatherScene.weather) });
+    trackLights?.update(camera, !!weatherLook(weatherScene.weather)?.headlights, nightScene(weatherScene.weather));
+    startLamps?.update(camera, { daylight: weatherLook(weatherScene.weather)?.light ?? 1, share: nightScene(weatherScene.weather) });
     // The beacons' light, by the film's clock as their lamps (game/truck-lights.js `beaconPools`).
     const beaconLights = nearestBeaconPools(state.trucks.flatMap((p, i) => (p && replayBeacons[i]?.length
       ? beaconPools(p, drawn[i].model.lights, replayBeacons[i], { lamps: lampsAtStart(weatherLamps(replay.weather ?? 0, headlights)), night: headlights }, drawn[i].lampKnocks(),
-        WEATHER_LOOK[replay.weather ?? 0]?.light ?? 1, clock * 1000, POOL_STRENGTH)
+        weatherLook(replay.weather ?? 0)?.light ?? 1, clock * 1000, POOL_STRENGTH)
       : [])), [camera.position.x, camera.position.y, -camera.position.z]);
     // A pool with no matrix stands where the game puts it, in the truck's lamps' colour; `undefined` for a truck whose
     // lamps throw no beam, which the game's pools light all the same.

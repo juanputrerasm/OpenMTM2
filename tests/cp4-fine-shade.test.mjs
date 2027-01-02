@@ -38,7 +38,7 @@ test("fine shading: flat ground takes the sun's light, or the .LTE between its c
 
 test("the fine light reaches the mesh on a CP4 Spline or Full Map track, not on a track format version 6 world", () => {
   const build = source("worker/track-build.js");
-  assert.match(build, /const fineShade = level\.v6 \? null : cp4FineShade\(\{ fineFt: level\.fineFt, lte: level\.lte, light: cp4GroundLight\(weather, level\.lvl\.sunVector, level\.lvl\.shadowIntensity\) \}\);/);
+  assert.match(build, /const fineShade = level\.v6 \? null : cp4FineShade\(\{ fineFt: level\.fineFt, lte: level\.lte, light: cp4GroundLight\(lightWeather, level\.lvl\.sunVector, level\.lvl\.shadowIntensity\) \}\);/);
   assert.match(source("worker/terrain-mesh.js"), /if \(ownShade\) shade\[v\] = ownShade\[\(r & mask\) \* side \+ \(c & mask\)\] \/ 255;/);
 });
 

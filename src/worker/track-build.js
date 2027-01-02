@@ -443,9 +443,9 @@ export function trackHome(vfs, sitPath) {
   return home && (home.family ?? "MTM") !== "MTM" ? vfs.preferMount?.(home.name) ?? vfs : vfs;
 }
 
-export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType = "circuit", truckFiles = [], weather = 0, mtm1 = MTM1_DEFAULTS, tileOverlap, visuals = {}, smoothTiles = false, hdWeather = false, originalBackdrops = false, evoForest = true, sunShadows = false, waterfalls = true, waterfallDroplets = true, cp4Normals = {}, txvAmbience = {}, progress = () => {} } = {}) {
+export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType = "circuit", truckFiles = [], weather = 0, lightWeather = weather, mtm1 = MTM1_DEFAULTS, tileOverlap, visuals = {}, smoothTiles = false, hdWeather = false, originalBackdrops = false, evoForest = true, sunShadows = false, waterfalls = true, waterfallDroplets = true, cp4Normals = {}, txvAmbience = {}, progress = () => {} } = {}) {
   // A Terminal Velocity, Fury3 or Hellbender level has no SIT: it is named by its LVL (worker/tv-track-build.js).
-  if (/\.LVL$/i.test(sitPath)) return withMtm1Sky(vfs, await buildTvTrackRender(vfs, sitPath, { truckFiles, tileOverlap }), weather, mtm1);
+  if (/\.LVL$/i.test(sitPath)) return withMtm1Sky(vfs, await buildTvTrackRender(vfs, sitPath, { truckFiles, tileOverlap }), lightWeather, mtm1);
   // Another game's track reads its own archive first: every CART Precision Racing track POD has art of the same names
   // (LAGSAND3, AA4DARK3, the road and wall tiles), each its own, and the first CPR archive mounted must not lend its
   // own to Laguna's road and walls. MTM tracks keep the game's mount order.
@@ -453,7 +453,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   // A 4x4 Evolution track is another kind of level altogether (worker/evo-track-build.js).
   progress("Loading world database");
   const { sitBytes, lite } = await readTrackScript(vfs, sitPath);
-  if (sitBytes && isEvoSit(sitBytes)) return withMtm1Sky(vfs, await buildEvoTrackRender(vfs, sitPath, sitBytes, { detailLevel, raceType, truckFiles, weather, hdWeather, tileOverlap, forest: evoForest, sunShadows, lite }), weather, mtm1);
+  if (sitBytes && isEvoSit(sitBytes)) return withMtm1Sky(vfs, await buildEvoTrackRender(vfs, sitPath, sitBytes, { detailLevel, raceType, truckFiles, weather, lightWeather, hdWeather, tileOverlap, forest: evoForest, sunShadows, lite }), lightWeather, mtm1);
   // `waterfalls`: Community Patch 4 beta 0.53's .WFL is read (Options, Advanced, CP4: "Waterfalls"; the engine's `[Graphics] waterfalls`).
   const level = await loadLevel(vfs, sitPath, sitBytes, { waterfalls });
   // `txvAmbience`: which of the track's own sky colours, sky picture and haze are used (Options, Advanced, OMTM2).
@@ -865,7 +865,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   } else if (level.fineFt) {
     // Community Patch 4 lights each 8 ft point of its own (game/cp4-fine-shade.js); a track format version 6 world, which
     // the engine does not load, keeps the .LTE between the corners.
-    const fineShade = level.v6 ? null : cp4FineShade({ fineFt: level.fineFt, lte: level.lte, light: cp4GroundLight(weather, level.lvl.sunVector, level.lvl.shadowIntensity) });
+    const fineShade = level.v6 ? null : cp4FineShade({ fineFt: level.fineFt, lte: level.lte, light: cp4GroundLight(lightWeather, level.lvl.sunVector, level.lvl.shadowIntensity) });
     mesh = buildFineTerrainMesh({ fineFt: level.fineFt, sub: 4, clr: level.clr, lte: level.lte, fineShade, atlas, hidden: boxHeld, tileInset, grid: level.cells ?? 256 });
   } else {
     mesh = buildTerrainMesh({ heights: level.heights, heightsFt: level.heightsFt, clr: level.clr, lte: cpr ? null : level.lte, atlas, footprint: cells, hidden: boxHeld, tileInset, grid: level.cells ?? 256 });
@@ -924,7 +924,7 @@ export async function buildTrackRender(vfs, sitPath, { detailLevel = 2, raceType
   const { blimp, heli } = await loadRaceVehicles(mtm, truckPalettes);
 
   // A CPR track takes MTM2's sky and weathers.
-  const sky = await loadSky(mtm, level, weather, mtm1, { hdWeather });
+  const sky = await loadSky(mtm, level, lightWeather, mtm1, { hdWeather });
 
   // The SIT's start grid, as a preview of where the trucks stand.
   const truckModels = {};

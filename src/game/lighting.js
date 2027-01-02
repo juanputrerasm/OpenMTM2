@@ -10,7 +10,7 @@
 
   Colours are linear RGB, 0 to 1. Pure, so it runs under Node.
 */
-import { FIRST_PAIR, darkOf, plainWeather, WEATHER_LOOK } from "./weather.js";
+import { FIRST_PAIR, FIRST_SUNRISE, darkOf, isSunrise, plainWeather, weatherLook } from "./weather.js";
 
 /*
   Per weather:
@@ -39,11 +39,15 @@ const RIGS = Object.freeze({
   8: Object.freeze({ sun: [0.5, 0.64, 1], sunStrength: 0, skyStrength: 0.055, tint: 0.5, bounce: 0.2, shadow: 0 }),
 });
 
+/** Sunrise's own sun in Dusk's rig: paler, and lower. */
+const MORNING_SUN = Object.freeze({ sun: [1, 0.69, 0.47], elevationDeg: 7 });
+
 /** A weather's rig. At a time of day of its own (game/weather.js) it is the time's, its sun and shadow as weak as the weather's clouds leave them. */
 function rigOf(weather) {
   if (RIGS[weather]) return RIGS[weather];
+  if (isSunrise(weather)) return { ...RIGS[6], ...MORNING_SUN, sunStrength: RIGS[6].sunStrength * weatherLook(plainWeather(weather)).sun };
   const sky = plainWeather(weather), time = RIGS[darkOf(weather)] ?? RIGS[0];
-  return { ...time, sunStrength: time.sunStrength * (WEATHER_LOOK[sky]?.sun ?? 1), shadow: time.shadow * (RIGS[sky]?.shadow ?? 1) };
+  return { ...time, sunStrength: time.sunStrength * (weatherLook(sky)?.sun ?? 1), shadow: time.shadow * (RIGS[sky]?.shadow ?? 1) };
 }
 
 /**
@@ -147,6 +151,12 @@ export function sunDirection(weather, toSun, { indoor = false } = {}) {
 }
 
 /**
+ * The way to the sun at Sunrise, from the level's own: across from where Dusk has it, 7 degrees up. A sun straight
+ * overhead, which Dusk brings down toward +x, comes down toward -x.
+ */
+export const morningSun = ([x, y, z]) => sunDirection(FIRST_SUNRISE, Math.hypot(x, z) < 1e-4 ? [-1, 0, 0] : [-x, y, -z]);
+
+/**
  * Whether the sun is below the horizon (`toSun`, the way to it, y up): then it gives no direct light. Community Patch 4's
  * own formulas give none there (docs/CP4_EXE_ANALYSIS.md 15.8): its bake marches each texel's ray toward the sun, which
  * meets the ground, and its glint is Blinn about the way to the sun.
@@ -173,7 +183,7 @@ export const sunOnDust = (up) => Math.max(0, Math.min(1, up * Math.SQRT2));
  *   looking straight up and one looking straight down receive.
  */
 export function lightRig(weather, { zenith = DEFAULT_TONES.zenith, ground = DEFAULT_GROUND, toSun = [0, 1, 0], flash = 0, indoor = false } = {}) {
-  const look = WEATHER_LOOK[weather] ?? WEATHER_LOOK[0];
+  const look = weatherLook(weather) ?? weatherLook(0);
   const rig = indoor ? FLOODLIT : rigOf(weather);
   // Lightning lifts everything for an instant, as the weather scene lifts its own lights: by the flash over the weather's own light.
   const lift = Math.min(3, look.light + flash) / look.light;
@@ -267,9 +277,10 @@ export function sunGlint(weather) {
 
 /**
  * How bright the sky dome is drawn in `weather` (OpenMetalCrush `light_rig::sky_shade`): Night's art darkened, the rest as
- * painted. An overcast sky at a time of day keeps its day's art, so that is drawn as dark as the time.
+ * painted. An overcast sky at a time of day keeps its day's art, so that is drawn as dark as the time;
+ * Sunrise has Dusk's art, which is as dark already.
  */
-export const skyShade = (weather) => (weather >= FIRST_PAIR ? { 6: 0.5, 7: 0.2, 8: 0.06 }[darkOf(weather)] : weather === 7 ? 0.35 : 1);
+export const skyShade = (weather) => (weather >= FIRST_PAIR && !isSunrise(weather) ? { 6: 0.5, 7: 0.2, 8: 0.06 }[darkOf(weather)] : weather === 7 ? 0.35 : 1);
 
 /**
  * How bright the scenery is lit in `weather` (OpenMetalCrush `light_rig::night_scene`): at Night the sun's, the sky's and

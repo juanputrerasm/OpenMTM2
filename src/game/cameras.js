@@ -505,10 +505,12 @@ export function createChaseCamera() {
      * of sight (CP4_EXE_ANALYSIS.md 21.3, 21.4).
      * `followSlope` ("Follow the slope", the port's own; needs `matrix`): the camera keeps its angle to the truck up and
      * down hills (`truckSlope`), eased in; off, it pitches from the horizon as the game does.
-     * `advancedHill` (Hill Following's Advanced) reads the road ahead instead (`hillPreview`), over `roadHeight(x, z)`
+     * `advancedHill` (Hill Following's Aggressive) reads the road ahead instead (`hillPreview`), over `roadHeight(x, z)`
      * (else `height`) and the bridges of `deck(x, z, ceiling)`, fading out as the view turns from the way it drives.
+     * With `balancedHill` besides (Balanced) the camera goes halfway between `followSlope` and `advancedHill`, each eased by
+     * itself, and is aimed by half the preview's framing.
      */
-    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null, followSlope = false, advancedHill = false, roadHeight = height, deck = null, truckScale = 1 } = {}) {
+    update(mode, pos, yaw, height, dt, { turn = 0, scale = 1, speedFt = 0, pitchBy = 0, clearFt = 0, look = null, solid = null, blocked = null, inertiaLens = false, surfaces = null, matrix = null, followSlope = false, advancedHill = false, balancedHill = false, roadHeight = height, deck = null, truckScale = 1 } = {}) {
       // A truck at another size (Tiny trucks) is seen from that share of the distance, aimed at that share of the height.
       scale *= truckScale;
       const m = cameraMode(mode);
@@ -562,7 +564,7 @@ export function createChaseCamera() {
       const facing = heading + (look?.yaw ?? 0);
       // "Follow the slope": the camera keeps its angle to the truck, not to the horizon. Uphill it drops (below the
       // horizon as far as the slope), downhill it rises; eased, so bumps and landings do not shake it.
-      const looksAhead = advancedHill && PREVIEW_VIEWS.has(mode);
+      const looksAhead = advancedHill && PREVIEW_VIEWS.has(mode), balanced = advancedHill && balancedHill;
       let taken = 0, framing = 0;
       if (looksAhead) {
         const blend = smooth((Math.cos(facing - yaw) - 0.25) / 0.65);
@@ -573,15 +575,15 @@ export function createChaseCamera() {
         preview = old.map((v, i) => v + (want[i] - v) * k);
         taken = preview[0] * blend;
         framing = preview[1] * blend;
-        slope = null;
-      } else {
-        preview = null; previousPos = null;
-        if (followSlope && matrix) {
-          const want = truckSlope(matrix, yaw, facing);
-          slope = slope === null ? want : slope + (want - slope) * Math.min(1, SLOPE_FOLLOW_PER_S * dt);
-          taken = slope;
-        } else slope = null;
-      }
+      } else { preview = null; previousPos = null; }
+      if (matrix && (balanced || (!looksAhead && followSlope))) {
+        const want = truckSlope(matrix, yaw, facing);
+        slope = slope === null ? want : slope + (want - slope) * Math.min(1, SLOPE_FOLLOW_PER_S * dt);
+      } else slope = null;
+      if (balanced) {
+        taken = ((slope ?? 0) + taken) * 0.5;
+        framing *= 0.5;
+      } else if (!looksAhead) taken = slope ?? 0;
       const pitch = Math.max(ANGLE(CAMERA_PITCH_MIN) - Math.max(0, taken), Math.min(ANGLE(CAMERA_PITCH_MAX), playerPitch - taken));
       const at = (t, p) => [pos[0] - Math.sin(facing) * Math.cos(p) * t, pos[1] + Math.sin(p) * t, pos[2] - Math.cos(facing) * Math.cos(p) * t];
       // Tilt up in 0x200 steps (at most 0x3fff) until the camera at full distance is over the ground, or `clear` feet

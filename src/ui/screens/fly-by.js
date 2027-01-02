@@ -20,7 +20,8 @@ import { FLY_HELP } from "../../game/input/fly-controls.js";
 import { createFlyController } from "../fly-controller.js";
 import { createLevelMovers } from "../../game/level-movers.js";
 import { soundRange } from "../../game/sound-model.js";
-import { plainWeather, WEATHER_CODES, WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt, weatherByName, weatherName } from "../../game/weather.js";
+import { artWeather, isSunrise, plainWeather, sceneWeather, timeOfDayFor, WEATHER_CODES, WEATHER_NAMES, isUnderwater, resolveWeather, waterOffsetFt, weatherByName, weatherName } from "../../game/weather.js";
+import { morningSun } from "../../game/lighting.js";
 import { loadFont } from "../../render/bitmap-text.js";
 import { createCaption } from "../../render/caption.js";
 import { SunFlare, sunBlocked } from "../../render/sun-flare.js";
@@ -83,6 +84,8 @@ export default async function mount(container, context, params) {
   };
 
   let weatherId = resolveWeather(params.weather ?? context.settings.weather ?? 0, track.weatherMask);
+  // The picture alone may be at Sunrise, as the race's (game/weather.js `sceneWeather`).
+  const timeOfDay = timeOfDayFor(context.settings.timeOfDay, track.weatherMask), sceneId = sceneWeather(timeOfDay, weatherId);
   const mtm1Options = { sky: context.settings.mtm1EarthSky === true };
   // As the race: Auto picks again for this machine, and the light in the fog is set before any material is made.
   applyGraphics(context.settings, graphicsHardware());
@@ -92,7 +95,7 @@ export default async function mount(container, context, params) {
     build = await context.assets.call("trackRender", {
       evoForest: context.settings.evoForest !== false,
       path: track.path, scope: track.scope, detailLevel: context.settings.detailLevel, raceType: track.raceType,
-      truckFiles: [], weather: weatherId, mtm1: mtm1Options, tileOverlap: params.tileOverlap ?? tileOverlapOf(context.settings), smoothTiles: context.settings.look === "enhanced",
+      truckFiles: [], weather: weatherId, lightWeather: artWeather(sceneId), mtm1: mtm1Options, tileOverlap: params.tileOverlap ?? tileOverlapOf(context.settings), smoothTiles: context.settings.look === "enhanced",
       visuals: trackVisuals(context.settings, { weather: weatherId, weatherMask: track.weatherMask }),
       sunShadows: context.settings.look === "enhanced",
     });
@@ -118,7 +121,7 @@ export default async function mount(container, context, params) {
   const v = build.sunVector ?? [46333, -46333, 0];
   const sun = new THREE.DirectionalLight(0xffffff, 2.2);
   sun.position.set(-v[0], -v[1], v[2]).normalize();
-  const sunTravel = sun.position.clone().negate();
+  const sunTravel = sun.position.clone().negate(), morningTravel = new THREE.Vector3(...morningSun(sun.position.toArray())).negate();
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.9);
   scene.add(sun, ambientLight);
   // What "Natural light" changes of the world itself (docs/VISUALS.md, "Light"): it is the enhanced look's.
@@ -171,7 +174,7 @@ export default async function mount(container, context, params) {
   cleanups.push(() => scenery.dispose());
   const weatherScene = createWeatherScene({
     scene, camera, world, sun, ambient: ambientLight, skyAverage: background, look, drawDistance, backdrops: !!context.settings.backdrops,
-    art: effectsArt, onSun: (_, shadow) => shadows?.follow(sun, shadow), onLightning: () => worldAudio.thunder(),
+    art: effectsArt, indoor: !!build.stadium, onSun: (_, shadow) => shadows?.follow(sun, shadow), onLightning: () => worldAudio.thunder(),
     volume: scenery.volume, groundSurface: scenery.groundSurface, groundTexture: scenery.groundTexture, lightRig: scenery.lightRig,
     groundDetail: scenery.groundDetail, dressGround: scenery.dressGround, gloss: scenery.gloss, water: scenery.water, richLamps: visualSettings(context.settings).lamps,
     lens: scenery.lens, lighting: context.settings.lighting, nightGlow: nightGlowShare(context.settings.nightGlow),
@@ -190,9 +193,9 @@ export default async function mount(container, context, params) {
   const waterMirror = context.settings.waterReflections && !scenery.water && waterSurface?.material && waters.length
     ? createWaterMirror({ renderer, scene, levelAt: () => (plainWeather(weatherScene.weather) === 5 ? null : waterLevelNow), hide: () => waters }) : null;
   if (waterMirror) { waterMirror.dress(waterSurface.material); cleanups.push(() => waterMirror.dispose()); }
-  weatherScene.set(weatherId);
+  weatherScene.set(sceneId);
   cleanups.push(() => weatherScene.dispose());
-  const celestial = (weather) => (weather <= 1 ? "sun" : weather === 7 ? "moon" : "none");
+  const celestial = (weather) => (weather <= 1 || (isSunrise(weather) && plainWeather(weather) <= 1) ? "sun" : weather === 7 ? "moon" : "none");
   // The enhanced look: the sun's shadows, and the sun, moon and lens flare, hidden behind the hills as in the race.
   if (look === "enhanced") {
     shadows = enableSunShadows({ renderer, scene, camera, world, sun, trucks: [], natural: !!scenery.lightRig,
@@ -202,18 +205,19 @@ export default async function mount(container, context, params) {
     const data = await context.assets.call("flare").catch(() => null);
     if (data) {
       flare = new SunFlare(world, data);
-      flare.setMode(celestial(weatherId));
+      flare.setMode(celestial(sceneId));
       flareBlocked = (origin, direction) => sunBlocked((x, z) => mtm2Sim.groundHeightAt(terrain, x, z), origin, direction, true, worldFt);
       cleanups.push(() => flare.dispose());
     }
   }
   const setWeather = async (next) => {
     weatherId = next;
-    updateSky(world.getObjectByName("sky"), await context.assets.call("sky", { path: track.path, scope: track.scope, weather: next, mtm1: mtm1Options }), look);
-    weatherScene.set(next);
+    const drawnAs = sceneWeather(timeOfDay, next);
+    updateSky(world.getObjectByName("sky"), await context.assets.call("sky", { path: track.path, scope: track.scope, weather: artWeather(drawnAs), mtm1: mtm1Options }), look);
+    weatherScene.set(drawnAs);
     audio.setRange?.(soundRange(next));
     worldAudio.setWeather(next);
-    flare?.setMode(celestial(next));
+    flare?.setMode(celestial(drawnAs));
   };
 
   // The camera starts behind the course's first point, looking along it; without a course, at the middle of the world.
@@ -438,7 +442,7 @@ export default async function mount(container, context, params) {
       shadows.invalidateIfMoved();
       shadows.update();
     }
-    flare?.update(camera, sunTravel, true, weatherScene.weather <= 1 && context.settings.sunFlare !== false, flareBlocked);
+    flare?.update(camera, isSunrise(weatherScene.weather) && !build.stadium ? morningTravel : sunTravel, true, celestial(weatherScene.weather) === "sun" && context.settings.sunFlare !== false, flareBlocked);
     waterMirror?.render(camera);
     scenery.draw(camera);
     flare?.render(renderer, camera);

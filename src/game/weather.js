@@ -31,10 +31,35 @@ export const SKY_COUNT = 6, FIRST_PAIR = 9;
 export const WEATHER_CODES = FIRST_PAIR + (SKY_COUNT - 1) * 3;
 /** The number of weather `sky` (0 to 5) at `time` (0 to 3). */
 export const weatherCode = (sky, time) => (time === 0 ? sky : sky === 0 ? 5 + time : FIRST_PAIR + (sky - 1) * 3 + time - 1);
+
+/*
+  Sunrise (from OpenMetalCrush PR #66, by och-dx) is a time of day of the picture alone. The simulation, the sounds,
+  replays, saved races and rooms keep the day's number, 0 to 5; the scene is drawn with that number's `sceneWeather`, 32 to
+  37. It is not one of the weathers (`isWeather`), so that nothing stores or sends it. Its light, lamps and art are Dusk's
+  (`timeOf`, `darkOf`), with the sun on the other side and its own colours (`MORNING`, game/lighting.js `morningSun`).
+*/
+/** The name of the time of day, and the scene's number of a clear one. */
+export const SUNRISE_NAME = msg("Sunrise"), FIRST_SUNRISE = 32;
+/** Whether a scene's number is one at Sunrise. */
+export const isSunrise = (weather) => weather >= FIRST_SUNRISE && weather < FIRST_SUNRISE + SKY_COUNT;
+/** The time of day (`settings.timeOfDay`, "day" or "sunrise") as a track allows it: Sunrise where it has both Day and Dusk. */
+export function timeOfDayFor(timeOfDay, mask) {
+  if (timeOfDay !== "sunrise") return "day";
+  const { times } = allowedPairs(mask);
+  return times.includes(0) && times.includes(1) ? "sunrise" : "day";
+}
+/** The time of day a race is drawn at: a day's for a network race, a demo, a tournament, a drag weekend and a mode with a weather of its own (`locked`). */
+export const raceTimeOfDay = (timeOfDay, mask, { net = false, demo = false, tournament = false, drag = false, locked = false } = {}) =>
+  (net || demo || tournament || drag || locked ? "day" : timeOfDayFor(timeOfDay, mask));
+/** The number the scene is drawn with: at Sunrise a weather of the day has its own, and the dark ones stay as they are. */
+export const sceneWeather = (timeOfDay, weather) => (timeOfDay === "sunrise" && weather >= 0 && weather < SKY_COUNT ? FIRST_SUNRISE + weather : weather);
+/** The weather whose art a scene has (the sky, the cockpit's shade, the ground's baked light): Dusk's at Sunrise, which has none of its own. */
+export const artWeather = (weather) => (isSunrise(weather) ? 6 : weather);
+
 /** A number's weather apart from its time, 0 to 5. Dusk, Night and Pitch Black are clear. */
-export const plainWeather = (weather) => (weather >= FIRST_PAIR ? Math.floor((weather - FIRST_PAIR) / 3) + 1 : weather > 5 ? 0 : weather);
+export const plainWeather = (weather) => (isSunrise(weather) ? weather - FIRST_SUNRISE : weather >= FIRST_PAIR ? Math.floor((weather - FIRST_PAIR) / 3) + 1 : weather > 5 ? 0 : weather);
 /** A number's time of day, 0 to 3. */
-export const timeOf = (weather) => (weather >= FIRST_PAIR ? ((weather - FIRST_PAIR) % 3) + 1 : weather > 5 ? weather - 5 : 0);
+export const timeOf = (weather) => (isSunrise(weather) ? 1 : weather >= FIRST_PAIR ? ((weather - FIRST_PAIR) % 3) + 1 : weather > 5 ? weather - 5 : 0);
 /** A number's time as the game's own weather: 6 Dusk, 7 Night, 8 Pitch Black, or 0 by day. */
 export const darkOf = (weather) => { const time = timeOf(weather); return time ? 5 + time : 0; };
 /** Whether a number is one of the weathers. */
@@ -77,9 +102,16 @@ function lookAt(weather) {
   };
 }
 export const WEATHER_LOOK = Object.freeze(Array.from({ length: WEATHER_CODES }, (_, i) => Object.freeze(LOOKS[i] ?? lookAt(i))));
+/** The weathers at Sunrise: Dusk's light, and a fog, rain or snow in the morning's warm grey. */
+const MORNING = Object.freeze(Array.from({ length: SKY_COUNT }, (_, sky) => {
+  const look = lookAt(FIRST_SUNRISE + sky), { fogColor, fogEndFt } = LOOKS[sky];
+  return Object.freeze(fogEndFt === null ? look : { ...look, fogColor: fogColor.map((c, i) => Math.trunc(c * [0.76, 0.61, 0.57][i])) });
+}));
+/** What a weather or a scene at Sunrise does to the picture, or undefined for any other number. */
+export const weatherLook = (weather) => (isSunrise(weather) ? MORNING[weather - FIRST_SUNRISE] : WEATHER_LOOK[weather]);
 
 /** The weather's name, by the words `t` has for it: a pair is "Rain, Night". */
-export const weatherName = (weather, t = (text) => text) => (weather >= FIRST_PAIR && isWeather(weather)
+export const weatherName = (weather, t = (text) => text) => (isSunrise(weather) ? `${t(WEATHER_NAMES[plainWeather(weather)])}, ${t(SUNRISE_NAME)}` : weather >= FIRST_PAIR && isWeather(weather)
   ? `${t(WEATHER_NAMES[plainWeather(weather)])}, ${t(TIME_NAMES[timeOf(weather)])}` : t(WEATHER_NAMES[weather] ?? WEATHER_NAMES[0]));
 
 /** The number a name stands for ("rain", "densefog", "rain night" or its number), or -1; a name may be cut short. */

@@ -21,12 +21,12 @@ import { setBackdropWeather, setSkyWeather, skyOf } from "./track-scene.js";
 import { setSunShine } from "./sun-shine.js";
 import { setFogVolumeWeather } from "./fog-volumes.js";
 import { setWaterfallWeather } from "./waterfalls.js";
-import { UNDERWATER_FOG_FT, WEATHER_LOOK } from "../game/weather.js";
+import { UNDERWATER_FOG_FT, isSunrise, weatherLook } from "../game/weather.js";
 import { UNDERWATER, lightAtDepth } from "../game/water.js";
 import { backdropDark } from "../game/atmosphere.js";
 import { BEACON, DEFAULT_POOL, POOL_PENUMBRA, POOL_STRENGTH, REAR_POOL, headlightReach, placeBeaconPools, placeHeadlightPools, placeRoofPools, showPools } from "../game/truck-lights.js";
 import { lightingScales } from "../game/lighting-settings.js";
-import { glowCut, modelGlow, nightScene } from "../game/lighting.js";
+import { glowCut, modelGlow, morningSun, nightScene } from "../game/lighting.js";
 import { beaconUps, litAsGround, setModelLampLight } from "./lamp-light.js";
 import { atmosphere, fadesToBackdrop } from "./atmosphere.js";
 import { joinSheets } from "../game/sheets.js";
@@ -172,11 +172,14 @@ export function createWeatherScene(env) {
   // The track's own ambience (game/ambience.js, the .TXV's keys): its light tint on every light, its haze in Clear weather.
   const ambience = world.userData.ambience ?? null;
   const tint = ambience?.lightTint ? new THREE.Color(ambience.lightTint[0], ambience.lightTint[1], ambience.lightTint[2]) : null;
+  // The level's own sun. Without "Natural light" it stands there in every weather but Sunrise, which has it low across from
+  // Dusk's (game/lighting.js `morningSun`); with it the rig places it (render/light-rig.js).
+  const levelSun = sun.position.clone();
   const baseSun = sun.color.clone(), baseAmbient = ambient.color.clone();
 
-  const lightLevel = () => WEATHER_LOOK[current].light;
+  const lightLevel = () => weatherLook(current).light;
   function applyLight(extra = 0) {
-    const w = WEATHER_LOOK[current], night = nightScene(current);
+    const w = weatherLook(current), night = nightScene(current);
     flashLevel = extra;
     const k = Math.min(3, w.light + extra);
     if (lightRig) {
@@ -207,7 +210,7 @@ export function createWeatherScene(env) {
   const deep = new THREE.Color(), passing = new THREE.Color();
   /** The weather's fog and clear colour, or under water the 320 ft fog in the weather's fog colour (the game fills the screen with it instead of the sky). */
   function applyFog() {
-    const w = WEATHER_LOOK[current];
+    const w = weatherLook(current);
     const shade = (w.fogShade ?? 1) / 255;
     const color = new THREE.Color().setRGB(w.fogColor[0] * shade, w.fogColor[1] * shade, w.fogColor[2] * shade, THREE.SRGBColorSpace);
     if (underwater) {
@@ -253,9 +256,9 @@ export function createWeatherScene(env) {
   }
 
   function set(weather) {
-    current = WEATHER_LOOK[weather] ? weather : 0;
+    current = weatherLook(weather) ? weather : 0;
     rearShown = false;
-    const w = WEATHER_LOOK[current];
+    const w = weatherLook(current);
     // Community Patch 4's fog volumes are drawn in the weathers their mask names (render/fog-volumes.js).
     setFogVolumeWeather(world, current);
     // And Community Patch 4 beta 0.53's waterfalls: Snow holds their ripple and freezes a FREEZE fall (render/waterfalls.js).
@@ -265,7 +268,9 @@ export function createWeatherScene(env) {
     groundSurface?.set(current, { instant: !started });
     started = true;
     // Before the fog is set: the fog glows toward the sun, and the rig says where this weather's sun is.
-    lightRig?.set(current);
+    if (lightRig) lightRig.set(current);
+    else if (isSunrise(current) && !env.indoor) sun.position.set(...morningSun(levelSun.toArray()));
+    else sun.position.copy(levelSun);
     applyFog();
     // Night's sky drawn darker, and Community Patch 3's sun highlight off where the weather hides the sun
     // (game/lighting.js `skyShade`, `sunGlint`).
@@ -322,7 +327,7 @@ export function createWeatherScene(env) {
    */
   function update(dt, trucks = [], { floorFt = null, viewHeight = 900, lite = false, beacons = [], rear = [] } = {}) {
     time += dt;
-    const w = WEATHER_LOOK[current];
+    const w = weatherLook(current);
     // The lens came on or went off (render/lens.js): the veil's colour is encoded for where the picture goes now.
     if (atmosphere.linear !== veiledAsLight) veilBackdrop();
     if (!volume && w.precipitation === "rain") fall(rain, RAIN_COUNT, dt, 70, 12, true, floorFt);
@@ -379,7 +384,7 @@ export function createWeatherScene(env) {
      * Whether the sky is drawn: not under water, nor in the weathers that show fog alone (the game's way), with the fog as
      * a volume too: the volume's fog let the clouds and the backdrop through Foggy (OpenMetalCrush, user 2026-12-18).
      */
-    get skyShown() { return !underwater && !WEATHER_LOOK[current].noSky; },
+    get skyShown() { return !underwater && !weatherLook(current).noSky; },
     /** The camera went under the water or came up: the fog changes (the sky is hidden by the caller). */
     setUnderwater(on) { if (on !== underwater) { underwater = on; applyFog(); } },
     set, update, lightLevel,

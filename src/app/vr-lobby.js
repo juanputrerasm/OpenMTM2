@@ -25,11 +25,11 @@ export async function lobbyMenu(context) {
   return createLobby({
     tracks: catalog.tracks.filter((track) => settings.showHiddenTracks || !track.hidden),
     trucks: catalog.trucks.filter((truck) => settings.showHiddenTrucks || !truck.hidden),
-    choices: { track: context.raceConfig?.track ?? settings.lastTrack, truck: driver.lastTruck, opponents: stored, weather: settings.weather },
+    choices: { track: context.raceConfig?.track ?? settings.lastTrack, truck: driver.lastTruck, opponents: stored, weather: settings.weather, timeOfDay: settings.timeOfDay },
     translate: context.t,
-    onStart({ track, truck, laps, opponents, weather }) {
+    onStart({ track, truck, laps, opponents, weather, timeOfDay }) {
       // Stored as the Races and Driver Check-in screens store them.
-      Object.assign(settings, { lastTrack: trackKey(track), weather, opponentTrucks: [...opponents], opponents: opponents.length });
+      Object.assign(settings, { lastTrack: trackKey(track), weather, timeOfDay, opponentTrucks: [...opponents], opponents: opponents.length });
       saveSettings(settings);
       driver.lastTruck = truck.file;
       saveProfiles(context);

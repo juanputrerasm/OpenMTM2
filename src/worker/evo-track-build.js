@@ -251,7 +251,7 @@ function scaled(matrix, sx, sy, sz) {
  * `lite`: a 4x4 Evolution 1 Lite track (OpenPhotex `parseEvoLte`, docs/EVO2_EXE_ANALYSIS.md 5b), whose heights and tiles
  * stand in for the .RAW and .CLR, and whose base world gives the .TEX.
  */
-export async function buildEvoTrackRender(vfs, sitPath, sitBytes, { truckFiles = [], weather = 0, hdWeather = false, tileOverlap = true, forest = true, sunShadows = false, lite = null } = {}) {
+export async function buildEvoTrackRender(vfs, sitPath, sitBytes, { truckFiles = [], weather = 0, lightWeather = weather, hdWeather = false, tileOverlap = true, forest = true, sunShadows = false, lite = null } = {}) {
   const { title, stem, sit, lvl } = await loadEvoLevel(vfs, sitPath, sitBytes);
   const game = `EVO${sit.game}`;
   const mtm = vfs.scoped?.("MTM") ?? vfs;
@@ -697,7 +697,7 @@ export async function buildEvoTrackRender(vfs, sitPath, sitBytes, { truckFiles =
     models, soundObjects: [], trackLights: [], modelTextures, objects, blimp, heli, life,
     originals: sit.boxes.map((b) => (b.position ? [b.position[0], b.position[1], b.position[2], b.orient?.[0] ?? 0, b.orient?.[1] ?? 0, b.orient?.[2] ?? 0] : [0, 0, 0, 0, 0, 0])),
     backdrops: [], truckModels, trucks: [],
-    sky: await loadEvoSky(vfs, lvl, weather, { hdWeather }),
+    sky: await loadEvoSky(vfs, lvl, lightWeather, { hdWeather }),
     startLightColours: null,
     dragTreeColours: null,
     sim: {

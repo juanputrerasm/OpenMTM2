@@ -6,7 +6,7 @@
   truck),
   on the brakes, on the gear and on whether the viewer sits in the truck's own cockpit.
 */
-import { darkOf, isWeather, plainWeather } from "./weather.js";
+import { darkOf, isSunrise, isWeather, plainWeather } from "./weather.js";
 
 /** The lamp switch the truck starts a race with: on when the weather lights the lamps. */
 export const lampsAtStart = (weatherHeadlights) => (weatherHeadlights ? 2 : 0);
@@ -274,7 +274,7 @@ export function lensGlow(light, level, daylight = 1) {
  * there is next to nothing to see.
  */
 export const BEAM_AIR = Object.freeze({ 0: 0.04, 1: 0.08, 2: 1.3, 3: 1.7, 4: 0.6, 5: 0.7, 6: 0.4, 7: 0.5, 8: 0.55, 9: 0.04 });
-export const beamAir = (weather) => (isWeather(weather) ? Math.max(BEAM_AIR[plainWeather(weather)], BEAM_AIR[darkOf(weather)]) : BEAM_AIR[0]);
+export const beamAir = (weather) => (isWeather(weather) || isSunrise(weather) ? Math.max(BEAM_AIR[plainWeather(weather)], BEAM_AIR[darkOf(weather)]) : BEAM_AIR[0]);
 
 /**
  * How much of a beam shows against the weather's own light (OpenMetalCrush `truck_lights::beam_contrast`, user
