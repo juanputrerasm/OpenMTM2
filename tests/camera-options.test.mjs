@@ -47,7 +47,7 @@ test("number slots: the short cycle's first ten, or the camera system's views", 
   assert.deepEqual(shortcutViews("omtm2", []), [...DEFAULT_SHORT_VIEWS]);
   const all = SHORT_VIEW_CHOICES.map((m) => m.id);
   assert.deepEqual(shortcutViews("omtm2", all), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  assert.equal(shortViews(all).length, 20, "V still reaches every selected camera");
+  assert.equal(shortViews(all).length, 21, "V still reaches every selected camera");
 });
 
 test("a view's name carries the camera systems that list it, whatever a language's wording says", () => {
@@ -57,14 +57,15 @@ test("a view's name carries the camera systems that list it, whatever a language
   assert.equal(cameraDisplayName(cameraMode(17), loc), "Chase Close (EVO)");
   assert.equal(cameraDisplayName(cameraMode(2), loc), "Chase Far (MTM2)");
   assert.equal(cameraDisplayName(cameraMode(0), plain), "Cockpit (OMTM2 / MTM2 / MTM1 / EVO)");
+  assert.equal(cameraDisplayName(HOOD_MODE, plain), "Hood", "in every system");
   // The Z-mode cameras option's Inertia view is the port's own (OMC's says "OMC / Z-mode").
   assert.equal(cameraDisplayName(cameraMode(10), plain), "Inertia (OpenMTM2 / Z-mode)");
 });
 
-test("the short cycle's choices are named apart, each with its camera systems", () => {
+test("the short cycle's choices are named apart, each but the Hood with its camera systems", () => {
   const labels = SHORT_VIEW_CHOICES.map((m) => cameraDisplayName(m, plain));
-  assert.equal(labels.length, 20);
-  assert.equal(new Set(labels).size, 20);
+  assert.equal(labels.length, 21);
+  assert.equal(new Set(labels).size, 21);
   for (const name of ["Cockpit (OMTM2 / MTM2 / MTM1 / EVO)", "RaceCam (MTM2 / MTM1)", "Chase Near (EVO)", "Chase Near (OMTM2)",
     "Chase Near (MTM1)", "Chase Near (MTM2)", "Inertia (OpenMTM2 / Z-mode)", "Inertia (EVO)"]) {
     assert.ok(labels.includes(name), `${name}: ${labels}`);

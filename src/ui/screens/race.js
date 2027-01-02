@@ -15,7 +15,7 @@
   the pause menu is a board too, and the controllers drive (game/vr/controls.js). The renderer
   is the app's one shared renderer, so a headset session carries over from race to race.
 */
-import { evoHoodEye } from "../../game/evo-hood.js";
+import { hoodEye } from "../../game/hood-eye.js";
 import { clearStandingView, meshCoverTest, meshGroundFromBuild, viewBlocked, viewGroundOn } from "../../game/mesh-ground.js";
 import { cameraSight, createLineHeights, loopPlatesFromBuild, surfaceModelsFromBuild } from "../../game/surface-models.js";
 import { createSpawnGround } from "../../game/spawn-ground.js";
@@ -1261,17 +1261,17 @@ async function mountRace(container, context, params, owned = []) {
   /** The transfer case last shown (Evo physics), so that a Drive Mode press is answered in the caption. */
   let shownTransfer = null;
   // The Camera key's views: the camera system's (Options, Advanced, Cameras), with the Inertia view under Z-mode cameras.
-  // An Evolution vehicle also has the Hood, after the cockpit (game/evo-hood.js; OpenMetalCrush's, user 2026-12-14).
-  const headOf = (file) => catalogTrucks?.find?.((c) => c.file === file)?.driverHead ?? null;
-  const hoodHead = () => headOf(entrants[cameraTarget]?.file);
-  const viewList = () => withHood(systemViews(context.settings.cameraSystem, zCameras()), !!hoodHead());
+  // The Hood comes after the cockpit: Community Patch 4's, or an Evolution vehicle's own (game/hood-eye.js).
+  const hoodEyeOf = (file) => hoodEye(build.truckModels[file], catalogTrucks?.find?.((c) => c.file === file)?.driverHead ?? null);
+  const watchedHoodEye = () => hoodEyeOf(entrants[cameraTarget]?.file);
+  const viewList = () => withHood(systemViews(context.settings.cameraSystem, zCameras()), !!watchedHoodEye());
   /** The view's name as the captions give it (game/cameras.js `cameraDisplayName`). */
   const viewName = () => cameraDisplayName(cameraMode(viewMode), t);
   // A saved view the Camera key reaches: one of the system's, or with the short cycle on one of its views (which may be
   // another system's: MTM2's Chase Near under OMTM2's cameras); else the system's third.
   let viewMode = demo || spectator ? 4 : startView(context.settings.cameraSystem, zCameras(), Number(context.settings.view), !!context.settings.shortViewCycle, context.settings.shortViews), paused = false, finishing = false;
-  // A saved Hood view comes back for the next Evolution race.
-  if (!demo && !spectator && Number(context.settings.view) === HOOD_MODE.id && headOf(entrants.find((e) => e.player)?.file)) viewMode = HOOD_MODE.id;
+  // A saved Hood view comes back, whichever system the Camera key steps through.
+  if (!demo && !spectator && Number(context.settings.view) === HOOD_MODE.id && hoodEyeOf(entrants.find((e) => e.player)?.file)) viewMode = HOOD_MODE.id;
   // Each truck's lamp switch (game/truck-lights.js) and the clock the blinking lamps and beacons run on.
   const lamps = entrants.map(() => lampsAtStart(weatherLamps(weatherId, WEATHER_LOOK[weatherId]?.headlights)));
   let lampClockMs = 0;
@@ -2390,14 +2390,13 @@ async function mountRace(container, context, params, owned = []) {
     const near = CAMERA_NEAR_FT * (viewMode === 0 ? truckScale : 1);
     if (camera.near !== near) { camera.near = near; camera.updateProjectionMatrix(); }
     const yaw = p.euler[2];
-    // The Hood: rigid in the body frame, on a vehicle that has one (another truck watched falls back to the cockpit).
+    // The Hood: rigid in the body frame (a truck without an eye for it falls back to the cockpit).
     if (viewMode === HOOD_MODE.id) {
-      const head = hoodHead();
-      if (!head) viewMode = 0;
+      const eye = watchedHoodEye();
+      if (!eye) viewMode = 0;
       else {
         const body = truckBody(p);
         body.decompose(cockpitEye.position, cockpitEye.quaternion, scratchScale);
-        const eye = evoHoodEye(head);
         camera.position.set(eye[0], eye[1], -eye[2]).applyMatrix4(body);
         camera.quaternion.copy(cockpitEye.quaternion);
         // Look Back, held or latched (OMC camera_rig.rs: the Hood takes the external views' Look Back option), then the

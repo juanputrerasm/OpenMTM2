@@ -6,6 +6,9 @@ as it stood when it was written, and the plan's open items list is the one kept 
 
 ## v0.9.0, update of 2026-12-31
 
+- **Hood view for every truck**, from Community Patch 4: the camera sits over the back of the hood, at a height worked out from
+  the truck's own body. It comes after the cockpit on the Camera key, in every camera system and in replays, and can join
+  the short view cycle. 4x4 Evolution vehicles keep the Hood view they had (`game/hood-eye.js`, [CP4_EXE_ANALYSIS.md](CP4_EXE_ANALYSIS.md) 25.5).
 - **Deathmatch, Combat, Race & Rumble and every other mode with a board of its own draw again.** The race stopped with
   "extensionHud is not a function" at its first frame, over a picture from inside the truck, on any track and with any
   truck (reported on A Crazier Eight with 32 trucks). What imported extensions draw on the screen had taken the name of

@@ -95,16 +95,16 @@ export const EXTRA_MODES = Object.freeze([
 export const EVO_INERTIA = Object.freeze({ perFtS: 0.01, ease: 5, reach: 40, base: 1, headFt: 3 });
 
 /**
- * 4x4 Evolution 2's Hood (game/evo-hood.js; OpenMetalCrush's, user 2026-12-14): for an Evolution vehicle in every
- * camera system, right after the cockpit, and first in the EVO system's own list, where 4x42.exe numbers it (mode 0,
- * before the Cockpit). Like the cockpit it stays on its truck, takes no mouse look or wheel zoom,
+ * The Hood: Community Patch 4's for every truck (game/hood-eye.js), and 4x4 Evolution 2's for an Evolution vehicle
+ * (game/evo-hood.js; OpenMetalCrush's, user 2026-12-14). In every camera system, right after the cockpit, where CP4 has
+ * it, and first in the EVO system's own list, where 4x42.exe numbers it (mode 0, before the Cockpit). Like the cockpit it stays on its truck, takes no mouse look or wheel zoom,
  * and has the game's lens; the body is drawn.
  */
-export const HOOD_MODE = Object.freeze({ id: 20, name: msg("Hood"), choice: msg("EVO Hood"), system: "evo", hood: true });
+export const HOOD_MODE = Object.freeze({ id: 20, name: msg("Hood"), hood: true });
 
 /**
- * The view list with the Hood after the cockpit (or first) while the watched vehicle is an Evolution one; without one
- * (no `.TRK` driver's head to place it by), a list that names the Hood (EVO's) goes without it.
+ * The view list with the Hood after the cockpit (or first) while the watched truck has an eye for it; without one, a
+ * list that names the Hood (EVO's) goes without it.
  */
 export function withHood(views, hood) {
   if (!hood) return views.filter((v) => v !== HOOD_MODE.id);
@@ -154,6 +154,7 @@ const SYSTEM_SUFFIXES = ["OMTM2", "MTM2", "MTM1", "EVO", "OMC", "OpenMTM2", "Z-m
  * A view's name with the camera systems that list it (OMC cameras.rs `camera_display_name`, OpenMetalCrush PR #20 by
  * och-dx), so the views of the same name are told apart: "Chase Far (MTM2)", "Chase Far (OMTM2)", "Cockpit (OMTM2 /
  * MTM2 / MTM1 / EVO)". The Inertia view of the Z-mode cameras option is the port's own: "Inertia (OpenMTM2 / Z-mode)".
+ * The Hood is in every system, so it goes by its name alone.
  * `tr` translates the name; a translation that already ends in systems in brackets has them replaced, since a
  * language's wording may name the wrong ones.
  */
@@ -166,6 +167,7 @@ export function cameraDisplayName(mode, tr = (text) => text) {
     name = m[1].trimEnd();
   }
   if (!name) name = mode.name;
+  if (mode.hood) return name;
   const systems = mode.id === INERTIA_MODE.id ? "OpenMTM2 / Z-mode"
     : Object.values(CAMERA_SYSTEMS).filter((system) => system.views.includes(mode.id)).map((system) => system.name).join(" / ");
   return `${name} (${systems})`;
@@ -176,8 +178,8 @@ export const nextMode = (mode, back = false, count = CAMERA_MODES.length) => (Ma
 
 /** The short camera cycle as the port first had it: the cockpit, Chase Near and Chase Far. */
 export const DEFAULT_SHORT_VIEWS = Object.freeze([0, 1, 2]);
-/** Every view the short cycle may hold, in order: the game's ten, the Inertia view and every system's own. */
-export const SHORT_VIEW_CHOICES = Object.freeze([...CAMERA_MODES, INERTIA_MODE, ...EXTRA_MODES]);
+/** Every view the short cycle may hold, in order: the game's ten, the Inertia view, every system's own and the Hood. */
+export const SHORT_VIEW_CHOICES = Object.freeze([...CAMERA_MODES, INERTIA_MODE, ...EXTRA_MODES, HOOD_MODE]);
 /** The views in the short cycle (Options, Advanced): those of `list` that are views, once each, in order; the default when none are. */
 export function shortViews(list) {
   const ids = Array.isArray(list) ? SHORT_VIEW_CHOICES.map((m) => m.id).filter((id) => list.includes(id)) : [];
@@ -197,7 +199,7 @@ export function nextInList(mode, views, back = false) {
 export function startView(system, inertia, saved, shortCycle = false, shortList = null) {
   const views = systemViews(system, inertia);
   const reachable = shortCycle ? [...views, ...shortViews(shortList)] : views;
-  // The default skips the Hood, which not every vehicle has (EVO's list names it first).
+  // The default skips the Hood, which EVO's list names first.
   const plain = views.filter((v) => v !== HOOD_MODE.id);
   return reachable.includes(saved) ? saved : plain[Math.min(2, plain.length - 1)];
 }

@@ -3598,7 +3598,8 @@ shader text, unless marked. CP4's author gave no source code.
 
 | Post | OpenMTM2 and OpenMetalCrush |
 |---|---|
-| 1: hood camera, 4x4 Evolution inertia camera, right-stick look in the 3D cockpit | had their own already |
+| 1: hood camera (25.5) | taken 2026-12-31; until then only Evolution vehicles had a Hood view |
+| 1: 4x4 Evolution inertia camera, right-stick look in the 3D cockpit | had their own already |
 | 1: computer trucks frozen after the helicopter | no new rule found in the code read; not taken |
 | 2: dust slider | had one (None, Few, Normal, Many) |
 | 2: free roam tracks, sun glare | the engine's own faults |
@@ -3665,3 +3666,20 @@ the animated textures dark; the cause was **not traced**.
 
 The ports follow CP4 (`render/track-scene.js` `cycleTexture`, `glowingCycles`), for a track's scenery only: the
 helicopter's rotors, trucks and cockpits keep their light.
+
+### 25.5 The hood camera
+
+View 10, "Hood Cam", second in the View key's order (the table `140f50988`: 0, 10, 1 to 9). CONFIRMED from beta 0.56
+hotfix 2's `monster.exe`; the addresses are that build's.
+
+- **Placed** as the cockpit is (`14091aee0`, `140970000` case 10): rigid in the body frame, with the body's own angles and the
+  cockpit's lens (zoom 0x10000, scaled by `cockpitFov`). The whole truck is drawn.
+- **The eye** (`140954d30`), worked out once a truck from the vertices of its most detailed body `.BIN`, feet: with `L` the body's
+  length and `half` its greatest |x|, z = front - 0.3 L; `top` is the highest vertex ahead of that z with |x| within
+  0.6 `half`, or at any width when there is none; y = `top` + 0.3 L x tan 14 degrees, that rise held to 0.75 to 3 ft; x = 0.
+  A body shorter than 3 ft or longer than 80 ft has (0, 4, 4) (`140954c20`).
+- **Keys.** `keyHoodView` picks it at once; it has no key by default. The Look keys do not turn it (cockpit only).
+- **The ports** (`src/game/hood-eye.js`, OMC `cameras.rs` `cp4_hood_eye`): view 20, the number the Evolution Hood had. They take the
+  points of the body's faces, so a vertex no face uses is not counted, and a `.TR2` truck's parts count. Look Back and the
+  mouse look work from it, as they did from Evolution's. An Evolution vehicle keeps its own eye. `keyHoodView` is not taken: the
+  short view cycle can hold the Hood, which gives it a number key.

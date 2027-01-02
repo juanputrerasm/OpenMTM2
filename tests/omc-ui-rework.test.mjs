@@ -21,7 +21,7 @@ test("hood: the .TRK's head, or 3 ft over the origin; the eye 0.667 over and 2.9
   assert.ok(Math.abs(eye[1] - 3.967) < 1e-9 && Math.abs(eye[2] - 2.85) < 1e-9);
 });
 
-test("hood: after the cockpit for an Evolution vehicle only, with the game's lens", () => {
+test("hood: after the cockpit for a truck with an eye for it, with the game's lens", () => {
   assert.deepEqual(withHood([0, 19, 14], true), [0, 20, 19, 14]);
   assert.deepEqual(withHood([0, 19, 14], false), [0, 19, 14]);
   assert.deepEqual(withHood([15, 16], true), [20, 15, 16]);

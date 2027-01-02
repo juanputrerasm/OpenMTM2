@@ -16,7 +16,8 @@ import { trackByKey } from "../../shared/track-files.js";
 import { DENT_STEPS, FRAME_SECONDS, RATES, classicTrucks, createPlayback, damageZones, replayTrack, ringReplay } from "../../game/replay.js";
 import { parseMtmReplay, writeMtmReplay } from "../../vendor/openphotex/mtm/replay.js";
 import * as mtm2Sim from "../../vendor/openphotex/sim/mtm2/index.js";
-import { COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, cameraDisplayName, modeForShortcut, blimpCamera, blimpCameraNoCourse, courseCentroid, createChaseCamera, fovBase, fovFor, groundHeightFn, nextMode, raceCamera, zoomToFov, distanceZoom } from "../../game/cameras.js";
+import { COCKPIT_EYE, CAMERA_CLEAR_FT, CAMERA_MODES, HOOD_MODE, cameraDisplayName, cameraMode, modeForShortcut, blimpCamera, blimpCameraNoCourse, courseCentroid, createChaseCamera, fovBase, fovFor, groundHeightFn, nextInList, raceCamera, zoomToFov, distanceZoom, withHood } from "../../game/cameras.js";
+import { CP4_HOOD_DEFAULT, hoodEye } from "../../game/hood-eye.js";
 import { createWeatherScene } from "../../render/weather-scene.js";
 import { plainWeather, WEATHER_LOOK, isUnderwater, waterOffsetFt } from "../../game/weather.js";
 import { POOL_STRENGTH, beaconLamps, beaconPools, beamAir, beamContrast, headlightPool, lampsAtStart, nearestBeaconPools, roofPool, weatherLamps } from "../../game/truck-lights.js";
@@ -356,6 +357,9 @@ export default async function mount(container, context, { replay, namesMode: sta
   let focus = Math.max(0, Math.min(drawn.length - 1, 0));
   let viewMode = CAMERA_MODES[context.settings.view]?.id ?? 2;
   if (viewMode === 0) viewMode = 1;
+  // The Camera key's views: the game's ten, with the Hood after the cockpit as Community Patch 4 has it.
+  const replayViews = withHood(CAMERA_MODES.map((m) => m.id), true);
+  const headOf = (file) => listedTruck(catalog.trucks, file)?.driverHead ?? null;
   let turn = 0, zoom = 1;
   let clock = 0, rate = 1, playing = true;
   const chase = createChaseCamera();
@@ -388,7 +392,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   const say = (text, seconds = 2) => caption.show(text, seconds);
   // "Chase Far (MTM2) of Ann": the view's name with its camera systems, as the race's captions (game/cameras.js
   // `cameraDisplayName`, OpenMetalCrush PR #20 by och-dx).
-  const announceView = () => say(t("<<1>> of <<2>>", cameraDisplayName(CAMERA_MODES[viewMode], t), names[focus] ?? ""));
+  const announceView = () => say(t("<<1>> of <<2>>", cameraDisplayName(cameraMode(viewMode), t), names[focus] ?? ""));
 
   // The VCR controls.
   const time = el("span", { class: "replay-time" }, "00:00.00");
@@ -413,7 +417,7 @@ export default async function mount(container, context, { replay, namesMode: sta
   const truckSelect = el("select", { "aria-label": t("Truck"), onchange: (e) => { focus = Number(e.target.value); chase.reset(); announceView(); } },
     ...names.map((n, i) => el("option", { value: i }, `${i + 1}. ${n}, ${truckTitle(replay.vehicles[i].truck)}`)));
   const viewSelect = el("select", { "aria-label": t("Camera"), onchange: (e) => { viewMode = Number(e.target.value); announceView(); } },
-    ...CAMERA_MODES.map((m) => el("option", { value: m.id, selected: m.id === viewMode }, cameraDisplayName(m, t))));
+    ...replayViews.map(cameraMode).map((m) => el("option", { value: m.id, selected: m.id === viewMode }, cameraDisplayName(m, t))));
   /**
    * Save the whole replay, or (`ring`) only its last 2240 records, as many as the game's own replay holds. A longer file
    * overruns MTM2's ring (its reader trusts the count, 0x565050); Community Patch 3's holds 524,288. Either way the
@@ -484,7 +488,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     else if (e.code === "Home") clock = 0;
     else if (e.code === "End") clock = playback.duration;
     else if (e.code === "Tab") { e.preventDefault(); focus = (focus + (e.shiftKey ? drawn.length - 1 : 1)) % drawn.length; truckSelect.value = String(focus); chase.reset(); announceView(); }
-    else if ((keyMap.camera.includes(e.code) || modeForShortcut(e) !== null) && !e.repeat) { if (modeForShortcut(e) !== null) e.preventDefault(); viewMode = modeForShortcut(e) ?? nextMode(viewMode, e.shiftKey); viewSelect.value = String(viewMode); announceView(); }
+    else if ((keyMap.camera.includes(e.code) || modeForShortcut(e) !== null) && !e.repeat) { if (modeForShortcut(e) !== null) e.preventDefault(); viewMode = modeForShortcut(e) ?? nextInList(viewMode, replayViews, e.shiftKey); viewSelect.value = String(viewMode); announceView(); }
     else if (keyMap.names?.includes(e.code) && !e.repeat) namesMode = nextNamesMode(namesMode);
     else if (keyMap.fps?.includes(e.code) && !e.repeat) {
       context.settings.fpsCounter = fpsCounter.toggle();
@@ -526,7 +530,7 @@ export default async function mount(container, context, { replay, namesMode: sta
     if (flyer.enabled) return;
     e.preventDefault();
     const dy = cameraWheelDelta(context.settings, e.deltaY);
-    if (dy !== null) mouseLook.wheel(viewMode, dy);
+    if (dy !== null && viewMode !== HOOD_MODE.id) mouseLook.wheel(viewMode, dy);
   };
   // The RaceCam (4) frames the truck itself: the mouse does not turn it.
   const onLookMove = (e) => { if (context.settings.replayFreeLook && !flyer.enabled && viewMode !== 0 && viewMode !== 4 && looksWith(lookOptions(context.settings), e.buttons)) mouseLook.move(e.movementX ?? 0, e.movementY ?? 0); };
@@ -562,12 +566,20 @@ export default async function mount(container, context, { replay, namesMode: sta
     }
     mouseLook.setBack(held.has(LOOK_BACK_KEY));
     mouseLook.step(dt);
-    if (viewMode === 0) {
+    if (viewMode === 0 || viewMode === HOOD_MODE.id) {
+      const hood = viewMode === HOOD_MODE.id;
+      const file = replay.vehicles[focus].truck.toUpperCase();
+      const eye = hood ? hoodEye(build.truckModels[file], headOf(file)) ?? CP4_HOOD_DEFAULT : COCKPIT_EYE;
       const body = new THREE.Matrix4().fromArray(toSceneMatrix(pose.matrix, pose.pos)).scale(new THREE.Vector3().setScalar(truckScale));
       body.decompose(cockpitEye.position, cockpitEye.quaternion, scratchScale);
-      camera.position.set(COCKPIT_EYE[0], COCKPIT_EYE[1], -COCKPIT_EYE[2]).applyMatrix4(body);
+      camera.position.set(eye[0], eye[1], -eye[2]).applyMatrix4(body);
       camera.quaternion.copy(cockpitEye.quaternion);
       if (mouseLook.back) camera.rotateY(Math.PI);
+      if (hood) {
+        if (mouseLook.mouseYaw) camera.rotateY(mouseLook.mouseYaw);
+        if (mouseLook.pitch) camera.rotateX(mouseLook.pitch);
+        return;
+      }
       // The cockpit's zoom is its lens (OMC camera_rig.rs `cockpit_zoomed_fov`).
       const fov = zoomToFov(mouseLook.zoom(0), fovFor(0, fovBase(context.settings)));
       if (Math.abs(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
