@@ -1229,12 +1229,12 @@ dialog.start-error { width: 333px; max-width: 96vw; padding: 2px; border: 2px ou
 .stage:not(.stage-modern) .hall-race-ghost:disabled {
   color: #4c4c50; border-color: #464a4e; background: linear-gradient(#5c6064, #3e4246); cursor: default;
 }
-.track-hall-open {
-  display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px;
+.stage .track-hall-open {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 16px; height: 16px;
   margin: 0 3px 0 0; padding: 0; border: 0; border-radius: 2px; background: transparent;
   color: #f2c14e; cursor: pointer; vertical-align: middle; line-height: 0;
 }
-.track-hall-open:hover, .track-hall-open:focus-visible { color: #fff; background: rgba(242, 193, 78, 0.24); }
+.stage .track-hall-open:hover, .stage .track-hall-open:focus-visible { color: #fff; background: rgba(242, 193, 78, 0.24); }
 .stage:not(.stage-modern) .track-hall-open { color: #8a6500; }
 .stage:not(.stage-modern) .race-track-table tr.selected .track-hall-open { color: #f2c14e; }
 .stage:not(.stage-modern) .stage-panel-table .hall-results td.hall-time { padding-right: 17px; }
